@@ -97,6 +97,22 @@ import {
   type BusinessTier,
   type TradeStatus,
 } from "../../shared/commercePlatformHelpers.ts";
+import {
+  DEFAULT_BUSINESS_MODELS,
+  DEFAULT_APPROVAL_RULES,
+  SYSTEM_ROLES,
+  type BusinessModel,
+  type ApprovalRule,
+  type ApprovalRequest,
+  type RoleItem,
+  type CustomerConsentRecord,
+  type PrivacyRequestRecord,
+  type CommunicationPreferences,
+  type VaultDocument,
+  type SecurityIncident,
+  type FeatureFlag,
+  type ConfigurationVersion,
+} from "../../shared/enterpriseFoundationHelpers.ts";
 import { hashPassword } from "../utils/securityHelpers.ts";
 
 export interface MemoryUserRecord {
@@ -373,6 +389,100 @@ export interface MemoryStoreState {
   nextCrmCaseId: number;
   nextServiceTicketId: number;
   nextWarrantyId: number;
+  nextBusinessModelId: number;
+  nextApprovalRuleId: number;
+  nextApprovalRequestId: number;
+  nextConsentId: number;
+  nextPrivacyRequestId: number;
+  nextVaultDocId: number;
+  nextIncidentId: number;
+  nextRefundId: number;
+  nextSupplierBankId: number;
+  nextWriteOffId: number;
+  nextWarrantyExId: number;
+  nextCorrectionId: number;
+  businessModels: BusinessModel[];
+  approvalRules: ApprovalRule[];
+  approvalRequests: ApprovalRequest[];
+  roles: RoleItem[];
+  customerConsents: CustomerConsentRecord[];
+  privacyRequests: PrivacyRequestRecord[];
+  communicationPreferences: Map<number, CommunicationPreferences>;
+  vaultDocuments: VaultDocument[];
+  securityIncidents: SecurityIncident[];
+  featureFlags: FeatureFlag[];
+  configurationVersions: ConfigurationVersion[];
+  refunds: Array<{
+    id: number;
+    refundNumber: string;
+    orderId: number;
+    amount: number;
+    currency: string;
+    reason: string;
+    status: string;
+    requestedByUserId: number;
+    approvedByUserId?: number | null;
+    approvalRequestId?: number | null;
+    createdAt: Date;
+  }>;
+  supplierBankAccounts: Array<{
+    id: number;
+    supplierId: number;
+    bankName: string;
+    accountName: string;
+    accountNumberMasked: string;
+    accountNumberEncrypted: string;
+    routingNumber: string;
+    swiftCode: string;
+    status: string;
+    requestedByUserId: number;
+    approvedByUserId?: number | null;
+    approvalRequestId?: number | null;
+    createdAt: Date;
+    updatedAt: Date;
+  }>;
+  inventoryWriteOffs: Array<{
+    id: number;
+    writeOffNumber: string;
+    sku: string;
+    itemName: string;
+    quantity: number;
+    estimatedValue: number;
+    reason: string;
+    status: string;
+    requestedByUserId: number;
+    approvedByUserId?: number | null;
+    approvalRequestId?: number | null;
+    createdAt: Date;
+  }>;
+  warrantyExceptions: Array<{
+    id: number;
+    exceptionNumber: string;
+    warrantyId: number;
+    customerName: string;
+    reason: string;
+    overrideCoverage: string;
+    estimatedCost: number;
+    status: string;
+    requestedByUserId: number;
+    approvedByUserId?: number | null;
+    approvalRequestId?: number | null;
+    createdAt: Date;
+  }>;
+  financialRecordCorrections: Array<{
+    id: number;
+    correctionNumber: string;
+    referenceType: string;
+    referenceId: string;
+    originalAmount: number;
+    correctedAmount: number;
+    reason: string;
+    status: string;
+    requestedByUserId: number;
+    approvedByUserId?: number | null;
+    approvalRequestId?: number | null;
+    createdAt: Date;
+  }>;
   users: MemoryUserRecord[];
   userSessions: MemoryUserSessionRecord[];
   adminSecretConfig: MemoryAdminSecretConfigRecord | null;
@@ -430,6 +540,211 @@ function createInitialStore(): MemoryStoreState {
     nextCrmCaseId: 1,
     nextServiceTicketId: 2,
     nextWarrantyId: 2,
+    nextBusinessModelId: 11,
+    nextApprovalRuleId: 10,
+    nextApprovalRequestId: 3,
+    nextConsentId: 1,
+    nextPrivacyRequestId: 1,
+    nextVaultDocId: 4,
+    nextIncidentId: 3,
+    nextRefundId: 1,
+    nextSupplierBankId: 1,
+    nextWriteOffId: 1,
+    nextWarrantyExId: 1,
+    nextCorrectionId: 1,
+    businessModels: [...DEFAULT_BUSINESS_MODELS],
+    approvalRules: [...DEFAULT_APPROVAL_RULES],
+    roles: [...SYSTEM_ROLES],
+    customerConsents: [],
+    privacyRequests: [],
+    communicationPreferences: new Map(),
+    refunds: [],
+    supplierBankAccounts: [],
+    inventoryWriteOffs: [],
+    warrantyExceptions: [],
+    financialRecordCorrections: [],
+    approvalRequests: [
+      {
+        id: 1,
+        requestNumber: "APR-2026-0001",
+        actionType: "LARGE_REFUND",
+        title: "Refund Request for Order #1004 (Damaged Partition Panel)",
+        requestedByUserId: 1,
+        requestedByEmail: "staff@innovistafabriconix.lk",
+        status: "PENDING_APPROVAL",
+        thresholdAmount: 500,
+        payload: { orderId: 1004, amount: 1450.0, reason: "Defective corner seal during site installation" },
+        businessReason: "Customer requested partial reimbursement for field replacement glass panel.",
+        targetEntityId: "1004",
+        targetEntityType: "ORDER",
+        expiresAt: new Date(Date.now() + 48 * 3600_000).toISOString(),
+        createdAt: new Date(Date.now() - 3600_000).toISOString(),
+      },
+      {
+        id: 2,
+        requestNumber: "APR-2026-0002",
+        actionType: "SUPPLIER_BANK_CHANGE",
+        title: "Beneficiary Account Update: Clarity Glass Ltd",
+        requestedByUserId: 1,
+        requestedByEmail: "procurement@innovistafabriconix.lk",
+        status: "PENDING_APPROVAL",
+        thresholdAmount: 0,
+        payload: { supplierId: 2, supplierName: "Clarity Glass Ltd", newBank: "Standard Chartered Colombo", accountMasked: "••••4829" },
+        businessReason: "Supplier updated corporate clearing branch details for USD settlement.",
+        targetEntityId: "2",
+        targetEntityType: "SUPPLIER",
+        expiresAt: new Date(Date.now() + 72 * 3600_000).toISOString(),
+        createdAt: new Date(Date.now() - 7200_000).toISOString(),
+      },
+    ],
+    featureFlags: [
+      {
+        key: "FEATURE_TRADE_CHECKOUT",
+        name: "Trade Contractor Net-30 Checkout",
+        isEnabled: true,
+        rolloutPercentage: 100,
+        targetRoles: ["admin", "super_admin", "staff", "customer"],
+        description: "Enables architectural contractors to check out on verified trade credit terms.",
+        updatedAt: now.toISOString(),
+      },
+      {
+        key: "FEATURE_SECONDARY_APPROVALS",
+        name: "Secondary Administrative Approvals",
+        isEnabled: true,
+        rolloutPercentage: 100,
+        targetRoles: ["admin", "super_admin", "financial_controller"],
+        description: "Enforces two-person review for transactions over policy thresholds.",
+        updatedAt: now.toISOString(),
+      },
+      {
+        key: "FEATURE_WAF_STRICT_MODE",
+        name: "Web Application Firewall Strict Inspection",
+        isEnabled: true,
+        rolloutPercentage: 100,
+        targetRoles: [],
+        description: "Performs real-time heuristic scanning of URL parameters and JSON payloads for SQLi/XSS.",
+        updatedAt: now.toISOString(),
+      },
+      {
+        key: "FEATURE_CAD_VIEWER",
+        name: "Centralized Vault CAD Drawing Preview",
+        isEnabled: true,
+        rolloutPercentage: 100,
+        targetRoles: ["admin", "staff", "customer"],
+        description: "Allows previewing architectural DWG/DXF/PDF technical submittals directly in browser.",
+        updatedAt: now.toISOString(),
+      },
+      {
+        key: "FEATURE_CLIENT_PORTAL",
+        name: "Customer Consent & Privacy Self-Service",
+        isEnabled: true,
+        rolloutPercentage: 100,
+        targetRoles: ["customer"],
+        description: "Empowers clients to review active consents and submit data rectification or erasure requests.",
+        updatedAt: now.toISOString(),
+      },
+    ],
+    configurationVersions: [
+      {
+        id: 1,
+        versionNumber: "v1.0.0",
+        authorEmail: "system@innovistafabriconix.lk",
+        changeSummary: "Baseline enterprise architecture deployment with Stage A foundation modules active.",
+        snapshot: { businessModelsCount: DEFAULT_BUSINESS_MODELS.length, approvalRulesCount: DEFAULT_APPROVAL_RULES.length },
+        status: "ACTIVE",
+        createdAt: now.toISOString(),
+      },
+    ],
+    vaultDocuments: [
+      {
+        id: 1,
+        documentNumber: "DOC-2026-0001",
+        title: "Lotus Tower Facade - Section CAD Technical Submittal",
+        documentCategory: "DESIGN_DRAWING",
+        visibility: "PRIVATE_ADMIN",
+        fileUrl: "/public/assets/reference/reference_villa_main.jpg",
+        storageKey: "vault/cad/lotus-tower-facade-rev3.pdf",
+        originalFilename: "Lotus_Tower_Section_Detail_Rev3.pdf",
+        mimeType: "application/pdf",
+        fileSizeBytes: 4829100,
+        checksumSha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        uploadedByUserId: 1,
+        relatedEntityType: "PROJECT",
+        relatedEntityId: "1",
+        tags: ["CAD", "Curtain Wall", "Alloy 6063-T6", "Approved Submittal"],
+        createdAt: new Date(Date.now() - 86400_000 * 3).toISOString(),
+      },
+      {
+        id: 2,
+        documentNumber: "DOC-2026-0002",
+        title: "10-Year Anodizing & Glazing Warranty Certificate - Model #W-400",
+        documentCategory: "WARRANTY_DOCUMENT",
+        visibility: "PRIVATE_CUSTOMER",
+        fileUrl: "/public/assets/products/window.jpg",
+        storageKey: "vault/warranties/cert-w400-2026.pdf",
+        originalFilename: "Innovista_Glazing_Warranty_Cert.pdf",
+        mimeType: "application/pdf",
+        fileSizeBytes: 1240000,
+        checksumSha256: "a1b2c3d4e5f67890123456789abcdef0123456789abcdef0123456789abcdef0",
+        uploadedByUserId: 1,
+        relatedEntityType: "WARRANTY",
+        relatedEntityId: "1",
+        tags: ["Warranty", "Glazing", "Certificate"],
+        createdAt: new Date(Date.now() - 86400_000 * 2).toISOString(),
+      },
+      {
+        id: 3,
+        documentNumber: "DOC-2026-0003",
+        title: "Official Pro-Forma Tax Invoice #INV-2026-1002",
+        documentCategory: "CUSTOMER_INVOICE",
+        visibility: "PRIVATE_CUSTOMER",
+        fileUrl: "/public/assets/products/hero-showroom.jpg",
+        storageKey: "vault/invoices/inv-2026-1002.pdf",
+        originalFilename: "Tax_Invoice_1002.pdf",
+        mimeType: "application/pdf",
+        fileSizeBytes: 890000,
+        checksumSha256: "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9",
+        uploadedByUserId: 1,
+        relatedEntityType: "ORDER",
+        relatedEntityId: "1002",
+        tags: ["Tax Invoice", "Paid In Full"],
+        createdAt: new Date(Date.now() - 86400_000).toISOString(),
+      },
+    ],
+    securityIncidents: [
+      {
+        id: 1,
+        incidentNumber: "INC-2026-0001",
+        title: "SQL Injection Probe Blocked on Query String",
+        severity: "HIGH",
+        incidentType: "WAF_BLOCKED_ATTACK",
+        status: "MITIGATED",
+        description: "WAF rule 'SQLi-Pattern-UNION-SELECT' blocked a malicious automated scanner probing /api/products?cat=' UNION SELECT.",
+        attackerIp: "198.51.100.44",
+        userAgent: "sqlmap/1.7.2#stable",
+        affectedResources: ["/api/products"],
+        assignedToEmail: "security@innovistafabriconix.lk",
+        resolutionNotes: "IP placed in temporary blocklist bucket for 24 hours. No data exposed.",
+        createdAt: new Date(Date.now() - 14400_000).toISOString(),
+        resolvedAt: new Date(Date.now() - 13800_000).toISOString(),
+      },
+      {
+        id: 2,
+        incidentNumber: "INC-2026-0002",
+        title: "DDoS Burst Connection Spike Mitigated",
+        severity: "MEDIUM",
+        incidentType: "DDoS_BURST",
+        status: "RESOLVED",
+        description: "Adaptive rate-limiter throttled 120 rapid inquiries from a single subnet within 10 seconds.",
+        attackerIp: "203.0.113.89",
+        userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) headless",
+        affectedResources: ["/api/contact/submit"],
+        assignedToEmail: "security@innovistafabriconix.lk",
+        resolutionNotes: "Rate limit triggered HTTP 429 response. Shield verified genuine traffic unaffected.",
+        createdAt: new Date(Date.now() - 7200_000).toISOString(),
+        resolvedAt: new Date(Date.now() - 6900_000).toISOString(),
+      },
+    ],
     users: [
       {
         id: 1,

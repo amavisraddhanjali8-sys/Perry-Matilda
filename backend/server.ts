@@ -273,10 +273,7 @@ import {
 } from "./db/repositories.ts";
 import {
   calculateCheckoutOrder,
-  formatCurrencyUsd,
-  DEFAULT_CUSTOMIZATION_OPTIONS,
   type BusinessTier,
-  type CustomizationOption,
   type SelectedCustomization,
 } from "../shared/commercePlatformHelpers.ts";
 import {
@@ -304,6 +301,8 @@ import {
   verifyTotpCode,
 } from "./utils/securityHelpers.ts";
 import { validateProjectImageInput } from "../shared/projectValidation.ts";
+import { enterpriseSecurityHeaders, wafAndDdosProtection } from "./middleware/wafSecurity.ts";
+import { v1Router } from "./routes/v1FoundationRoutes.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -334,17 +333,20 @@ const HOST = parseCliFlag("--host") || process.env.HOST || "0.0.0.0";
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
 
-// Security hardening headers (allow AI Studio preview iframe controlled by upstream CSP frame-ancestors)
-app.use((_req: Request, res: Response, next: NextFunction) => {
-  res.setHeader("X-Content-Type-Options", "nosniff");
-  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
-  next();
-});
+// Enterprise security headers and WAF inspection
+app.use(enterpriseSecurityHeaders);
+app.use(cors({
+  origin: true,
+  credentials: true,
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "X-Step-Token"],
+}));
+app.use(express.json({ limit: "25mb" }));
+app.use(express.urlencoded({ extended: true, limit: "25mb" }));
+app.use(wafAndDdosProtection);
 
-app.use(cors());
-app.use(express.json({ limit: "50mb" }));
-app.use(express.urlencoded({ extended: true, limit: "50mb" }));
+// Mount Enterprise Foundation v1 Routes (Phases 001-010 & 3.5/3.6)
+app.use("/api/v1", v1Router);
 
 // Sliding-window rate limiter for auth & security endpoints
 const rateLimitBuckets = new Map<string, number[]>();
@@ -3540,7 +3542,6 @@ app.post("/api/commerce/checkout", publicSubmissionRateLimiter, optionalAuth, as
       clientName,
       clientEmail,
       clientPhone,
-      company,
       items,
       paymentPlan = "FULL",
       paymentMethod = "BANK_TRANSFER",

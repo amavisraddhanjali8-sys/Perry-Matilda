@@ -79,6 +79,36 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     matchPaths: ["/ChatbotAdmin"],
   },
   {
+    key: "approvals",
+    label: "Approvals",
+    path: "/AdminApprovals",
+    matchPaths: ["/AdminApprovals"],
+  },
+  {
+    key: "governance",
+    label: "Governance",
+    path: "/AdminGovernance",
+    matchPaths: ["/AdminGovernance"],
+  },
+  {
+    key: "vault",
+    label: "Vault",
+    path: "/AdminVault",
+    matchPaths: ["/AdminVault"],
+  },
+  {
+    key: "privacy",
+    label: "Privacy",
+    path: "/AdminPrivacy",
+    matchPaths: ["/AdminPrivacy"],
+  },
+  {
+    key: "inspection",
+    label: "Inspection",
+    path: "/AdminInspection",
+    matchPaths: ["/AdminInspection"],
+  },
+  {
     key: "security",
     label: "Security",
     path: "/AdminSecurity",
@@ -205,6 +235,41 @@ export function getAdminBreadcrumb(pathname: string): AdminBreadcrumbMeta {
         parent: "Chatbot",
         current: "Chatbot",
         title: "Chatbot",
+        subtitle: "",
+      };
+    case "/adminapprovals":
+      return {
+        parent: "Approvals",
+        current: "Approvals",
+        title: "Approvals",
+        subtitle: "",
+      };
+    case "/admingovernance":
+      return {
+        parent: "Governance",
+        current: "Governance",
+        title: "Governance",
+        subtitle: "",
+      };
+    case "/adminvault":
+      return {
+        parent: "Vault",
+        current: "Vault",
+        title: "Vault",
+        subtitle: "",
+      };
+    case "/adminprivacy":
+      return {
+        parent: "Privacy",
+        current: "Privacy",
+        title: "Privacy",
+        subtitle: "",
+      };
+    case "/admininspection":
+      return {
+        parent: "Inspection",
+        current: "Inspection",
+        title: "Inspection",
         subtitle: "",
       };
     case "/adminsecurity":

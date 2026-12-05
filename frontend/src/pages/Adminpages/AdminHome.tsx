@@ -16,6 +16,10 @@ import {
   FiSliders,
   FiStar,
   FiUsers,
+  FiCheckCircle,
+  FiArchive,
+  FiLock,
+  FiCpu,
 } from "react-icons/fi";
 import AxiosConfig from "../../Context/AxiosConfig";
 import { useSiteSettings } from "../../Context/SiteSettingsContext";
@@ -285,6 +289,85 @@ function AdminHome({ defaultMode = "team" }: AdminHomeProps) {
             </div>
           </button>
         ))}
+      </div>
+
+      {/* Enterprise Operational Controls & Foundation Deck (Phases 001-010 & 3.5/3.6) */}
+      <div className="mb-6 p-4 rounded-2xl bg-gradient-to-r from-slate-900 to-[#1b4353] text-white shadow-xs">
+        <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
+          <div>
+            <span className="text-[11px] font-mono tracking-wider text-teal-300 uppercase font-bold">
+              Stage A — System Foundation & Governance
+            </span>
+            <h3 className="text-sm font-bold text-white mt-0.5">
+              Enterprise Control Engines & Four-Eyes Approvals
+            </h3>
+          </div>
+          <span className="text-[11px] px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-300 border border-teal-400/30 font-medium">
+            10 Phases Active
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          <button
+            type="button"
+            onClick={() => navigate("/AdminApprovals")}
+            className="p-3 rounded-xl bg-white/10 hover:bg-white/15 transition-all text-left border border-white/10 cursor-pointer group"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-amber-300">Approvals</span>
+              <FiCheckCircle className="w-4 h-4 text-amber-300 group-hover:scale-110 transition-transform" />
+            </div>
+            <p className="text-[11px] text-slate-300 mt-1">Secondary review</p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate("/AdminGovernance")}
+            className="p-3 rounded-xl bg-white/10 hover:bg-white/15 transition-all text-left border border-white/10 cursor-pointer group"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-teal-300">Biz Engine</span>
+              <FiSliders className="w-4 h-4 text-teal-300 group-hover:scale-110 transition-transform" />
+            </div>
+            <p className="text-[11px] text-slate-300 mt-1">Models & flags</p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate("/AdminVault")}
+            className="p-3 rounded-xl bg-white/10 hover:bg-white/15 transition-all text-left border border-white/10 cursor-pointer group"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-sky-300">Doc Vault</span>
+              <FiArchive className="w-4 h-4 text-sky-300 group-hover:scale-110 transition-transform" />
+            </div>
+            <p className="text-[11px] text-slate-300 mt-1">CAD & warranties</p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate("/AdminPrivacy")}
+            className="p-3 rounded-xl bg-white/10 hover:bg-white/15 transition-all text-left border border-white/10 cursor-pointer group"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-emerald-300">Privacy</span>
+              <FiLock className="w-4 h-4 text-emerald-300 group-hover:scale-110 transition-transform" />
+            </div>
+            <p className="text-[11px] text-slate-300 mt-1">GDPR & consent</p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate("/AdminInspection")}
+            className="p-3 rounded-xl bg-white/10 hover:bg-white/15 transition-all text-left border border-white/10 cursor-pointer group col-span-2 sm:col-span-1"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-purple-300">Inspection</span>
+              <FiCpu className="w-4 h-4 text-purple-300 group-hover:scale-110 transition-transform" />
+            </div>
+            <p className="text-[11px] text-slate-300 mt-1">Architecture & risks</p>
+          </button>
+        </div>
       </div>
 
       {/* Workspace Toolbar */}

@@ -1,10 +1,8 @@
-import React, { useState, useEffect } from "react";
 import {
   FiX,
   FiSliders,
   FiCheck,
   FiShoppingBag,
-  FiInfo,
   FiMaximize2,
   FiLayers,
   FiShield,
@@ -31,7 +29,6 @@ export default function FurnishCustomizerModal({
   const [optionGroups, setOptionGroups] = useState<CustomizationOptionGroup[]>(
     DEFAULT_CUSTOMIZATION_OPTIONS
   );
-  const [loading, setLoading] = useState(false);
 
   // Selected customization state
   const [selectedFinish, setSelectedFinish] = useState(
@@ -55,7 +52,6 @@ export default function FurnishCustomizerModal({
     let isMounted = true;
     async function fetchOptions() {
       try {
-        setLoading(true);
         const res = await fetch("/api/customization/options");
         if (res.ok) {
           const data = await res.json();
@@ -73,8 +69,6 @@ export default function FurnishCustomizerModal({
         }
       } catch {
         // Fallback already pre-set
-      } finally {
-        if (isMounted) setLoading(false);
       }
     }
     fetchOptions();

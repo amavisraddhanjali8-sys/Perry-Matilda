@@ -18,6 +18,10 @@ import {
   FiShoppingBag,
   FiSliders,
   FiUsers,
+  FiCheckCircle,
+  FiCpu,
+  FiArchive,
+  FiLock,
 } from "react-icons/fi";
 import AxiosConfig from "../Context/AxiosConfig";
 import { useAuth } from "../Context/AuthContext";
@@ -108,6 +112,11 @@ const NAV_ICONS: Record<string, React.ReactNode> = {
   portals: <FiExternalLink className="text-[13px]" />,
   blogs: <FiBookOpen className="text-[13px]" />,
   chatbot: <FiMessageCircle className="text-[13px]" />,
+  approvals: <FiCheckCircle className="text-[13px]" />,
+  governance: <FiSliders className="text-[13px]" />,
+  vault: <FiArchive className="text-[13px]" />,
+  privacy: <FiLock className="text-[13px]" />,
+  inspection: <FiCpu className="text-[13px]" />,
   security: <FiShield className="text-[13px]" />,
 };
 

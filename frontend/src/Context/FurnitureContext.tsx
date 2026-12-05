@@ -36,6 +36,7 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     } catch {
       return ["irul-chair"];
     }
+  });
 
   const [active360Product, setActive360Product] = useState<FurnitureProduct | null>(null);
   const [activeCustomizerProduct, setActiveCustomizerProduct] = useState<FurnitureProduct | null>(null);

@@ -49,9 +49,14 @@ const EditVisionMission = lazy(() => import("../pages/Adminpages/EditVisionMissi
 const BlogsAdmin = lazy(() => import("../pages/Adminpages/BlogsAdmin"));
 const ProfileLogin = lazy(() => import("../pages/ProfileLogin"));
 const UserProfile = lazy(() => import("../pages/UserProfile"));
-const NotFound = lazy(() => import("../pages/NotFound"));
 const ChatbotAdmin = lazy(() => import("../pages/Adminpages/ChatbotAdmin"));
 const AdminSecurityAudit = lazy(() => import("../pages/Adminpages/AdminSecurityAudit"));
+const AdminApprovals = lazy(() => import("../pages/Adminpages/AdminApprovals"));
+const AdminGovernance = lazy(() => import("../pages/Adminpages/AdminGovernance"));
+const AdminVault = lazy(() => import("../pages/Adminpages/AdminVault"));
+const AdminPrivacy = lazy(() => import("../pages/Adminpages/AdminPrivacy"));
+const AdminInspection = lazy(() => import("../pages/Adminpages/AdminInspection"));
+const NotFound = lazy(() => import("../pages/NotFound"));
 
 function RouteFallback() {
   return (
@@ -138,6 +143,11 @@ function MainContent() {
                 <Route path="/EditVisionMission" element={<RequireAdminRoute><EditVisionMission /></RequireAdminRoute>} />
                 <Route path="/BlogsAdmin" element={<RequireAdminRoute><BlogsAdmin /></RequireAdminRoute>} />
                 <Route path="/ChatbotAdmin" element={<RequireAdminRoute><ChatbotAdmin /></RequireAdminRoute>} />
+                <Route path="/AdminApprovals" element={<RequireAdminRoute><AdminApprovals /></RequireAdminRoute>} />
+                <Route path="/AdminGovernance" element={<RequireAdminRoute><AdminGovernance /></RequireAdminRoute>} />
+                <Route path="/AdminVault" element={<RequireAdminRoute><AdminVault /></RequireAdminRoute>} />
+                <Route path="/AdminPrivacy" element={<RequireAdminRoute><AdminPrivacy /></RequireAdminRoute>} />
+                <Route path="/AdminInspection" element={<RequireAdminRoute><AdminInspection /></RequireAdminRoute>} />
                 <Route path="/AdminSecurity" element={<RequireAdminRoute><AdminSecurityAudit /></RequireAdminRoute>} />
                 <Route path="*" element={<NotFound />} />
               </Routes>

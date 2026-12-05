@@ -1838,6 +1838,291 @@ export const chatbotConfigHistoryRelations = relations(chatbotConfigHistory, ({ 
 }));
 
 // ============================================================================
+// ENTERPRISE FOUNDATION SCHEMAS (Phases 002-010 & Sections 3.5, 3.6)
+// ============================================================================
+
+export const businessModels = pgTable("business_models", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  name: text("name").notNull(),
+  category: text("category").notNull(),
+  isActive: boolean("is_active").notNull().default(true),
+  description: text("description").notNull(),
+  minOrderValue: numeric("min_order_value", { precision: 12, scale: 2 }).notNull().default("0.00"),
+  depositPercentDefault: integer("deposit_percent_default").notNull().default(100),
+  allowedPaymentPlans: jsonb("allowed_payment_plans").$type<string[]>().notNull().default([]),
+  discountTierMax: integer("discount_tier_max").notNull().default(0),
+  requiresSecondaryApproval: boolean("requires_secondary_approval").notNull().default(false),
+  approvalThreshold: numeric("approval_threshold", { precision: 12, scale: 2 }).notNull().default("0.00"),
+  configuration: jsonb("configuration").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const businessRules = pgTable("business_rules", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  name: text("name").notNull(),
+  ruleType: text("rule_type").notNull(),
+  parameters: jsonb("parameters").$type<Record<string, unknown>>().notNull().default({}),
+  isActive: boolean("is_active").notNull().default(true),
+  priority: integer("priority").notNull().default(0),
+  description: text("description").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const systemSettings = pgTable("system_settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").notNull(),
+  category: text("category").notNull().default("SECURITY"),
+  isPublic: boolean("is_public").notNull().default(false),
+  description: text("description").notNull().default(""),
+  updatedByUserId: integer("updated_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const featureFlags = pgTable("feature_flags", {
+  key: text("key").primaryKey(),
+  name: text("name").notNull(),
+  isEnabled: boolean("is_enabled").notNull().default(false),
+  rolloutPercentage: integer("rollout_percentage").notNull().default(100),
+  targetRoles: jsonb("target_roles").$type<string[]>().notNull().default([]),
+  description: text("description").notNull().default(""),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const configurationVersions = pgTable("configuration_versions", {
+  id: serial("id").primaryKey(),
+  versionNumber: text("version_number").notNull().unique(),
+  authorUserId: integer("author_user_id").references(() => users.id, { onDelete: "set null" }),
+  authorEmail: text("author_email").notNull().default("system"),
+  changeSummary: text("change_summary").notNull(),
+  snapshot: jsonb("snapshot").$type<Record<string, unknown>>().notNull().default({}),
+  status: text("status").notNull().default("ACTIVE"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const approvalRules = pgTable("approval_rules", {
+  id: serial("id").primaryKey(),
+  actionType: text("action_type").notNull().unique(),
+  title: text("title").notNull(),
+  thresholdAmount: numeric("threshold_amount", { precision: 12, scale: 2 }).notNull().default("0.00"),
+  requiredApproverRoles: jsonb("required_approver_roles").$type<string[]>().notNull().default([]),
+  minApproverLevel: integer("min_approver_level").notNull().default(2),
+  autoExpireHours: integer("auto_expire_hours").notNull().default(48),
+  isActive: boolean("is_active").notNull().default(true),
+  description: text("description").notNull().default(""),
+});
+
+export const approvalRequests = pgTable("approval_requests", {
+  id: serial("id").primaryKey(),
+  requestNumber: text("request_number").notNull().unique(),
+  actionType: text("action_type").notNull(),
+  title: text("title").notNull(),
+  requestedByUserId: integer("requested_by_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  requestedByEmail: text("requested_by_email").notNull(),
+  status: text("status").notNull().default("PENDING_APPROVAL"),
+  thresholdAmount: numeric("threshold_amount", { precision: 12, scale: 2 }).notNull().default("0.00"),
+  payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
+  businessReason: text("business_reason").notNull().default(""),
+  targetEntityId: text("target_entity_id").notNull().default(""),
+  targetEntityType: text("target_entity_type").notNull().default(""),
+  approvedByUserId: integer("approved_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  approvedByEmail: text("approved_by_email"),
+  approvalComment: text("approval_comment"),
+  rejectionReason: text("rejection_reason"),
+  decisionAt: timestamp("decision_at", { withTimezone: true }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("idx_approval_req_status").on(table.status),
+  index("idx_approval_req_action").on(table.actionType),
+]);
+
+export const roles = pgTable("roles", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+  isSystem: boolean("is_system").notNull().default(false),
+  priority: integer("priority").notNull().default(10),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const permissions = pgTable("permissions", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  module: text("module").notNull(),
+  verb: text("verb").notNull(),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+});
+
+export const rolePermissions = pgTable("role_permissions", {
+  id: serial("id").primaryKey(),
+  roleId: integer("role_id").notNull().references(() => roles.id, { onDelete: "cascade" }),
+  permissionId: integer("permission_id").notNull().references(() => permissions.id, { onDelete: "cascade" }),
+});
+
+export const userRoles = pgTable("user_roles", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  roleId: integer("role_id").notNull().references(() => roles.id, { onDelete: "cascade" }),
+  assignedByUserId: integer("assigned_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  assignedAt: timestamp("assigned_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const customerConsents = pgTable("customer_consents", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  userEmail: text("user_email").notNull(),
+  consentType: text("consent_type").notNull(),
+  isGranted: boolean("is_granted").notNull().default(true),
+  versionNumber: text("version_number").notNull().default("1.0"),
+  ipAddress: text("ip_address").notNull().default(""),
+  userAgent: text("user_agent").notNull().default(""),
+  grantedAt: timestamp("granted_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const privacyRequests = pgTable("privacy_requests", {
+  id: serial("id").primaryKey(),
+  requestNumber: text("request_number").notNull().unique(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  userEmail: text("user_email").notNull(),
+  requestType: text("request_type").notNull(),
+  status: text("status").notNull().default("PENDING"),
+  reason: text("reason").default(""),
+  requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  responseNotes: text("response_notes").default(""),
+  downloadToken: text("download_token"),
+});
+
+export const communicationPreferences = pgTable("communication_preferences", {
+  userId: integer("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  emailMarketing: boolean("email_marketing").notNull().default(true),
+  smsMarketing: boolean("sms_marketing").notNull().default(false),
+  whatsappUpdates: boolean("whatsapp_updates").notNull().default(true),
+  orderUpdatesOnly: boolean("order_updates_only").notNull().default(false),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const vaultDocuments = pgTable("vault_documents", {
+  id: serial("id").primaryKey(),
+  documentNumber: text("document_number").notNull().unique(),
+  title: text("title").notNull(),
+  documentCategory: text("document_category").notNull(),
+  visibility: text("visibility").notNull().default("PUBLIC"),
+  fileUrl: text("file_url").notNull(),
+  storageKey: text("storage_key").notNull().default(""),
+  originalFilename: text("original_filename").notNull(),
+  mimeType: text("mime_type").notNull().default("application/octet-stream"),
+  fileSizeBytes: integer("file_size_bytes").notNull().default(0),
+  checksumSha256: text("checksum_sha256").notNull().default(""),
+  uploadedByUserId: integer("uploaded_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  relatedEntityType: text("related_entity_type").default(""),
+  relatedEntityId: text("related_entity_id").default(""),
+  tags: jsonb("tags").$type<string[]>().notNull().default([]),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const securityIncidents = pgTable("security_incidents", {
+  id: serial("id").primaryKey(),
+  incidentNumber: text("incident_number").notNull().unique(),
+  title: text("title").notNull(),
+  severity: text("severity").notNull().default("MEDIUM"),
+  incidentType: text("incident_type").notNull(),
+  status: text("status").notNull().default("OPEN"),
+  description: text("description").notNull(),
+  attackerIp: text("attacker_ip").notNull().default(""),
+  userAgent: text("user_agent").notNull().default(""),
+  affectedResources: jsonb("affected_resources").$type<string[]>().notNull().default([]),
+  assignedToEmail: text("assigned_to_email").default(""),
+  resolutionNotes: text("resolution_notes").default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+});
+
+export const refunds = pgTable("refunds", {
+  id: serial("id").primaryKey(),
+  refundNumber: text("refund_number").notNull().unique(),
+  orderId: integer("order_id").notNull(),
+  amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+  currency: text("currency").notNull().default("USD"),
+  reason: text("reason").notNull(),
+  status: text("status").notNull().default("PENDING_APPROVAL"),
+  requestedByUserId: integer("requested_by_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  approvedByUserId: integer("approved_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  approvalRequestId: integer("approval_request_id").references(() => approvalRequests.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const supplierBankAccounts = pgTable("supplier_bank_accounts", {
+  id: serial("id").primaryKey(),
+  supplierId: integer("supplier_id").notNull().references(() => suppliers.id, { onDelete: "cascade" }),
+  bankName: text("bank_name").notNull(),
+  accountName: text("account_name").notNull(),
+  accountNumberMasked: text("account_number_masked").notNull(),
+  accountNumberEncrypted: text("account_number_encrypted").notNull(),
+  routingNumber: text("routing_number").default(""),
+  swiftCode: text("swift_code").default(""),
+  status: text("status").notNull().default("PENDING_APPROVAL"),
+  requestedByUserId: integer("requested_by_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  approvedByUserId: integer("approved_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  approvalRequestId: integer("approval_request_id").references(() => approvalRequests.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const inventoryWriteOffs = pgTable("inventory_write_offs", {
+  id: serial("id").primaryKey(),
+  writeOffNumber: text("write_off_number").notNull().unique(),
+  sku: text("sku").notNull(),
+  itemName: text("item_name").notNull(),
+  quantity: integer("quantity").notNull(),
+  estimatedValue: numeric("estimated_value", { precision: 12, scale: 2 }).notNull(),
+  reason: text("reason").notNull(),
+  status: text("status").notNull().default("PENDING_APPROVAL"),
+  requestedByUserId: integer("requested_by_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  approvedByUserId: integer("approved_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  approvalRequestId: integer("approval_request_id").references(() => approvalRequests.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const warrantyExceptions = pgTable("warranty_exceptions", {
+  id: serial("id").primaryKey(),
+  exceptionNumber: text("exception_number").notNull().unique(),
+  warrantyId: integer("warranty_id").notNull(),
+  customerName: text("customer_name").notNull(),
+  reason: text("reason").notNull(),
+  overrideCoverage: text("override_coverage").notNull(),
+  estimatedCost: numeric("estimated_cost", { precision: 12, scale: 2 }).notNull().default("0.00"),
+  status: text("status").notNull().default("PENDING_APPROVAL"),
+  requestedByUserId: integer("requested_by_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  approvedByUserId: integer("approved_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  approvalRequestId: integer("approval_request_id").references(() => approvalRequests.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const financialRecordCorrections = pgTable("financial_record_corrections", {
+  id: serial("id").primaryKey(),
+  correctionNumber: text("correction_number").notNull().unique(),
+  referenceType: text("reference_type").notNull(),
+  referenceId: text("reference_id").notNull(),
+  originalAmount: numeric("original_amount", { precision: 12, scale: 2 }).notNull(),
+  correctedAmount: numeric("corrected_amount", { precision: 12, scale: 2 }).notNull(),
+  reason: text("reason").notNull(),
+  status: text("status").notNull().default("PENDING_APPROVAL"),
+  requestedByUserId: integer("requested_by_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  approvedByUserId: integer("approved_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  approvalRequestId: integer("approval_request_id").references(() => approvalRequests.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ============================================================================
 // EXPORTED TYPES
 // ============================================================================
 export type UserRow = typeof users.$inferSelect;
@@ -1868,3 +2153,18 @@ export type ChatbotLeadRow = typeof chatbotLeads.$inferSelect;
 export type ChatbotAiCacheRow = typeof chatbotAiCache.$inferSelect;
 export type ChatbotAiUsageRow = typeof chatbotAiUsage.$inferSelect;
 export type ChatbotConfigHistoryRow = typeof chatbotConfigHistory.$inferSelect;
+export type BusinessModelRow = typeof businessModels.$inferSelect;
+export type ApprovalRuleRow = typeof approvalRules.$inferSelect;
+export type ApprovalRequestRow = typeof approvalRequests.$inferSelect;
+export type RoleRow = typeof roles.$inferSelect;
+export type PermissionRow = typeof permissions.$inferSelect;
+export type CustomerConsentRow = typeof customerConsents.$inferSelect;
+export type PrivacyRequestRow = typeof privacyRequests.$inferSelect;
+export type VaultDocumentRow = typeof vaultDocuments.$inferSelect;
+export type SecurityIncidentRow = typeof securityIncidents.$inferSelect;
+export type RefundRow = typeof refunds.$inferSelect;
+export type SupplierBankAccountRow = typeof supplierBankAccounts.$inferSelect;
+export type InventoryWriteOffRow = typeof inventoryWriteOffs.$inferSelect;
+export type WarrantyExceptionRow = typeof warrantyExceptions.$inferSelect;
+export type FinancialRecordCorrectionRow = typeof financialRecordCorrections.$inferSelect;
+
