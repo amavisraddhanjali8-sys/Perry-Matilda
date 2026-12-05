@@ -246,7 +246,39 @@ import {
   upsertBlogPostRecord,
   upsertChatbotFaqRecord,
   upsertMonthlyTemplateRecord,
+  listSuppliers,
+  createSupplier,
+  updateSupplier,
+  deleteSupplier,
+  listPurchaseOrders,
+  createPurchaseOrder,
+  updatePurchaseOrderStatus,
+  listPaymentTransactions,
+  createPaymentTransaction,
+  verifyPaymentTransaction,
+  listInteriorShowcases,
+  getInteriorShowcaseBySlug,
+  listCustomizationOptions,
+  listTradeApplications,
+  createTradeApplication,
+  reviewTradeApplication,
+  listCrmCases,
+  createCrmCase,
+  addCrmCaseMessage,
+  listServiceTickets,
+  createServiceTicket,
+  updateServiceTicket,
+  listWarranties,
+  createWarranty,
 } from "./db/repositories.ts";
+import {
+  calculateCheckoutOrder,
+  formatCurrencyUsd,
+  DEFAULT_CUSTOMIZATION_OPTIONS,
+  type BusinessTier,
+  type CustomizationOption,
+  type SelectedCustomization,
+} from "../shared/commercePlatformHelpers.ts";
 import {
   DEFAULT_ADMIN_SECRET_KEY,
   buildAuditLogsCsv,
@@ -3468,6 +3500,637 @@ app.put("/order/ChangeStates", requireAdminOrStaff, async (req: AuthRequest, res
       details: `Order ${OrderID} updated to ${Order_Status}.`,
     });
     return res.json({ message: "Order status updated", order: updated });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+// ============================================================================
+// COMMERCE, PRODUCT CUSTOMIZATION & ADVANCE PAYMENT ROUTES
+// ============================================================================
+
+// Live Server-Side Pricing & Advance Milestone Calculation
+app.post("/api/commerce/calculate", async (req: Request, res: Response) => {
+  try {
+    const { items, customerBusinessTier, tradeDiscountPercent, paymentPlan, whiteGloveInstallation } = req.body || {};
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ message: "At least one item is required for order calculation." });
+    }
+    const customOpts = await listCustomizationOptions();
+    const result = calculateCheckoutOrder(
+      {
+        items,
+        customerBusinessTier,
+        tradeDiscountPercent,
+        paymentPlan: paymentPlan || "FULL",
+        whiteGloveInstallation: Boolean(whiteGloveInstallation),
+      },
+      customOpts
+    );
+    return res.json({ data: result });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+// Production-Grade Order Placement with Advance Deposit & Multi-Tier Support
+app.post("/api/commerce/checkout", publicSubmissionRateLimiter, optionalAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    const {
+      clientName,
+      clientEmail,
+      clientPhone,
+      company,
+      items,
+      paymentPlan = "FULL",
+      paymentMethod = "BANK_TRANSFER",
+      whiteGloveInstallation = false,
+      shippingAddress = {},
+      notes = "",
+      referenceNumber = "",
+    } = req.body || {};
+
+    if (!clientName || !clientEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmail)) {
+      return res.status(400).json({ message: "Valid client name and email address are required." });
+    }
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ message: "At least one product item is required to checkout." });
+    }
+
+    // Retrieve user trade profile if logged in
+    let businessTier: BusinessTier = "REGULAR";
+    let tradeDiscount = 0;
+    if (req.user?.userId) {
+      const u = await findUserById(req.user.userId);
+      if (u) {
+        businessTier = (u.businessTier as BusinessTier) || "REGULAR";
+        tradeDiscount = u.tradeDiscountPercent || 0;
+      }
+    }
+
+    const customOpts = await listCustomizationOptions();
+    const calc = calculateCheckoutOrder(
+      {
+        items,
+        customerBusinessTier: businessTier,
+        tradeDiscountPercent: tradeDiscount,
+        paymentPlan,
+        whiteGloveInstallation,
+      },
+      customOpts
+    );
+
+    const isCard = paymentMethod === "CARD_ONLINE";
+    const paymentStatus = isCard
+      ? calc.depositPercent === 100
+        ? "PAID_IN_FULL"
+        : "DEPOSIT_PAID"
+      : "PENDING";
+
+    const orderDesigns = items.map((it: {
+      productId?: string;
+      productName: string;
+      image?: string;
+      selectedColor?: string;
+      quantity?: number;
+      basePrice?: number;
+      customization?: SelectedCustomization;
+    }) => ({
+      Design_Name: it.productName,
+      Design_Image: it.image || "/assets/furnish/furnish_irul_chair_1796498690100.jpg",
+      Color: it.selectedColor || "Default",
+      Quantity: it.quantity || 1,
+      UnitPrice: it.basePrice || 0,
+      Subtotal: (it.basePrice || 0) * (it.quantity || 1),
+      Customization: it.customization || {},
+    }));
+
+    const createdOrder = await createOrderRecord({
+      Order_Status: paymentStatus === "PAID_IN_FULL" ? "VIEWORDER" : "PENDING",
+      Client_Name: clientName,
+      Client_Email: clientEmail,
+      Client_Number: clientPhone || "",
+      Inquiry_Type: "Direct Order",
+      Subject: `Order for ${items.length} items (${paymentPlan})`,
+      Notes: notes || "",
+      Source: "furnish_storefront",
+      currency: "USD",
+      totalAmount: calc.totalOrderAmount,
+      paymentType: paymentPlan === "ADVANCE_30" || paymentPlan === "ADVANCE_50" ? "MILESTONE_ADVANCE" : paymentPlan === "TRADE_NET30" ? "TRADE_CREDIT" : "FULL",
+      depositPercent: calc.depositPercent,
+      depositAmount: calc.depositRequired,
+      balanceDue: isCard ? calc.balanceRemaining : calc.totalOrderAmount,
+      paymentStatus,
+      paymentMethod,
+      tradeDiscountPercent: calc.tradeDiscountPercent,
+      tradeDiscountAmount: calc.tradeDiscountAmount,
+      installationRequired: Boolean(whiteGloveInstallation),
+      shippingAddress,
+      Designs: orderDesigns,
+    });
+
+    // Create payment transaction record
+    const txn = await createPaymentTransaction({
+      orderId: Number(createdOrder.OrderID.replace(/\D/g, "") || Date.now() % 100000),
+      amount: isCard ? calc.depositRequired : 0,
+      currency: "USD",
+      paymentType: calc.depositPercent < 100 ? "ADVANCE_DEPOSIT" : "FULL_PAYMENT",
+      paymentMethod,
+      referenceNumber: referenceNumber || `REF-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+      metadata: {
+        paymentPlan,
+        depositPercent: calc.depositPercent,
+        depositRequired: calc.depositRequired,
+        balanceRemaining: calc.balanceRemaining,
+        shippingAddress,
+      },
+      verifiedByAdminId: isCard ? 1 : null,
+    });
+
+    // Register active warranty certificates for ordered items
+    const generatedWarranties = [];
+    if (req.user?.userId) {
+      for (const item of items) {
+        const w = await createWarranty({
+          orderId: Number(createdOrder.OrderID.replace(/\D/g, "") || 1),
+          customerUserId: req.user.userId,
+          productId: item.productId || "furn-item",
+          productName: item.productName || "Architectural Furniture Piece",
+          durationMonths: 36,
+          coverageTerms: "3-Year Architectural Quality & Frame Structural Warranty.",
+        });
+        generatedWarranties.push(w);
+      }
+    }
+
+    await recordAuditEvent(req, {
+      targetIdentifier: clientEmail,
+      action: "COMMERCE_ORDER_CHECKOUT",
+      category: "COMMERCE",
+      status: "SUCCESS",
+      severity: "INFO",
+      details: `Order ${createdOrder.OrderID} placed. Total: $${calc.totalOrderAmount}, Deposit: $${calc.depositRequired} (${paymentPlan}).`,
+      metadata: {
+        orderCode: createdOrder.OrderID,
+        calculation: calc,
+        paymentStatus,
+      },
+    });
+
+    return res.status(201).json({
+      message: "Order placed successfully!",
+      order: createdOrder,
+      transaction: txn,
+      calculation: calc,
+      warranties: generatedWarranties,
+    });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+// Submit Advance / Balance Payment
+app.post("/api/commerce/payments/submit", optionalAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    const { orderId, amount, paymentType, paymentMethod, referenceNumber } = req.body || {};
+    if (!orderId || !amount || Number(amount) <= 0) {
+      return res.status(400).json({ message: "Valid order ID and positive payment amount are required." });
+    }
+    const txn = await createPaymentTransaction({
+      orderId: Number(orderId),
+      amount: Number(amount),
+      currency: "USD",
+      paymentType: paymentType || "ADVANCE_DEPOSIT",
+      paymentMethod: paymentMethod || "BANK_TRANSFER",
+      referenceNumber: referenceNumber || `REF-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+      metadata: { submittedBy: req.user?.email || "guest" },
+    });
+    await recordAuditEvent(req, {
+      targetIdentifier: String(orderId),
+      action: "PAYMENT_TRANSACTION_SUBMITTED",
+      category: "COMMERCE",
+      status: "SUCCESS",
+      severity: "INFO",
+      details: `Payment submitted for Order #${orderId}: $${amount} via ${paymentMethod}.`,
+    });
+    return res.status(201).json({ message: "Payment transaction recorded", data: txn });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+// Admin / Staff Reconcile and Verify Payment
+app.post("/api/commerce/payments/verify", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const { transactionId } = req.body || {};
+    if (!transactionId) {
+      return res.status(400).json({ message: "Transaction ID is required to verify payment." });
+    }
+    const verified = await verifyPaymentTransaction(String(transactionId), req.user?.userId || 1);
+    if (!verified) return res.status(404).json({ message: "Transaction not found." });
+
+    await recordAuditEvent(req, {
+      targetIdentifier: String(verified.orderId),
+      action: "PAYMENT_TRANSACTION_VERIFIED",
+      category: "COMMERCE",
+      status: "SUCCESS",
+      severity: "INFO",
+      details: `Payment transaction ${transactionId} verified by admin ${req.user?.email}.`,
+    });
+    return res.json({ message: "Payment verified successfully", data: verified });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+// List Transactions for an Order
+app.get("/api/commerce/payments/:orderId", requireAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    const orderId = Number(req.params.orderId);
+    const txns = await listPaymentTransactions(orderId);
+    return res.json({ data: txns });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+// Structured Commercial Invoice Payload
+app.get("/api/commerce/invoice/:orderId", requireAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    const orderIdParam = req.params.orderId;
+    const all = await listOrders();
+    const order = all.find((o) => o.OrderID === orderIdParam || o.OrderID === `ORD-${orderIdParam}`);
+    if (!order) return res.status(404).json({ message: "Order not found." });
+
+    const txns = await listPaymentTransactions(Number(order.OrderID.replace(/\D/g, "") || 1));
+    const paidAmount = txns
+      .filter((t) => t.status === "SUCCEEDED")
+      .reduce((sum, t) => sum + t.amount, 0);
+
+    const invoiceData = {
+      invoiceNumber: `INV-${order.OrderID.replace(/\D/g, "") || "1001"}`,
+      invoiceDate: order.Order_Date,
+      company: {
+        name: "Innovista Fabriconix (Pvt) Ltd",
+        address: "HQ Showroom: No. 18, Galle Face Terrace, Colombo 03, Sri Lanka",
+        registrationNo: "PV-99482-COL",
+        taxVatNo: "VAT-109482910-7000",
+        phone: "+94 11 234 5678",
+        email: "billing@innovista.lk",
+      },
+      client: {
+        name: order.Client_Name,
+        email: order.Client_Email,
+        phone: order.Client_Number,
+        company: order.Customer?.Cus_CompanyName || "Private Client",
+      },
+      orderCode: order.OrderID,
+      paymentStatus: order.paymentStatus || "PENDING",
+      paymentMethod: order.paymentMethod || "BANK_TRANSFER",
+      items: order.Designs.map((d) => ({
+        name: d.Design.Design_Name,
+        quantity: d.Design.Quantity || 1,
+        color: d.Design.Color || "Standard",
+        unitPrice: d.Design.UnitPrice || 0,
+        subtotal: d.Design.Subtotal || 0,
+      })),
+      totalAmount: order.totalAmount || 0,
+      depositPercent: order.depositPercent || 100,
+      depositAmount: order.depositAmount || 0,
+      paidAmount,
+      balanceDue: order.balanceDue !== undefined ? order.balanceDue : 0,
+      tradeDiscountPercent: order.tradeDiscountPercent || 0,
+      tradeDiscountAmount: order.tradeDiscountAmount || 0,
+      transactions: txns,
+      paymentBankInstructions: {
+        bankName: "Standard Chartered Bank Colombo",
+        accountName: "Innovista Fabriconix (Pvt) Ltd",
+        accountNumber: "01-9284710-01",
+        swiftCode: "SCBLIKLX",
+        reference: order.OrderID,
+      },
+    };
+
+    return res.json({ data: invoiceData });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+// Customization Options
+app.get("/api/customization/options", async (_req: Request, res: Response) => {
+  try {
+    const options = await listCustomizationOptions();
+    return res.json({ data: options });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+// Interior Design Showcases & Room Moodboards
+app.get("/api/showcases", async (_req: Request, res: Response) => {
+  try {
+    const showcases = await listInteriorShowcases();
+    return res.json({ data: showcases });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.get("/api/showcases/:slug", async (req: Request, res: Response) => {
+  try {
+    const showcase = await getInteriorShowcaseBySlug(req.params.slug);
+    if (!showcase) return res.status(404).json({ message: "Showcase not found." });
+    return res.json({ data: showcase });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+// ============================================================================
+// SUPPLIERS & PROCUREMENT ROUTES
+// ============================================================================
+app.get("/api/suppliers", requireAdminOrStaff, async (_req: AuthRequest, res: Response) => {
+  try {
+    const sups = await listSuppliers();
+    return res.json({ data: sups, total: sups.length });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.post("/api/suppliers", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const { name, contactPerson, email, phone, category, address, paymentTerms, notes } = req.body || {};
+    if (!name || !email) {
+      return res.status(400).json({ message: "Supplier name and email are required." });
+    }
+    const code = `SUP-${String(category || "GEN").toUpperCase()}-${Math.floor(10 + Math.random() * 90)}`;
+    const created = await createSupplier({
+      supplierCode: code,
+      name,
+      contactPerson: contactPerson || "",
+      email,
+      phone: phone || "",
+      category: category || "timber",
+      status: "ACTIVE",
+      address: address || "",
+      paymentTerms: paymentTerms || "NET30",
+      rating: 5.0,
+      notes: notes || "",
+    });
+    return res.status(201).json({ message: "Supplier created", data: created });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.put("/api/suppliers/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const id = Number(req.params.id);
+    const updated = await updateSupplier(id, req.body || {});
+    if (!updated) return res.status(404).json({ message: "Supplier not found." });
+    return res.json({ message: "Supplier updated", data: updated });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.delete("/api/suppliers/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const id = Number(req.params.id);
+    const deleted = await deleteSupplier(id);
+    if (!deleted) return res.status(404).json({ message: "Supplier not found." });
+    return res.json({ message: "Supplier deleted" });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.get("/api/procurement/orders", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const supplierId = req.query.supplierId ? Number(req.query.supplierId) : undefined;
+    const pos = await listPurchaseOrders(supplierId);
+    return res.json({ data: pos, total: pos.length });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.post("/api/procurement/orders", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const { supplierId, linkedOrderId, expectedDeliveryDate, notes, items } = req.body || {};
+    if (!supplierId || !Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ message: "Supplier ID and at least one item are required." });
+    }
+    const created = await createPurchaseOrder({
+      supplierId: Number(supplierId),
+      linkedOrderId: linkedOrderId ? Number(linkedOrderId) : null,
+      expectedDeliveryDate,
+      notes,
+      items,
+    });
+    return res.status(201).json({ message: "Purchase order created", data: created });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.put("/api/procurement/orders/:id/status", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const id = Number(req.params.id);
+    const { status, notes } = req.body || {};
+    if (!status) return res.status(400).json({ message: "Status is required." });
+    const updated = await updatePurchaseOrderStatus(id, status, notes);
+    if (!updated) return res.status(404).json({ message: "Purchase order not found." });
+    return res.json({ message: "Purchase order status updated", data: updated });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+// ============================================================================
+// TRADE ACCOUNTS & CRM ROUTES
+// ============================================================================
+app.post("/api/crm/trade-apply", requireAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    const { businessName, businessType, taxNumber, portfolioUrl, annualVolumeEstimate, contactPerson, phone } = req.body || {};
+    if (!businessName || !taxNumber || !businessType) {
+      return res.status(400).json({ message: "Business name, professional tier, and tax registration number are required." });
+    }
+    const created = await createTradeApplication({
+      userId: req.user!.userId,
+      businessName,
+      businessType,
+      taxNumber,
+      portfolioUrl: portfolioUrl || "",
+      annualVolumeEstimate: annualVolumeEstimate || "",
+      contactPerson: contactPerson || req.user!.name,
+      email: req.user!.email,
+      phone: phone || "",
+    });
+    await recordAuditEvent(req, {
+      targetIdentifier: req.user!.email,
+      action: "TRADE_ACCOUNT_APPLICATION_SUBMITTED",
+      category: "ACCOUNT",
+      status: "SUCCESS",
+      severity: "INFO",
+      details: `${businessName} applied for ${businessType} trade status.`,
+    });
+    return res.status(201).json({ message: "Trade account application submitted for review.", data: created });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.get("/api/crm/trade-applications", requireAdminOrStaff, async (_req: AuthRequest, res: Response) => {
+  try {
+    const list = await listTradeApplications();
+    return res.json({ data: list, total: list.length });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.put("/api/crm/trade-applications/:id/review", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const id = Number(req.params.id);
+    const { status, approvedDiscountPercent, reviewNotes } = req.body || {};
+    if (status !== "APPROVED" && status !== "REJECTED") {
+      return res.status(400).json({ message: "Status must be APPROVED or REJECTED." });
+    }
+    const reviewed = await reviewTradeApplication(
+      id,
+      req.user!.userId,
+      status,
+      Number(approvedDiscountPercent) || 15,
+      reviewNotes || ""
+    );
+    if (!reviewed) return res.status(404).json({ message: "Trade application not found." });
+    await recordAuditEvent(req, {
+      targetIdentifier: reviewed.email,
+      action: `TRADE_APPLICATION_${status}`,
+      category: "ACCOUNT",
+      status: "SUCCESS",
+      severity: "INFO",
+      details: `Trade application ${reviewed.applicationNumber} ${status.toLowerCase()} with ${reviewed.approvedDiscountPercent}% discount.`,
+    });
+    return res.json({ message: `Trade application ${status.toLowerCase()}`, data: reviewed });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.get("/api/crm/cases", requireAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    const isAdmin = req.user?.role === "admin" || req.user?.role === "staff";
+    const cases = await listCrmCases(isAdmin ? undefined : req.user!.userId);
+    return res.json({ data: cases, total: cases.length });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.post("/api/crm/cases", requireAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    const { title, caseType, priority, initialMessage } = req.body || {};
+    if (!title || !initialMessage) {
+      return res.status(400).json({ message: "Case title and message are required." });
+    }
+    const created = await createCrmCase({
+      customerUserId: req.user!.userId,
+      title,
+      caseType: caseType || "PROJECT_CONSULTATION",
+      priority: priority || "MEDIUM",
+      initialMessage,
+    });
+    return res.status(201).json({ message: "Case opened", data: created });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.post("/api/crm/cases/:id/message", requireAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    const caseId = Number(req.params.id);
+    const { message } = req.body || {};
+    if (!message || !message.trim()) {
+      return res.status(400).json({ message: "Message cannot be empty." });
+    }
+    const updated = await addCrmCaseMessage(
+      caseId,
+      { id: req.user!.userId, name: req.user!.name, role: req.user!.role },
+      message.trim()
+    );
+    if (!updated) return res.status(404).json({ message: "Case not found." });
+    return res.json({ message: "Message added", data: updated });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+// ============================================================================
+// SERVICES, INSTALLATION & WARRANTIES ROUTES
+// ============================================================================
+app.get("/api/services/tickets", requireAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    const isAdmin = req.user?.role === "admin" || req.user?.role === "staff";
+    const tickets = await listServiceTickets(isAdmin ? undefined : req.user!.userId);
+    return res.json({ data: tickets, total: tickets.length });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.post("/api/services/tickets", requireAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    const { orderId, serviceType, siteAddress, preferredDate, issueDescription, priority } = req.body || {};
+    if (!siteAddress || !issueDescription) {
+      return res.status(400).json({ message: "Site address and description of work are required." });
+    }
+    const created = await createServiceTicket({
+      orderId: orderId ? Number(orderId) : null,
+      customerUserId: req.user!.userId,
+      serviceType: serviceType || "INSTALLATION",
+      siteAddress,
+      preferredDate,
+      issueDescription,
+      priority: priority || "NORMAL",
+    });
+    return res.status(201).json({ message: "Service ticket created", data: created });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.put("/api/services/tickets/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const id = Number(req.params.id);
+    const updated = await updateServiceTicket(id, req.body || {});
+    if (!updated) return res.status(404).json({ message: "Service ticket not found." });
+    return res.json({ message: "Service ticket updated", data: updated });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.get("/api/services/warranties", requireAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    const isAdmin = req.user?.role === "admin" || req.user?.role === "staff";
+    const userWarranties = await listWarranties(isAdmin ? undefined : req.user!.userId);
+    return res.json({ data: userWarranties, total: userWarranties.length });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.get("/api/services/warranties/:code", async (req: Request, res: Response) => {
+  try {
+    const code = req.params.code;
+    const all = await listWarranties();
+    const found = all.find((w) => w.warrantyCode === code);
+    if (!found) return res.status(404).json({ message: "Warranty certificate not found." });
+    return res.json({ data: found });
   } catch (err) {
     return res.status(500).json({ message: (err as Error).message });
   }

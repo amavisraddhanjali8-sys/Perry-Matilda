@@ -50,6 +50,11 @@ export const users = pgTable(
     suspendedAt: timestamp("suspended_at", { withTimezone: true }),
     suspensionReason: text("suspension_reason").default(""),
     notes: text("notes").default(""),
+    businessTier: text("business_tier").notNull().default("REGULAR"), // 'REGULAR' | 'CORPORATE' | 'ARCHITECT' | 'DESIGNER' | 'CONTRACTOR' | 'HOTEL' | 'WHOLESALER'
+    tradeStatus: text("trade_status").notNull().default("NONE"), // 'NONE' | 'PENDING_REVIEW' | 'VERIFIED' | 'REJECTED'
+    taxNumber: text("tax_number").default(""),
+    creditLimit: numeric("credit_limit", { precision: 12, scale: 2 }).default("0.00"),
+    tradeDiscountPercent: integer("trade_discount_percent").default(0),
     purchaseGoods: jsonb("purchase_goods").$type<string[]>().notNull().default([]),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -581,6 +586,16 @@ export const orders = pgTable(
     notes: text("notes").default(""),
     currency: text("currency").notNull().default("LKR"),
     totalEstimatedAmount: numeric("total_estimated_amount", { precision: 14, scale: 2 }),
+    paymentType: text("payment_type").notNull().default("FULL"), // 'FULL' | 'MILESTONE_ADVANCE' | 'TRADE_CREDIT' | 'INVOICE_NET30'
+    depositPercent: integer("deposit_percent").notNull().default(100),
+    depositAmount: numeric("deposit_amount", { precision: 14, scale: 2 }).default("0.00"),
+    balanceDue: numeric("balance_due", { precision: 14, scale: 2 }).default("0.00"),
+    paymentStatus: text("payment_status").notNull().default("PENDING"), // 'PENDING' | 'DEPOSIT_PAID' | 'PAID_IN_FULL' | 'REFUNDED'
+    paymentMethod: text("payment_method").notNull().default("BANK_TRANSFER"), // 'BANK_TRANSFER' | 'CARD_ONLINE' | 'TRADE_CREDIT' | 'CORPORATE_INVOICE'
+    tradeDiscountPercent: integer("trade_discount_percent").default(0),
+    tradeDiscountAmount: numeric("trade_discount_amount", { precision: 14, scale: 2 }).default("0.00"),
+    installationRequired: boolean("installation_required").notNull().default(false),
+    shippingAddress: jsonb("shipping_address").$type<Record<string, unknown>>().notNull().default({}),
     orderDate: timestamp("order_date", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -589,6 +604,7 @@ export const orders = pgTable(
     index("idx_orders_assigned_admin").on(table.assignedAdminId),
     index("idx_orders_client_email").on(table.clientEmail),
     index("idx_orders_status").on(table.orderStatus),
+    index("idx_orders_payment_status").on(table.paymentStatus),
     index("idx_orders_date").on(table.orderDate),
   ]
 );
@@ -608,6 +624,7 @@ export const orderItems = pgTable(
     productSlug: text("product_slug").default(""),
     selectedColor: text("selected_color").default(""),
     selectedSize: text("selected_size").default(""),
+    customizationDetails: jsonb("customization_details").$type<Record<string, unknown>>().notNull().default({}),
     quantity: integer("quantity").notNull().default(1),
     unitPrice: numeric("unit_price", { precision: 12, scale: 2 }),
     subtotal: numeric("subtotal", { precision: 14, scale: 2 }),
@@ -1159,6 +1176,291 @@ export const chatbotConfigHistory = pgTable(
     changedAt: timestamp("changed_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index("idx_chatbot_config_history_changed_at").on(table.changedAt)]
+);
+
+// ============================================================================
+// COMMERCE PLATFORM & LIFECYCLE EXTENSIONS
+// ============================================================================
+
+export const suppliers = pgTable(
+  "suppliers",
+  {
+    id: serial("id").primaryKey(),
+    supplierCode: text("supplier_code").notNull().unique(), // e.g. 'SUP-TIMBER-01'
+    name: text("name").notNull(),
+    contactPerson: text("contact_person").default(""),
+    email: text("email").notNull(),
+    phone: text("phone").default(""),
+    category: text("category").notNull().default("timber"), // 'timber' | 'fabrics' | 'hardware' | 'metal' | 'glass' | 'accessories'
+    status: text("status").notNull().default("ACTIVE"), // 'ACTIVE' | 'INACTIVE'
+    address: text("address").default(""),
+    paymentTerms: text("payment_terms").notNull().default("NET30"), // 'ADVANCE' | 'NET15' | 'NET30' | 'UPON_DELIVERY'
+    rating: numeric("rating", { precision: 3, scale: 1 }).default("5.0"),
+    notes: text("notes").default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_suppliers_category").on(table.category),
+    index("idx_suppliers_status").on(table.status),
+  ]
+);
+
+export const purchaseOrders = pgTable(
+  "purchase_orders",
+  {
+    id: serial("id").primaryKey(),
+    poNumber: text("po_number").notNull().unique(), // e.g. 'PO-2026-001'
+    supplierId: integer("supplier_id")
+      .notNull()
+      .references(() => suppliers.id, { onDelete: "cascade" }),
+    linkedOrderId: integer("linked_order_id").references(() => orders.id, {
+      onDelete: "set null",
+    }),
+    status: text("status").notNull().default("DRAFT"), // 'DRAFT' | 'ISSUED' | 'CONFIRMED' | 'SHIPPED' | 'RECEIVED' | 'CANCELLED'
+    totalAmount: numeric("total_amount", { precision: 14, scale: 2 }).notNull().default("0.00"),
+    currency: text("currency").notNull().default("USD"),
+    expectedDeliveryDate: timestamp("expected_delivery_date", { withTimezone: true }),
+    receivedAt: timestamp("received_at", { withTimezone: true }),
+    notes: text("notes").default(""),
+    items: jsonb("items")
+      .$type<
+        Array<{
+          sku?: string;
+          description: string;
+          quantity: number;
+          unitCost: number;
+          subtotal: number;
+        }>
+      >()
+      .notNull()
+      .default([]),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_po_supplier_id").on(table.supplierId),
+    index("idx_po_status").on(table.status),
+  ]
+);
+
+export const paymentTransactions = pgTable(
+  "payment_transactions",
+  {
+    id: serial("id").primaryKey(),
+    transactionId: text("transaction_id").notNull().unique(), // e.g. 'TXN-9482-AD3'
+    orderId: integer("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+    currency: text("currency").notNull().default("USD"),
+    paymentType: text("payment_type").notNull().default("ADVANCE_DEPOSIT"), // 'ADVANCE_DEPOSIT' | 'BALANCE_PAYMENT' | 'FULL_PAYMENT' | 'REFUND'
+    paymentMethod: text("payment_method").notNull().default("BANK_TRANSFER"), // 'BANK_TRANSFER' | 'CARD_ONLINE' | 'TRADE_CREDIT' | 'CORPORATE_INVOICE'
+    status: text("status").notNull().default("PENDING_VERIFICATION"), // 'PENDING_VERIFICATION' | 'SUCCEEDED' | 'FAILED' | 'REFUNDED'
+    referenceNumber: text("reference_number").default(""),
+    idempotencyKey: text("idempotency_key").unique(),
+    receiptUrl: text("receipt_url").default(""),
+    verifiedByAdminId: integer("verified_by_admin_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_txn_order_id").on(table.orderId),
+    index("idx_txn_status").on(table.status),
+    index("idx_txn_idempotency").on(table.idempotencyKey),
+  ]
+);
+
+export const interiorShowcases = pgTable(
+  "interior_showcases",
+  {
+    id: serial("id").primaryKey(),
+    slug: text("slug").notNull().unique(),
+    title: text("title").notNull(),
+    roomType: text("room_type").notNull().default("living"), // 'living' | 'dining' | 'bedroom' | 'office' | 'hospitality' | 'outdoor'
+    designerName: text("designer_name").notNull(),
+    description: text("description").notNull(),
+    heroImage: text("hero_image").notNull(),
+    panorama360Url: text("panorama_360_url").default(""),
+    roomPackagePrice: numeric("room_package_price", { precision: 12, scale: 2 }).default("0.00"),
+    packageDiscountPercent: integer("package_discount_percent").default(15),
+    isActive: boolean("is_active").notNull().default(true),
+    featured: boolean("featured").notNull().default(false),
+    hotspots: jsonb("hotspots")
+      .$type<
+        Array<{
+          id: string;
+          x: number;
+          y: number;
+          productId: string;
+          productName: string;
+          price: number;
+          category: string;
+        }>
+      >()
+      .notNull()
+      .default([]),
+    specifications: jsonb("specifications")
+      .$type<Record<string, string>>()
+      .notNull()
+      .default({}),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_showcases_room_type").on(table.roomType),
+    index("idx_showcases_featured").on(table.featured),
+  ]
+);
+
+export const customizationOptions = pgTable(
+  "customization_options",
+  {
+    id: serial("id").primaryKey(),
+    code: text("code").notNull().unique(),
+    group: text("group").notNull(), // 'wood_finish' | 'upholstery' | 'metal_accent' | 'dimensions' | 'hardware'
+    label: text("label").notNull(),
+    description: text("description").default(""),
+    previewImage: text("preview_image").default(""),
+    swatchHex: text("swatch_hex").default(""),
+    priceAdjustment: numeric("price_adjustment", { precision: 10, scale: 2 })
+      .notNull()
+      .default("0.00"),
+    leadTimeDaysAdjustment: integer("lead_time_days_adjustment").notNull().default(0),
+    isDefault: boolean("is_default").notNull().default(false),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("idx_custom_opts_group").on(table.group)]
+);
+
+export const tradeApplications = pgTable(
+  "trade_applications",
+  {
+    id: serial("id").primaryKey(),
+    applicationNumber: text("application_number").notNull().unique(), // e.g. 'TRD-2026-081'
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    businessName: text("business_name").notNull(),
+    businessType: text("business_type").notNull(), // 'ARCHITECT' | 'INTERIOR_DESIGNER' | 'CONTRACTOR' | 'PROPERTY_DEVELOPER' | 'HOTELIER' | 'RETAILER'
+    taxNumber: text("tax_number").notNull(),
+    portfolioUrl: text("portfolio_url").default(""),
+    annualVolumeEstimate: text("annual_volume_estimate").default(""),
+    contactPerson: text("contact_person").notNull(),
+    email: text("email").notNull(),
+    phone: text("phone").notNull(),
+    status: text("status").notNull().default("PENDING_REVIEW"), // 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED'
+    approvedDiscountPercent: integer("approved_discount_percent").default(0),
+    reviewedByAdminId: integer("reviewed_by_admin_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    reviewNotes: text("review_notes").default(""),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_trade_apps_user").on(table.userId),
+    index("idx_trade_apps_status").on(table.status),
+  ]
+);
+
+export const crmCases = pgTable(
+  "crm_cases",
+  {
+    id: serial("id").primaryKey(),
+    caseNumber: text("case_number").notNull().unique(), // e.g. 'CASE-9021'
+    customerUserId: integer("customer_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    caseType: text("case_type").notNull().default("SUPPORT"), // 'PROJECT_CONSULTATION' | 'CUSTOM_DESIGN' | 'TRADE_APPLICATION' | 'WARRANTY' | 'SUPPORT'
+    priority: text("priority").notNull().default("MEDIUM"), // 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'
+    status: text("status").notNull().default("OPEN"), // 'OPEN' | 'IN_REVIEW' | 'RESOLVED' | 'CLOSED'
+    assignedStaffId: integer("assigned_staff_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    notes: text("notes").default(""),
+    messages: jsonb("messages")
+      .$type<
+        Array<{
+          senderId: number;
+          senderName: string;
+          senderRole: string;
+          message: string;
+          timestamp: string;
+        }>
+      >()
+      .notNull()
+      .default([]),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_crm_cases_user").on(table.customerUserId),
+    index("idx_crm_cases_status").on(table.status),
+  ]
+);
+
+export const serviceTickets = pgTable(
+  "service_tickets",
+  {
+    id: serial("id").primaryKey(),
+    ticketNumber: text("ticket_number").notNull().unique(), // e.g. 'SRV-4812'
+    orderId: integer("order_id").references(() => orders.id, { onDelete: "set null" }),
+    customerUserId: integer("customer_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    serviceType: text("service_type").notNull().default("INSTALLATION"), // 'INSTALLATION' | 'WARRANTY_CLAIM' | 'PREVENTATIVE_MAINTENANCE' | 'INSPECTION'
+    status: text("status").notNull().default("REQUESTED"), // 'REQUESTED' | 'SCHEDULED' | 'TECHNICIAN_ASSIGNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
+    priority: text("priority").notNull().default("NORMAL"), // 'NORMAL' | 'HIGH' | 'EMERGENCY'
+    siteAddress: text("site_address").notNull(),
+    preferredDate: timestamp("preferred_date", { withTimezone: true }),
+    scheduledDate: timestamp("scheduled_date", { withTimezone: true }),
+    assignedTechnicianName: text("assigned_technician_name").default(""),
+    assignedTechnicianPhone: text("assigned_technician_phone").default(""),
+    issueDescription: text("issue_description").notNull(),
+    resolutionNotes: text("resolution_notes").default(""),
+    signoffCustomerName: text("signoff_customer_name").default(""),
+    signoffAt: timestamp("signoff_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_srv_tickets_user").on(table.customerUserId),
+    index("idx_srv_tickets_status").on(table.status),
+    index("idx_srv_tickets_order").on(table.orderId),
+  ]
+);
+
+export const warranties = pgTable(
+  "warranties",
+  {
+    id: serial("id").primaryKey(),
+    warrantyCode: text("warranty_code").notNull().unique(), // e.g. 'WAR-FURN-2026-9041'
+    orderId: integer("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    customerUserId: integer("customer_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    productId: text("product_id").notNull(),
+    productName: text("product_name").notNull(),
+    durationMonths: integer("duration_months").notNull().default(36), // e.g. 36 months / 3 years
+    startDate: timestamp("start_date", { withTimezone: true }).notNull().defaultNow(),
+    expiryDate: timestamp("expiry_date", { withTimezone: true }).notNull(),
+    coverageTerms: text("coverage_terms").notNull(),
+    status: text("status").notNull().default("ACTIVE"), // 'ACTIVE' | 'EXPIRED' | 'CLAIM_SUBMITTED' | 'VOIDED'
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_warranties_user").on(table.customerUserId),
+    index("idx_warranties_order").on(table.orderId),
+    index("idx_warranties_status").on(table.status),
+  ]
 );
 
 // ============================================================================

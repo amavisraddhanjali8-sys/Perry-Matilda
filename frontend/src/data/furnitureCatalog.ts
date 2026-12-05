@@ -18,11 +18,15 @@ export interface FurnitureProduct {
   tag?: string;
 }
 
+import type { ProductCustomizationPayload } from "../../../shared/commercePlatformHelpers";
+
 export interface CartItem {
   product: FurnitureProduct;
   quantity: number;
   selectedColor: string;
+  customization?: ProductCustomizationPayload;
 }
+
 
 export const FURNITURE_CATALOG: FurnitureProduct[] = [
   {

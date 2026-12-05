@@ -1,5 +1,6 @@
 import { createContext } from "react";
 import type { FurnitureProduct, CartItem } from "../data/furnitureCatalog";
+import type { ProductCustomizationPayload } from "../../../shared/commercePlatformHelpers";
 
 export interface FurnitureContextType {
   products: FurnitureProduct[];
@@ -13,7 +14,12 @@ export interface FurnitureContextType {
   cart: CartItem[];
   cartCount: number;
   cartSubtotal: number;
-  addToCart: (product: FurnitureProduct, quantity?: number, color?: string) => void;
+  addToCart: (
+    product: FurnitureProduct,
+    quantity?: number,
+    color?: string,
+    customization?: ProductCustomizationPayload
+  ) => void;
   removeFromCart: (productId: string, color: string) => void;
   updateCartQuantity: (productId: string, color: string, quantity: number) => void;
   clearCart: () => void;
@@ -23,6 +29,9 @@ export interface FurnitureContextType {
   active360Product: FurnitureProduct | null;
   open360View: (product: FurnitureProduct) => void;
   close360View: () => void;
+  activeCustomizerProduct: FurnitureProduct | null;
+  openCustomizer: (product: FurnitureProduct) => void;
+  closeCustomizer: () => void;
   isCartOpen: boolean;
   setIsCartOpen: (open: boolean) => void;
   isWishlistOpen: boolean;
@@ -32,3 +41,4 @@ export interface FurnitureContextType {
 }
 
 export const FurnitureContext = createContext<FurnitureContextType | undefined>(undefined);
+

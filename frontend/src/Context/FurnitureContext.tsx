@@ -5,6 +5,7 @@ import {
   FURNITURE_CATALOG,
 } from "../data/furnitureCatalog";
 import { FurnitureContext } from "./furnitureContextDef";
+import type { ProductCustomizationPayload } from "../../../shared/commercePlatformHelpers";
 
 export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [products] = useState<FurnitureProduct[]>(FURNITURE_CATALOG);
@@ -35,9 +36,9 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     } catch {
       return ["irul-chair"];
     }
-  });
 
   const [active360Product, setActive360Product] = useState<FurnitureProduct | null>(null);
+  const [activeCustomizerProduct, setActiveCustomizerProduct] = useState<FurnitureProduct | null>(null);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isWishlistOpen, setIsWishlistOpen] = useState(false);
   const [isMobileDeviceSimulated, setIsMobileDeviceSimulated] = useState(false);
@@ -58,18 +59,34 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, [wishlist]);
 
-  const addToCart = (product: FurnitureProduct, quantity = 1, color?: string) => {
+  const addToCart = (
+    product: FurnitureProduct,
+    quantity = 1,
+    color?: string,
+    customization?: ProductCustomizationPayload
+  ) => {
     const chosenColor = color || product.colors[0]?.name || "Default";
     setCart((prev) => {
       const existingIdx = prev.findIndex(
-        (item) => item.product.id === product.id && item.selectedColor === chosenColor
+        (item) =>
+          item.product.id === product.id &&
+          item.selectedColor === chosenColor &&
+          JSON.stringify(item.customization || {}) === JSON.stringify(customization || {})
       );
       if (existingIdx > -1) {
         const next = [...prev];
         next[existingIdx].quantity += quantity;
         return next;
       }
-      return [...prev, { product, quantity, selectedColor: chosenColor }];
+      return [
+        ...prev,
+        {
+          product,
+          quantity,
+          selectedColor: chosenColor,
+          customization,
+        },
+      ];
     });
     setIsCartOpen(true);
   };
@@ -113,11 +130,19 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setActive360Product(null);
   };
 
+  const openCustomizer = (product: FurnitureProduct) => {
+    setActiveCustomizerProduct(product);
+  };
+
+  const closeCustomizer = () => {
+    setActiveCustomizerProduct(null);
+  };
+
   const cartCount = cart.reduce((acc, item) => acc + item.quantity, 0);
-  const cartSubtotal = cart.reduce(
-    (acc, item) => acc + item.product.price * item.quantity,
-    0
-  );
+  const cartSubtotal = cart.reduce((acc, item) => {
+    const delta = item.customization?.totalCustomizationDelta || 0;
+    return acc + (item.product.price + delta) * item.quantity;
+  }, 0);
 
   const filteredProducts = products.filter((item) => {
     const matchCategory =
@@ -155,6 +180,9 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         active360Product,
         open360View,
         close360View,
+        activeCustomizerProduct,
+        openCustomizer,
+        closeCustomizer,
         isCartOpen,
         setIsCartOpen,
         isWishlistOpen,

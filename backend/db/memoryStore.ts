@@ -80,6 +80,23 @@ import {
   inferMediaKindFromUrlOrMime,
   inferSourceTypeFromUrl,
 } from "../../shared/mediaAssetHelpers.ts";
+import {
+  DEFAULT_CUSTOMIZATION_OPTIONS,
+  DEFAULT_INTERIOR_SHOWCASES,
+  DEFAULT_PURCHASE_ORDERS,
+  DEFAULT_SUPPLIERS,
+  type CustomizationOption,
+  type InteriorShowcase,
+  type PurchaseOrderRecord,
+  type SupplierRecord,
+  type PaymentTransactionRecord,
+  type TradeApplicationRecord,
+  type CrmCaseRecord,
+  type ServiceTicketRecord,
+  type WarrantyRecord,
+  type BusinessTier,
+  type TradeStatus,
+} from "../../shared/commercePlatformHelpers.ts";
 import { hashPassword } from "../utils/securityHelpers.ts";
 
 export interface MemoryUserRecord {
@@ -96,6 +113,11 @@ export interface MemoryUserRecord {
   isVerified: boolean;
   emailVerified: boolean;
   accountStatus: string;
+  businessTier?: BusinessTier;
+  tradeStatus?: TradeStatus;
+  taxNumber?: string | null;
+  creditLimit?: string;
+  tradeDiscountPercent?: number;
   emailVerificationTokenHash: string | null;
   emailVerificationCodeHash: string | null;
   emailVerificationExpiresAt: Date | null;
@@ -219,6 +241,19 @@ export interface MemoryOrderRecord {
   Subject?: string;
   Notes?: string;
   Source?: string;
+  currency?: string;
+  totalAmount?: number;
+  paymentType?: "FULL" | "MILESTONE_ADVANCE" | "TRADE_CREDIT" | "INVOICE_NET30";
+  depositPercent?: number;
+  depositAmount?: number;
+  balanceDue?: number;
+  paymentStatus?: "PENDING" | "DEPOSIT_PAID" | "PAID_IN_FULL" | "REFUNDED";
+  paymentMethod?: "BANK_TRANSFER" | "CARD_ONLINE" | "TRADE_CREDIT" | "CORPORATE_INVOICE";
+  tradeDiscountPercent?: number;
+  tradeDiscountAmount?: number;
+  installationRequired?: boolean;
+  shippingAddress?: Record<string, unknown>;
+  transactionReference?: string;
   Customer: {
     Cus_CompanyName: string;
     Cus_Logo: string;
@@ -232,6 +267,9 @@ export interface MemoryOrderRecord {
       Size?: string;
       Quantity?: number;
       Notes?: string;
+      UnitPrice?: number;
+      Subtotal?: number;
+      Customization?: Record<string, unknown>;
     };
   }>;
 }
@@ -328,6 +366,13 @@ export interface MemoryStoreState {
   nextRfqId: number;
   nextRfqAttachmentId: number;
   nextContactInquiryId: number;
+  nextSupplierId: number;
+  nextPoId: number;
+  nextPaymentTxnId: number;
+  nextTradeAppId: number;
+  nextCrmCaseId: number;
+  nextServiceTicketId: number;
+  nextWarrantyId: number;
   users: MemoryUserRecord[];
   userSessions: MemoryUserSessionRecord[];
   adminSecretConfig: MemoryAdminSecretConfigRecord | null;
@@ -348,6 +393,15 @@ export interface MemoryStoreState {
   relatedPortals: RelatedPortalItem[];
   notifications: MemoryNotificationRecord[];
   contactInquiries: MemoryContactInquiryRecord[];
+  suppliers: SupplierRecord[];
+  purchaseOrders: PurchaseOrderRecord[];
+  paymentTransactions: PaymentTransactionRecord[];
+  interiorShowcases: InteriorShowcase[];
+  customizationOptions: CustomizationOption[];
+  tradeApplications: TradeApplicationRecord[];
+  crmCases: CrmCaseRecord[];
+  serviceTickets: ServiceTicketRecord[];
+  warranties: WarrantyRecord[];
   cmsDocs: Map<string, Record<string, unknown>>;
 }
 
@@ -369,6 +423,13 @@ function createInitialStore(): MemoryStoreState {
     nextRfqId: 1,
     nextRfqAttachmentId: 1,
     nextContactInquiryId: 1,
+    nextSupplierId: 5,
+    nextPoId: 3,
+    nextPaymentTxnId: 1,
+    nextTradeAppId: 1,
+    nextCrmCaseId: 1,
+    nextServiceTicketId: 2,
+    nextWarrantyId: 2,
     users: [
       {
         id: 1,
@@ -503,6 +564,51 @@ function createInitialStore(): MemoryStoreState {
     relatedPortals: normalizeRelatedPortals(RELATED_PORTALS),
     notifications: [],
     contactInquiries: [],
+    suppliers: DEFAULT_SUPPLIERS.map((s) => ({ ...s })),
+    purchaseOrders: DEFAULT_PURCHASE_ORDERS.map((po) => ({ ...po, items: po.items.map((i) => ({ ...i })) })),
+    paymentTransactions: [],
+    interiorShowcases: DEFAULT_INTERIOR_SHOWCASES.map((sc) => ({ ...sc, hotspots: sc.hotspots.map((h) => ({ ...h })) })),
+    customizationOptions: DEFAULT_CUSTOMIZATION_OPTIONS.map((co) => ({ ...co })),
+    tradeApplications: [],
+    crmCases: [],
+    serviceTickets: [
+      {
+        id: 1,
+        ticketNumber: "SRV-2026-001",
+        orderId: null,
+        customerUserId: 1,
+        customerName: "Amari Silva (Director Residence)",
+        customerEmail: "director@innovista.lk",
+        serviceType: "INSTALLATION",
+        status: "SCHEDULED",
+        priority: "HIGH",
+        siteAddress: "No. 45, Horton Place, Colombo 07",
+        preferredDate: new Date(Date.now() + 48 * 3600_000).toISOString(),
+        scheduledDate: new Date(Date.now() + 48 * 3600_000).toISOString(),
+        assignedTechnicianName: "Ruwan Jayawardena (Senior Master Fabricator)",
+        assignedTechnicianPhone: "+94 77 123 9884",
+        issueDescription: "White-glove delivery, room placement, and structural anchoring of Luna dining suite and motorized partition dampers.",
+        resolutionNotes: "Tools, laser levels, and anti-scratch floor pads prepared.",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+    ],
+    warranties: [
+      {
+        id: 1,
+        warrantyCode: "WAR-FURN-2026-001",
+        orderId: 1,
+        customerUserId: 1,
+        productId: "luna-dining-table",
+        productName: "Luna Fluted Pedestal Dining Table",
+        durationMonths: 60,
+        startDate: new Date().toISOString(),
+        expiryDate: new Date(Date.now() + 60 * 30 * 24 * 3600_000).toISOString(),
+        coverageTerms: "5-Year Structural Frame & Terrazzo Core Warranty with complimentary bi-annual inspection.",
+        status: "ACTIVE",
+        createdAt: new Date().toISOString(),
+      },
+    ],
     cmsDocs: new Map<string, Record<string, unknown>>(),
   };
 

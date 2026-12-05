@@ -78,6 +78,32 @@ import {
   upsertBlogPostRecordMem,
   upsertChatbotFaqRecordMem,
   upsertMonthlyTemplateRecordMem,
+  listSuppliersMem,
+  createSupplierMem,
+  updateSupplierMem,
+  deleteSupplierMem,
+  listPurchaseOrdersMem,
+  createPurchaseOrderMem,
+  updatePurchaseOrderStatusMem,
+  listPaymentTransactionsMem,
+  createPaymentTransactionMem,
+  verifyPaymentTransactionMem,
+  listInteriorShowcasesMem,
+  getInteriorShowcaseBySlugMem,
+  upsertInteriorShowcaseMem,
+  listCustomizationOptionsMem,
+  upsertCustomizationOptionMem,
+  listTradeApplicationsMem,
+  createTradeApplicationMem,
+  reviewTradeApplicationMem,
+  listCrmCasesMem,
+  createCrmCaseMem,
+  addCrmCaseMessageMem,
+  listServiceTicketsMem,
+  createServiceTicketMem,
+  updateServiceTicketMem,
+  listWarrantiesMem,
+  createWarrantyMem,
 } from "./memoryRepositories.ts";
 import {
   adminSecretConfigs,
@@ -108,7 +134,27 @@ import {
   securityChallenges,
   users,
   userSessions,
+  suppliers,
+  purchaseOrders,
+  paymentTransactions,
+  interiorShowcases,
+  customizationOptions,
+  tradeApplications,
+  crmCases,
+  serviceTickets,
+  warranties,
 } from "./schema.ts";
+import {
+  type SupplierRecord,
+  type PurchaseOrderRecord,
+  type PaymentTransactionRecord,
+  type InteriorShowcase,
+  type CustomizationOption,
+  type TradeApplicationRecord,
+  type CrmCaseRecord,
+  type ServiceTicketRecord,
+  type WarrantyRecord,
+} from "../../shared/commercePlatformHelpers.ts";
 import { ensureDatabaseSeeded } from "./seed.ts";
 import {
   normalizeDesignItem,
@@ -3157,4 +3203,929 @@ export async function updateContactInquiryStatus(
     return updateContactInquiryStatusMem(idOrCode, patch);
   }
 }
+
+// ============================================================================
+// SUPPLIERS & PROCUREMENT REPOSITORIES
+// ============================================================================
+export async function listSuppliers(): Promise<SupplierRecord[]> {
+  if (isMemoryFallbackActive()) return listSuppliersMem();
+  try {
+    await ensureDatabaseSeeded();
+    const rows = await db.select().from(suppliers).orderBy(asc(suppliers.name));
+    return rows.map((r) => ({
+      id: r.id,
+      supplierCode: r.supplierCode,
+      name: r.name,
+      contactPerson: r.contactPerson || "",
+      email: r.email,
+      phone: r.phone || "",
+      category: r.category as SupplierRecord["category"],
+      status: r.status as SupplierRecord["status"],
+      address: r.address || "",
+      paymentTerms: r.paymentTerms as SupplierRecord["paymentTerms"],
+      rating: parseFloat(r.rating || "5.0"),
+      notes: r.notes || "",
+      createdAt: r.createdAt.toISOString(),
+    }));
+  } catch (err) {
+    markDatabaseOffline(err);
+    return listSuppliersMem();
+  }
+}
+
+export async function createSupplier(input: Omit<SupplierRecord, "id" | "createdAt">): Promise<SupplierRecord> {
+  if (isMemoryFallbackActive()) return createSupplierMem(input);
+  try {
+    await ensureDatabaseSeeded();
+    const [row] = await db
+      .insert(suppliers)
+      .values({
+        supplierCode: input.supplierCode,
+        name: input.name,
+        contactPerson: input.contactPerson,
+        email: input.email,
+        phone: input.phone,
+        category: input.category,
+        status: input.status,
+        address: input.address,
+        paymentTerms: input.paymentTerms,
+        rating: String(input.rating || 5.0),
+        notes: input.notes,
+      })
+      .returning();
+    return {
+      id: row.id,
+      supplierCode: row.supplierCode,
+      name: row.name,
+      contactPerson: row.contactPerson || "",
+      email: row.email,
+      phone: row.phone || "",
+      category: row.category as SupplierRecord["category"],
+      status: row.status as SupplierRecord["status"],
+      address: row.address || "",
+      paymentTerms: row.paymentTerms as SupplierRecord["paymentTerms"],
+      rating: parseFloat(row.rating || "5.0"),
+      notes: row.notes || "",
+      createdAt: row.createdAt.toISOString(),
+    };
+  } catch (err) {
+    markDatabaseOffline(err);
+    return createSupplierMem(input);
+  }
+}
+
+export async function updateSupplier(id: number, patch: Partial<SupplierRecord>): Promise<SupplierRecord | null> {
+  if (isMemoryFallbackActive()) return updateSupplierMem(id, patch);
+  try {
+    await ensureDatabaseSeeded();
+    const [row] = await db
+      .update(suppliers)
+      .set({
+        ...(patch.name ? { name: patch.name } : {}),
+        ...(patch.contactPerson !== undefined ? { contactPerson: patch.contactPerson } : {}),
+        ...(patch.email ? { email: patch.email } : {}),
+        ...(patch.phone !== undefined ? { phone: patch.phone } : {}),
+        ...(patch.category ? { category: patch.category } : {}),
+        ...(patch.status ? { status: patch.status } : {}),
+        ...(patch.address !== undefined ? { address: patch.address } : {}),
+        ...(patch.paymentTerms ? { paymentTerms: patch.paymentTerms } : {}),
+        ...(patch.rating !== undefined ? { rating: String(patch.rating) } : {}),
+        ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(suppliers.id, id))
+      .returning();
+    if (!row) return null;
+    return {
+      id: row.id,
+      supplierCode: row.supplierCode,
+      name: row.name,
+      contactPerson: row.contactPerson || "",
+      email: row.email,
+      phone: row.phone || "",
+      category: row.category as SupplierRecord["category"],
+      status: row.status as SupplierRecord["status"],
+      address: row.address || "",
+      paymentTerms: row.paymentTerms as SupplierRecord["paymentTerms"],
+      rating: parseFloat(row.rating || "5.0"),
+      notes: row.notes || "",
+      createdAt: row.createdAt.toISOString(),
+    };
+  } catch (err) {
+    markDatabaseOffline(err);
+    return updateSupplierMem(id, patch);
+  }
+}
+
+export async function deleteSupplier(id: number): Promise<boolean> {
+  if (isMemoryFallbackActive()) return deleteSupplierMem(id);
+  try {
+    await ensureDatabaseSeeded();
+    const res = await db.delete(suppliers).where(eq(suppliers.id, id)).returning();
+    return res.length > 0;
+  } catch (err) {
+    markDatabaseOffline(err);
+    return deleteSupplierMem(id);
+  }
+}
+
+export async function listPurchaseOrders(supplierId?: number): Promise<PurchaseOrderRecord[]> {
+  if (isMemoryFallbackActive()) return listPurchaseOrdersMem(supplierId);
+  try {
+    await ensureDatabaseSeeded();
+    const query = db
+      .select({
+        po: purchaseOrders,
+        supplierName: suppliers.name,
+      })
+      .from(purchaseOrders)
+      .leftJoin(suppliers, eq(purchaseOrders.supplierId, suppliers.id))
+      .orderBy(desc(purchaseOrders.createdAt));
+    const rows = await query;
+    return rows.map(({ po, supplierName }) => ({
+      id: po.id,
+      poNumber: po.poNumber,
+      supplierId: po.supplierId,
+      supplierName: supplierName || "Supplier",
+      linkedOrderId: po.linkedOrderId,
+      status: po.status as PurchaseOrderRecord["status"],
+      totalAmount: parseFloat(po.totalAmount || "0"),
+      currency: po.currency,
+      expectedDeliveryDate: po.expectedDeliveryDate ? po.expectedDeliveryDate.toISOString() : null,
+      receivedAt: po.receivedAt ? po.receivedAt.toISOString() : null,
+      notes: po.notes || "",
+      items: po.items || [],
+      createdAt: po.createdAt.toISOString(),
+      updatedAt: po.updatedAt.toISOString(),
+    }));
+  } catch (err) {
+    markDatabaseOffline(err);
+    return listPurchaseOrdersMem(supplierId);
+  }
+}
+
+export async function createPurchaseOrder(input: Parameters<typeof createPurchaseOrderMem>[0]): Promise<PurchaseOrderRecord> {
+  if (isMemoryFallbackActive()) return createPurchaseOrderMem(input);
+  try {
+    await ensureDatabaseSeeded();
+    const poNumber = `PO-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`;
+    const total = input.items.reduce((sum, item) => sum + (item.subtotal || item.unitCost * item.quantity), 0);
+    const [row] = await db
+      .insert(purchaseOrders)
+      .values({
+        poNumber,
+        supplierId: input.supplierId,
+        linkedOrderId: input.linkedOrderId ?? null,
+        status: "DRAFT",
+        totalAmount: String(total),
+        currency: input.currency || "USD",
+        expectedDeliveryDate: input.expectedDeliveryDate ? new Date(input.expectedDeliveryDate) : null,
+        notes: input.notes || "",
+        items: input.items,
+      })
+      .returning();
+    return {
+      id: row.id,
+      poNumber: row.poNumber,
+      supplierId: row.supplierId,
+      linkedOrderId: row.linkedOrderId,
+      status: row.status as PurchaseOrderRecord["status"],
+      totalAmount: parseFloat(row.totalAmount || "0"),
+      currency: row.currency,
+      expectedDeliveryDate: row.expectedDeliveryDate ? row.expectedDeliveryDate.toISOString() : null,
+      receivedAt: row.receivedAt ? row.receivedAt.toISOString() : null,
+      notes: row.notes || "",
+      items: row.items || [],
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  } catch (err) {
+    markDatabaseOffline(err);
+    return createPurchaseOrderMem(input);
+  }
+}
+
+export async function updatePurchaseOrderStatus(
+  id: number,
+  status: PurchaseOrderRecord["status"],
+  notes?: string
+): Promise<PurchaseOrderRecord | null> {
+  if (isMemoryFallbackActive()) return updatePurchaseOrderStatusMem(id, status, notes);
+  try {
+    await ensureDatabaseSeeded();
+    const now = new Date();
+    const [row] = await db
+      .update(purchaseOrders)
+      .set({
+        status,
+        ...(notes ? { notes } : {}),
+        ...(status === "RECEIVED" ? { receivedAt: now } : {}),
+        updatedAt: now,
+      })
+      .where(eq(purchaseOrders.id, id))
+      .returning();
+    if (!row) return null;
+    return {
+      id: row.id,
+      poNumber: row.poNumber,
+      supplierId: row.supplierId,
+      linkedOrderId: row.linkedOrderId,
+      status: row.status as PurchaseOrderRecord["status"],
+      totalAmount: parseFloat(row.totalAmount || "0"),
+      currency: row.currency,
+      expectedDeliveryDate: row.expectedDeliveryDate ? row.expectedDeliveryDate.toISOString() : null,
+      receivedAt: row.receivedAt ? row.receivedAt.toISOString() : null,
+      notes: row.notes || "",
+      items: row.items || [],
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  } catch (err) {
+    markDatabaseOffline(err);
+    return updatePurchaseOrderStatusMem(id, status, notes);
+  }
+}
+
+// ============================================================================
+// PAYMENTS & TRANSACTIONS REPOSITORIES
+// ============================================================================
+export async function listPaymentTransactions(orderId?: number): Promise<PaymentTransactionRecord[]> {
+  if (isMemoryFallbackActive()) return listPaymentTransactionsMem(orderId);
+  try {
+    await ensureDatabaseSeeded();
+    const rows = await db
+      .select()
+      .from(paymentTransactions)
+      .where(orderId ? eq(paymentTransactions.orderId, orderId) : undefined)
+      .orderBy(desc(paymentTransactions.createdAt));
+    return rows.map((r) => ({
+      id: r.id,
+      transactionId: r.transactionId,
+      orderId: r.orderId,
+      amount: parseFloat(r.amount || "0"),
+      currency: r.currency,
+      paymentType: r.paymentType as PaymentTransactionRecord["paymentType"],
+      paymentMethod: r.paymentMethod as PaymentTransactionRecord["paymentMethod"],
+      status: r.status as PaymentTransactionRecord["status"],
+      referenceNumber: r.referenceNumber || "",
+      idempotencyKey: r.idempotencyKey || undefined,
+      receiptUrl: r.receiptUrl || "",
+      verifiedByAdminId: r.verifiedByAdminId,
+      verifiedAt: r.verifiedAt ? r.verifiedAt.toISOString() : null,
+      metadata: r.metadata || {},
+      createdAt: r.createdAt.toISOString(),
+    }));
+  } catch (err) {
+    markDatabaseOffline(err);
+    return listPaymentTransactionsMem(orderId);
+  }
+}
+
+export async function createPaymentTransaction(input: Parameters<typeof createPaymentTransactionMem>[0]): Promise<PaymentTransactionRecord> {
+  if (isMemoryFallbackActive()) return createPaymentTransactionMem(input);
+  try {
+    await ensureDatabaseSeeded();
+    const isAutoVerified = input.paymentMethod === "CARD_ONLINE" || input.verifiedByAdminId;
+    const now = new Date();
+    const [row] = await db
+      .insert(paymentTransactions)
+      .values({
+        transactionId: `TXN-${Date.now().toString(36).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`,
+        orderId: input.orderId,
+        amount: String(input.amount),
+        currency: input.currency || "USD",
+        paymentType: input.paymentType,
+        paymentMethod: input.paymentMethod,
+        status: isAutoVerified ? "SUCCEEDED" : "PENDING_VERIFICATION",
+        referenceNumber: input.referenceNumber || `REF-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+        idempotencyKey: input.idempotencyKey,
+        receiptUrl: `/receipts/txn-${Date.now()}.pdf`,
+        verifiedByAdminId: input.verifiedByAdminId ?? (isAutoVerified ? 1 : null),
+        verifiedAt: isAutoVerified ? now : null,
+        metadata: input.metadata || {},
+      })
+      .returning();
+    return {
+      id: row.id,
+      transactionId: row.transactionId,
+      orderId: row.orderId,
+      amount: parseFloat(row.amount || "0"),
+      currency: row.currency,
+      paymentType: row.paymentType as PaymentTransactionRecord["paymentType"],
+      paymentMethod: row.paymentMethod as PaymentTransactionRecord["paymentMethod"],
+      status: row.status as PaymentTransactionRecord["status"],
+      referenceNumber: row.referenceNumber || "",
+      idempotencyKey: row.idempotencyKey || undefined,
+      receiptUrl: row.receiptUrl || "",
+      verifiedByAdminId: row.verifiedByAdminId,
+      verifiedAt: row.verifiedAt ? row.verifiedAt.toISOString() : null,
+      metadata: row.metadata || {},
+      createdAt: row.createdAt.toISOString(),
+    };
+  } catch (err) {
+    markDatabaseOffline(err);
+    return createPaymentTransactionMem(input);
+  }
+}
+
+export async function verifyPaymentTransaction(transactionId: string, adminId: number): Promise<PaymentTransactionRecord | null> {
+  if (isMemoryFallbackActive()) return verifyPaymentTransactionMem(transactionId, adminId);
+  try {
+    await ensureDatabaseSeeded();
+    const now = new Date();
+    const [row] = await db
+      .update(paymentTransactions)
+      .set({
+        status: "SUCCEEDED",
+        verifiedByAdminId: adminId,
+        verifiedAt: now,
+      })
+      .where(eq(paymentTransactions.transactionId, transactionId))
+      .returning();
+    if (!row) return null;
+    return {
+      id: row.id,
+      transactionId: row.transactionId,
+      orderId: row.orderId,
+      amount: parseFloat(row.amount || "0"),
+      currency: row.currency,
+      paymentType: row.paymentType as PaymentTransactionRecord["paymentType"],
+      paymentMethod: row.paymentMethod as PaymentTransactionRecord["paymentMethod"],
+      status: row.status as PaymentTransactionRecord["status"],
+      referenceNumber: row.referenceNumber || "",
+      idempotencyKey: row.idempotencyKey || undefined,
+      receiptUrl: row.receiptUrl || "",
+      verifiedByAdminId: row.verifiedByAdminId,
+      verifiedAt: row.verifiedAt ? row.verifiedAt.toISOString() : null,
+      metadata: row.metadata || {},
+      createdAt: row.createdAt.toISOString(),
+    };
+  } catch (err) {
+    markDatabaseOffline(err);
+    return verifyPaymentTransactionMem(transactionId, adminId);
+  }
+}
+
+// ============================================================================
+// SHOWCASES & CUSTOMIZATION REPOSITORIES
+// ============================================================================
+export async function listInteriorShowcases(): Promise<InteriorShowcase[]> {
+  if (isMemoryFallbackActive()) return listInteriorShowcasesMem();
+  try {
+    await ensureDatabaseSeeded();
+    const rows = await db.select().from(interiorShowcases).orderBy(desc(interiorShowcases.featured));
+    return rows.map((r) => ({
+      id: String(r.id),
+      slug: r.slug,
+      title: r.title,
+      roomType: r.roomType as InteriorShowcase["roomType"],
+      designerName: r.designerName,
+      description: r.description,
+      heroImage: r.heroImage,
+      panorama360Url: r.panorama360Url || undefined,
+      roomPackagePrice: parseFloat(r.roomPackagePrice || "0"),
+      packageDiscountPercent: r.packageDiscountPercent || 15,
+      hotspots: r.hotspots || [],
+      specifications: r.specifications || {},
+      featured: r.featured,
+    }));
+  } catch (err) {
+    markDatabaseOffline(err);
+    return listInteriorShowcasesMem();
+  }
+}
+
+export async function getInteriorShowcaseBySlug(slug: string): Promise<InteriorShowcase | null> {
+  if (isMemoryFallbackActive()) return getInteriorShowcaseBySlugMem(slug);
+  try {
+    await ensureDatabaseSeeded();
+    const [r] = await db
+      .select()
+      .from(interiorShowcases)
+      .where(eq(interiorShowcases.slug, slug));
+    if (!r) return null;
+    return {
+      id: String(r.id),
+      slug: r.slug,
+      title: r.title,
+      roomType: r.roomType as InteriorShowcase["roomType"],
+      designerName: r.designerName,
+      description: r.description,
+      heroImage: r.heroImage,
+      panorama360Url: r.panorama360Url || undefined,
+      roomPackagePrice: parseFloat(r.roomPackagePrice || "0"),
+      packageDiscountPercent: r.packageDiscountPercent || 15,
+      hotspots: r.hotspots || [],
+      specifications: r.specifications || {},
+      featured: r.featured,
+    };
+  } catch (err) {
+    markDatabaseOffline(err);
+    return getInteriorShowcaseBySlugMem(slug);
+  }
+}
+
+export async function listCustomizationOptions(group?: CustomizationOption["group"]): Promise<CustomizationOption[]> {
+  if (isMemoryFallbackActive()) return listCustomizationOptionsMem(group);
+  try {
+    await ensureDatabaseSeeded();
+    const rows = await db
+      .select()
+      .from(customizationOptions)
+      .where(group ? eq(customizationOptions.group, group) : undefined);
+    return rows.map((r) => ({
+      code: r.code,
+      group: r.group as CustomizationOption["group"],
+      label: r.label,
+      description: r.description || "",
+      previewImage: r.previewImage || undefined,
+      swatchHex: r.swatchHex || undefined,
+      priceAdjustment: parseFloat(r.priceAdjustment || "0"),
+      leadTimeDaysAdjustment: r.leadTimeDaysAdjustment || 0,
+      isDefault: r.isDefault,
+    }));
+  } catch (err) {
+    markDatabaseOffline(err);
+    return listCustomizationOptionsMem(group);
+  }
+}
+
+// ============================================================================
+// TRADE APPLICATIONS & CRM CASES REPOSITORIES
+// ============================================================================
+export async function listTradeApplications(): Promise<TradeApplicationRecord[]> {
+  if (isMemoryFallbackActive()) return listTradeApplicationsMem();
+  try {
+    await ensureDatabaseSeeded();
+    const rows = await db.select().from(tradeApplications).orderBy(desc(tradeApplications.createdAt));
+    return rows.map((r) => ({
+      id: r.id,
+      applicationNumber: r.applicationNumber,
+      userId: r.userId,
+      businessName: r.businessName,
+      businessType: r.businessType as TradeApplicationRecord["businessType"],
+      taxNumber: r.taxNumber,
+      portfolioUrl: r.portfolioUrl || "",
+      annualVolumeEstimate: r.annualVolumeEstimate || "",
+      contactPerson: r.contactPerson,
+      email: r.email,
+      phone: r.phone,
+      status: r.status as TradeApplicationRecord["status"],
+      approvedDiscountPercent: r.approvedDiscountPercent || 0,
+      reviewedByAdminId: r.reviewedByAdminId,
+      reviewNotes: r.reviewNotes || "",
+      reviewedAt: r.reviewedAt ? r.reviewedAt.toISOString() : null,
+      createdAt: r.createdAt.toISOString(),
+    }));
+  } catch (err) {
+    markDatabaseOffline(err);
+    return listTradeApplicationsMem();
+  }
+}
+
+export async function createTradeApplication(input: Parameters<typeof createTradeApplicationMem>[0]): Promise<TradeApplicationRecord> {
+  if (isMemoryFallbackActive()) return createTradeApplicationMem(input);
+  try {
+    await ensureDatabaseSeeded();
+    const applicationNumber = `TRD-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`;
+    const [row] = await db
+      .insert(tradeApplications)
+      .values({
+        applicationNumber,
+        userId: input.userId,
+        businessName: input.businessName,
+        businessType: input.businessType,
+        taxNumber: input.taxNumber,
+        portfolioUrl: input.portfolioUrl || "",
+        annualVolumeEstimate: input.annualVolumeEstimate || "",
+        contactPerson: input.contactPerson,
+        email: input.email,
+        phone: input.phone,
+        status: "PENDING_REVIEW",
+        approvedDiscountPercent: 0,
+      })
+      .returning();
+    return {
+      id: row.id,
+      applicationNumber: row.applicationNumber,
+      userId: row.userId,
+      businessName: row.businessName,
+      businessType: row.businessType as TradeApplicationRecord["businessType"],
+      taxNumber: row.taxNumber,
+      portfolioUrl: row.portfolioUrl || "",
+      annualVolumeEstimate: row.annualVolumeEstimate || "",
+      contactPerson: row.contactPerson,
+      email: row.email,
+      phone: row.phone,
+      status: row.status as TradeApplicationRecord["status"],
+      approvedDiscountPercent: row.approvedDiscountPercent || 0,
+      reviewedByAdminId: row.reviewedByAdminId,
+      reviewNotes: row.reviewNotes || "",
+      reviewedAt: row.reviewedAt ? row.reviewedAt.toISOString() : null,
+      createdAt: row.createdAt.toISOString(),
+    };
+  } catch (err) {
+    markDatabaseOffline(err);
+    return createTradeApplicationMem(input);
+  }
+}
+
+export async function reviewTradeApplication(
+  id: number,
+  adminId: number,
+  status: "APPROVED" | "REJECTED",
+  approvedDiscountPercent = 15,
+  reviewNotes = ""
+): Promise<TradeApplicationRecord | null> {
+  if (isMemoryFallbackActive()) return reviewTradeApplicationMem(id, adminId, status, approvedDiscountPercent, reviewNotes);
+  try {
+    await ensureDatabaseSeeded();
+    const now = new Date();
+    const [row] = await db
+      .update(tradeApplications)
+      .set({
+        status,
+        approvedDiscountPercent: status === "APPROVED" ? approvedDiscountPercent : 0,
+        reviewedByAdminId: adminId,
+        reviewNotes,
+        reviewedAt: now,
+      })
+      .where(eq(tradeApplications.id, id))
+      .returning();
+    if (!row) return null;
+    if (status === "APPROVED") {
+      await db
+        .update(users)
+        .set({
+          businessTier: row.businessType,
+          tradeStatus: "VERIFIED",
+          tradeDiscountPercent: approvedDiscountPercent,
+          taxNumber: row.taxNumber,
+          updatedAt: now,
+        })
+        .where(eq(users.id, row.userId));
+    }
+    return {
+      id: row.id,
+      applicationNumber: row.applicationNumber,
+      userId: row.userId,
+      businessName: row.businessName,
+      businessType: row.businessType as TradeApplicationRecord["businessType"],
+      taxNumber: row.taxNumber,
+      portfolioUrl: row.portfolioUrl || "",
+      annualVolumeEstimate: row.annualVolumeEstimate || "",
+      contactPerson: row.contactPerson,
+      email: row.email,
+      phone: row.phone,
+      status: row.status as TradeApplicationRecord["status"],
+      approvedDiscountPercent: row.approvedDiscountPercent || 0,
+      reviewedByAdminId: row.reviewedByAdminId,
+      reviewNotes: row.reviewNotes || "",
+      reviewedAt: row.reviewedAt ? row.reviewedAt.toISOString() : null,
+      createdAt: row.createdAt.toISOString(),
+    };
+  } catch (err) {
+    markDatabaseOffline(err);
+    return reviewTradeApplicationMem(id, adminId, status, approvedDiscountPercent, reviewNotes);
+  }
+}
+
+export async function listCrmCases(customerUserId?: number): Promise<CrmCaseRecord[]> {
+  if (isMemoryFallbackActive()) return listCrmCasesMem(customerUserId);
+  try {
+    await ensureDatabaseSeeded();
+    const rows = await db
+      .select({
+        c: crmCases,
+        customerName: users.name,
+        customerEmail: users.email,
+      })
+      .from(crmCases)
+      .leftJoin(users, eq(crmCases.customerUserId, users.id))
+      .where(customerUserId ? eq(crmCases.customerUserId, customerUserId) : undefined)
+      .orderBy(desc(crmCases.updatedAt));
+    return rows.map(({ c, customerName, customerEmail }) => ({
+      id: c.id,
+      caseNumber: c.caseNumber,
+      customerUserId: c.customerUserId,
+      customerName: customerName || "Client",
+      customerEmail: customerEmail || "",
+      title: c.title,
+      caseType: c.caseType as CrmCaseRecord["caseType"],
+      priority: c.priority as CrmCaseRecord["priority"],
+      status: c.status as CrmCaseRecord["status"],
+      assignedStaffId: c.assignedStaffId,
+      notes: c.notes || "",
+      messages: c.messages || [],
+      createdAt: c.createdAt.toISOString(),
+      updatedAt: c.updatedAt.toISOString(),
+    }));
+  } catch (err) {
+    markDatabaseOffline(err);
+    return listCrmCasesMem(customerUserId);
+  }
+}
+
+export async function createCrmCase(input: Parameters<typeof createCrmCaseMem>[0]): Promise<CrmCaseRecord> {
+  if (isMemoryFallbackActive()) return createCrmCaseMem(input);
+  try {
+    await ensureDatabaseSeeded();
+    const now = new Date();
+    const [row] = await db
+      .insert(crmCases)
+      .values({
+        caseNumber: `CASE-${Date.now().toString(36).toUpperCase()}`,
+        customerUserId: input.customerUserId,
+        title: input.title,
+        caseType: input.caseType,
+        priority: input.priority || "MEDIUM",
+        status: "OPEN",
+        messages: [
+          {
+            senderId: input.customerUserId,
+            senderName: "Client",
+            senderRole: "customer",
+            message: input.initialMessage,
+            timestamp: now.toISOString(),
+          },
+        ],
+      })
+      .returning();
+    return {
+      id: row.id,
+      caseNumber: row.caseNumber,
+      customerUserId: row.customerUserId,
+      title: row.title,
+      caseType: row.caseType as CrmCaseRecord["caseType"],
+      priority: row.priority as CrmCaseRecord["priority"],
+      status: row.status as CrmCaseRecord["status"],
+      assignedStaffId: row.assignedStaffId,
+      notes: row.notes || "",
+      messages: row.messages || [],
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  } catch (err) {
+    markDatabaseOffline(err);
+    return createCrmCaseMem(input);
+  }
+}
+
+export async function addCrmCaseMessage(
+  caseId: number,
+  sender: { id: number; name: string; role: string },
+  message: string
+): Promise<CrmCaseRecord | null> {
+  if (isMemoryFallbackActive()) return addCrmCaseMessageMem(caseId, sender, message);
+  try {
+    await ensureDatabaseSeeded();
+    const [found] = await db.select().from(crmCases).where(eq(crmCases.id, caseId));
+    if (!found) return null;
+    const messages = Array.isArray(found.messages) ? [...found.messages] : [];
+    const now = new Date();
+    messages.push({
+      senderId: sender.id,
+      senderName: sender.name,
+      senderRole: sender.role,
+      message,
+      timestamp: now.toISOString(),
+    });
+    const [row] = await db
+      .update(crmCases)
+      .set({
+        messages,
+        updatedAt: now,
+      })
+      .where(eq(crmCases.id, caseId))
+      .returning();
+    return {
+      id: row.id,
+      caseNumber: row.caseNumber,
+      customerUserId: row.customerUserId,
+      title: row.title,
+      caseType: row.caseType as CrmCaseRecord["caseType"],
+      priority: row.priority as CrmCaseRecord["priority"],
+      status: row.status as CrmCaseRecord["status"],
+      assignedStaffId: row.assignedStaffId,
+      notes: row.notes || "",
+      messages: row.messages || [],
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  } catch (err) {
+    markDatabaseOffline(err);
+    return addCrmCaseMessageMem(caseId, sender, message);
+  }
+}
+
+// ============================================================================
+// SERVICE TICKETS & WARRANTIES REPOSITORIES
+// ============================================================================
+export async function listServiceTickets(customerUserId?: number): Promise<ServiceTicketRecord[]> {
+  if (isMemoryFallbackActive()) return listServiceTicketsMem(customerUserId);
+  try {
+    await ensureDatabaseSeeded();
+    const rows = await db
+      .select({
+        t: serviceTickets,
+        customerName: users.name,
+        customerEmail: users.email,
+      })
+      .from(serviceTickets)
+      .leftJoin(users, eq(serviceTickets.customerUserId, users.id))
+      .where(customerUserId ? eq(serviceTickets.customerUserId, customerUserId) : undefined)
+      .orderBy(desc(serviceTickets.createdAt));
+    return rows.map(({ t, customerName, customerEmail }) => ({
+      id: t.id,
+      ticketNumber: t.ticketNumber,
+      orderId: t.orderId,
+      customerUserId: t.customerUserId,
+      customerName: customerName || "Client",
+      customerEmail: customerEmail || "",
+      serviceType: t.serviceType as ServiceTicketRecord["serviceType"],
+      status: t.status as ServiceTicketRecord["status"],
+      priority: t.priority as ServiceTicketRecord["priority"],
+      siteAddress: t.siteAddress,
+      preferredDate: t.preferredDate ? t.preferredDate.toISOString() : null,
+      scheduledDate: t.scheduledDate ? t.scheduledDate.toISOString() : null,
+      assignedTechnicianName: t.assignedTechnicianName || "",
+      assignedTechnicianPhone: t.assignedTechnicianPhone || "",
+      issueDescription: t.issueDescription,
+      resolutionNotes: t.resolutionNotes || "",
+      signoffCustomerName: t.signoffCustomerName || "",
+      signoffAt: t.signoffAt ? t.signoffAt.toISOString() : null,
+      createdAt: t.createdAt.toISOString(),
+      updatedAt: t.updatedAt.toISOString(),
+    }));
+  } catch (err) {
+    markDatabaseOffline(err);
+    return listServiceTicketsMem(customerUserId);
+  }
+}
+
+export async function createServiceTicket(input: Parameters<typeof createServiceTicketMem>[0]): Promise<ServiceTicketRecord> {
+  if (isMemoryFallbackActive()) return createServiceTicketMem(input);
+  try {
+    await ensureDatabaseSeeded();
+    const ticketNumber = `SRV-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`;
+    const [row] = await db
+      .insert(serviceTickets)
+      .values({
+        ticketNumber,
+        orderId: input.orderId ?? null,
+        customerUserId: input.customerUserId,
+        serviceType: input.serviceType,
+        status: "REQUESTED",
+        priority: input.priority || "NORMAL",
+        siteAddress: input.siteAddress,
+        preferredDate: input.preferredDate ? new Date(input.preferredDate) : null,
+        issueDescription: input.issueDescription,
+      })
+      .returning();
+    return {
+      id: row.id,
+      ticketNumber: row.ticketNumber,
+      orderId: row.orderId,
+      customerUserId: row.customerUserId,
+      serviceType: row.serviceType as ServiceTicketRecord["serviceType"],
+      status: row.status as ServiceTicketRecord["status"],
+      priority: row.priority as ServiceTicketRecord["priority"],
+      siteAddress: row.siteAddress,
+      preferredDate: row.preferredDate ? row.preferredDate.toISOString() : null,
+      scheduledDate: null,
+      assignedTechnicianName: "",
+      assignedTechnicianPhone: "",
+      issueDescription: row.issueDescription,
+      resolutionNotes: "",
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  } catch (err) {
+    markDatabaseOffline(err);
+    return createServiceTicketMem(input);
+  }
+}
+
+export async function updateServiceTicket(
+  id: number,
+  patch: Partial<ServiceTicketRecord>
+): Promise<ServiceTicketRecord | null> {
+  if (isMemoryFallbackActive()) return updateServiceTicketMem(id, patch);
+  try {
+    await ensureDatabaseSeeded();
+    const now = new Date();
+    const [row] = await db
+      .update(serviceTickets)
+      .set({
+        ...(patch.status ? { status: patch.status } : {}),
+        ...(patch.priority ? { priority: patch.priority } : {}),
+        ...(patch.scheduledDate ? { scheduledDate: new Date(patch.scheduledDate) } : {}),
+        ...(patch.assignedTechnicianName !== undefined ? { assignedTechnicianName: patch.assignedTechnicianName } : {}),
+        ...(patch.assignedTechnicianPhone !== undefined ? { assignedTechnicianPhone: patch.assignedTechnicianPhone } : {}),
+        ...(patch.resolutionNotes !== undefined ? { resolutionNotes: patch.resolutionNotes } : {}),
+        ...(patch.signoffCustomerName !== undefined ? { signoffCustomerName: patch.signoffCustomerName } : {}),
+        ...(patch.signoffAt ? { signoffAt: new Date(patch.signoffAt) } : {}),
+        updatedAt: now,
+      })
+      .where(eq(serviceTickets.id, id))
+      .returning();
+    if (!row) return null;
+    return {
+      id: row.id,
+      ticketNumber: row.ticketNumber,
+      orderId: row.orderId,
+      customerUserId: row.customerUserId,
+      serviceType: row.serviceType as ServiceTicketRecord["serviceType"],
+      status: row.status as ServiceTicketRecord["status"],
+      priority: row.priority as ServiceTicketRecord["priority"],
+      siteAddress: row.siteAddress,
+      preferredDate: row.preferredDate ? row.preferredDate.toISOString() : null,
+      scheduledDate: row.scheduledDate ? row.scheduledDate.toISOString() : null,
+      assignedTechnicianName: row.assignedTechnicianName || "",
+      assignedTechnicianPhone: row.assignedTechnicianPhone || "",
+      issueDescription: row.issueDescription,
+      resolutionNotes: row.resolutionNotes || "",
+      signoffCustomerName: row.signoffCustomerName || "",
+      signoffAt: row.signoffAt ? row.signoffAt.toISOString() : null,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  } catch (err) {
+    markDatabaseOffline(err);
+    return updateServiceTicketMem(id, patch);
+  }
+}
+
+export async function listWarranties(customerUserId?: number): Promise<WarrantyRecord[]> {
+  if (isMemoryFallbackActive()) return listWarrantiesMem(customerUserId);
+  try {
+    await ensureDatabaseSeeded();
+    const rows = await db
+      .select()
+      .from(warranties)
+      .where(customerUserId ? eq(warranties.customerUserId, customerUserId) : undefined)
+      .orderBy(desc(warranties.createdAt));
+    return rows.map((r) => ({
+      id: r.id,
+      warrantyCode: r.warrantyCode,
+      orderId: r.orderId,
+      customerUserId: r.customerUserId,
+      productId: r.productId,
+      productName: r.productName,
+      durationMonths: r.durationMonths,
+      startDate: r.startDate.toISOString(),
+      expiryDate: r.expiryDate.toISOString(),
+      coverageTerms: r.coverageTerms,
+      status: r.status as WarrantyRecord["status"],
+      createdAt: r.createdAt.toISOString(),
+    }));
+  } catch (err) {
+    markDatabaseOffline(err);
+    return listWarrantiesMem(customerUserId);
+  }
+}
+
+export async function createWarranty(input: Parameters<typeof createWarrantyMem>[0]): Promise<WarrantyRecord> {
+  if (isMemoryFallbackActive()) return createWarrantyMem(input);
+  try {
+    await ensureDatabaseSeeded();
+    const months = input.durationMonths || 36;
+    const now = new Date();
+    const exp = new Date(now.getTime() + months * 30 * 24 * 3600_000);
+    const warrantyCode = `WAR-FURN-${now.getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const [row] = await db
+      .insert(warranties)
+      .values({
+        warrantyCode,
+        orderId: input.orderId,
+        customerUserId: input.customerUserId,
+        productId: input.productId,
+        productName: input.productName,
+        durationMonths: months,
+        startDate: now,
+        expiryDate: exp,
+        coverageTerms: input.coverageTerms || "Comprehensive Architectural & Structural Warranty.",
+        status: "ACTIVE",
+      })
+      .returning();
+    return {
+      id: row.id,
+      warrantyCode: row.warrantyCode,
+      orderId: row.orderId,
+      customerUserId: row.customerUserId,
+      productId: row.productId,
+      productName: row.productName,
+      durationMonths: row.durationMonths,
+      startDate: row.startDate.toISOString(),
+      expiryDate: row.expiryDate.toISOString(),
+      coverageTerms: row.coverageTerms,
+      status: row.status as WarrantyRecord["status"],
+      createdAt: row.createdAt.toISOString(),
+    };
+  } catch (err) {
+    markDatabaseOffline(err);
+    return createWarrantyMem(input);
+  }
+}
+
 

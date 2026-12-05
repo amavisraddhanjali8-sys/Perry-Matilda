@@ -829,6 +829,18 @@ export function createOrderRecordMem(input: {
   Subject?: string;
   Notes?: string;
   Source?: string;
+  currency?: string;
+  totalAmount?: number;
+  paymentType?: "FULL" | "MILESTONE_ADVANCE" | "TRADE_CREDIT" | "INVOICE_NET30";
+  depositPercent?: number;
+  depositAmount?: number;
+  balanceDue?: number;
+  paymentStatus?: "PENDING" | "DEPOSIT_PAID" | "PAID_IN_FULL" | "REFUNDED";
+  paymentMethod?: "BANK_TRANSFER" | "CARD_ONLINE" | "TRADE_CREDIT" | "CORPORATE_INVOICE";
+  tradeDiscountPercent?: number;
+  tradeDiscountAmount?: number;
+  installationRequired?: boolean;
+  shippingAddress?: Record<string, unknown>;
   Designs?: Array<{
     DesignID?: string | number;
     Design_Name?: string;
@@ -837,6 +849,9 @@ export function createOrderRecordMem(input: {
     Size?: string;
     Quantity?: number;
     Notes?: string;
+    UnitPrice?: number;
+    Subtotal?: number;
+    Customization?: Record<string, unknown>;
   }>;
 }) {
   const store = getMemoryStore();
@@ -859,6 +874,9 @@ export function createOrderRecordMem(input: {
         ...(entry.Color ? { Color: entry.Color } : {}),
         ...(entry.Size ? { Size: entry.Size } : {}),
         Quantity: qty,
+        UnitPrice: entry.UnitPrice,
+        Subtotal: entry.Subtotal,
+        Customization: entry.Customization,
         ...(entry.Notes ? { Notes: entry.Notes } : {}),
       },
     };
@@ -875,6 +893,18 @@ export function createOrderRecordMem(input: {
     Subject: input.Subject || "",
     Notes: input.Notes || "",
     Source: input.Source || "web",
+    currency: input.currency || "USD",
+    totalAmount: input.totalAmount,
+    paymentType: input.paymentType || "FULL",
+    depositPercent: input.depositPercent ?? 100,
+    depositAmount: input.depositAmount,
+    balanceDue: input.balanceDue,
+    paymentStatus: input.paymentStatus || "PENDING",
+    paymentMethod: input.paymentMethod || "BANK_TRANSFER",
+    tradeDiscountPercent: input.tradeDiscountPercent || 0,
+    tradeDiscountAmount: input.tradeDiscountAmount || 0,
+    installationRequired: Boolean(input.installationRequired),
+    shippingAddress: input.shippingAddress || {},
     Customer: {
       Cus_CompanyName: matchedCustomer?.company || "New Client",
       Cus_Logo: matchedCustomer?.avatarUrl || "/assets/logos/client-zenith.svg",
@@ -1482,5 +1512,434 @@ export function updateContactInquiryStatusMem(
   if (patch.assignedAdminId !== undefined) found.assignedAdminId = patch.assignedAdminId;
   found.updatedAt = new Date();
   return found;
+}
+
+// ============================================================================
+// SUPPLIERS & PROCUREMENT (Memory Fallback)
+// ============================================================================
+export function listSuppliersMem(): SupplierRecord[] {
+  return [...getMemoryStore().suppliers].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function createSupplierMem(input: Omit<SupplierRecord, "id" | "createdAt">): SupplierRecord {
+  const store = getMemoryStore();
+  const created: SupplierRecord = {
+    ...input,
+    id: store.nextSupplierId++,
+    createdAt: new Date().toISOString(),
+  };
+  store.suppliers.push(created);
+  return created;
+}
+
+export function updateSupplierMem(id: number, patch: Partial<SupplierRecord>): SupplierRecord | null {
+  const store = getMemoryStore();
+  const found = store.suppliers.find((s) => s.id === id);
+  if (!found) return null;
+  Object.assign(found, patch);
+  return found;
+}
+
+export function deleteSupplierMem(id: number): boolean {
+  const store = getMemoryStore();
+  const idx = store.suppliers.findIndex((s) => s.id === id);
+  if (idx === -1) return false;
+  store.suppliers.splice(idx, 1);
+  return true;
+}
+
+// ============================================================================
+// PURCHASE ORDERS (Memory Fallback)
+// ============================================================================
+export function listPurchaseOrdersMem(supplierId?: number): PurchaseOrderRecord[] {
+  const store = getMemoryStore();
+  let list = [...store.purchaseOrders];
+  if (supplierId) {
+    list = list.filter((p) => p.supplierId === supplierId);
+  }
+  return list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export function createPurchaseOrderMem(input: {
+  supplierId: number;
+  linkedOrderId?: number | null;
+  currency?: string;
+  expectedDeliveryDate?: string | null;
+  notes?: string;
+  items: Array<{ sku?: string; description: string; quantity: number; unitCost: number; subtotal: number }>;
+}): PurchaseOrderRecord {
+  const store = getMemoryStore();
+  const sup = store.suppliers.find((s) => s.id === input.supplierId);
+  const totalAmount = input.items.reduce((sum, item) => sum + (item.subtotal || item.unitCost * item.quantity), 0);
+  const now = new Date().toISOString();
+  const po: PurchaseOrderRecord = {
+    id: store.nextPoId++,
+    poNumber: `PO-${new Date().getFullYear()}-${String(store.nextPoId).padStart(3, "0")}`,
+    supplierId: input.supplierId,
+    supplierName: sup?.name || "Supplier",
+    linkedOrderId: input.linkedOrderId ?? null,
+    status: "DRAFT",
+    totalAmount,
+    currency: input.currency || "USD",
+    expectedDeliveryDate: input.expectedDeliveryDate ?? null,
+    receivedAt: null,
+    notes: input.notes || "",
+    items: input.items,
+    createdAt: now,
+    updatedAt: now,
+  };
+  store.purchaseOrders.unshift(po);
+  return po;
+}
+
+export function updatePurchaseOrderStatusMem(
+  id: number,
+  status: PurchaseOrderRecord["status"],
+  notes?: string
+): PurchaseOrderRecord | null {
+  const store = getMemoryStore();
+  const found = store.purchaseOrders.find((p) => p.id === id);
+  if (!found) return null;
+  found.status = status;
+  if (notes) found.notes = notes;
+  if (status === "RECEIVED") found.receivedAt = new Date().toISOString();
+  found.updatedAt = new Date().toISOString();
+  return found;
+}
+
+// ============================================================================
+// PAYMENT TRANSACTIONS (Memory Fallback)
+// ============================================================================
+export function listPaymentTransactionsMem(orderId?: number): PaymentTransactionRecord[] {
+  const store = getMemoryStore();
+  let list = [...store.paymentTransactions];
+  if (orderId) list = list.filter((t) => t.orderId === orderId);
+  return list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export function createPaymentTransactionMem(input: {
+  orderId: number;
+  amount: number;
+  currency?: string;
+  paymentType: PaymentTransactionRecord["paymentType"];
+  paymentMethod: PaymentTransactionRecord["paymentMethod"];
+  referenceNumber?: string;
+  idempotencyKey?: string;
+  metadata?: Record<string, unknown>;
+  verifiedByAdminId?: number | null;
+}): PaymentTransactionRecord {
+  const store = getMemoryStore();
+  if (input.idempotencyKey) {
+    const existing = store.paymentTransactions.find((t) => t.idempotencyKey === input.idempotencyKey);
+    if (existing) return existing;
+  }
+  const isAutoVerified = input.paymentMethod === "CARD_ONLINE" || input.verifiedByAdminId;
+  const txn: PaymentTransactionRecord = {
+    id: store.nextPaymentTxnId++,
+    transactionId: `TXN-${Date.now().toString(36).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`,
+    orderId: input.orderId,
+    amount: input.amount,
+    currency: input.currency || "USD",
+    paymentType: input.paymentType,
+    paymentMethod: input.paymentMethod,
+    status: isAutoVerified ? "SUCCEEDED" : "PENDING_VERIFICATION",
+    referenceNumber: input.referenceNumber || `REF-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+    idempotencyKey: input.idempotencyKey,
+    receiptUrl: `/receipts/txn-${Date.now()}.pdf`,
+    verifiedByAdminId: input.verifiedByAdminId ?? (isAutoVerified ? 1 : null),
+    verifiedAt: isAutoVerified ? new Date().toISOString() : null,
+    metadata: input.metadata || {},
+    createdAt: new Date().toISOString(),
+  };
+  store.paymentTransactions.unshift(txn);
+
+  // Update order status if verified
+  if (txn.status === "SUCCEEDED") {
+    const ord = store.orders.find((o) => o.OrderID === String(input.orderId) || o.OrderID === `ORD-${input.orderId}`);
+    if (ord) {
+      if (txn.paymentType === "FULL_PAYMENT" || (ord.balanceDue !== undefined && ord.balanceDue <= input.amount)) {
+        ord.paymentStatus = "PAID_IN_FULL";
+        ord.balanceDue = 0;
+      } else if (txn.paymentType === "ADVANCE_DEPOSIT") {
+        ord.paymentStatus = "DEPOSIT_PAID";
+        if (ord.totalAmount !== undefined) {
+          ord.balanceDue = Math.max(0, ord.totalAmount - input.amount);
+        }
+      }
+    }
+  }
+
+  return txn;
+}
+
+export function verifyPaymentTransactionMem(transactionId: string, adminId: number): PaymentTransactionRecord | null {
+  const store = getMemoryStore();
+  const txn = store.paymentTransactions.find((t) => t.transactionId === transactionId);
+  if (!txn) return null;
+  txn.status = "SUCCEEDED";
+  txn.verifiedByAdminId = adminId;
+  txn.verifiedAt = new Date().toISOString();
+
+  const ord = store.orders.find((o) => o.OrderID === String(txn.orderId) || o.OrderID === `ORD-${txn.orderId}`);
+  if (ord) {
+    if (txn.paymentType === "FULL_PAYMENT" || (ord.balanceDue !== undefined && ord.balanceDue <= txn.amount)) {
+      ord.paymentStatus = "PAID_IN_FULL";
+      ord.balanceDue = 0;
+    } else if (txn.paymentType === "ADVANCE_DEPOSIT") {
+      ord.paymentStatus = "DEPOSIT_PAID";
+      if (ord.totalAmount !== undefined) {
+        ord.balanceDue = Math.max(0, ord.totalAmount - txn.amount);
+      }
+    }
+  }
+  return txn;
+}
+
+// ============================================================================
+// INTERIOR SHOWCASES & CUSTOMIZATION OPTIONS (Memory Fallback)
+// ============================================================================
+export function listInteriorShowcasesMem(): InteriorShowcase[] {
+  return [...getMemoryStore().interiorShowcases];
+}
+
+export function getInteriorShowcaseBySlugMem(slug: string): InteriorShowcase | null {
+  return getMemoryStore().interiorShowcases.find((sc) => sc.slug === slug || sc.id === slug) || null;
+}
+
+export function upsertInteriorShowcaseMem(showcase: InteriorShowcase): InteriorShowcase {
+  const store = getMemoryStore();
+  const idx = store.interiorShowcases.findIndex((sc) => sc.id === showcase.id || sc.slug === showcase.slug);
+  if (idx > -1) {
+    store.interiorShowcases[idx] = { ...showcase };
+    return store.interiorShowcases[idx];
+  }
+  store.interiorShowcases.unshift(showcase);
+  return showcase;
+}
+
+export function listCustomizationOptionsMem(group?: CustomizationOption["group"]): CustomizationOption[] {
+  const store = getMemoryStore();
+  if (group) return store.customizationOptions.filter((co) => co.group === group);
+  return [...store.customizationOptions];
+}
+
+export function upsertCustomizationOptionMem(option: CustomizationOption): CustomizationOption {
+  const store = getMemoryStore();
+  const idx = store.customizationOptions.findIndex((o) => o.code === option.code);
+  if (idx > -1) {
+    store.customizationOptions[idx] = { ...option };
+    return store.customizationOptions[idx];
+  }
+  store.customizationOptions.push(option);
+  return option;
+}
+
+// ============================================================================
+// TRADE APPLICATIONS & CRM CASES (Memory Fallback)
+// ============================================================================
+export function listTradeApplicationsMem(): TradeApplicationRecord[] {
+  return [...getMemoryStore().tradeApplications].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export function createTradeApplicationMem(
+  input: Omit<TradeApplicationRecord, "id" | "applicationNumber" | "status" | "approvedDiscountPercent" | "createdAt">
+): TradeApplicationRecord {
+  const store = getMemoryStore();
+  const app: TradeApplicationRecord = {
+    ...input,
+    id: store.nextTradeAppId++,
+    applicationNumber: `TRD-${new Date().getFullYear()}-${String(store.nextTradeAppId).padStart(3, "0")}`,
+    status: "PENDING_REVIEW",
+    approvedDiscountPercent: 0,
+    createdAt: new Date().toISOString(),
+  };
+  store.tradeApplications.unshift(app);
+  return app;
+}
+
+export function reviewTradeApplicationMem(
+  id: number,
+  adminId: number,
+  status: "APPROVED" | "REJECTED",
+  approvedDiscountPercent = 15,
+  reviewNotes = ""
+): TradeApplicationRecord | null {
+  const store = getMemoryStore();
+  const app = store.tradeApplications.find((a) => a.id === id);
+  if (!app) return null;
+  app.status = status;
+  app.approvedDiscountPercent = status === "APPROVED" ? approvedDiscountPercent : 0;
+  app.reviewedByAdminId = adminId;
+  app.reviewNotes = reviewNotes;
+  app.reviewedAt = new Date().toISOString();
+
+  // If approved, update user's business tier & discount
+  if (status === "APPROVED") {
+    const usr = store.users.find((u) => u.id === app.userId);
+    if (usr) {
+      usr.businessTier = app.businessType;
+      usr.tradeStatus = "VERIFIED";
+      usr.tradeDiscountPercent = approvedDiscountPercent;
+      usr.taxNumber = app.taxNumber;
+    }
+  }
+  return app;
+}
+
+export function listCrmCasesMem(customerUserId?: number): CrmCaseRecord[] {
+  const store = getMemoryStore();
+  let list = [...store.crmCases];
+  if (customerUserId) list = list.filter((c) => c.customerUserId === customerUserId);
+  return list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+export function createCrmCaseMem(input: {
+  customerUserId: number;
+  title: string;
+  caseType: CrmCaseRecord["caseType"];
+  priority?: CrmCaseRecord["priority"];
+  initialMessage: string;
+}): CrmCaseRecord {
+  const store = getMemoryStore();
+  const usr = store.users.find((u) => u.id === input.customerUserId);
+  const now = new Date().toISOString();
+  const c: CrmCaseRecord = {
+    id: store.nextCrmCaseId++,
+    caseNumber: `CASE-${Date.now().toString(36).toUpperCase()}`,
+    customerUserId: input.customerUserId,
+    customerName: usr?.name || "Client",
+    customerEmail: usr?.email || "",
+    title: input.title,
+    caseType: input.caseType,
+    priority: input.priority || "MEDIUM",
+    status: "OPEN",
+    assignedStaffId: null,
+    messages: [
+      {
+        senderId: input.customerUserId,
+        senderName: usr?.name || "Client",
+        senderRole: usr?.role || "customer",
+        message: input.initialMessage,
+        timestamp: now,
+      },
+    ],
+    createdAt: now,
+    updatedAt: now,
+  };
+  store.crmCases.unshift(c);
+  return c;
+}
+
+export function addCrmCaseMessageMem(
+  caseId: number,
+  sender: { id: number; name: string; role: string },
+  message: string
+): CrmCaseRecord | null {
+  const store = getMemoryStore();
+  const c = store.crmCases.find((x) => x.id === caseId);
+  if (!c) return null;
+  c.messages.push({
+    senderId: sender.id,
+    senderName: sender.name,
+    senderRole: sender.role,
+    message,
+    timestamp: new Date().toISOString(),
+  });
+  c.updatedAt = new Date().toISOString();
+  return c;
+}
+
+// ============================================================================
+// SERVICE TICKETS & WARRANTIES (Memory Fallback)
+// ============================================================================
+export function listServiceTicketsMem(customerUserId?: number): ServiceTicketRecord[] {
+  const store = getMemoryStore();
+  let list = [...store.serviceTickets];
+  if (customerUserId) list = list.filter((t) => t.customerUserId === customerUserId);
+  return list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export function createServiceTicketMem(input: {
+  orderId?: number | null;
+  customerUserId: number;
+  serviceType: ServiceTicketRecord["serviceType"];
+  siteAddress: string;
+  preferredDate?: string | null;
+  issueDescription: string;
+  priority?: ServiceTicketRecord["priority"];
+}): ServiceTicketRecord {
+  const store = getMemoryStore();
+  const usr = store.users.find((u) => u.id === input.customerUserId);
+  const now = new Date().toISOString();
+  const ticket: ServiceTicketRecord = {
+    id: store.nextServiceTicketId++,
+    ticketNumber: `SRV-${new Date().getFullYear()}-${String(store.nextServiceTicketId).padStart(3, "0")}`,
+    orderId: input.orderId ?? null,
+    customerUserId: input.customerUserId,
+    customerName: usr?.name || "Client",
+    customerEmail: usr?.email || "",
+    serviceType: input.serviceType,
+    status: "REQUESTED",
+    priority: input.priority || "NORMAL",
+    siteAddress: input.siteAddress,
+    preferredDate: input.preferredDate ?? null,
+    scheduledDate: null,
+    assignedTechnicianName: "",
+    assignedTechnicianPhone: "",
+    issueDescription: input.issueDescription,
+    resolutionNotes: "",
+    createdAt: now,
+    updatedAt: now,
+  };
+  store.serviceTickets.unshift(ticket);
+  return ticket;
+}
+
+export function updateServiceTicketMem(
+  id: number,
+  patch: Partial<ServiceTicketRecord>
+): ServiceTicketRecord | null {
+  const store = getMemoryStore();
+  const found = store.serviceTickets.find((t) => t.id === id);
+  if (!found) return null;
+  Object.assign(found, patch, { updatedAt: new Date().toISOString() });
+  return found;
+}
+
+export function listWarrantiesMem(customerUserId?: number): WarrantyRecord[] {
+  const store = getMemoryStore();
+  let list = [...store.warranties];
+  if (customerUserId) list = list.filter((w) => w.customerUserId === customerUserId);
+  return list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export function createWarrantyMem(input: {
+  orderId: number;
+  customerUserId: number;
+  productId: string;
+  productName: string;
+  durationMonths?: number;
+  coverageTerms?: string;
+}): WarrantyRecord {
+  const store = getMemoryStore();
+  const months = input.durationMonths || 36;
+  const now = new Date();
+  const exp = new Date(now.getTime() + months * 30 * 24 * 3600_000);
+  const w: WarrantyRecord = {
+    id: store.nextWarrantyId++,
+    warrantyCode: `WAR-FURN-${now.getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
+    orderId: input.orderId,
+    customerUserId: input.customerUserId,
+    productId: input.productId,
+    productName: input.productName,
+    durationMonths: months,
+    startDate: now.toISOString(),
+    expiryDate: exp.toISOString(),
+    coverageTerms: input.coverageTerms || "Comprehensive Architectural & Structural Warranty.",
+    status: "ACTIVE",
+    createdAt: now.toISOString(),
+  };
+  store.warranties.unshift(w);
+  return w;
 }
 
