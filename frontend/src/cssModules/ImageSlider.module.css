@@ -1,0 +1,387 @@
+.sliderContainer {
+  position: relative;
+  width: min(calc(100vw - 30px), 1920px);
+  height: min(88vh, 850px);
+  margin: 0 auto;
+  overflow: hidden;
+  border-radius: var(--spacing-lg, 20px);
+}
+
+.imageWrapper {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #0f172a;
+}
+
+.mediaScrim {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(10, 15, 24, 0.42) 0%,
+    rgba(10, 15, 24, 0.34) 38%,
+    rgba(10, 15, 24, 0.56) 72%,
+    rgba(10, 15, 24, 0.72) 100%
+  );
+}
+
+.sliderImage,
+.sliderVideo {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.85s ease-in-out;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.sliderImage.active,
+.sliderVideo.active {
+  opacity: 1;
+  z-index: 1;
+}
+
+.navButton {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 25;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(15, 23, 42, 0.45);
+  color: #ffffff;
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform 0.2s ease, background-color 0.2s ease;
+}
+
+.navButton:hover {
+  background-color: rgba(15, 23, 42, 0.72);
+  transform: translateY(-50%) scale(1.06);
+}
+
+.navPrev {
+  left: clamp(0.65rem, 2vw, 1.5rem);
+}
+
+.navNext {
+  right: clamp(0.65rem, 2vw, 1.5rem);
+}
+
+.statContainer {
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  gap: clamp(0.5rem, 2vw, 1rem);
+  flex-wrap: wrap;
+}
+
+.contentContainer {
+  position: absolute;
+  top: clamp(1rem, 5vh, 5%);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  justify-content: center;
+  width: min(100%, 1200px);
+  margin: 0 auto;
+  padding: 0 clamp(1rem, 5vw, 3rem);
+  animation: slideIn 0.6s ease-out;
+}
+
+@keyframes slideIn {
+  from {
+    transform: translateY(10%);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.mainHeading {
+  font-size: clamp(1.75rem, 5vw, 4rem);
+  font-weight: 800;
+  color: #ffffff;
+  -webkit-text-fill-color: #ffffff;
+  width: 100%;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.55);
+  margin: 0;
+}
+
+.description {
+  font-size: clamp(0.875rem, 1.5vw, 1.25rem);
+  color: var(--color-white);
+  opacity: 0.8;
+  line-height: 1.6;
+  font-weight: 300;
+  width: min(95%, 800px);
+  margin-top: clamp(0.5rem, 2vw, 1rem);
+}
+
+.buttonGroup {
+  margin-top: clamp(1rem, 3vw, 1.5rem);
+  display: flex;
+  gap: clamp(1rem, 2vw, 2rem);
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+}
+
+.contactBtn {
+  background-color: var(--color-logo-red);
+  color: white;
+  padding: clamp(0.4rem, 1.5vw, 0.5rem) clamp(1.5rem, 5vw, 3rem);
+  border-radius: 9999px;
+  font-size: clamp(0.875rem, 1.5vw, 1.125rem);
+  border: 1px solid var(--color-white);
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  white-space: nowrap;
+}
+
+.contactBtn:hover {
+  background-color: var(--color-white);
+  color: black;
+}
+
+.exploreBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  font-size: clamp(0.875rem, 1.5vw, 1.125rem);
+  font-weight: 500;
+  color: var(--color-white);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  position: relative;
+  padding: 0.35rem 0.25rem;
+  transition: opacity 0.2s ease;
+}
+
+.exploreBtn:hover {
+  opacity: 0.88;
+}
+
+.exploreBtn::after {
+  content: "";
+  position: absolute;
+  width: 100%;
+  height: 2px;
+  background-color: var(--color-white);
+  bottom: 2px;
+  left: 0;
+  right: 0;
+}
+
+.controlsContainer {
+  position: absolute;
+  bottom: clamp(1rem, 4vh, 2rem);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+.buttonContainer {
+  display: flex;
+  gap: clamp(8px, 1vw, 12px);
+}
+
+.dotButton {
+  position: relative;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  width: clamp(8px, 1vw, 12px);
+  height: clamp(8px, 1vw, 12px);
+}
+
+.dotBackground {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background-color: rgba(255, 255, 255, 0.4);
+  transition: all 0.3s ease;
+}
+
+.dotButton:hover .dotBackground {
+  background-color: rgba(255, 255, 255, 0.6);
+}
+
+.dotActive {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background-color: white;
+}
+
+.dotProgress {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background-color: rgba(255, 255, 255, 0.6);
+  transform-origin: center;
+  transition: transform 0.1s ease;
+}
+
+/* Responsive styles */
+@media (max-width: 992px) {
+  .contentContainer {
+    top: clamp(1rem, 3vh, 3%);
+    padding: 0 clamp(1rem, 3vw, 2rem);;
+  }
+  .contentContainer {
+    width: 100%;
+    height: 80%;
+  }
+}
+
+@media (max-width: 768px) {
+  .sliderContainer {
+    width: 100%;
+    top: 0;
+    height: clamp(520px, 72svh, 640px);
+    border-radius: 0;
+  }
+
+  .contentContainer {
+    padding: 0 1.25rem;
+  }
+
+  .statContainer {
+    margin-bottom: 0.75rem;
+  }
+
+  .controlsContainer {
+    bottom: 1rem;
+  }
+
+  .buttonGroup {
+    margin-top: 1rem;
+  }
+
+  .navButton {
+    width: 44px;
+    height: 44px;
+    top: auto;
+    bottom: 0.75rem;
+    transform: none;
+  }
+
+  .navButton:hover {
+    transform: scale(1.05);
+  }
+}
+
+@media (max-width: 640px) {
+  .sliderContainer {
+    height: clamp(540px, 76svh, 660px);
+  }
+
+  .mainHeading {
+    font-size: clamp(1.5rem, 6.4vw, 2rem);
+  }
+
+  .description {
+    font-size: 0.875rem;
+    width: 100%;
+  }
+
+  .buttonGroup {
+    flex-direction: column;
+    width: 100%;
+    gap: 0.65rem;
+  }
+
+  .contactBtn {
+    width: 100%;
+    max-width: 280px;
+    min-height: 44px;
+  }
+
+  .exploreBtn {
+    margin-top: 0.25rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .sliderContainer {
+    height: clamp(540px, 78svh, 650px);
+  }
+
+  .statContainer {
+    gap: 0.5rem;
+  }
+
+  .buttonGroup {
+    margin-top: 0.85rem;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .sliderContainer {
+    height: 90vh;
+  }
+
+  .statContainer {
+    margin-bottom: 0.5rem;
+  }
+
+  .mainHeading {
+    font-size: clamp(1.25rem, 4vw, 1.75rem);
+  }
+
+  .description {
+    font-size: 0.75rem;
+    margin-top: 0.5rem;
+    line-height: 1.4;
+    max-height: 30vh;
+    overflow-y: auto;
+  }
+
+  .buttonGroup {
+    margin-top: 0.5rem;
+    flex-direction: row;
+  }
+}
+
+.slideCounter,
+.progressBarContainer,
+.progressBar,
+.playPauseButton,
+.playPauseButton:hover,
+.controlIcon {
+  display: none;
+}

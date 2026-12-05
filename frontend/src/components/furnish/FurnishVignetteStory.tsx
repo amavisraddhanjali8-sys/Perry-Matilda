@@ -1,0 +1,116 @@
+import React, { useState } from "react";
+import { FiArrowRight, FiInstagram, FiPlus, FiCheck } from "react-icons/fi";
+import { useNavigate } from "react-router-dom";
+import { useFurniture } from "../../Context/useFurniture";
+
+export default function FurnishVignetteStory() {
+  const navigate = useNavigate();
+  const { products, addToCart } = useFurniture();
+  const [lampHotspotOpen, setLampHotspotOpen] = useState(false);
+  const [added, setAdded] = useState(false);
+
+  const lampProduct =
+    products.find((p) => p.id === "nordic-pendant-light") || products[0];
+
+  const handleAddLamp = () => {
+    addToCart(lampProduct, 1);
+    setAdded(true);
+    setTimeout(() => setAdded(false), 1800);
+  };
+
+  return (
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-6 sm:gap-8 items-stretch">
+        {/* Left Curated Interior Vignette Photo with Hotspot */}
+        <div className="md:col-span-6 lg:col-span-5 relative rounded-3xl overflow-hidden bg-slate-900 shadow-xl min-h-[300px] sm:min-h-[380px] group">
+          <img
+            src="/assets/furnish/furnish_interior_vignette_1796498690440.jpg"
+            alt="Warm luxury living room with ambient brass lamps and velvet teal cushions"
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+            referrerPolicy="no-referrer"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent pointer-events-none" />
+
+          {/* Interactive Lamp Hotspot */}
+          <div className="absolute left-[34%] top-[48%] -translate-x-1/2 -translate-y-1/2 z-20">
+            <button
+              type="button"
+              onClick={() => setLampHotspotOpen(!lampHotspotOpen)}
+              className="w-9 h-9 rounded-full bg-white/90 backdrop-blur-md text-[#0e4b5d] flex items-center justify-center shadow-lg hover:scale-110 transition-transform cursor-pointer"
+              aria-label="View Ambiance Lamp Details"
+            >
+              <FiPlus
+                className={`transition-transform duration-200 ${
+                  lampHotspotOpen ? "rotate-45" : "rotate-0"
+                }`}
+              />
+            </button>
+
+            {lampHotspotOpen && (
+              <div className="absolute left-1/2 -translate-x-1/2 bottom-full mb-3 w-52 bg-white/95 backdrop-blur-md rounded-2xl p-3 shadow-xl border border-slate-100 text-slate-900 z-30 animate-fadeIn">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-teal-700">
+                  Ambient Lighting
+                </span>
+                <p className="text-xs font-bold text-slate-800 leading-tight mt-0.5">
+                  Heritage Brass Table Lamp
+                </p>
+                <p className="text-sm font-extrabold text-[#0e4b5d] mt-1 tabular-nums">
+                  $180.00
+                </p>
+                <button
+                  type="button"
+                  onClick={handleAddLamp}
+                  className="mt-2 w-full py-1.5 px-2 rounded-lg bg-[#0e4b5d] text-white text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer hover:bg-[#0a3542] transition-colors"
+                >
+                  {added ? (
+                    <>
+                      <FiCheck /> Added to Bag
+                    </>
+                  ) : (
+                    "Quick Add · $180"
+                  )}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Right Story & Ideas Card */}
+        <div className="md:col-span-6 lg:col-span-7 bg-white rounded-3xl p-6 sm:p-10 border border-slate-100 shadow-[0_4px_24px_-4px_rgba(15,23,42,0.06)] flex flex-col justify-center">
+          <div className="inline-flex items-center self-start px-3.5 py-1 rounded-full bg-[#0e4b5d]/8 text-[#0e4b5d] text-xs font-bold uppercase tracking-wider mb-4">
+            Furniture Design Ideas
+          </div>
+
+          <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-slate-900 tracking-tight leading-tight">
+            Explore Furnish's Curated Collection of Classic &amp; Contemporary Pieces
+          </h2>
+
+          <p className="mt-4 text-sm sm:text-base text-slate-600 leading-relaxed font-normal">
+            Designed to create luxury, harmony, and functional living spaces. Every piece is engineered with precision framing, sustainable organic textiles, and enduring finishes.
+          </p>
+
+          <div className="mt-8 flex flex-wrap items-center gap-4">
+            <button
+              type="button"
+              onClick={() => navigate("/products")}
+              className="px-6 py-3 rounded-full bg-[#0e4b5d] text-white text-sm font-semibold hover:bg-[#0a3542] transition-all flex items-center gap-2 cursor-pointer shadow-md hover:shadow-lg group"
+            >
+              <span>Shop Now</span>
+              <FiArrowRight className="text-base group-hover:translate-x-1 transition-transform" />
+            </button>
+
+            <a
+              href="https://instagram.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-5 py-3 rounded-full text-sm font-semibold text-slate-700 hover:text-slate-900 border border-slate-200 hover:border-slate-300 transition-colors"
+            >
+              <FiInstagram className="text-pink-600 text-base" />
+              <span>Follow Instagram</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
