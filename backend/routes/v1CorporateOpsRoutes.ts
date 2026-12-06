@@ -31,11 +31,12 @@ import {
   CORPORATE_SECTORS,
   MASTER_DATA_DICTIONARY,
 } from "../../shared/corporateOpsHelpers.ts";
+import { isOperatorRole } from "../../shared/roleHelpers.ts";
 
 export const v1CorporateOpsRouter = express.Router();
 
 function isAdmin(req: AuthRequest): boolean {
-  return req.user?.role === "admin" || req.user?.role === "staff";
+  return isOperatorRole(req.user?.role);
 }
 
 function safeErr(err: unknown): string {

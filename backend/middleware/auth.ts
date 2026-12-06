@@ -2,13 +2,14 @@ import type { NextFunction, Request, Response } from "express";
 import { adminAuth } from "../lib/firebase-admin.ts";
 import { findUserByEmail, findUserById, getOrCreateUser } from "../db/users.ts";
 import { verifySignedToken } from "../utils/securityHelpers.ts";
+import { isOperatorRole, normalizeUserRole, type UserRole } from "../../shared/roleHelpers.ts";
 
 export interface AuthenticatedPrincipal {
   uid: string;
   email: string;
   name?: string;
   username?: string | null;
-  role: "admin" | "staff" | "customer";
+  role: UserRole;
   userId?: number;
   isVerified?: boolean;
   emailVerified?: boolean;
@@ -53,8 +54,8 @@ async function resolvePrincipalFromHeader(
       return null;
     }
 
-    const role = (dbUser.role as "admin" | "staff" | "customer") || "customer";
-    if ((role === "admin" || role === "staff") && signedPayload.mfaVerified === false) {
+    const role = normalizeUserRole(dbUser.role);
+    if (isOperatorRole(role) && signedPayload.mfaVerified === false) {
       return null;
     }
 
@@ -94,7 +95,7 @@ async function resolvePrincipalFromHeader(
       email: dbUser.email,
       name: dbUser.name,
       username: dbUser.username || null,
-      role: (dbUser.role as "admin" | "staff" | "customer") || "customer",
+      role: normalizeUserRole(dbUser.role),
       userId: dbUser.id,
       isVerified: Boolean(dbUser.isVerified),
       emailVerified: Boolean(dbUser.emailVerified),
@@ -157,10 +158,10 @@ export const requireAdminOrStaff = async (
       message: "Invalid, expired, or MFA-incomplete administrator session.",
     });
   }
-  if (principal.role !== "admin" && principal.role !== "staff") {
+  if (!isOperatorRole(principal.role)) {
     return res.status(403).json({
-      error: "Forbidden: Admin or staff privileges required",
-      message: "Administrator privileges required for this operation.",
+      error: "Forbidden: Operator privileges required",
+      message: "Administrator, Product Manager, Catalogue Manager, or Staff privileges required for this operation.",
     });
   }
   req.user = principal;

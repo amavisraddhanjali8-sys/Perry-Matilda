@@ -4,6 +4,7 @@ import { App as AntdApp } from "antd";
 import { FiArrowRight, FiLayers, FiSliders } from "react-icons/fi";
 import AxiosConfig from "../Context/AxiosConfig";
 import { useAuth } from "../Context/AuthContext";
+import { isOperatorRole } from "../../../shared/roleHelpers";
 import { buildSignupRedirectUrl } from "../utils/authHelpers";
 import AboutTaglineHeading from "../components/AboutTaglineHeading";
 import ShowcaseHeroSlideshow from "../components/ShowcaseHeroSlideshow";
@@ -222,7 +223,7 @@ export default function CategoryLanding() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              {user?.role === "admin" && (
+              {isOperatorRole(user?.role) && (
                 <Link
                   to={`/ProductCategoriesAdmin?tab=categories&edit=${encodeURIComponent(
                     activeCategory.CategoryID

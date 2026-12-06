@@ -301,6 +301,7 @@ import {
   verifySignedToken,
   verifyTotpCode,
 } from "./utils/securityHelpers.ts";
+import { isOperatorRole, normalizeUserRole, type UserRole } from "../shared/roleHelpers.ts";
 import { validateProjectImageInput } from "../shared/projectValidation.ts";
 import { enterpriseSecurityHeaders, wafAndDdosProtection } from "./middleware/wafSecurity.ts";
 import { v1Router } from "./routes/v1FoundationRoutes.ts";
@@ -970,7 +971,7 @@ async function verifyCaptchaInput(
 }
 
 function issueUserSessionTokens(user: DbUserRow, mfaVerified: boolean) {
-  const role = (user.role as "admin" | "staff" | "customer") || "customer";
+  const role: UserRole = normalizeUserRole(user.role);
   const accessToken = issueSignedToken(
     {
       sub: user.id,
@@ -1271,7 +1272,7 @@ async function handleCredentialLogin(req: Request, res: Response, expectedScope?
       });
     }
 
-    const isAdmin = matched.role === "admin" || matched.role === "staff";
+    const isAdmin = isOperatorRole(matched.role);
     if (expectedScope === "admin" && !isAdmin) {
       await recordAuditEvent(req, {
         actorUserId: matched.id,
@@ -1380,7 +1381,7 @@ async function handleCredentialLogin(req: Request, res: Response, expectedScope?
         sub: matched.id,
         uid: matched.uid,
         email: matched.email,
-        role: (matched.role as "admin" | "staff" | "customer") || "customer",
+        role: normalizeUserRole(matched.role),
         tokenType: "step_captcha",
         mfaVerified: false,
       },
@@ -1479,7 +1480,7 @@ async function handleLoginRobotVerification(req: Request, res: Response) {
     }
 
     await markChallengeConsumed(stepChallengeId);
-    const isAdmin = user.role === "admin" || user.role === "staff";
+    const isAdmin = isOperatorRole(user.role);
 
     await recordAuditEvent(req, {
       actorUserId: user.id,
@@ -1503,7 +1504,7 @@ async function handleLoginRobotVerification(req: Request, res: Response) {
           sub: user.id,
           uid: user.uid,
           email: user.email,
-          role: (user.role as "admin" | "staff") || "admin",
+          role: normalizeUserRole(user.role),
           tokenType: "mfa",
           mfaVerified: false,
         },
@@ -1747,7 +1748,7 @@ app.post(
       const finalClassification = classifyAccountStatus(finalUser);
       const tokens = issueUserSessionTokens(finalUser, true);
       await persistUserSession(req, finalUser.id, tokens.refreshToken, true);
-      const isAdmin = finalUser.role === "admin" || finalUser.role === "staff";
+      const isAdmin = isOperatorRole(finalUser.role);
 
       await recordAuditEvent(req, {
         actorUserId: finalUser.id,
@@ -1820,7 +1821,7 @@ app.post(
       }
 
       const user = await findUserById(parsed.sub);
-      if (!user || (user.role !== "admin" && user.role !== "staff")) {
+      if (!user || !isOperatorRole(user.role)) {
         return res.status(403).json({ message: "Administrator privileges required for Admin Secret Key verification." });
       }
 
@@ -1952,7 +1953,7 @@ app.post("/api/auth/firebase-session", requireAuth, async (req: AuthRequest, res
   }
   const tokens = issueUserSessionTokens(dbUser, true);
   await persistUserSession(req, dbUser.id, tokens.refreshToken, true);
-  const isAdmin = dbUser.role === "admin" || dbUser.role === "staff";
+  const isAdmin = isOperatorRole(dbUser.role);
   return res.json({
     user: sanitizeUserRecord(dbUser),
     classification,
@@ -2143,7 +2144,7 @@ app.post("/api/admin/totp/setup", requireAdminOrStaff, async (req: AuthRequest, 
   try {
     if (!req.user?.userId) return res.status(401).json({ message: "Admin session required." });
     const user = await findUserById(req.user.userId);
-    if (!user || (user.role !== "admin" && user.role !== "staff")) {
+    if (!user || !isOperatorRole(user.role)) {
       return res.status(403).json({
         message: "Google Authenticator 2FA is restricted exclusively to Administrator accounts.",
       });
@@ -2192,7 +2193,7 @@ app.post("/api/admin/totp/enable", requireAdminOrStaff, async (req: AuthRequest,
   try {
     if (!req.user?.userId) return res.status(401).json({ message: "Admin session required." });
     const user = await findUserById(req.user.userId);
-    if (!user || (user.role !== "admin" && user.role !== "staff")) {
+    if (!user || !isOperatorRole(user.role)) {
       return res.status(403).json({ message: "Google Authenticator is restricted to Administrators." });
     }
     const secret = decryptSecret(user.totpSecretEncrypted);
@@ -2525,7 +2526,8 @@ app.post("/api/users", requireAdminOrStaff, async (req: AuthRequest, res: Respon
     if (username && (await findUserByIdentifier(String(username)))) {
       return res.status(409).json({ message: "That username is already in use." });
     }
-    const assignedRole = role === "admin" || role === "staff" ? role : "customer";
+    const requestedRole = normalizeUserRole(role);
+    const assignedRole: UserRole = isOperatorRole(requestedRole) ? requestedRole : "customer";
     const created = await createUserAccount({
       name: String(name),
       username: username ? String(username).trim().toLowerCase() : null,
@@ -2535,7 +2537,7 @@ app.post("/api/users", requireAdminOrStaff, async (req: AuthRequest, res: Respon
       role: assignedRole,
       avatarUrl: String(avatarUrl || ""),
       passwordHash: hashPassword(String(password)),
-      isVerified: assignedRole === "admin" || assignedRole === "staff",
+      isVerified: isOperatorRole(assignedRole),
       emailVerified: false,
       accountStatus: "ACTIVE",
     });
@@ -2549,10 +2551,32 @@ app.put("/api/users/:id", requireAdminOrStaff, async (req: AuthRequest, res: Res
   const id = Number(req.params.id);
   if (!Number.isFinite(id)) return res.status(400).json({ message: "Invalid user ID" });
   try {
-    const { name, phone, company, avatarUrl, isVerified, emailVerified, accountStatus, username } = req.body || {};
+    const { name, phone, company, avatarUrl, isVerified, emailVerified, accountStatus, username, email } = req.body || {};
+    let normalizedEmail: string | undefined;
+    if (email !== undefined) {
+      normalizedEmail = String(email).trim().toLowerCase();
+      if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+        return res.status(400).json({ message: "Please provide a valid email address." });
+      }
+      const existingEmail = await findUserByEmail(normalizedEmail);
+      if (existingEmail && Number(existingEmail.id) !== id) {
+        return res.status(409).json({ message: "An account with this email already exists." });
+      }
+    }
+    let normalizedUsername: string | null | undefined;
+    if (username !== undefined) {
+      normalizedUsername = username ? String(username).trim() : null;
+      if (normalizedUsername) {
+        const existingUsername = await findUserByIdentifier(normalizedUsername);
+        if (existingUsername && Number(existingUsername.id) !== id) {
+          return res.status(409).json({ message: "This username is already taken." });
+        }
+      }
+    }
     const updated = await updateUserAccount(id, {
       ...(name !== undefined ? { name: String(name) } : {}),
-      ...(username !== undefined ? { username: username ? String(username) : null } : {}),
+      ...(normalizedUsername !== undefined ? { username: normalizedUsername } : {}),
+      ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
       ...(phone !== undefined ? { phone: String(phone) } : {}),
       ...(company !== undefined ? { company: String(company) } : {}),
       ...(avatarUrl !== undefined ? { avatarUrl: String(avatarUrl) } : {}),
@@ -2592,8 +2616,16 @@ app.delete("/api/users/:id", requireAdminOrStaff, async (req: AuthRequest, res: 
 
 app.post("/auth/register", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
-    const { Admin_Name, Admin_Email, Admin_Phone, Admin_Password, Admin_Profile, Admin_Username } =
-      req.body || {};
+    const {
+      Admin_Name,
+      Admin_Email,
+      Admin_Phone,
+      Admin_Password,
+      Admin_Profile,
+      Admin_Username,
+      Admin_Role,
+      role,
+    } = req.body || {};
     const email = String(Admin_Email || "").trim().toLowerCase();
     if (!Admin_Name || !email || !Admin_Password) {
       return res.status(400).json({ message: "Admin name, email, and strong password are required." });
@@ -2609,13 +2641,15 @@ app.post("/auth/register", requireAdminOrStaff, async (req: AuthRequest, res: Re
     if (Admin_Username && (await findUserByIdentifier(String(Admin_Username)))) {
       return res.status(409).json({ message: "An account with this username already exists." });
     }
+    const requestedRole = normalizeUserRole(String(Admin_Role || role || "admin"));
+    const assignedRole: UserRole = isOperatorRole(requestedRole) ? requestedRole : "admin";
     const created = await createUserAccount({
       name: String(Admin_Name).trim(),
       username: Admin_Username ? String(Admin_Username).trim().toLowerCase() : null,
       email,
       phone: String(Admin_Phone || ""),
       company: "Innovista Fabriconix Executive",
-      role: "admin",
+      role: assignedRole,
       passwordHash: hashPassword(String(Admin_Password)),
       avatarUrl: String(Admin_Profile || "/assets/about/director.jpg"),
       isVerified: true,
@@ -2631,7 +2665,7 @@ app.post("/auth/register", requireAdminOrStaff, async (req: AuthRequest, res: Re
       category: "ACCOUNT_GOVERNANCE",
       status: "SUCCESS",
       severity: "HIGH",
-      details: `Administrator created admin account ${created.email}.`,
+      details: `Administrator created ${assignedRole} account ${created.email}.`,
     });
 
     return res.status(201).json({
@@ -3199,7 +3233,7 @@ app.get("/customer/getAllCustomers", requireAdminOrStaff, async (req: AuthReques
 app.post("/customer/Customer_register", strictLoginRateLimiter, optionalAuth, async (req: AuthRequest, res: Response) => {
   try {
     const b = req.body || {};
-    const isAdminCreator = Boolean(req.user && (req.user.role === "admin" || req.user.role === "staff"));
+    const isAdminCreator = Boolean(req.user && isOperatorRole(req.user.role));
 
     if (!isAdminCreator) {
       const captchaCheck = await verifyCaptchaInput(req, b);
@@ -3295,10 +3329,31 @@ app.put("/customer/updateCustomer", requireAdminOrStaff, async (req: AuthRequest
     if (!Number.isFinite(id) || id <= 0) {
       return res.status(400).json({ message: "Valid CustomerId is required." });
     }
+    let cleanEmail: string | undefined;
+    if (req.body?.Cus_Email !== undefined) {
+      cleanEmail = String(req.body.Cus_Email).trim().toLowerCase();
+      if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return res.status(400).json({ message: "Please provide a valid customer email address." });
+      }
+      const existingEmail = await findUserByEmail(cleanEmail);
+      if (existingEmail && Number(existingEmail.id) !== id) {
+        return res.status(409).json({ message: "Another account already uses this email address." });
+      }
+    }
+    let cleanUsername: string | null | undefined;
+    if (req.body?.Cus_Username !== undefined) {
+      cleanUsername = req.body.Cus_Username ? String(req.body.Cus_Username).trim() : null;
+      if (cleanUsername) {
+        const existingUsername = await findUserByIdentifier(cleanUsername);
+        if (existingUsername && Number(existingUsername.id) !== id) {
+          return res.status(409).json({ message: "This username is already taken." });
+        }
+      }
+    }
     const updated = await updateUserAccount(id, {
       name: req.body?.Cus_Name,
-      username: req.body?.Cus_Username,
-      email: req.body?.Cus_Email,
+      ...(cleanUsername !== undefined ? { username: cleanUsername } : {}),
+      ...(cleanEmail !== undefined ? { email: cleanEmail } : {}),
       phone: req.body?.Cus_PhoneNumber,
       company: req.body?.Cus_CompanyName,
       avatarUrl: req.body?.Cus_Logo,
@@ -3374,7 +3429,7 @@ app.get("/customer/profile", requireAuth, async (req: AuthRequest, res: Response
   try {
     const requestedId = req.query.customerId ? Number(req.query.customerId) : undefined;
     const requestedEmail = ((req.query.email as string) || "").trim().toLowerCase();
-    const isAdmin = req.user?.role === "admin" || req.user?.role === "staff";
+    const isAdmin = isOperatorRole(req.user?.role);
 
     let customer = req.user?.userId ? await findUserById(req.user.userId) : null;
     if (isAdmin && (requestedId || requestedEmail)) {
@@ -3423,7 +3478,7 @@ app.put("/customer/updateProfile", requireAuth, async (req: AuthRequest, res: Re
   try {
     const { CustomerId, Cus_Email, Cus_Name, Cus_PhoneNumber, Cus_CompanyName, Cus_Logo, Cus_Username } =
       req.body || {};
-    const isAdmin = req.user?.role === "admin" || req.user?.role === "staff";
+    const isAdmin = isOperatorRole(req.user?.role);
     let match = req.user?.userId ? await findUserById(req.user.userId) : null;
     if (isAdmin && (CustomerId || Cus_Email)) {
       match =
@@ -3432,16 +3487,29 @@ app.put("/customer/updateProfile", requireAuth, async (req: AuthRequest, res: Re
         match;
     }
     if (!match) return res.status(404).json({ message: "Customer not found" });
+    let normalizedUsername: string | null | undefined;
+    if (Cus_Username !== undefined) {
+      normalizedUsername = Cus_Username ? String(Cus_Username).trim() : null;
+      if (normalizedUsername) {
+        const existingUsername = await findUserByIdentifier(normalizedUsername);
+        if (existingUsername && Number(existingUsername.id) !== Number(match.id)) {
+          return res.status(409).json({ message: "This username is already taken." });
+        }
+      }
+    }
     const updated = await updateUserAccount(match.id, {
       ...(Cus_Name !== undefined ? { name: String(Cus_Name) } : {}),
-      ...(Cus_Username !== undefined ? { username: Cus_Username ? String(Cus_Username) : null } : {}),
+      ...(normalizedUsername !== undefined ? { username: normalizedUsername } : {}),
       ...(Cus_PhoneNumber !== undefined ? { phone: String(Cus_PhoneNumber) } : {}),
       ...(Cus_CompanyName !== undefined ? { company: String(Cus_CompanyName) } : {}),
       ...(Cus_Logo !== undefined ? { avatarUrl: String(Cus_Logo) } : {}),
     });
+    const finalUser = updated || match;
     return res.json({
       message: "Profile updated",
-      customer: updated ? mapCustomerUserToLegacy(updated) : mapCustomerUserToLegacy(match),
+      customer: mapCustomerUserToLegacy(finalUser),
+      user: sanitizeUserRecord(finalUser),
+      classification: classifyAccountStatus(finalUser),
     });
   } catch (err) {
     return res.status(500).json({ message: (err as Error).message });
@@ -3494,7 +3562,7 @@ app.post("/customer/verifyCustomer", requireAdminOrStaff, async (req: AuthReques
 app.get("/order/getAllOrders", requireAuth, async (req: AuthRequest, res: Response) => {
   try {
     const all = await listOrders();
-    const isAdmin = req.user?.role === "admin" || req.user?.role === "staff";
+    const isAdmin = isOperatorRole(req.user?.role);
     const scoped = isAdmin
       ? all
       : all.filter((o) => o.Client_Email.toLowerCase() === (req.user?.email || "").toLowerCase());
@@ -3695,7 +3763,7 @@ app.post("/api/commerce/checkout", publicSubmissionRateLimiter, optionalAuth, as
       Quantity: it.quantity || 1,
       UnitPrice: it.basePrice || 0,
       Subtotal: (it.basePrice || 0) * (it.quantity || 1),
-      Customization: it.customization || {},
+      Customization: (it.customization ? { ...it.customization } : {}) as Record<string, unknown>,
     }));
 
     const createdOrder = await createOrderRecord({
@@ -4116,7 +4184,7 @@ app.put("/api/crm/trade-applications/:id/review", requireAdminOrStaff, async (re
 
 app.get("/api/crm/cases", requireAuth, async (req: AuthRequest, res: Response) => {
   try {
-    const isAdmin = req.user?.role === "admin" || req.user?.role === "staff";
+    const isAdmin = isOperatorRole(req.user?.role);
     const cases = await listCrmCases(isAdmin ? undefined : req.user!.userId);
     return res.json({ data: cases, total: cases.length });
   } catch (err) {
@@ -4167,7 +4235,7 @@ app.post("/api/crm/cases/:id/message", requireAuth, async (req: AuthRequest, res
 // ============================================================================
 app.get("/api/services/tickets", requireAuth, async (req: AuthRequest, res: Response) => {
   try {
-    const isAdmin = req.user?.role === "admin" || req.user?.role === "staff";
+    const isAdmin = isOperatorRole(req.user?.role);
     const tickets = await listServiceTickets(isAdmin ? undefined : req.user!.userId);
     return res.json({ data: tickets, total: tickets.length });
   } catch (err) {
@@ -4209,7 +4277,7 @@ app.put("/api/services/tickets/:id", requireAdminOrStaff, async (req: AuthReques
 
 app.get("/api/services/warranties", requireAuth, async (req: AuthRequest, res: Response) => {
   try {
-    const isAdmin = req.user?.role === "admin" || req.user?.role === "staff";
+    const isAdmin = isOperatorRole(req.user?.role);
     const userWarranties = await listWarranties(isAdmin ? undefined : req.user!.userId);
     return res.json({ data: userWarranties, total: userWarranties.length });
   } catch (err) {
@@ -4232,7 +4300,7 @@ app.get("/api/services/warranties/:code", async (req: Request, res: Response) =>
 app.get("/api/rfq", requireAuth, async (req: AuthRequest, res: Response) => {
   try {
     const rows = await listRfqRecords();
-    const isAdmin = req.user?.role === "admin" || req.user?.role === "staff";
+    const isAdmin = isOperatorRole(req.user?.role);
     const scoped = isAdmin
       ? rows
       : rows.filter(
@@ -5418,7 +5486,7 @@ function canAccessChatSession(
   session: Awaited<ReturnType<typeof getChatSession>>
 ): boolean {
   if (!session) return false;
-  if (req.user?.role === "admin" || req.user?.role === "staff") return true;
+  if (isOperatorRole(req.user?.role)) return true;
   const token = String(
     req.headers["x-chat-session-token"] || req.query.token || req.body?.sessionToken || ""
   ).trim();
@@ -5431,7 +5499,7 @@ function canAccessChatSession(
 
 // Public Config (strips restricted topics, system instructions, and daily limits)
 app.get("/api/chatbot/config", optionalAuth, async (req: AuthRequest, res: Response) => {
-  const isStaff = req.user?.role === "admin" || req.user?.role === "staff";
+  const isStaff = isOperatorRole(req.user?.role);
   const [config, kbItems, contact, workflows] = await Promise.all([
     getStoredChatbotConfig(),
     listExtendedKnowledgeItems(),
@@ -6317,7 +6385,7 @@ app.get(["/api/site-visits", "/api/appointments"], requireAuth, async (req: Auth
     listAppointments(),
     getAppointmentScheduleConfig(),
   ]);
-  const isAdmin = req.user?.role === "admin" || req.user?.role === "staff";
+  const isAdmin = isOperatorRole(req.user?.role);
   const userEmail = (req.user?.email || "").toLowerCase();
   const scopedBookings = isAdmin
     ? bookings
@@ -6633,7 +6701,7 @@ app.post(["/api/site-visits", "/api/appointments"], publicSubmissionRateLimiter,
 
 app.patch(["/api/site-visits/:id", "/api/appointments/:id"], optionalAuth, async (req: AuthRequest, res: Response) => {
   const bookingId = String(req.params.id || "");
-  const isAdmin = req.user?.role === "admin" || req.user?.role === "staff";
+  const isAdmin = isOperatorRole(req.user?.role);
   const rawStatus = req.body?.status !== undefined ? String(req.body.status).toUpperCase() : undefined;
   if (rawStatus !== undefined && !isAdmin) {
     return res.status(req.user ? 403 : 401).json({
@@ -6699,6 +6767,13 @@ app.put("/api/home-slideshow", requireAdminOrStaff, async (req: AuthRequest, res
   );
   const next = normalizeHomeSlideshowCms({ ...current, ...(req.body || {}) });
   await setCmsDoc("home_slideshow", next as unknown as Record<string, unknown>);
+  await recordAuditEvent(req, {
+    action: "HOME_SLIDESHOW_UPDATED",
+    category: "CMS",
+    status: "SUCCESS",
+    severity: "INFO",
+    details: `Operator (${req.user?.role || "admin"}) updated home slideshow (${next.slides.length} slides).`,
+  });
   return res.json({ message: "Home slideshow settings updated.", data: next });
 });
 
@@ -6710,9 +6785,17 @@ app.post("/api/home-slideshow/slides", requireAdminOrStaff, async (req: AuthRequ
   const nextSlides = upsertHomeSlide(current.slides, req.body || {});
   const next: HomeSlideshowCmsPayload = { ...current, slides: nextSlides };
   await setCmsDoc("home_slideshow", next as unknown as Record<string, unknown>);
+  const createdSlide = next.slides[next.slides.length - 1];
+  await recordAuditEvent(req, {
+    action: "HOME_SLIDE_ADDED",
+    category: "CMS",
+    status: "SUCCESS",
+    severity: "INFO",
+    details: `Operator (${req.user?.role || "admin"}) added slide "${createdSlide?.headline || "slide"}".`,
+  });
   return res.status(201).json({
     message: "Home slideshow item added.",
-    slide: next.slides[next.slides.length - 1],
+    slide: createdSlide,
     data: next,
   });
 });
@@ -6728,6 +6811,13 @@ app.put("/api/home-slideshow/slides/:id", requireAdminOrStaff, async (req: AuthR
   const nextSlides = upsertHomeSlide(current.slides, { ...target, ...(req.body || {}) }, id);
   const next: HomeSlideshowCmsPayload = { ...current, slides: nextSlides };
   await setCmsDoc("home_slideshow", next as unknown as Record<string, unknown>);
+  await recordAuditEvent(req, {
+    action: "HOME_SLIDE_UPDATED",
+    category: "CMS",
+    status: "SUCCESS",
+    severity: "INFO",
+    details: `Operator (${req.user?.role || "admin"}) updated slide "${id}".`,
+  });
   return res.json({
     message: "Home slideshow item updated.",
     slide: next.slides.find((s) => s.id === id),
@@ -6746,6 +6836,13 @@ app.delete("/api/home-slideshow/slides/:id", requireAdminOrStaff, async (req: Au
     slides: deleteHomeSlide(current.slides, id),
   };
   await setCmsDoc("home_slideshow", next as unknown as Record<string, unknown>);
+  await recordAuditEvent(req, {
+    action: "HOME_SLIDE_DELETED",
+    category: "CMS",
+    status: "SUCCESS",
+    severity: "INFO",
+    details: `Operator (${req.user?.role || "admin"}) deleted slide "${id}".`,
+  });
   return res.json({ message: "Home slideshow item deleted.", data: next });
 });
 

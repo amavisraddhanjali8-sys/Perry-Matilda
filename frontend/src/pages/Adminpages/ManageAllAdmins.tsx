@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { App as AntdApp, Table, Avatar, Popconfirm, Button, Tag } from "antd";
 import type { TableProps } from "antd";
 import AxiosConfig from "../../Context/AxiosConfig";
+import { useAuth } from "../../Context/AuthContext";
 import { DeleteOutlined } from "@ant-design/icons";
+import { formatRoleLabel, normalizeUserRole } from "../../../../shared/roleHelpers";
 
 interface AdminType {
   key: number;
@@ -12,6 +14,7 @@ interface AdminType {
   Admin_Email: string;
   Admin_Phone: string;
   Admin_Profile?: string;
+  role?: string;
   isVerified?: boolean;
   emailVerified?: boolean;
   totpEnabled?: boolean;
@@ -27,6 +30,7 @@ const ManageAllAdmins: React.FC<ManageAllAdminsProps> = ({
   onCountChange,
 }) => {
   const { message } = AntdApp.useApp();
+  const { user } = useAuth();
   const [data, setData] = useState<AdminType[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -101,16 +105,30 @@ const ManageAllAdmins: React.FC<ManageAllAdminsProps> = ({
     {
       title: "Security",
       key: "security",
-      render: (_, record) => (
-        <div className="flex flex-wrap gap-1">
-          <Tag color={record.totpEnabled ? "green" : "gold"} className="text-[11px]">
-            {record.totpEnabled ? "2FA" : "Unset"}
-          </Tag>
-          <Tag color={record.isVerified ? "blue" : "default"} className="text-[11px]">
-            {record.isVerified ? "Verified" : "Pending"}
-          </Tag>
-        </div>
-      ),
+      render: (_, record) => {
+        const normalizedRole = normalizeUserRole(record.role || "admin");
+        const roleTagColor =
+          normalizedRole === "product_manager"
+            ? "cyan"
+            : normalizedRole === "catalogue_manager"
+            ? "purple"
+            : normalizedRole === "staff"
+            ? "geekblue"
+            : "volcano";
+        return (
+          <div className="flex flex-wrap gap-1">
+            <Tag color={roleTagColor} className="text-[11px] font-semibold">
+              {formatRoleLabel(normalizedRole)}
+            </Tag>
+            <Tag color={record.totpEnabled ? "green" : "gold"} className="text-[11px]">
+              {record.totpEnabled ? "2FA" : "Unset"}
+            </Tag>
+            <Tag color={record.isVerified ? "blue" : "default"} className="text-[11px]">
+              {record.isVerified ? "Verified" : "Pending"}
+            </Tag>
+          </div>
+        );
+      },
     },
     {
       title: "Phone",
@@ -135,7 +153,7 @@ const ManageAllAdmins: React.FC<ManageAllAdminsProps> = ({
             size="small"
             danger
             icon={<DeleteOutlined />}
-            disabled={data.length <= 1}
+            disabled={data.length <= 1 || Number(record.AdminId) === Number(user?.id)}
           >
             Remove
           </Button>

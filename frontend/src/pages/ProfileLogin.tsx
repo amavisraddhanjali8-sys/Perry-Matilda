@@ -32,9 +32,8 @@ import {
   validateSignupInput,
   type SignupFields,
 } from "../utils/authHelpers";
-
-const PERRY_MATILDA_LOGO =
-  "/assets/aistudio/WhatsApp_Image_2026-12-06_at_8.31.16_PM_f1ee92f5.jpeg";
+import BrandLogo from "../components/BrandLogo";
+import { isOperatorRole, normalizeUserRole } from "../../../shared/roleHelpers";
 
 export default function ProfileLogin() {
   const { message } = AntdApp.useApp();
@@ -61,6 +60,8 @@ export default function ProfileLogin() {
   const [classification, setClassification] = useState<AccountClassification | null>(null);
   const [checkingStatus, setCheckingStatus] = useState(false);
   const lastCheckedIdRef = useRef("");
+  const classificationRef = useRef<AccountClassification | null>(null);
+  classificationRef.current = classification;
 
   // Server SVG CAPTCHA & anti-bot honeypot
   const captcha = useCaptchaChallenge();
@@ -114,7 +115,7 @@ export default function ProfileLogin() {
       return null;
     }
     if (lastCheckedIdRef.current === clean) {
-      return classification;
+      return classificationRef.current;
     }
     setCheckingStatus(true);
     try {
@@ -130,7 +131,7 @@ export default function ProfileLogin() {
     } finally {
       setCheckingStatus(false);
     }
-  }, [classification]);
+  }, []);
 
   // Debounced live status recognition when user enters email, username, or user ID
   useEffect(() => {
@@ -288,9 +289,15 @@ export default function ProfileLogin() {
         message.success(res.data?.message || "Google Authenticator verified!");
         navigate(parsePostAuthRedirect(location.search, "customer"));
       } else if (res.data?.tokens?.accessToken && res.data?.admin) {
-        loginAdmin(res.data.admin, res.data.tokens.accessToken, res.data.tokens.refreshToken);
+        const normalizedRole = normalizeUserRole(res.data?.user?.role || res.data?.admin?.role);
+        const resolvedRole = isOperatorRole(normalizedRole) ? normalizedRole : "admin";
+        loginAdmin(
+          { ...res.data.admin, role: resolvedRole },
+          res.data.tokens.accessToken,
+          res.data.tokens.refreshToken
+        );
         message.success("Authenticated!");
-        navigate(parsePostAuthRedirect(location.search, "admin"));
+        navigate(parsePostAuthRedirect(location.search, resolvedRole));
       } else {
         setErrorMessage("Verification response incomplete.");
       }
@@ -320,9 +327,15 @@ export default function ProfileLogin() {
         secretKey: adminSecretKey.trim(),
       });
       if (res.data?.tokens?.accessToken && res.data?.admin) {
-        loginAdmin(res.data.admin, res.data.tokens.accessToken, res.data.tokens.refreshToken);
+        const normalizedRole = normalizeUserRole(res.data?.user?.role || res.data?.admin?.role);
+        const resolvedRole = isOperatorRole(normalizedRole) ? normalizedRole : "admin";
+        loginAdmin(
+          { ...res.data.admin, role: resolvedRole },
+          res.data.tokens.accessToken,
+          res.data.tokens.refreshToken
+        );
         message.success(res.data?.message || "Admin Secret Key verified!");
-        navigate(parsePostAuthRedirect(location.search, "admin"));
+        navigate(parsePostAuthRedirect(location.search, resolvedRole));
       } else {
         setErrorMessage("Admin verification response incomplete.");
       }
@@ -352,20 +365,24 @@ export default function ProfileLogin() {
       const issuedAccessToken = res.data?.tokens?.accessToken || idToken;
       const issuedRefreshToken = res.data?.tokens?.refreshToken;
 
-      if (dbUser?.role === "admin" || dbUser?.role === "staff") {
-        const adminPayload = res.data?.admin || {
-          AdminId: dbUser.id,
-          Admin_Name: dbUser.name,
-          Admin_Email: dbUser.email,
-          Admin_Phone: dbUser.phone,
-          Admin_Profile: dbUser.avatarUrl,
-          isVerified: Boolean(dbUser.isVerified),
-          emailVerified: Boolean(dbUser.emailVerified),
-          totpEnabled: Boolean(dbUser.totpEnabled),
+      const normalizedDbRole = normalizeUserRole(dbUser?.role);
+      if (isOperatorRole(normalizedDbRole)) {
+        const adminPayload = {
+          ...(res.data?.admin || {
+            AdminId: dbUser.id,
+            Admin_Name: dbUser.name,
+            Admin_Email: dbUser.email,
+            Admin_Phone: dbUser.phone,
+            Admin_Profile: dbUser.avatarUrl,
+            isVerified: Boolean(dbUser.isVerified),
+            emailVerified: Boolean(dbUser.emailVerified),
+            totpEnabled: Boolean(dbUser.totpEnabled),
+          }),
+          role: normalizedDbRole,
         };
         loginAdmin(adminPayload, issuedAccessToken, issuedRefreshToken);
         message.success("Signed in with Google");
-        navigate(parsePostAuthRedirect(location.search, "admin"));
+        navigate(parsePostAuthRedirect(location.search, normalizedDbRole));
       } else {
         const customerPayload = res.data?.customer || {
           CustomerId: dbUser?.id || cred.user.uid,
@@ -373,7 +390,7 @@ export default function ProfileLogin() {
           Cus_Email: dbUser?.email || cred.user.email || "",
           Cus_PhoneNumber: dbUser?.phone || "",
           Cus_CompanyName: dbUser?.company || "",
-          Cus_Logo: dbUser?.avatarUrl || cred.user.photoURL || PERRY_MATILDA_LOGO,
+          Cus_Logo: dbUser?.avatarUrl || cred.user.photoURL || "/assets/logos/client-zenith.svg",
           Verify_State: Boolean(dbUser?.isVerified),
           Email_Verified: Boolean(dbUser?.emailVerified ?? cred.user.emailVerified),
         };
@@ -422,7 +439,7 @@ export default function ProfileLogin() {
         Cus_PhoneNumber: signupFields.phone.trim(),
         Cus_CompanyName: signupFields.company.trim(),
         Cus_Password: signupFields.password,
-        Cus_Logo: PERRY_MATILDA_LOGO,
+        Cus_Logo: "/assets/logos/client-zenith.svg",
         ...captcha.getSubmissionPayload(),
       };
 
@@ -641,11 +658,7 @@ export default function ProfileLogin() {
           <div className="w-full max-w-[380px] mx-auto">
             {/* Brand Lockup */}
             <div className="flex items-center justify-center">
-              <img
-                src={PERRY_MATILDA_LOGO}
-                alt="Perry Matilda"
-                className="h-12 w-auto object-contain rounded-lg"
-              />
+              <BrandLogo className="h-14 sm:h-16 w-auto" />
             </div>
 
             {/* Title & Subtitle */}

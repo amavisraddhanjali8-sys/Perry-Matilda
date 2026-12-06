@@ -16,6 +16,7 @@ import {
   WarningOutlined,
 } from "@ant-design/icons";
 import { solvePowChallenge } from "../utils/botShieldClient";
+import { isOperatorRole, type UserRole } from "../../../shared/roleHelpers";
 
 export interface AccountClassification {
   exists: boolean;
@@ -27,7 +28,7 @@ export interface AccountClassification {
     | "SUSPENDED_ADMIN"
     | "SUSPENDED_CLIENT"
     | "NOT_FOUND";
-  role: "admin" | "staff" | "customer" | null;
+  role: UserRole | null;
   accountTypeLabel: string;
   badgeTone: "emerald" | "blue" | "amber" | "red" | "slate";
   isVerified: boolean;
@@ -408,11 +409,11 @@ export function LoginSecurityStepper({
   role,
 }: {
   step: LoginFlowStep;
-  role?: "admin" | "staff" | "customer" | null;
+  role?: UserRole | null;
 }) {
   const activeIdx = step === "credentials" ? 0 : step === "robot" ? 1 : 2;
   const step3Label =
-    step === "admin_secret" || role === "admin" || role === "staff"
+    step === "admin_secret" || isOperatorRole(role)
       ? "Secret Key"
       : step === "customer_totp" || role === "customer"
       ? "Authenticator"

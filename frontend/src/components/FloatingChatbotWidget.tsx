@@ -781,7 +781,7 @@ export default function FloatingChatbotWidget() {
             setShowRequestModal(false);
             setIsOpen(false);
           }}
-          className="sm:hidden fixed inset-0 z-[1240] bg-slate-900/35 backdrop-blur-[2px]"
+          className="sm:hidden fixed inset-0 z-[1240] bg-sky-950/35"
         />
       )}
       <div
@@ -801,37 +801,33 @@ export default function FloatingChatbotWidget() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 16, scale: 0.94 }}
               transition={{ type: "spring", stiffness: 360, damping: 28 }}
-              className="pointer-events-auto max-sm:fixed max-sm:inset-x-2 max-sm:bottom-[80px] max-sm:w-auto max-sm:h-[min(76dvh,540px)] max-sm:max-h-[calc(100dvh-136px)] relative sm:w-[min(432px,calc(100vw-2rem))] rounded-[22px] sm:rounded-[24px] bg-white border border-slate-200/90 shadow-[0_24px_60px_-14px_rgba(15,23,42,0.26)] overflow-hidden flex flex-col sm:h-[min(620px,calc(100vh-7.5rem))] sm:max-h-[min(640px,calc(100vh-7.5rem))]"
+              className="pointer-events-auto max-sm:fixed max-sm:inset-x-2 max-sm:bottom-[80px] max-sm:w-auto max-sm:h-[min(76dvh,540px)] max-sm:max-h-[calc(100dvh-136px)] relative sm:w-[min(432px,calc(100vw-2rem))] rounded-[24px] sm:rounded-[26px] bg-white border-2 border-[#00D2FF] shadow-[0_0_32px_rgba(0,210,255,0.68),0_0_72px_rgba(0,145,255,0.42),0_22px_54px_rgba(0,105,217,0.22)] overflow-hidden flex flex-col sm:h-[min(620px,calc(100vh-7.5rem))] sm:max-h-[min(640px,calc(100vh-7.5rem))]"
             >
-              {/* Mobile Bottom-Sheet Pull Handle + Header */}
+              {/* Mobile Bottom-Sheet Pull Handle + Bright Ocean-Blue Neon-Accented Header */}
               <div
                 onTouchStart={handleHeaderTouchStart}
                 onTouchEnd={handleHeaderTouchEnd}
-                className="bg-white border-b border-slate-100 shrink-0"
+                className="bg-gradient-to-r from-[#006CE6] via-[#009BFF] to-[#00D6FF] text-white border-b border-[#7CEEFF]/75 shadow-[0_6px_24px_rgba(0,165,255,0.34)] shrink-0"
               >
                 <div className="sm:hidden flex justify-center pt-2 pb-0.5">
-                  <span className="w-10 h-1 rounded-full bg-slate-300" />
+                  <span className="w-10 h-1 rounded-full bg-white/60" />
                 </div>
                 <div className="px-4 py-2.5 sm:py-3.5 flex items-center justify-between gap-2.5">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="relative w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-gradient-to-br from-sky-50 via-indigo-50 to-fuchsia-50 border border-slate-200/80 shrink-0">
-                      <Suspense fallback={<div className="w-full h-full rounded-full" />}>
+                    <div className="relative w-13 h-13 sm:w-[58px] sm:h-[58px] rounded-full bg-[radial-gradient(circle_at_35%_25%,#ffffff_0%,#dff7ff_62%,#a5e8ff_100%)] ring-2 ring-[#7DF9FF] shadow-[0_0_22px_rgba(0,225,255,0.92)] overflow-visible shrink-0">
+                      <Suspense fallback={<div className="w-full h-full rounded-full bg-sky-200/60" />}>
                         <Chatbot3DReceptionistAvatar
                           variant="concierge"
                           isHovered={panelHovered}
                           isSpeaking={sending}
                         />
                       </Suspense>
-                      <span
-                        aria-hidden="true"
-                        className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-white"
-                      />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-[15px] font-bold text-[#111827] truncate leading-tight">
+                      <div className="text-[15.5px] font-extrabold tracking-tight text-white truncate leading-tight drop-shadow-[0_1px_2px_rgba(0,45,120,0.3)]">
                         {config.assistantName}
                       </div>
-                      <div className="text-[12px] text-[#64748B] truncate mt-0.5">
+                      <div className="text-[12px] font-medium text-[#E6FAFF] truncate mt-0.5">
                         {sending
                           ? "Typing reply..."
                           : supportMode === "human"
@@ -845,16 +841,16 @@ export default function FloatingChatbotWidget() {
 
                   <div className="flex items-center gap-1.5 shrink-0">
                     {config.supportedLanguages && config.supportedLanguages.length > 1 && (
-                      <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                      <div className="flex items-center rounded-lg border border-white/50 bg-white/20 p-0.5">
                         {config.supportedLanguages.map((langCode) => (
                           <button
                             key={langCode}
                             type="button"
                             onClick={() => handleSwitchLanguage(langCode)}
-                            className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold cursor-pointer border-0 transition-colors ${
+                            className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold cursor-pointer border-0 transition-all ${
                               language === langCode
-                                ? "bg-[#0A74C9] text-white"
-                                : "bg-transparent text-slate-600 hover:text-slate-900"
+                                ? "bg-white text-[#006EE6] shadow-[0_0_12px_rgba(255,255,255,0.7)]"
+                                : "bg-transparent text-white/95 hover:bg-white/25"
                             }`}
                           >
                             {LANGUAGE_LABELS[langCode]}
@@ -868,7 +864,7 @@ export default function FloatingChatbotWidget() {
                       rel="noopener noreferrer"
                       aria-label="Open WhatsApp chat"
                       title={config.whatsappTriggerLabel}
-                      className="btn-anim-fx w-9 h-9 rounded-full bg-slate-50 hover:bg-emerald-50 text-emerald-600 border border-slate-200/70 flex items-center justify-center no-underline transition-colors"
+                      className="btn-anim-fx w-9 h-9 rounded-full bg-[#10B981] hover:bg-[#059669] text-white border border-white/55 shadow-[0_0_14px_rgba(16,185,129,0.65)] flex items-center justify-center no-underline transition-all"
                     >
                       <FaWhatsapp className="text-sm" />
                     </a>
@@ -879,7 +875,7 @@ export default function FloatingChatbotWidget() {
                         setIsOpen(false);
                       }}
                       aria-label="Close chatbot"
-                      className="w-9 h-9 rounded-full bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 flex items-center justify-center cursor-pointer border border-slate-200/70 transition-colors"
+                      className="w-9 h-9 rounded-full bg-white/20 hover:bg-white/35 text-white flex items-center justify-center cursor-pointer border border-white/45 transition-colors"
                     >
                       <FiX className="text-sm" />
                     </button>
@@ -891,8 +887,8 @@ export default function FloatingChatbotWidget() {
                   <div
                     className={`px-4 py-1.5 border-t text-[11px] font-semibold flex items-center justify-between gap-2 ${
                       supportMode === "human"
-                        ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-                        : "bg-amber-50 border-amber-200 text-amber-800"
+                        ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                        : "bg-amber-50 border-amber-200 text-amber-900"
                     }`}
                   >
                     <span className="truncate">
@@ -916,12 +912,12 @@ export default function FloatingChatbotWidget() {
               {tab === "chat" ? (
                 <>
                   {/* Messages Scroll Container */}
-                  <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-3 bg-white">
+                  <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-3 bg-gradient-to-b from-[#EAFAFF] via-[#F9FDFF] to-[#E5F7FF]">
                     {messages.map((msg, idx) => {
                       if (msg.role === "system") {
                         return (
                           <div key={msg.id} className="flex justify-center">
-                            <span className="px-2.5 py-1 rounded-full bg-slate-100 text-[10.5px] font-medium text-slate-600 text-center">
+                            <span className="px-3 py-1 rounded-full bg-[#DCF4FF] border border-[#8CE2FF] text-[10.5px] font-semibold text-[#0066CC] text-center">
                               {msg.text}
                             </span>
                           </div>
@@ -936,6 +932,10 @@ export default function FloatingChatbotWidget() {
                           : msg.followUpSuggestions && msg.followUpSuggestions.length > 0
                             ? msg.followUpSuggestions
                             : [];
+                      const customUserBg =
+                        isUser && config.accentColor && config.accentColor !== "#0A74C9"
+                          ? { backgroundColor: config.accentColor }
+                          : undefined;
 
                       return (
                         <motion.div
@@ -953,17 +953,13 @@ export default function FloatingChatbotWidget() {
                             </span>
                           )}
                           <div
-                            style={
-                              isUser && config.accentColor
-                                ? { backgroundColor: config.accentColor }
-                                : undefined
-                            }
+                            style={customUserBg}
                             className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-snug whitespace-pre-line ${
                               isUser
-                                ? "bg-[#0A74C9] text-white rounded-br-md shadow-xs"
+                                ? "bg-gradient-to-br from-[#0077FF] via-[#009DFF] to-[#00D4FF] text-white rounded-br-md shadow-[0_6px_22px_rgba(0,166,255,0.44)]"
                                 : isAdmin
-                                  ? "bg-emerald-50 border border-emerald-200 text-[#14171A] rounded-tl-md"
-                                  : "bg-[#EEF2F6] text-[#14171A] rounded-tl-md"
+                                  ? "bg-gradient-to-br from-[#ECFDF5] to-[#D1FAE5] border border-[#34D399] text-[#064E3B] rounded-tl-md shadow-[0_4px_14px_rgba(16,185,129,0.15)]"
+                                  : "bg-gradient-to-br from-white to-[#F2FBFF] border border-[#60D9FF] text-[#08203E] rounded-tl-md shadow-[0_4px_18px_rgba(0,180,255,0.18)]"
                             }`}
                           >
                             {msg.text}
@@ -978,7 +974,7 @@ export default function FloatingChatbotWidget() {
                                     className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-semibold no-underline ${
                                       isUser
                                         ? "bg-white/20 text-white"
-                                        : "bg-white border border-slate-200 text-[#0A74C9]"
+                                        : "bg-[#E6F8FF] border border-[#66D9FF] text-[#0066CC]"
                                     }`}
                                   >
                                     <FiPaperclip className="text-[10px]" />
@@ -988,7 +984,7 @@ export default function FloatingChatbotWidget() {
                               </div>
                             )}
                           </div>
-                          <span className="text-[11px] text-slate-400 mt-1 px-0.5 tabular-nums">
+                          <span className="text-[11px] font-medium text-[#0077CC]/70 mt-1 px-0.5 tabular-nums">
                             {msg.timestamp}
                           </span>
 
@@ -1000,7 +996,7 @@ export default function FloatingChatbotWidget() {
                                   key={chip}
                                   type="button"
                                   onClick={() => sendMessage(chip)}
-                                  className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-[#0A74C9] text-[11px] font-semibold text-[#0A74C9] cursor-pointer transition-colors"
+                                  className="px-3 py-1.5 rounded-xl bg-white border border-[#22C6FF] hover:border-transparent hover:bg-gradient-to-r hover:from-[#0077FF] hover:to-[#00CEFF] text-[11.5px] font-semibold text-[#006AD6] hover:text-white shadow-[0_2px_12px_rgba(0,184,255,0.2)] hover:shadow-[0_0_18px_rgba(0,194,255,0.58)] cursor-pointer transition-all"
                                 >
                                   {chip}
                                 </button>
@@ -1025,7 +1021,7 @@ export default function FloatingChatbotWidget() {
                                   <button
                                     type="button"
                                     onClick={() => setTab("visit")}
-                                    className="px-2.5 py-1 rounded-lg bg-[#F0F9FF] border border-[#7DD3FC] text-[#0A74C9] text-[11px] font-semibold cursor-pointer"
+                                    className="px-2.5 py-1 rounded-lg bg-[#DFF5FF] hover:bg-[#BAE8FF] border border-[#22C6FF] text-[#0066CC] text-[11px] font-bold cursor-pointer transition-colors"
                                   >
                                     Pick Slot
                                   </button>
@@ -1038,7 +1034,7 @@ export default function FloatingChatbotWidget() {
                                         : buildSignupRedirectUrl("/request-quote", "rfq")
                                     }
                                     onClick={() => setIsOpen(false)}
-                                    className="btn-anim-fx px-2.5 py-1 rounded-lg bg-orange-50 border border-orange-200 text-[#EA580C] text-[11px] font-semibold no-underline"
+                                    className="btn-anim-fx px-2.5 py-1 rounded-lg bg-[#FFF7ED] hover:bg-[#FFEDD5] border border-[#FB923C] text-[#C2410C] text-[11px] font-bold no-underline transition-colors"
                                   >
                                     Request Quote
                                   </Link>
@@ -1049,7 +1045,7 @@ export default function FloatingChatbotWidget() {
                                     <button
                                       type="button"
                                       onClick={handleRequestHandover}
-                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 text-[11px] font-semibold cursor-pointer"
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#EEF2FF] hover:bg-[#E0E7FF] border border-[#818CF8] text-[#3730A3] text-[11px] font-bold cursor-pointer transition-colors"
                                     >
                                       <FiHeadphones className="text-[11px]" />
                                       <span>Talk to Human</span>
@@ -1060,7 +1056,7 @@ export default function FloatingChatbotWidget() {
                                     href={msg.whatsappUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="btn-anim-fx inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold no-underline"
+                                    className="btn-anim-fx inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#ECFDF5] hover:bg-[#D1FAE5] border border-[#34D399] text-[#047857] text-[11px] font-bold no-underline transition-colors"
                                   >
                                     <FaWhatsapp className="text-xs" />
                                     <span>{config.whatsappTriggerLabel}</span>
@@ -1069,7 +1065,7 @@ export default function FloatingChatbotWidget() {
                                 {msg.smsUrl && (
                                   <a
                                     href={msg.smsUrl}
-                                    className="btn-anim-fx inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-semibold no-underline"
+                                    className="btn-anim-fx inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F0F9FF] hover:bg-[#E0F2FE] border border-[#7DD3FC] text-[#0369A1] text-[11px] font-bold no-underline transition-colors"
                                   >
                                     <FiSmartphone className="text-[11px]" />
                                     <span>SMS</span>
@@ -1099,7 +1095,7 @@ export default function FloatingChatbotWidget() {
                                 sendMessage(prompt);
                               }
                             }}
-                            className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-[#0A74C9] text-[11px] font-semibold text-[#0A74C9] cursor-pointer transition-colors"
+                            className="px-3 py-1.5 rounded-xl bg-white border border-[#22C6FF] hover:border-transparent hover:bg-gradient-to-r hover:from-[#0077FF] hover:to-[#00CEFF] text-[11.5px] font-semibold text-[#006AD6] hover:text-white shadow-[0_2px_12px_rgba(0,184,255,0.2)] hover:shadow-[0_0_18px_rgba(0,194,255,0.58)] cursor-pointer transition-all"
                           >
                             {prompt}
                           </button>
@@ -1111,8 +1107,8 @@ export default function FloatingChatbotWidget() {
                     {config.enableFeedbackRating &&
                       sessionId &&
                       messages.filter((m) => m.role === "assistant" || m.role === "admin").length >= 2 && (
-                        <div className="pt-1 flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/80 px-3 py-1.5">
-                          <span className="text-[10.5px] font-semibold text-slate-600">
+                        <div className="pt-1 flex items-center justify-between gap-2 rounded-xl border border-[#8CE2FF] bg-[#E8F8FF] px-3 py-1.5">
+                          <span className="text-[10.5px] font-semibold text-[#0066CC]">
                             {submittedRating
                               ? `Rated ${submittedRating}/5 — Thank you!`
                               : "Helpful so far?"}
@@ -1131,7 +1127,7 @@ export default function FloatingChatbotWidget() {
                                   className={`text-xs ${
                                     submittedRating && star <= submittedRating
                                       ? "fill-amber-400 text-amber-500"
-                                      : "text-slate-300"
+                                      : "text-sky-300"
                                   }`}
                                 />
                               </button>
@@ -1142,21 +1138,21 @@ export default function FloatingChatbotWidget() {
 
                     {sending && (
                       <div className="flex items-start">
-                        <div className="px-3.5 py-2.5 rounded-2xl rounded-tl-md bg-[#EEF2F6] flex items-center gap-1">
+                        <div className="px-3.5 py-2.5 rounded-2xl rounded-tl-md bg-white border border-[#60D9FF] shadow-[0_4px_16px_rgba(0,185,255,0.18)] flex items-center gap-1.5">
                           <motion.span
-                            animate={{ opacity: [0.3, 1, 0.3] }}
+                            animate={{ opacity: [0.35, 1, 0.35] }}
                             transition={{ repeat: Infinity, duration: 0.9, delay: 0 }}
-                            className="w-1.5 h-1.5 rounded-full bg-[#0A74C9]"
+                            className="w-2 h-2 rounded-full bg-[#0077FF]"
                           />
                           <motion.span
-                            animate={{ opacity: [0.3, 1, 0.3] }}
+                            animate={{ opacity: [0.35, 1, 0.35] }}
                             transition={{ repeat: Infinity, duration: 0.9, delay: 0.2 }}
-                            className="w-1.5 h-1.5 rounded-full bg-[#0A74C9]"
+                            className="w-2 h-2 rounded-full bg-[#00A8FF]"
                           />
                           <motion.span
-                            animate={{ opacity: [0.3, 1, 0.3] }}
+                            animate={{ opacity: [0.35, 1, 0.35] }}
                             transition={{ repeat: Infinity, duration: 0.9, delay: 0.4 }}
-                            className="w-1.5 h-1.5 rounded-full bg-[#0A74C9]"
+                            className="w-2 h-2 rounded-full bg-[#00E1FF]"
                           />
                         </div>
                       </div>
@@ -1164,11 +1160,11 @@ export default function FloatingChatbotWidget() {
                     <div ref={messagesEndRef} />
                   </div>
 
-                  {/* Clean Mode Pills + Rounded Composer */}
-                  <div className="px-4 pt-2.5 pb-3.5 border-t border-slate-100 bg-white space-y-2 shrink-0">
+                  {/* Clean Mode Switcher + Luminous Ocean-Blue Composer */}
+                  <div className="px-4 pt-2.5 pb-3.5 border-t border-[#99E6FF] bg-white space-y-2 shrink-0">
                     {collectedLead.requiredService && (
-                      <div className="text-[10px] text-slate-500 truncate">
-                        Active inquiry: <strong className="text-slate-700">{collectedLead.requiredService}</strong>
+                      <div className="text-[10.5px] text-[#0066CC] truncate">
+                        Active inquiry: <strong className="text-[#0055B3]">{collectedLead.requiredService}</strong>
                         {collectedLead.projectLocation ? ` · ${collectedLead.projectLocation}` : ""}
                       </div>
                     )}
@@ -1180,10 +1176,10 @@ export default function FloatingChatbotWidget() {
                           setShowRequestModal(false);
                           setTab("chat");
                         }}
-                        className={`px-3 py-1 rounded-lg text-[12px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                        className={`px-3 py-1 rounded-lg text-[12px] font-bold whitespace-nowrap cursor-pointer transition-all ${
                           tab === "chat" && !showRequestModal
-                            ? "bg-[#F0F9FF] border border-[#7DD3FC] text-[#0A74C9]"
-                            : "bg-[#F1F5F9] border border-transparent text-[#475569] hover:text-[#111827]"
+                            ? "bg-gradient-to-r from-[#0077FF] to-[#00CEFF] border border-transparent text-white shadow-[0_0_16px_rgba(0,186,255,0.5)]"
+                            : "bg-[#E2F5FF] border border-[#8BE0FF] text-[#0066CC] hover:bg-[#CBEFFF]"
                         }`}
                       >
                         Message
@@ -1191,10 +1187,10 @@ export default function FloatingChatbotWidget() {
                       <button
                         type="button"
                         onClick={openRequestOverlay}
-                        className={`px-3 py-1 rounded-lg text-[12px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                        className={`px-3 py-1 rounded-lg text-[12px] font-bold whitespace-nowrap cursor-pointer transition-all ${
                           showRequestModal
-                            ? "bg-[#F0F9FF] border border-[#7DD3FC] text-[#0A74C9]"
-                            : "bg-[#F1F5F9] border border-transparent text-[#475569] hover:text-[#111827]"
+                            ? "bg-gradient-to-r from-[#0077FF] to-[#00CEFF] border border-transparent text-white shadow-[0_0_16px_rgba(0,186,255,0.5)]"
+                            : "bg-[#E2F5FF] border border-[#8BE0FF] text-[#0066CC] hover:bg-[#CBEFFF]"
                         }`}
                       >
                         Request
@@ -1205,7 +1201,7 @@ export default function FloatingChatbotWidget() {
                           setShowRequestModal(false);
                           setTab("visit");
                         }}
-                        className="px-3 py-1 rounded-lg text-[12px] font-semibold whitespace-nowrap cursor-pointer bg-[#F1F5F9] border border-transparent text-[#475569] hover:text-[#111827] transition-colors"
+                        className="px-3 py-1 rounded-lg text-[12px] font-bold whitespace-nowrap cursor-pointer bg-[#E2F5FF] border border-[#8BE0FF] text-[#0066CC] hover:bg-[#CBEFFF] transition-all"
                       >
                         Site Visits ({openSlotCount > 0 ? openSlotCount : "Open"})
                       </button>
@@ -1216,7 +1212,7 @@ export default function FloatingChatbotWidget() {
                         {pendingAttachments.map((att) => (
                           <span
                             key={att.id}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-[#0A74C9] text-[10.5px] font-semibold"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#E2F5FF] border border-[#66D9FF] text-[#0066CC] text-[10.5px] font-semibold"
                           >
                             <span className="truncate max-w-[150px]">{att.fileName}</span>
                             <button
@@ -1225,7 +1221,7 @@ export default function FloatingChatbotWidget() {
                               onClick={() =>
                                 setPendingAttachments((prev) => prev.filter((p) => p.id !== att.id))
                               }
-                              className="bg-transparent border-0 p-0 text-slate-500 hover:text-red-600 cursor-pointer"
+                              className="bg-transparent border-0 p-0 text-sky-700 hover:text-red-600 cursor-pointer"
                             >
                               <FiX className="text-[11px]" />
                             </button>
@@ -1245,7 +1241,7 @@ export default function FloatingChatbotWidget() {
                       {config.enableFileUploads && (
                         <label
                           title="Upload drawing, BOQ, PDF or photo"
-                          className={`w-10 h-11 sm:h-10 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer shrink-0 transition-colors ${
+                          className={`w-10 h-11 sm:h-10 rounded-xl border border-[#66D9FF] bg-[#E8F8FF] hover:bg-[#D1F2FF] text-[#006AD6] flex items-center justify-center cursor-pointer shrink-0 transition-colors ${
                             uploadingFile ? "opacity-50 pointer-events-none" : ""
                           }`}
                         >
@@ -1273,7 +1269,7 @@ export default function FloatingChatbotWidget() {
                               ? "உங்கள் கேள்வியை இங்கே தட்டச்சு செய்யவும்..."
                               : "Ask about products, quotes, drawings..."
                         }
-                        className="flex-1 min-w-0 h-11 sm:h-10 px-3.5 py-2 rounded-xl border border-slate-200 bg-white focus:border-[#0A74C9] focus:outline-none text-base sm:text-[13px] text-[#14171A] placeholder:text-slate-400"
+                        className="flex-1 min-w-0 h-11 sm:h-10 px-3.5 py-2 rounded-xl border border-[#66D9FF] bg-[#F7FDFF] focus:bg-white focus:border-[#0099FF] focus:shadow-[0_0_16px_rgba(0,190,255,0.38)] focus:outline-none text-base sm:text-[13px] text-[#08203E] placeholder:text-[#0077CC]/55 transition-all"
                       />
                       <button
                         type="submit"
@@ -1284,9 +1280,11 @@ export default function FloatingChatbotWidget() {
                         }
                         aria-label="Send message"
                         style={
-                          config.accentColor ? { backgroundColor: config.accentColor } : undefined
+                          config.accentColor && config.accentColor !== "#0A74C9"
+                            ? { backgroundColor: config.accentColor }
+                            : undefined
                         }
-                        className="w-11 h-11 sm:w-10 sm:h-10 rounded-xl bg-[#0A74C9] hover:bg-[#0862AD] text-white flex items-center justify-center cursor-pointer border-0 disabled:opacity-50 shrink-0 transition-colors"
+                        className="w-11 h-11 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-r from-[#0077FF] to-[#00D2FF] text-white shadow-[0_0_18px_rgba(0,190,255,0.6)] hover:shadow-[0_0_26px_rgba(0,220,255,0.82)] flex items-center justify-center cursor-pointer border-0 disabled:opacity-45 disabled:shadow-none shrink-0 transition-all"
                       >
                         <FiSend className="text-sm" />
                       </button>
@@ -1295,27 +1293,27 @@ export default function FloatingChatbotWidget() {
                 </>
               ) : (
                 /* Quick Site Visit Slot Booking Inside Chatbot */
-                <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-white">
+                <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-gradient-to-b from-[#EAFAFF] via-[#F9FDFF] to-[#E5F7FF]">
                   <div className="flex items-center justify-between gap-2 pb-1">
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => setTab("chat")}
-                        className="px-3 py-1 rounded-lg text-[12px] font-semibold bg-[#F1F5F9] border border-transparent text-[#475569] hover:text-[#111827] cursor-pointer"
+                        className="px-3 py-1 rounded-lg text-[12px] font-bold bg-[#E2F5FF] border border-[#8BE0FF] text-[#0066CC] hover:bg-[#CBEFFF] cursor-pointer transition-all"
                       >
                         Message
                       </button>
                       <button
                         type="button"
                         onClick={openRequestOverlay}
-                        className="px-3 py-1 rounded-lg text-[12px] font-semibold bg-[#F1F5F9] border border-transparent text-[#475569] hover:text-[#111827] cursor-pointer"
+                        className="px-3 py-1 rounded-lg text-[12px] font-bold bg-[#E2F5FF] border border-[#8BE0FF] text-[#0066CC] hover:bg-[#CBEFFF] cursor-pointer transition-all"
                       >
                         Request
                       </button>
                       <button
                         type="button"
                         onClick={() => setTab("visit")}
-                        className="px-3 py-1 rounded-lg text-[12px] font-semibold bg-[#F0F9FF] border border-[#7DD3FC] text-[#0A74C9] cursor-pointer"
+                        className="px-3 py-1 rounded-lg text-[12px] font-bold bg-gradient-to-r from-[#0077FF] to-[#00CEFF] border border-transparent text-white shadow-[0_0_16px_rgba(0,186,255,0.5)] cursor-pointer transition-all"
                       >
                         Site Visits ({openSlotCount})
                       </button>
@@ -1323,7 +1321,7 @@ export default function FloatingChatbotWidget() {
                   </div>
 
                   {quickBookingDone ? (
-                    <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-center space-y-2">
+                    <div className="rounded-xl border border-emerald-300 bg-gradient-to-br from-emerald-50 to-teal-50 p-3.5 text-center space-y-2 shadow-[0_4px_16px_rgba(16,185,129,0.14)]">
                       <div className="text-xs font-bold text-emerald-800">
                         Confirmed · {quickBookingDone}
                       </div>
@@ -1336,14 +1334,14 @@ export default function FloatingChatbotWidget() {
                           )}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="btn-anim-fx inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-emerald-600 text-white text-xs font-bold no-underline"
+                          className="btn-anim-fx inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-emerald-600 text-white text-xs font-bold no-underline shadow-[0_0_12px_rgba(16,185,129,0.4)]"
                         >
                           <FaWhatsapp /> <span>Share on WhatsApp</span>
                         </a>
                         <Link
                           to="/contact"
                           onClick={() => setIsOpen(false)}
-                          className="btn-anim-fx py-2 px-3 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-[#0A74C9] no-underline"
+                          className="btn-anim-fx py-2 px-3 rounded-xl border border-[#7DD3FC] bg-white text-xs font-bold text-[#0055CC] no-underline"
                         >
                           Sync with Google Calendar
                         </Link>
@@ -1353,7 +1351,7 @@ export default function FloatingChatbotWidget() {
                             setQuickBookingDone(null);
                             setQuickError("");
                           }}
-                          className="py-2 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 cursor-pointer"
+                          className="py-2 px-3 rounded-xl border border-[#BAE6FD] bg-white hover:bg-[#F0F9FF] text-xs font-semibold text-[#0369A1] cursor-pointer"
                         >
                           Book Another Slot
                         </button>
@@ -1362,7 +1360,7 @@ export default function FloatingChatbotWidget() {
                   ) : (
                     <form onSubmit={handleQuickVisitBook} className="space-y-2.5">
                       {/* Compact Month & Date Picker */}
-                      <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-2 space-y-1.5">
+                      <div className="rounded-xl border border-[#7DD3FC] bg-[#F0F9FF] p-2.5 space-y-1.5 shadow-[0_4px_16px_rgba(0,180,255,0.1)]">
                         <div className="flex items-center justify-between gap-1.5">
                           <div className="flex items-center gap-1">
                             <button
@@ -1370,18 +1368,18 @@ export default function FloatingChatbotWidget() {
                               onClick={() => handleQuickShiftMonth(-1)}
                               disabled={quickMonth <= currentMonthKey}
                               aria-label="Previous month"
-                              className="w-6 h-6 rounded-md border border-slate-200 bg-white text-slate-700 flex items-center justify-center cursor-pointer disabled:opacity-40"
+                              className="w-6 h-6 rounded-md border border-[#7DD3FC] bg-white text-[#0055CC] flex items-center justify-center cursor-pointer disabled:opacity-40"
                             >
                               <FiChevronLeft className="text-xs" />
                             </button>
-                            <span className="text-[11px] font-bold text-[#14171A] tabular-nums px-1">
+                            <span className="text-[11px] font-bold text-[#0F172A] tabular-nums px-1">
                               {formatMonthHeading(quickMonth)}
                             </span>
                             <button
                               type="button"
                               onClick={() => handleQuickShiftMonth(1)}
                               aria-label="Next month"
-                              className="w-6 h-6 rounded-md border border-slate-200 bg-white text-slate-700 flex items-center justify-center cursor-pointer"
+                              className="w-6 h-6 rounded-md border border-[#7DD3FC] bg-white text-[#0055CC] flex items-center justify-center cursor-pointer"
                             >
                               <FiChevronRight className="text-xs" />
                             </button>
@@ -1394,13 +1392,13 @@ export default function FloatingChatbotWidget() {
                             onChange={(e) => {
                               if (e.target.value) handleQuickSelectDate(e.target.value);
                             }}
-                            className="px-1.5 py-0.5 rounded-md border border-slate-200 bg-white text-[10px] font-bold text-[#14171A] tabular-nums"
+                            className="px-1.5 py-0.5 rounded-md border border-[#7DD3FC] bg-white text-[10px] font-bold text-[#0F172A] tabular-nums"
                           />
                         </div>
 
                         <div className="grid grid-cols-7 gap-0.5 text-center">
                           {["S", "M", "T", "W", "T", "F", "S"].map((w, idx) => (
-                            <div key={`${w}-${idx}`} className="text-[9px] font-bold text-slate-400">
+                            <div key={`${w}-${idx}`} className="text-[9px] font-bold text-[#0369A1]">
                               {w}
                             </div>
                           ))}
@@ -1417,12 +1415,12 @@ export default function FloatingChatbotWidget() {
                                 disabled={disabled}
                                 onClick={() => handleQuickSelectDate(cell.isoDate)}
                                 title={`${cell.isoDate}: ${cell.openSlotCount} open`}
-                                className={`h-7 rounded-md border text-[10px] font-bold tabular-nums flex items-center justify-center ${
+                                className={`h-7 rounded-md border text-[10px] font-bold tabular-nums flex items-center justify-center transition-all ${
                                   active
-                                    ? "bg-[#0A74C9] border-[#0A74C9] text-white cursor-pointer"
+                                    ? "bg-gradient-to-br from-[#0077FF] to-[#00CEFF] border-[#0099FF] text-white shadow-[0_0_14px_rgba(0,186,255,0.5)] cursor-pointer"
                                     : disabled
-                                      ? "bg-slate-100 border-slate-100 text-slate-300 cursor-not-allowed"
-                                      : "bg-white border-slate-200 text-slate-700 hover:border-[#0A74C9] cursor-pointer"
+                                      ? "bg-sky-50/70 border-sky-100 text-slate-300 cursor-not-allowed"
+                                      : "bg-white border-[#8BE0FF] text-[#08203E] hover:border-[#0099FF] cursor-pointer"
                                 }`}
                               >
                                 {cell.dayNum}
@@ -1442,12 +1440,12 @@ export default function FloatingChatbotWidget() {
                             data-slot-status={slot.statusLabel}
                             onClick={() => handleQuickSelectSlot(slot.time)}
                             aria-pressed={slot.isSelectedByCurrent}
-                            className={`py-1.5 px-2 rounded-lg border text-xs font-semibold tabular-nums text-left ${
+                            className={`py-1.5 px-2 rounded-lg border text-xs font-semibold tabular-nums text-left transition-all ${
                               slot.disabled
                                 ? "bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-75"
                                 : slot.isSelectedByCurrent
-                                  ? "bg-[#0A74C9] border-[#0A74C9] text-white cursor-pointer"
-                                  : "bg-white border-slate-200 text-slate-800 cursor-pointer"
+                                  ? "bg-gradient-to-r from-[#0077FF] to-[#00CEFF] border-[#0099FF] text-white shadow-[0_0_14px_rgba(0,186,255,0.5)] cursor-pointer"
+                                  : "bg-white border-[#8BE0FF] hover:border-[#0099FF] text-[#08203E] cursor-pointer"
                             }`}
                           >
                             <div className="truncate">{slot.label}</div>
@@ -1457,7 +1455,7 @@ export default function FloatingChatbotWidget() {
                                   ? "text-slate-400"
                                   : slot.isSelectedByCurrent
                                     ? "text-sky-100"
-                                    : "text-emerald-600"
+                                    : "text-emerald-600 font-semibold"
                               }`}
                             >
                               {slot.statusLabel}
@@ -1471,21 +1469,21 @@ export default function FloatingChatbotWidget() {
                         placeholder="Full Name"
                         value={quickName}
                         onChange={(e) => setQuickName(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                        className="w-full px-3 py-2 rounded-xl border border-[#8BE0FF] bg-white focus:border-[#0099FF] focus:outline-none focus:shadow-[0_0_12px_rgba(0,186,255,0.28)] text-xs text-[#08203E]"
                       />
                       <input
                         type="email"
                         placeholder="Email Address"
                         value={quickEmail}
                         onChange={(e) => setQuickEmail(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                        className="w-full px-3 py-2 rounded-xl border border-[#8BE0FF] bg-white focus:border-[#0099FF] focus:outline-none focus:shadow-[0_0_12px_rgba(0,186,255,0.28)] text-xs text-[#08203E]"
                       />
                       <input
                         type="tel"
                         placeholder="Phone (+94...)"
                         value={quickPhone}
                         onChange={(e) => setQuickPhone(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                        className="w-full px-3 py-2 rounded-xl border border-[#8BE0FF] bg-white focus:border-[#0099FF] focus:outline-none focus:shadow-[0_0_12px_rgba(0,186,255,0.28)] text-xs text-[#08203E]"
                       />
                       {quickNote && (
                         <input
@@ -1493,7 +1491,7 @@ export default function FloatingChatbotWidget() {
                           placeholder="Visit note"
                           value={quickNote}
                           onChange={(e) => setQuickNote(e.target.value)}
-                          className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-[#F8FAFC] text-xs"
+                          className="w-full px-3 py-2 rounded-xl border border-[#8BE0FF] bg-[#E8F8FF] focus:border-[#0099FF] focus:outline-none text-xs text-[#08203E]"
                         />
                       )}
 
@@ -1507,7 +1505,7 @@ export default function FloatingChatbotWidget() {
                         type="submit"
                         data-testid="chatbot-visit-submit"
                         disabled={!quickSubmitState.canBook}
-                        className="w-full py-2.5 rounded-xl bg-[#0A74C9] hover:bg-[#0862AD] text-white text-xs font-bold cursor-pointer border-0 disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="w-full py-2.5 rounded-xl bg-gradient-to-r from-[#0077FF] to-[#00D2FF] text-white text-xs font-bold shadow-[0_0_18px_rgba(0,186,255,0.54)] hover:shadow-[0_0_26px_rgba(0,218,255,0.78)] cursor-pointer border-0 disabled:opacity-50 disabled:shadow-none disabled:cursor-not-allowed transition-all"
                       >
                         {quickSubmitting
                           ? "Booking..."
@@ -1521,7 +1519,7 @@ export default function FloatingChatbotWidget() {
                       <Link
                         to="/contact"
                         onClick={() => setIsOpen(false)}
-                        className="block text-center text-[11px] font-semibold text-[#0A74C9] no-underline pt-1"
+                        className="block text-center text-[11px] font-bold text-[#006AD6] no-underline pt-1"
                       >
                         Open Full Google Calendar &amp; Gmail Scheduler →
                       </Link>
@@ -1530,7 +1528,7 @@ export default function FloatingChatbotWidget() {
                 </div>
               )}
 
-              {/* In-Card Centered "Send request" Confirmation Modal (Screenshot 3) */}
+              {/* In-Card Centered "Send request" Confirmation Modal */}
               <AnimatePresence>
                 {showRequestModal && (
                   <motion.div
@@ -1538,7 +1536,7 @@ export default function FloatingChatbotWidget() {
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.16 }}
-                    className="absolute inset-0 z-30 bg-slate-900/30 backdrop-blur-[1.5px] flex items-center justify-center p-4"
+                    className="absolute inset-0 z-30 bg-sky-950/40 flex items-center justify-center p-4"
                   >
                     <motion.div
                       role="dialog"
@@ -1549,18 +1547,18 @@ export default function FloatingChatbotWidget() {
                       animate={{ opacity: 1, scale: 1, y: 0 }}
                       exit={{ opacity: 0, scale: 0.94, y: 8 }}
                       transition={{ duration: 0.18 }}
-                      className="w-full max-w-[316px] rounded-[18px] bg-white p-4 shadow-[0_20px_48px_-12px_rgba(15,23,42,0.35)] border border-slate-100 space-y-3"
+                      className="w-full max-w-[316px] rounded-[20px] bg-white p-4 shadow-[0_0_30px_rgba(0,196,255,0.48),0_20px_48px_rgba(0,75,180,0.28)] border-2 border-[#22C6FF] space-y-3"
                     >
                       <div className="space-y-1">
                         <h3
                           id="chatbot-send-request-title"
-                          className="text-[16px] font-bold text-[#111827] leading-tight m-0"
+                          className="text-[16px] font-bold text-[#08203E] leading-tight m-0"
                         >
                           Send request
                         </h3>
-                        <p className="text-[12px] text-[#64748B] leading-snug m-0">
+                        <p className="text-[12px] text-[#475569] leading-snug m-0">
                           Send this as a request to{" "}
-                          <strong className="font-semibold text-[#111827]">
+                          <strong className="font-semibold text-[#0066CC]">
                             {config.assistantName}
                           </strong>
                           , or turn it into a scheduled site visit.
@@ -1572,28 +1570,28 @@ export default function FloatingChatbotWidget() {
                         aria-label="Request message"
                         value={requestDraft}
                         onChange={(e) => setRequestDraft(e.target.value)}
-                        className="w-full rounded-xl bg-[#F1F5F9] border border-slate-200/80 px-3 py-2.5 text-[12.5px] text-[#14171A] focus:bg-white focus:border-[#0A74C9] focus:outline-none"
+                        className="w-full rounded-xl bg-[#E8F8FF] border border-[#66D9FF] px-3 py-2.5 text-[12.5px] text-[#08203E] focus:bg-white focus:border-[#0099FF] focus:outline-none"
                       />
 
                       <div className="flex items-center gap-1.5 pt-0.5">
                         <button
                           type="button"
                           onClick={() => setShowRequestModal(false)}
-                          className="px-2.5 py-2 rounded-xl border border-[#0A74C9]/45 bg-white hover:bg-slate-50 text-[#111827] text-[11.5px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
+                          className="px-2.5 py-2 rounded-xl border border-[#66D9FF] bg-white hover:bg-[#E8F8FF] text-[#0066CC] text-[11.5px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
                         >
                           Cancel
                         </button>
                         <button
                           type="button"
                           onClick={handleConfirmSendRequest}
-                          className="flex-1 min-w-0 px-2 py-2 rounded-xl bg-[#9DB0FF] hover:bg-[#8BA0FB] text-[#111827] text-[11.5px] font-semibold cursor-pointer border-0 whitespace-nowrap"
+                          className="flex-1 min-w-0 px-2 py-2 rounded-xl bg-[#D6F1FF] hover:bg-[#BCE8FF] text-[#0060C7] text-[11.5px] font-bold cursor-pointer border-0 whitespace-nowrap"
                         >
                           Send as request
                         </button>
                         <button
                           type="button"
                           onClick={handleAssignSiteVisitFromRequest}
-                          className="flex-1 min-w-0 px-2 py-2 rounded-xl bg-[#0A74C9] hover:bg-[#0862AD] text-white text-[11.5px] font-semibold cursor-pointer border-0 whitespace-nowrap"
+                          className="flex-1 min-w-0 px-2 py-2 rounded-xl bg-gradient-to-r from-[#0077FF] to-[#00CEFF] text-white text-[11.5px] font-bold shadow-[0_0_14px_rgba(0,186,255,0.45)] cursor-pointer border-0 whitespace-nowrap"
                         >
                           Book Visit
                         </button>
@@ -1606,7 +1604,7 @@ export default function FloatingChatbotWidget() {
           )}
         </AnimatePresence>
 
-        {/* Pinned Floating 3D Speech-Bubble Bot Trigger (unclipped, borderless glow + cursor eyes + turn hover) */}
+        {/* Pinned Floating 3D Mascot Launcher Trigger with Bright Ocean-Blue Outer Neon Glow */}
         <motion.button
           type="button"
           data-testid="floating-chatbot-ball"
@@ -1621,8 +1619,8 @@ export default function FloatingChatbotWidget() {
           whileTap={{ scale: 0.94 }}
           className={`pointer-events-auto relative items-center justify-center cursor-pointer transition-all ${
             isOpen
-              ? "hidden sm:flex w-13 h-13 sm:w-14 sm:h-14 rounded-full bg-white text-slate-700 border border-slate-200/90 shadow-[0_12px_28px_-6px_rgba(15,23,42,0.28)]"
-              : "flex w-14 h-14 sm:w-[104px] sm:h-[104px] rounded-full bg-transparent border-0 p-0 overflow-visible"
+              ? "hidden sm:flex w-13 h-13 sm:w-14 sm:h-14 rounded-full bg-gradient-to-br from-[#0077FF] to-[#00D2FF] text-white border-2 border-[#7DF9FF] shadow-[0_0_26px_rgba(0,216,255,0.82),0_10px_26px_rgba(0,115,230,0.35)]"
+              : "flex w-[74px] h-[74px] sm:w-[114px] sm:h-[114px] rounded-full bg-transparent border-0 p-0 overflow-visible"
           }`}
         >
           {isOpen ? (
@@ -1631,13 +1629,13 @@ export default function FloatingChatbotWidget() {
             <>
               <span
                 aria-hidden="true"
-                className={`pointer-events-none absolute inset-1 rounded-full blur-md transition-opacity duration-300 bg-[radial-gradient(circle,rgba(56,189,248,0.34)_0%,rgba(192,38,211,0.26)_55%,transparent_75%)] ${
-                  launcherHovered ? "opacity-100 scale-110" : "opacity-60"
+                className={`pointer-events-none absolute -inset-2 rounded-full blur-xl transition-all duration-300 bg-[radial-gradient(circle,rgba(0,224,255,0.86)_0%,rgba(0,140,255,0.58)_55%,transparent_76%)] ${
+                  launcherHovered ? "opacity-100 scale-115" : "opacity-85 scale-100"
                 }`}
               />
               <Suspense
                 fallback={
-                  <span className="w-12 h-12 rounded-full bg-gradient-to-br from-sky-500 to-fuchsia-600 shadow-md" />
+                  <span className="w-14 h-14 rounded-full bg-gradient-to-br from-[#0088FF] to-[#00E1FF] shadow-[0_0_22px_rgba(0,212,255,0.8)]" />
                 }
               >
                 <Chatbot3DReceptionistAvatar

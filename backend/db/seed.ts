@@ -101,25 +101,64 @@ async function runSeed(): Promise<void> {
   const seedAdminUid = (process.env.ADMIN_SEED_UID || "EMP-001").trim();
   const seedAdminPassword = process.env.ADMIN_SEED_PASSWORD || "admin29";
 
-  // Ensure primary administrator account exists if not already created
+  // Ensure primary administrator, product manager, and catalogue manager accounts exist
+  const seedPmUid = (process.env.PM_SEED_UID || "PM-001").trim();
+  const seedPmPassword = process.env.PM_SEED_PASSWORD || "pm2026pass";
+  const seedCmUid = (process.env.CM_SEED_UID || "CM-001").trim();
+  const seedCmPassword = process.env.CM_SEED_PASSWORD || "cm2026pass";
+
   await db
     .insert(users)
-    .values({
-      uid: seedAdminUid,
-      username: seedAdminUid.toLowerCase(),
-      name: `Administrator (${seedAdminUid})`,
-      email: `${seedAdminUid.toLowerCase()}@innovistafabriconix.lk`,
-      phone: "",
-      company: "Innovista Fabriconix HQ",
-      role: "admin",
-      passwordHash: hashPassword(seedAdminPassword),
-      avatarUrl: "/assets/about/director.jpg",
-      isVerified: true,
-      emailVerified: true,
-      accountStatus: "ACTIVE",
-      totpEnabled: false,
-      isActive: true,
-    })
+    .values([
+      {
+        uid: seedAdminUid,
+        username: seedAdminUid.toLowerCase(),
+        name: `Administrator (${seedAdminUid})`,
+        email: `${seedAdminUid.toLowerCase()}@innovistafabriconix.lk`,
+        phone: "",
+        company: "Innovista Fabriconix HQ",
+        role: "admin",
+        passwordHash: hashPassword(seedAdminPassword),
+        avatarUrl: "/assets/about/director.jpg",
+        isVerified: true,
+        emailVerified: true,
+        accountStatus: "ACTIVE",
+        totpEnabled: false,
+        isActive: true,
+      },
+      {
+        uid: seedPmUid,
+        username: seedPmUid.toLowerCase(),
+        name: `Product Manager (${seedPmUid})`,
+        email: "pm@innovistafabriconix.lk",
+        phone: "",
+        company: "Innovista Fabriconix Studio",
+        role: "product_manager",
+        passwordHash: hashPassword(seedPmPassword),
+        avatarUrl: "/assets/about/director.jpg",
+        isVerified: true,
+        emailVerified: true,
+        accountStatus: "ACTIVE",
+        totpEnabled: false,
+        isActive: true,
+      },
+      {
+        uid: seedCmUid,
+        username: seedCmUid.toLowerCase(),
+        name: `Catalogue Manager (${seedCmUid})`,
+        email: "catalogue@innovistafabriconix.lk",
+        phone: "",
+        company: "Innovista Fabriconix Studio",
+        role: "catalogue_manager",
+        passwordHash: hashPassword(seedCmPassword),
+        avatarUrl: "/assets/about/director.jpg",
+        isVerified: true,
+        emailVerified: true,
+        accountStatus: "ACTIVE",
+        totpEnabled: false,
+        isActive: true,
+      },
+    ])
     .onConflictDoNothing();
 
   // 1. Seed Media Assets helper
@@ -638,6 +677,38 @@ async function runSeed(): Promise<void> {
         updatedByUserId: null,
       })
       .onConflictDoNothing();
+  }
+
+  // Upgrade untouched legacy home_slideshow doc (no furnish slides & no hotspots) once
+  try {
+    const { eq } = await import("drizzle-orm");
+    const existingHomeRows = await db
+      .select()
+      .from(cmsDocuments)
+      .where(eq(cmsDocuments.key, "home_slideshow"))
+      .limit(1);
+    const existingPayload = existingHomeRows[0]?.payload as
+      | { slides?: Array<{ mediaUrl?: string; hotspots?: unknown[] }> }
+      | undefined;
+    const slidesArr = Array.isArray(existingPayload?.slides) ? existingPayload.slides : [];
+    const hasFurnishOrHotspots = slidesArr.some(
+      (s) =>
+        (typeof s.mediaUrl === "string" && s.mediaUrl.includes("/assets/furnish/")) ||
+        (Array.isArray(s.hotspots) && s.hotspots.length > 0)
+    );
+    if (slidesArr.length > 0 && !hasFurnishOrHotspots) {
+      await db
+        .update(cmsDocuments)
+        .set({
+          payload: normalizeHomeSlideshowCms(
+            DEFAULT_HOME_SLIDESHOW_CMS
+          ) as unknown as Record<string, unknown>,
+          updatedAt: new Date(),
+        })
+        .where(eq(cmsDocuments.key, "home_slideshow"));
+    }
+  } catch {
+    // Ignore non-fatal legacy upgrade error
   }
 
   // 11. Seed Lifecycle & CRM Defaults (Phases 078-095)

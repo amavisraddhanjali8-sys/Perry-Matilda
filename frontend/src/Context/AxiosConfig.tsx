@@ -142,6 +142,12 @@ AxiosConfig.interceptors.response.use(
 
       if (!refreshToken) {
         isRefreshing = false;
+        sessionStorage.removeItem("userProfile");
+        sessionStorage.removeItem("accessToken");
+        sessionStorage.removeItem("refreshToken");
+        localStorage.removeItem("refreshToken");
+        delete AxiosConfig.defaults.headers.common.Authorization;
+        window.dispatchEvent(new Event("innovista-auth-sync"));
         const hashPath = window.location.hash.replace(/^#/, "").split("?")[0];
         if (isAdminPortalPath(hashPath)) {
           window.location.hash = "#/admin-login";
@@ -161,13 +167,18 @@ AxiosConfig.interceptors.response.use(
         }
 
         AxiosConfig.defaults.headers.common.Authorization = `Bearer ${newAccessToken}`;
+        window.dispatchEvent(new Event("innovista-auth-sync"));
         processQueue(null, newAccessToken);
 
         return AxiosConfig(originalRequest);
       } catch (err) {
         processQueue(err, null);
-        sessionStorage.clear();
+        sessionStorage.removeItem("userProfile");
+        sessionStorage.removeItem("accessToken");
+        sessionStorage.removeItem("refreshToken");
         localStorage.removeItem("refreshToken");
+        delete AxiosConfig.defaults.headers.common.Authorization;
+        window.dispatchEvent(new Event("innovista-auth-sync"));
         const hashPath = window.location.hash.replace(/^#/, "").split("?")[0];
         window.location.hash = isAdminPortalPath(hashPath)
           ? "#/admin-login"

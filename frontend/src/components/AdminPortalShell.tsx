@@ -26,9 +26,7 @@ import {
 import AxiosConfig from "../Context/AxiosConfig";
 import { useAuth } from "../Context/AuthContext";
 import Notification from "../pages/Adminpages/Notification";
-
-const PERRY_MATILDA_LOGO =
-  "/assets/aistudio/WhatsApp_Image_2026-12-06_at_8.31.16_PM_f1ee92f5.jpeg";
+import BrandLogo from "./BrandLogo";
 import PasswordReset from "./PasswordReset";
 import {
   ADMIN_NAV_ITEMS,
@@ -282,11 +280,7 @@ export default function AdminPortalShell({
                   aria-label="Admin Overview"
                   className="flex items-center no-underline shrink-0"
                 >
-                  <img
-                    src={PERRY_MATILDA_LOGO}
-                    alt="Perry Matilda"
-                    className="h-9 sm:h-10 w-auto object-contain rounded block"
-                  />
+                  <BrandLogo className="h-10 sm:h-11 w-auto block" />
                 </Link>
               </div>
 
@@ -447,11 +441,7 @@ export default function AdminPortalShell({
           {/* Mobile Drawer Navigation */}
           <Drawer
             title={
-              <img
-                src={PERRY_MATILDA_LOGO}
-                alt="Perry Matilda"
-                className="h-8 w-auto object-contain rounded block"
-              />
+              <BrandLogo className="h-10 w-auto block" />
             }
             placement="left"
             open={mobileMenuOpen}

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { LeftOutlined, RightOutlined } from "@ant-design/icons";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { useAuth } from "../Context/AuthContext";
+import { isOperatorRole } from "../../../shared/roleHelpers";
 import {
   DEFAULT_HERO_SLIDES,
   DEFAULT_SLIDESHOW_SPEED_MS,
@@ -86,7 +87,7 @@ export default function AboutHead({
         className="relative w-full overflow-hidden pt-9 sm:pt-12 pb-0 transition-[background] duration-300"
       >
         {/* Quick Admin Slideshow Manage Link when signed in as Admin */}
-        {user?.role === "admin" && (
+        {isOperatorRole(user?.role) && (
           <div className="absolute top-4 right-4 sm:right-8 z-30">
             <Link
               to="/EditVisionMission?tab=slideshow"

@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import type { AccountClassification } from "../components/SecurityAuthWidgets";
+import { isOperatorRole, normalizeUserRole, type UserRole } from "../../../shared/roleHelpers";
 
 export interface UserProfile {
   id: number | string;
@@ -9,7 +10,7 @@ export interface UserProfile {
   email: string;
   phone?: string;
   company?: string;
-  role: "customer" | "admin";
+  role: UserRole;
   logo?: string;
   verified?: boolean;
   emailVerified?: boolean;
@@ -57,6 +58,7 @@ export interface AdminPayload {
   emailVerified?: boolean;
   accountStatus?: "ACTIVE" | "SUSPENDED";
   totpEnabled?: boolean;
+  role?: UserRole | string;
 }
 
 interface AuthContextType {
@@ -118,7 +120,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     window.addEventListener("storage", handleStorageChange);
-    return () => window.removeEventListener("storage", handleStorageChange);
+    window.addEventListener("innovista-auth-sync", handleStorageChange);
+    return () => {
+      window.removeEventListener("storage", handleStorageChange);
+      window.removeEventListener("innovista-auth-sync", handleStorageChange);
+    };
   }, []);
 
   const loginCustomer = useCallback((
@@ -170,6 +176,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const isVerified = adminData.isVerified !== undefined ? adminData.isVerified : true;
     const emailVerified = adminData.emailVerified !== undefined ? adminData.emailVerified : true;
     const accountStatus = adminData.accountStatus || "ACTIVE";
+    const normalized = normalizeUserRole(adminData.role ? String(adminData.role) : "admin");
+    const resolvedRole: UserRole = isOperatorRole(normalized) ? normalized : "admin";
     const profile: UserProfile = {
       id: adminData.AdminId || adminData.id || 1,
       username: adminData.Admin_Username ?? adminData.username ?? null,
@@ -177,7 +185,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       email: adminData.Admin_Email || adminData.email || "",
       phone: adminData.Admin_Phone || adminData.phone || "",
       company: "Innovista Fabriconix Executive",
-      role: "admin",
+      role: resolvedRole,
       logo:
         adminData.Admin_Profile ||
         adminData.logo ||

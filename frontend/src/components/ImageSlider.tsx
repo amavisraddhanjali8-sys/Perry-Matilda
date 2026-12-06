@@ -17,6 +17,7 @@ import ContactModal from "./ContactModal";
 import TactileActionButton from "./TactileActionButton";
 import AxiosConfig from "../Context/AxiosConfig";
 import { useAuth } from "../Context/AuthContext";
+import { isOperatorRole } from "../../../shared/roleHelpers";
 import {
   DEFAULT_HOME_SLIDESHOW_CMS,
   normalizeHomeSlideshowCms,
@@ -291,7 +292,7 @@ export default function ImageSlider() {
       </div>
 
       {/* Admin Quick Manage Entry */}
-      {user?.role === "admin" && (
+      {isOperatorRole(user?.role) && (
         <Link
           to="/admin-home?tab=slideshow"
           className="absolute top-3.5 right-3.5 z-30 inline-flex items-center gap-1.5 rounded-lg bg-white/90 hover:bg-white text-slate-900 px-3 py-1.5 text-xs font-semibold shadow-sm border border-white/80 no-underline transition-colors"

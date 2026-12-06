@@ -146,6 +146,7 @@ function PreviewCustomer({
       const updatedCustomer: Customer = {
         CustomerId: editingCustomer?.CustomerId ?? 0,
         Cus_Name: values.Cus_Name,
+        Cus_Username: editingCustomer?.Cus_Username ?? null,
         Cus_Email: values.Cus_Email,
         Cus_PhoneNumber: values.Cus_PhoneNumber,
         Cus_CompanyName: values.Cus_CompanyName,
@@ -162,8 +163,13 @@ function PreviewCustomer({
       setEditingCustomer(null);
       form.resetFields();
       fetchCustomers(currentPage, pageSize);
-    } catch {
-      message.error("Could not update customer.");
+    } catch (err: unknown) {
+      if ((err as { errorFields?: unknown })?.errorFields) {
+        return;
+      }
+      const serverMsg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      message.error(serverMsg || "Could not update customer.");
     }
   };
 

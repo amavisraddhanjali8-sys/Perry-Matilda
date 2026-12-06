@@ -7,6 +7,12 @@ import {
   scryptSync,
   timingSafeEqual,
 } from "node:crypto";
+import {
+  formatRoleLabel,
+  isOperatorRole,
+  normalizeUserRole,
+  type UserRole,
+} from "../../shared/roleHelpers.ts";
 
 // ============================================================================
 // SERVER CRYPTO SECRET DERIVATION
@@ -140,7 +146,7 @@ export interface SessionTokenPayload {
   sub: number;
   uid: string;
   email: string;
-  role: "admin" | "staff" | "customer";
+  role: UserRole;
   tokenType: "access" | "refresh" | "mfa" | "step_captcha";
   mfaVerified?: boolean;
   iat: number;
@@ -363,7 +369,7 @@ export type AccountClassificationCode =
 export interface AccountClassificationResult {
   exists: boolean;
   statusCode: AccountClassificationCode;
-  role: "admin" | "staff" | "customer" | null;
+  role: UserRole | null;
   accountTypeLabel: string;
   badgeTone: "emerald" | "blue" | "amber" | "red" | "slate";
   isVerified: boolean;
@@ -420,9 +426,12 @@ export function classifyAccountStatus(
     };
   }
 
-  const normalizedRole =
-    user.role === "admin" || user.role === "staff" ? user.role : "customer";
-  const isAdmin = normalizedRole === "admin" || normalizedRole === "staff";
+  const normalizedRole = normalizeUserRole(user.role);
+  const isAdmin = isOperatorRole(normalizedRole);
+  const roleDisplayName =
+    normalizedRole === "product_manager" || normalizedRole === "catalogue_manager"
+      ? formatRoleLabel(normalizedRole)
+      : "Admin";
   const suspended =
     (user.accountStatus || "ACTIVE").toUpperCase() === "SUSPENDED" ||
     user.isActive === false;
@@ -447,7 +456,9 @@ export function classifyAccountStatus(
       exists: true,
       statusCode: isAdmin ? "SUSPENDED_ADMIN" : "SUSPENDED_CLIENT",
       role: normalizedRole,
-      accountTypeLabel: isAdmin ? "Suspended Admin Account" : "Suspended Client Account",
+      accountTypeLabel: isAdmin
+        ? `Suspended ${roleDisplayName} Account`
+        : "Suspended Client Account",
       badgeTone: "red",
       isVerified: adminVerified,
       emailVerified,
@@ -469,8 +480,8 @@ export function classifyAccountStatus(
       statusCode: fullyVerified ? "VERIFIED_ADMIN" : "UNVERIFIED_ADMIN",
       role: normalizedRole,
       accountTypeLabel: fullyVerified
-        ? "Verified Admin Account"
-        : "Unverified Admin Account",
+        ? `Verified ${roleDisplayName} Account`
+        : `Unverified ${roleDisplayName} Account`,
       badgeTone: fullyVerified ? "blue" : "amber",
       isVerified: adminVerified,
       emailVerified,
@@ -481,10 +492,10 @@ export function classifyAccountStatus(
       isLocked,
       userSummary: summary,
       message: isLocked
-        ? "This admin account is temporarily locked due to repeated failed attempts."
+        ? "This portal account is temporarily locked due to repeated failed attempts."
         : fullyVerified
-        ? "Verified Admin Account detected. Robot verification and Admin Secret Key will be required after clicking Login."
-        : "Unverified Admin Account detected. Robot verification and Admin Secret Key verification required on login.",
+        ? `Verified ${roleDisplayName} Account detected. Robot verification and Admin Secret Key will be required after clicking Login.`
+        : `Unverified ${roleDisplayName} Account detected. Robot verification and Admin Secret Key verification required on login.`,
     };
   }
 

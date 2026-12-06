@@ -34,6 +34,7 @@ interface HeroThemeEditorProps {
   onChange: (next: HeroThemeConfig) => void;
   title?: string;
   subtitle?: string;
+  previewEyebrow?: string;
   previewHeadline?: string;
   previewSubheadline?: string;
   previewImage?: string;
@@ -48,6 +49,7 @@ export default function HeroThemeEditor({
   value,
   onChange,
   title = "Colors",
+  previewEyebrow = "Spring 2026 Collection",
   previewHeadline = "Architectural Precision Starts Here",
   previewSubheadline = "Precision aluminium & glazing systems.",
   previewImage = "/assets/about/facade.jpg",
@@ -185,6 +187,14 @@ export default function HeroThemeEditor({
           className={`relative overflow-hidden ${compact ? "pt-4 px-4" : "pt-5 px-5"}`}
         >
           <div className="relative z-10 text-center max-w-md mx-auto">
+            {previewEyebrow && (
+              <div
+                style={{ color: theme.eyebrowColor || "#67E8F9" }}
+                className="text-[10px] font-bold uppercase tracking-widest mb-0.5"
+              >
+                {previewEyebrow}
+              </div>
+            )}
             <div
               style={{ color: theme.headlineColor }}
               className="text-base sm:text-lg font-bold tracking-tight leading-snug"
@@ -608,31 +618,37 @@ export default function HeroThemeEditor({
           </Button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
           <RgbColorControl
-            label="Headline"
+            label="Eyebrow Letter Color"
+            value={theme.eyebrowColor || "#67E8F9"}
+            compact
+            onChange={(nextHex) => patchTheme({ eyebrowColor: nextHex })}
+          />
+          <RgbColorControl
+            label="Headline Letter Color"
             value={theme.headlineColor}
             compact
             onChange={(nextHex) => patchTheme({ headlineColor: nextHex })}
           />
           <RgbColorControl
-            label="Subtitle"
+            label="Description Letter Color"
             value={theme.subheadlineColor}
             compact
             onChange={(nextHex) => patchTheme({ subheadlineColor: nextHex })}
           />
           <RgbColorControl
-            label="Accent"
+            label="Accent & + Pin Color"
             value={theme.accentColor}
             compact
             onChange={(nextHex) => patchTheme({ accentColor: nextHex })}
           />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-slate-100">
           <div>
             <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600">
-              <span>Top</span>
+              <span>Top Blend</span>
               <span className="font-mono text-[#22577A]">
                 {theme.imageBlendTopPercent}%
               </span>
@@ -649,7 +665,7 @@ export default function HeroThemeEditor({
           </div>
           <div>
             <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600">
-              <span>Bottom</span>
+              <span>Bottom Blend</span>
               <span className="font-mono text-[#22577A]">
                 {theme.imageBlendBottomPercent}%
               </span>
@@ -662,6 +678,25 @@ export default function HeroThemeEditor({
               onChange={(val) =>
                 patchTheme({
                   imageBlendBottomPercent: clampPercent(val, 20, 0, 35),
+                })
+              }
+            />
+          </div>
+          <div>
+            <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600">
+              <span>Scrim Darkness</span>
+              <span className="font-mono text-[#22577A]">
+                {theme.scrimOpacity ?? 36}%
+              </span>
+            </div>
+            <Slider
+              min={0}
+              max={90}
+              step={2}
+              value={theme.scrimOpacity ?? 36}
+              onChange={(val) =>
+                patchTheme({
+                  scrimOpacity: clampPercent(val, 36, 0, 90),
                 })
               }
             />

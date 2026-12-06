@@ -10,9 +10,7 @@ import {
 } from "react-icons/fi";
 import { useSiteSettings } from "../Context/SiteSettingsContext";
 import AnimatedSocialIcons from "./AnimatedSocialIcons";
-
-const PERRY_MATILDA_LOGO =
-  "/assets/aistudio/WhatsApp_Image_2026-12-06_at_8.31.16_PM_f1ee92f5.jpeg";
+import BrandLogo from "./BrandLogo";
 import FooterBuildingConstructionBg from "./FooterBuildingConstructionBg";
 import InteractiveContactSection from "./InteractiveContactSection";
 import RequestQuoteButton from "./RequestQuoteButton";
@@ -206,11 +204,7 @@ function Footer() {
                 aria-label="Innovista Fabriconix"
                 className="flex flex-wrap items-center justify-center gap-2 sm:gap-4 select-none text-center max-w-full"
               >
-                <img
-                  src={PERRY_MATILDA_LOGO}
-                  alt="Perry Matilda Logo"
-                  className="h-12 sm:h-16 lg:h-24 w-auto object-contain rounded-xl bg-white p-1.5 shadow-xs shrink-0"
-                />
+                <BrandLogo className="h-16 sm:h-20 lg:h-28 w-auto shrink-0" />
                 <span
                   style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
                   className="text-[clamp(1.65rem,7vw,5.75rem)] font-black tracking-[-0.04em] leading-none text-[#14171A] break-words"

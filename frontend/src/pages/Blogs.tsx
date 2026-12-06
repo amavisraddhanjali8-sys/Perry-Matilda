@@ -18,6 +18,7 @@ import {
 } from "react-icons/fi";
 import AxiosConfig from "../Context/AxiosConfig";
 import { useAuth } from "../Context/AuthContext";
+import { isOperatorRole } from "../../../shared/roleHelpers";
 import PageAdBannerSlideshow from "../components/PageAdBannerSlideshow";
 import PageMetadata from "../components/PageMetadata";
 import RequestQuoteButton from "../components/RequestQuoteButton";
@@ -260,7 +261,7 @@ export default function Blogs() {
                 </button>
               )}
 
-              {user?.role === "admin" && (
+              {isOperatorRole(user?.role) && (
                 <Link
                   to="/BlogsAdmin"
                   className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 border border-[#D8D0C2] bg-white hover:border-[#22577A] text-xs font-semibold text-[#181715] hover:text-[#22577A] no-underline transition-colors"

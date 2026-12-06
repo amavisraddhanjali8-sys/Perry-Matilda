@@ -167,6 +167,47 @@ describe("securityHelpers", () => {
     });
     assert.equal(suspendedClient.statusCode, "SUSPENDED_CLIENT");
     assert.equal(suspendedClient.canLogin, false);
+
+    const productManager = classifyAccountStatus({
+      id: 6,
+      uid: "pm1",
+      name: "Nadeesha Perera",
+      email: "pm@innovistafabriconix.lk",
+      role: "product_manager",
+      isVerified: true,
+      emailVerified: true,
+      accountStatus: "ACTIVE",
+      totpEnabled: false,
+    });
+    assert.equal(productManager.statusCode, "VERIFIED_ADMIN");
+    assert.equal(productManager.role, "product_manager");
+    assert.equal(productManager.canLogin, true);
+
+    const catalogueManager = classifyAccountStatus({
+      id: 7,
+      uid: "cm1",
+      name: "Kavinda Fernando",
+      email: "catalogue@innovistafabriconix.lk",
+      role: "catalogue_manager",
+      isVerified: true,
+      emailVerified: false,
+      accountStatus: "ACTIVE",
+    });
+    assert.equal(catalogueManager.statusCode, "UNVERIFIED_ADMIN");
+    assert.equal(catalogueManager.role, "catalogue_manager");
+
+    const cmToken = issueSignedToken(
+      {
+        sub: 7,
+        uid: "cm1",
+        email: "catalogue@innovistafabriconix.lk",
+        role: "catalogue_manager",
+        tokenType: "access",
+      },
+      300
+    );
+    const decodedCm = verifySignedToken(cmToken);
+    assert.equal(decodedCm?.role, "catalogue_manager");
   });
 
   it("generates hardened distorted SVG CAPTCHA challenges, validates PoW + anti-bot layers, and builds CSV audit reports", async () => {

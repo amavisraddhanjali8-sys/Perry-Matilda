@@ -49,6 +49,7 @@ import {
 } from "../db/lifecycleCrmRepositories.ts";
 import { getPilotMetricsSummary } from "../db/corporateOpsRepositories.ts";
 import { SUPPORTIVE_SERVICE_CATEGORIES } from "../../shared/lifecycleCrmHelpers.ts";
+import { isOperatorRole } from "../../shared/roleHelpers.ts";
 
 // ============================================================================
 // PART 06: UNIFIED MASTER API REQUIREMENTS (/api/v1/* CANONICAL CONTRACTS)
@@ -57,7 +58,7 @@ import { SUPPORTIVE_SERVICE_CATEGORIES } from "../../shared/lifecycleCrmHelpers.
 export const v1MasterApiRouter = express.Router();
 
 function isAdmin(req: AuthRequest): boolean {
-  return req.user?.role === "admin" || req.user?.role === "staff";
+  return isOperatorRole(req.user?.role);
 }
 
 function safeErr(err: unknown): string {

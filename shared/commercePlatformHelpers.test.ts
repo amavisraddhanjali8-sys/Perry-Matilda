@@ -14,7 +14,7 @@ import {
   type CouponRecord,
   type FinancialLedgerEntry,
   type CartItem,
-} from "./commercePlatformHelpers";
+} from "./commercePlatformHelpers.ts";
 
 describe("commercePlatformHelpers — Advanced Commerce & Marketing (Phases 041 to 060)", () => {
   describe("Phase 041 & 042 — Cart Merging, Checkout Engine & Order Calculations", () => {
@@ -54,48 +54,50 @@ describe("commercePlatformHelpers — Advanced Commerce & Marketing (Phases 041 
 
       const merged = mergeGuestCartIntoUserCart(guestItems, userItems);
       assert.equal(merged.length, 2, "Should contain chair and table without duplicating chair");
-      const chair = merged.find((m) => m.productId === "p-chair");
+      const chair = merged.find((m: CartItem) => m.productId === "p-chair");
       assert.equal(chair?.quantity, 3, "Chair quantity should be combined (1 + 2 = 3)");
-      const table = merged.find((m) => m.productId === "p-table");
+      const table = merged.find((m: CartItem) => m.productId === "p-table");
       assert.equal(table?.quantity, 1);
     });
 
     test("validates required checkout fields, address completeness, and mandatory terms acceptance", () => {
       const invalidPayload = {
         customer: {
-          customerId: 1,
           name: "Test User",
           email: "test@example.com",
+          phone: "0770000000",
           businessTier: "REGULAR" as const,
         },
         items: [],
         shippingAddress: {
           street: "",
           city: "",
-          state: "Western",
+          stateOrProvince: "Western",
           postalCode: "",
           country: "Sri Lanka",
+          deliveryZone: "COLOMBO_METRO" as const,
         },
-        paymentMethod: "CARD" as const,
-        paymentPlan: "FULL_ADVANCE" as const,
+        paymentMethod: "CARD_ONLINE" as const,
+        paymentPlan: "FULL" as const,
         acceptedTerms: false,
+        termsVersion: "2026.1",
       };
 
       const result = validateCheckoutPayload(invalidPayload);
       assert.equal(result.valid, false);
-      assert.ok(result.errors.some((err) => err.includes("Shopping cart is empty")));
-      assert.ok(result.errors.some((err) => err.includes("Delivery street address")));
-      assert.ok(result.errors.some((err) => err.includes("Delivery city")));
-      assert.ok(result.errors.some((err) => err.includes("Postal / ZIP code")));
-      assert.ok(result.errors.some((err) => err.includes("accept the Innovista Fabriconix Terms")));
+      assert.ok(result.errors.some((err: string) => err.includes("Shopping cart is empty")));
+      assert.ok(result.errors.some((err: string) => err.includes("Delivery street address")));
+      assert.ok(result.errors.some((err: string) => err.includes("Delivery city")));
+      assert.ok(result.errors.some((err: string) => err.includes("Postal / ZIP code")));
+      assert.ok(result.errors.some((err: string) => err.includes("accept the Innovista Fabriconix Terms")));
     });
 
     test("passes validation when items, address, and terms are properly provided", () => {
       const validPayload = {
         customer: {
-          customerId: 2,
           name: "Arch. Samantha Perera",
           email: "samantha@innovista.lk",
+          phone: "+94771234567",
           businessTier: "ARCHITECT" as const,
         },
         items: [
@@ -113,13 +115,15 @@ describe("commercePlatformHelpers — Advanced Commerce & Marketing (Phases 041 
         shippingAddress: {
           street: "45 Horton Place",
           city: "Colombo 07",
-          state: "Western",
+          stateOrProvince: "Western",
           postalCode: "00700",
           country: "Sri Lanka",
+          deliveryZone: "COLOMBO_METRO" as const,
         },
         paymentMethod: "BANK_TRANSFER" as const,
         paymentPlan: "ADVANCE_30" as const,
         acceptedTerms: true,
+        termsVersion: "2026.1",
       };
 
       const result = validateCheckoutPayload(validPayload);
@@ -132,6 +136,7 @@ describe("commercePlatformHelpers — Advanced Commerce & Marketing (Phases 041 
         items: [
           {
             productId: "p-1",
+            productName: "Architectural Door System",
             basePrice: 1000,
             quantity: 2,
           },
@@ -229,17 +234,25 @@ describe("commercePlatformHelpers — Advanced Commerce & Marketing (Phases 041 
   describe("Phase 046 — Controlled Bidding & Clearance Auctions", () => {
     const liveAuction: AuctionItemRecord = {
       id: "auc-1",
+      auctionCode: "AUC-2026-001",
       productId: "p-sample",
-      title: "Showroom Sample Glazed Partition",
-      condition: "SHOWROOM_SAMPLE",
+      productName: "Showroom Sample Glazed Partition",
+      productImage: "/assets/products/Partition.jpg",
+      conditionDescription: "SHOWROOM_SAMPLE",
       startingBid: 200,
+      reservePrice: 300,
       currentLeadingBid: 300,
       minimumBidIncrement: 25,
       totalBidsCount: 1,
-      reservePriceMet: true,
       openingTime: new Date(Date.now() - 3600000).toISOString(),
       closingTime: new Date(Date.now() + 86400000).toISOString(),
       status: "LIVE",
+      publishedConditions: {
+        buyersPremiumPercent: 5,
+        inspectionPeriodDays: 7,
+        asIsClause: "Showroom display condition.",
+        depositRequiredOnWinPercent: 30,
+      },
       bidHistory: [
         {
           bidId: "b-1",
@@ -318,69 +331,64 @@ describe("commercePlatformHelpers — Advanced Commerce & Marketing (Phases 041 
     test("accurately reconciles append-only ledger entries into financial summary", () => {
       const entries: FinancialLedgerEntry[] = [
         {
-          entryId: "led-1",
-          orderId: "ord-1",
+          id: "led-1",
+          entryNumber: "LED-2026-001",
+          orderId: 1,
           entryType: "DEPOSIT_RECEIVED",
           amount: 500,
           currency: "USD",
-          paymentProvider: "BANK_TRANSFER",
-          status: "VERIFIED",
-          reconciliationStatus: "MATCHED",
-          effectiveDate: new Date().toISOString(),
-          recordedAt: new Date().toISOString(),
-          recordedBy: "finance_officer",
+          referenceId: "REF-001",
+          notes: "Deposit verified",
+          authorizedBy: "finance_officer",
+          createdAt: new Date().toISOString(),
         },
         {
-          entryId: "led-2",
-          orderId: "ord-1",
+          id: "led-2",
+          entryNumber: "LED-2026-002",
+          orderId: 1,
           entryType: "BALANCE_RECEIVED",
           amount: 700,
           currency: "USD",
-          paymentProvider: "COMMERCIAL_BANK_IPG",
-          status: "VERIFIED",
-          reconciliationStatus: "MATCHED",
-          effectiveDate: new Date().toISOString(),
-          recordedAt: new Date().toISOString(),
-          recordedBy: "finance_officer",
+          referenceId: "REF-002",
+          notes: "Balance received",
+          authorizedBy: "finance_officer",
+          createdAt: new Date().toISOString(),
         },
         {
-          entryId: "led-3",
-          orderId: "ord-1",
+          id: "led-3",
+          entryNumber: "LED-2026-003",
+          orderId: 1,
           entryType: "GATEWAY_FEE_DEDUCTED",
           amount: 25,
           currency: "USD",
-          paymentProvider: "COMMERCIAL_BANK_IPG",
-          status: "VERIFIED",
-          reconciliationStatus: "MATCHED",
-          effectiveDate: new Date().toISOString(),
-          recordedAt: new Date().toISOString(),
-          recordedBy: "system_gateway",
+          referenceId: "REF-003",
+          notes: "Gateway fee",
+          authorizedBy: "system_gateway",
+          createdAt: new Date().toISOString(),
         },
         {
-          entryId: "led-4",
-          orderId: "ord-2",
+          id: "led-4",
+          entryNumber: "LED-2026-004",
+          orderId: 2,
           entryType: "REFUND_ISSUED",
           amount: 100,
           currency: "USD",
-          paymentProvider: "COMMERCIAL_BANK_IPG",
-          status: "VERIFIED",
-          reconciliationStatus: "MATCHED",
-          effectiveDate: new Date().toISOString(),
-          recordedAt: new Date().toISOString(),
-          recordedBy: "finance_manager",
+          referenceId: "REF-004",
+          notes: "Refund issued",
+          authorizedBy: "finance_manager",
+          createdAt: new Date().toISOString(),
         },
         {
-          entryId: "led-5",
-          orderId: "ord-1",
+          id: "led-5",
+          entryNumber: "LED-2026-005",
+          orderId: 1,
           entryType: "SUPPLIER_PAYOUT",
           amount: 450,
           currency: "USD",
-          paymentProvider: "BANK_TRANSFER",
-          status: "VERIFIED",
-          reconciliationStatus: "MATCHED",
-          effectiveDate: new Date().toISOString(),
-          recordedAt: new Date().toISOString(),
-          recordedBy: "procurement_lead",
+          referenceId: "REF-005",
+          notes: "Supplier payout",
+          authorizedBy: "procurement_lead",
+          createdAt: new Date().toISOString(),
         },
       ];
 

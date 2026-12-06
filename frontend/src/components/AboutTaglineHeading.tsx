@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import { useAuth } from "../Context/AuthContext";
+import { isOperatorRole } from "../../../shared/roleHelpers";
 import vecBrushSvg from "../assets/svg/Vec.svg";
 
 interface AboutTaglineHeadingProps {
@@ -35,7 +36,7 @@ export default function AboutTaglineHeading({
         isCentered ? "text-center mx-auto max-w-2xl" : "text-left"
       }`}
     >
-      {(kicker || (user?.role === "admin" && editTab)) && (
+      {(kicker || (isOperatorRole(user?.role) && editTab)) && (
         <div
           className={`flex items-center gap-3 mb-1 ${
             isCentered ? "justify-center" : "justify-between flex-wrap"
@@ -46,7 +47,7 @@ export default function AboutTaglineHeading({
               {kicker}
             </span>
           )}
-          {user?.role === "admin" && editTab && (
+          {isOperatorRole(user?.role) && editTab && (
             <Link
               to={`/EditVisionMission?tab=${editTab}`}
               className="text-xs font-medium text-neutral-600 hover:text-neutral-950 border border-neutral-200 rounded-lg px-2.5 py-1 transition-colors whitespace-nowrap"

@@ -65,11 +65,12 @@ import {
 } from "../db/advancedCommerceRepositories.ts";
 import { optionalAuth, requireAuth, requireAdminOrStaff, type AuthRequest } from "../middleware/auth.ts";
 import { listProducts } from "../db/repositories.ts";
+import { isOperatorRole } from "../../shared/roleHelpers.ts";
 
 export const v1CommerceRouter = express.Router();
 
 function isAdminUser(req: AuthRequest): boolean {
-  return req.user?.role === "admin" || req.user?.role === "staff";
+  return isOperatorRole(req.user?.role);
 }
 
 function safeCommerceErr(err: unknown): string {

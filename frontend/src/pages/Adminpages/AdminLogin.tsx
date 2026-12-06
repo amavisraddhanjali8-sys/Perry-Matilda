@@ -22,9 +22,8 @@ import {
   type AccountClassification,
   type LoginFlowStep,
 } from "../../components/SecurityAuthWidgets";
-
-const PERRY_MATILDA_LOGO =
-  "/assets/aistudio/WhatsApp_Image_2026-12-06_at_8.31.16_PM_f1ee92f5.jpeg";
+import BrandLogo from "../../components/BrandLogo";
+import { isOperatorRole, normalizeUserRole } from "../../../../shared/roleHelpers";
 
 interface LoginValues {
   identifier: string;
@@ -210,7 +209,13 @@ function AdminLogin() {
         secretKey: adminSecretKey.trim(),
       });
       if (res.data?.tokens?.accessToken && res.data?.admin) {
-        loginAdmin(res.data.admin, res.data.tokens.accessToken, res.data.tokens.refreshToken);
+        const normalizedRole = normalizeUserRole(res.data?.user?.role || res.data?.admin?.role);
+        const resolvedRole = isOperatorRole(normalizedRole) ? normalizedRole : "admin";
+        loginAdmin(
+          { ...res.data.admin, role: resolvedRole },
+          res.data.tokens.accessToken,
+          res.data.tokens.refreshToken
+        );
         message.success(res.data?.message || "Admin Secret Key verified!");
         navigate("/admin-home");
       } else {
@@ -246,8 +251,10 @@ function AdminLogin() {
       });
 
       if (res.data?.tokens?.accessToken && res.data?.admin) {
+        const normalizedRole = normalizeUserRole(res.data?.user?.role || res.data?.admin?.role);
+        const resolvedRole = isOperatorRole(normalizedRole) ? normalizedRole : "admin";
         loginAdmin(
-          res.data.admin,
+          { ...res.data.admin, role: resolvedRole },
           res.data.tokens.accessToken,
           res.data.tokens.refreshToken
         );
@@ -342,17 +349,13 @@ function AdminLogin() {
           <p className="text-xs text-slate-500 mt-1">
             {needsBootstrap
               ? "No administrator accounts exist yet. Create your primary Verified Admin account."
-              : "3-Stage Protection: ID & Password → Robot Verification → Admin Secret Key."}
+              : "Admin, Product Manager & Catalogue Manager · ID & Password → Robot Verification → Admin Secret Key."}
           </p>
         </div>
 
         <Row gutter={[32, 20]} align="middle" justify="center">
-          <Col xs={24} md={10} className="text-center">
-            <img
-              src={PERRY_MATILDA_LOGO}
-              alt="Perry Matilda Administrator Portal"
-              className="w-full max-w-[260px] max-h-[180px] md:max-w-[300px] mx-auto rounded-2xl shadow-md bg-white p-4 object-contain border border-slate-100"
-            />
+          <Col xs={24} md={10} className="text-center flex items-center justify-center">
+            <BrandLogo className="w-full max-w-[300px] md:max-w-[340px] h-auto mx-auto" />
           </Col>
 
           <Col xs={24} md={14}>

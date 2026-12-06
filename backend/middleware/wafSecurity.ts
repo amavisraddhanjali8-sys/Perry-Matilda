@@ -35,7 +35,6 @@ const PATH_TRAVERSAL_PATTERNS = [
 const COMMAND_INJECTION_PATTERNS = [
   /(;\s*(cat|ls|rm|curl|wget|bash|sh|powershell)\s+)/i,
   /(\|\s*(cat|ls|rm|curl|wget|bash|sh|powershell)\s+)/i,
-  /(`[^`]*`)/i,
   /(\$\([^)]+\))/i,
 ];
 
@@ -108,6 +107,25 @@ function deepInspectObject(obj: unknown, maxDepth = 4): { threatType: string; ma
   return null;
 }
 
+function isStaticOrDevAssetRequest(req: Request): boolean {
+  if (req.method !== "GET" && req.method !== "HEAD") return false;
+  const p = req.path || "/";
+  if (
+    p === "/" ||
+    p.startsWith("/src/") ||
+    p.startsWith("/@") ||
+    p.startsWith("/node_modules/") ||
+    p.startsWith("/assets/") ||
+    p.startsWith("/uploads/") ||
+    p.startsWith("/favicon")
+  ) {
+    return true;
+  }
+  return /\.(js|mjs|cjs|ts|tsx|jsx|css|scss|map|svg|png|jpe?g|webp|gif|ico|woff2?|ttf|eot|json|html)$/i.test(
+    p
+  );
+}
+
 /**
  * Enterprise Web Application Firewall & Anti-DDoS Middleware
  */
@@ -115,6 +133,11 @@ export function wafAndDdosProtection(req: Request, res: Response, next: NextFunc
   const ip = getClientIp(req);
   const userAgent = String(req.headers["user-agent"] || "");
   const now = Date.now();
+
+  // Never throttle or burst-count Vite dev ESM modules, HMR pings, or static assets
+  if (isStaticOrDevAssetRequest(req)) {
+    return next();
+  }
 
   // 1. Check Bad Bot Signatures
   for (const botPattern of BAD_BOT_USER_AGENTS) {
@@ -136,7 +159,7 @@ export function wafAndDdosProtection(req: Request, res: Response, next: NextFunc
     }
   }
 
-  // 2. DDoS Burst Detection & Sliding Window
+  // 2. DDoS Burst Detection & Sliding Window (for API/mutation endpoints)
   let track = ipTrackingMap.get(ip);
   if (!track) {
     track = { timestamps: [] };
@@ -155,8 +178,8 @@ export function wafAndDdosProtection(req: Request, res: Response, next: NextFunc
   track.timestamps = track.timestamps.filter((t) => now - t < 10_000);
   track.timestamps.push(now);
 
-  // If > 45 requests in 10 seconds -> trigger burst protection cooldown (30 seconds)
-  if (track.timestamps.length > 45) {
+  // If > 180 API requests in 10 seconds -> trigger burst protection cooldown (30 seconds)
+  if (track.timestamps.length > 180) {
     track.burstBlockedUntil = now + 30_000;
     void createSecurityIncident({
       title: `DDoS Burst Throttling Active for IP ${ip}`,
@@ -230,10 +253,10 @@ export function enterpriseSecurityHeaders(_req: Request, res: Response, next: Ne
   res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
   res.setHeader("X-XSS-Protection", "1; mode=block");
 
-  // Content Security Policy (allows iframe embedding in AI Studio preview)
+  // Content Security Policy (allows iframe embedding & Firebase Google Sign-In)
   res.setHeader(
     "Content-Security-Policy",
-    "default-src 'self'; script-src 'self' 'unsafe-inline' https://apis.google.com https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https: blob:; connect-src 'self' https: wss:; frame-ancestors *;"
+    "default-src 'self'; script-src 'self' 'unsafe-inline' https://apis.google.com https://accounts.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https: blob:; connect-src 'self' https: wss:; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://apis.google.com; worker-src 'self' blob:; frame-ancestors *;"
   );
 
   next();

@@ -38,6 +38,7 @@ import {
   findUserByIdentifier,
 } from "../db/users.ts";
 import { getMemoryStore } from "../db/memoryStore.ts";
+import { isOperatorRole } from "../../shared/roleHelpers.ts";
 import {
   hashPassword,
   verifyPassword,
@@ -717,7 +718,7 @@ v1Router.get("/documents", optionalAuth, async (req: AuthRequest, res: Response)
     const visibility = typeof req.query.visibility === "string" ? req.query.visibility : undefined;
     const search = typeof req.query.search === "string" ? req.query.search : undefined;
     const docs = await listVaultDocuments({ category, visibility, search });
-    const isAdminUser = req.user?.role === "admin" || req.user?.role === "staff";
+    const isAdminUser = isOperatorRole(req.user?.role);
     const visibleDocs = docs.filter((d) => {
       if (isAdminUser) return true;
       if (d.visibility === "PUBLIC") return true;
@@ -738,7 +739,7 @@ v1Router.post("/documents", requireAuth, async (req: AuthRequest, res: Response)
     if (!title || !fileUrl || !originalFilename) {
       return res.status(400).json({ message: "Title, file URL, and original filename are required." });
     }
-    const isAdminUser = req.user?.role === "admin" || req.user?.role === "staff";
+    const isAdminUser = isOperatorRole(req.user?.role);
     const requestedVis = visibility || "PUBLIC";
     const safeVisibility = !isAdminUser && requestedVis === "PRIVATE_ADMIN" ? "PRIVATE_CUSTOMER" : requestedVis;
     const doc = await createVaultDocument({
@@ -764,7 +765,7 @@ v1Router.get("/documents/:id/download", optionalAuth, async (req: AuthRequest, r
   if (!doc) {
     return res.status(404).json({ message: "Document not found in vault." });
   }
-  const isAdminUser = req.user?.role === "admin" || req.user?.role === "staff";
+  const isAdminUser = isOperatorRole(req.user?.role);
   if (doc.visibility !== "PUBLIC") {
     if (!req.user) {
       return res.status(401).json({ message: "Authentication required to access protected document." });

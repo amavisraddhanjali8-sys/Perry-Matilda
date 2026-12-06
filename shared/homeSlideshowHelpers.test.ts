@@ -113,3 +113,62 @@ test("upsertHomeSlide, moveHomeSlide, toggleHomeSlideActive, and deleteHomeSlide
   const single = deleteHomeSlide([deleted[0]], deleted[0].id);
   assert.equal(single.length, 1);
 });
+
+test("normalizeHomeHeroHotspots clamps coordinates, blocks unsafe external linkTo URLs, and preserves per-slide letter colors", async () => {
+  const { normalizeHomeHeroHotspots } = await import("./homeSlideshowHelpers.ts");
+  const normalizedSpots = normalizeHomeHeroHotspots([
+    {
+      x: -10,
+      y: 120,
+      productId: "white-fabric-sofa",
+      title: "Cloud Sofa",
+      price: 890,
+      linkTo: "https://evil.example/phish",
+    },
+    {
+      x: 42.34,
+      y: 65.87,
+      productId: "halo-pedestal-table",
+      title: "Pedestal Table",
+      price: 340,
+      linkTo: "/product/halo-pedestal-table",
+    },
+  ]);
+
+  assert.equal(normalizedSpots.length, 2);
+  assert.equal(normalizedSpots[0].x, 4);
+  assert.equal(normalizedSpots[0].y, 96);
+  assert.equal(normalizedSpots[0].linkTo, "/product/white-fabric-sofa");
+  assert.equal(normalizedSpots[1].x, 42.3);
+  assert.equal(normalizedSpots[1].y, 65.9);
+  assert.equal(normalizedSpots[1].linkTo, "/product/halo-pedestal-table");
+
+  const cms = normalizeHomeSlideshowCms({
+    heroTheme: {
+      eyebrowColor: "#22d3ee",
+      scrimOpacity: 150,
+    },
+    slides: [
+      {
+        id: "colored-slide",
+        mediaType: "image",
+        mediaUrl: "/assets/furnish/hero_furnish_teal_sofa_1796498688500.jpg",
+        eyebrow: "Showroom 2026",
+        headline: "Custom Colored Headline",
+        description: "Custom colored description.",
+        eyebrowColor: "#fde047",
+        headlineColor: "#f8fafc",
+        descriptionColor: "invalid-color",
+        hotspots: normalizedSpots,
+      },
+    ],
+  });
+
+  assert.equal(cms.heroTheme?.eyebrowColor, "#22D3EE");
+  assert.equal(cms.heroTheme?.scrimOpacity, 90);
+  assert.equal(cms.slides[0].eyebrowColor, "#FDE047");
+  assert.equal(cms.slides[0].headlineColor, "#F8FAFC");
+  assert.equal(cms.slides[0].descriptionColor, undefined);
+  assert.equal(cms.slides[0].hotspots?.length, 2);
+});
+

@@ -2,11 +2,12 @@ import { desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db, markDatabaseOffline, isMemoryFallbackActive } from "./index.ts";
 import { getMemoryStore, type MemoryUserRecord } from "./memoryStore.ts";
 import { users } from "./schema.ts";
+import { OPERATOR_ROLES, isOperatorRole, type UserRole } from "../../shared/roleHelpers.ts";
 
 export interface UpsertUserOptions {
   name?: string;
   username?: string;
-  role?: "admin" | "staff" | "customer";
+  role?: UserRole;
   avatarUrl?: string;
   phone?: string;
   company?: string;
@@ -160,19 +161,19 @@ export async function getUsers() {
 export async function getAdminAndStaffUsers() {
   if (isMemoryFallbackActive()) {
     return getMemoryStore()
-      .users.filter((u) => u.role === "admin" || u.role === "staff")
+      .users.filter((u) => isOperatorRole(u.role))
       .sort((a, b) => a.id - b.id);
   }
   try {
     return await db
       .select()
       .from(users)
-      .where(inArray(users.role, ["admin", "staff"]))
+      .where(inArray(users.role, [...OPERATOR_ROLES]))
       .orderBy(users.id);
   } catch (error) {
     markDatabaseOffline(error);
     return getMemoryStore()
-      .users.filter((u) => u.role === "admin" || u.role === "staff")
+      .users.filter((u) => isOperatorRole(u.role))
       .sort((a, b) => a.id - b.id);
   }
 }

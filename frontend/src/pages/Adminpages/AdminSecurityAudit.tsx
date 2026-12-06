@@ -236,9 +236,13 @@ export default function AdminSecurityAudit() {
 
       if (res.data?.tokens?.accessToken) {
         sessionStorage.setItem("accessToken", res.data.tokens.accessToken);
+        AxiosConfig.defaults.headers.common.Authorization = `Bearer ${res.data.tokens.accessToken}`;
       }
       if (res.data?.tokens?.refreshToken) {
         sessionStorage.setItem("refreshToken", res.data.tokens.refreshToken);
+      }
+      if (res.data?.tokens?.accessToken || res.data?.tokens?.refreshToken) {
+        window.dispatchEvent(new Event("innovista-auth-sync"));
       }
       setTotpEnabled(true);
       updateUser({ totpEnabled: true });

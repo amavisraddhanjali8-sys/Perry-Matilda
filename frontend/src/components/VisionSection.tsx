@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Modal } from "antd";
 import AxiosConfig from "../Context/AxiosConfig";
 import { useAuth } from "../Context/AuthContext";
+import { isOperatorRole } from "../../../shared/roleHelpers";
 import detailFacadeImg from "../assets/images/about_detail_facade_1794510180768.jpg";
 import detailTerraceImg from "../assets/images/about_detail_terrace_1794510181976.jpg";
 import detailPavilionImg from "../assets/images/about_detail_pavilion_1794510183119.jpg";
@@ -148,7 +149,7 @@ export default function VisionSection({ content: externalContent }: VisionSectio
     <section className="w-full bg-white pb-8 sm:pb-10">
       <div className="w-full max-w-[1640px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10">
         {/* Quiet Admin Edit Link when logged in as Admin */}
-        {user?.role === "admin" && (
+        {isOperatorRole(user?.role) && (
           <div className="flex justify-end pb-3">
             <Link
               to="/EditVisionMission"

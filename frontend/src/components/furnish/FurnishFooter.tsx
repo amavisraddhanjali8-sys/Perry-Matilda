@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { NavLink } from "react-router-dom";
 import { FiArrowRight, FiCheck, FiMail, FiMapPin, FiPhone } from "react-icons/fi";
+import BrandLogo from "../BrandLogo";
 
 export default function FurnishFooter() {
   const [email, setEmail] = useState("");
@@ -24,13 +25,9 @@ export default function FurnishFooter() {
             <NavLink
               to="/"
               aria-label="Perry Matilda Home"
-              className="inline-flex items-center bg-white rounded-xl px-3 py-2 shadow-sm no-underline"
+              className="inline-flex items-center no-underline"
             >
-              <img
-                src="/assets/aistudio/WhatsApp_Image_2026-12-06_at_8.31.16_PM_f1ee92f5.jpeg"
-                alt="Perry Matilda"
-                className="h-10 sm:h-11 w-auto object-contain"
-              />
+              <BrandLogo variant="light" className="h-14 sm:h-16 w-auto" />
             </NavLink>
             <p className="text-sm text-slate-400 leading-relaxed max-w-sm">
               Architectural luxury furnishings, bespoke modular sofas, and sculptural interior seating designed for contemporary spaces worldwide.

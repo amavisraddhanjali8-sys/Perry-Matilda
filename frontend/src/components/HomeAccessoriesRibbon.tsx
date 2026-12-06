@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { FiEdit3 } from "react-icons/fi";
 import LogoLoop, { type LogoLoopItem } from "./LogoLoop";
 import { useAuth } from "../Context/AuthContext";
+import { isOperatorRole } from "../../../shared/roleHelpers";
 import {
   DEFAULT_ACCESSORIES_RIBBON_HEADING,
   DEFAULT_ACCESSORIES_RIBBON_SUBHEADING,
@@ -69,7 +70,7 @@ export default function HomeAccessoriesRibbon({
           )}
         </div>
 
-        {user?.role === "admin" && (
+        {isOperatorRole(user?.role) && (
           <Link
             to="/admin-home?tab=top-picks"
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:border-[#22577A] px-3 py-1.5 text-xs font-semibold text-[#22577A] no-underline shadow-2xs transition-colors"

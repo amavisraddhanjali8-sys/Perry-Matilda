@@ -218,6 +218,7 @@ const TEST_ABOUT_DEFAULTS: AboutCmsPayload = {
 
 test("CMS payload normalizers round-trip custom heroTheme values cleanly", () => {
   const customSolid = {
+    ...DEFAULT_HERO_THEME,
     mode: "solid" as const,
     startColor: "140, 28, 36",
     fadeToPageBottom: false,
@@ -234,6 +235,7 @@ test("CMS payload normalizers round-trip custom heroTheme values cleanly", () =>
 
   const landing = normalizeProductLandingCms({
     heroTheme: {
+      ...DEFAULT_HERO_THEME,
       mode: "custom",
       customCssGradient: "linear-gradient(135deg, rgb(16, 42, 66) 0%, rgb(92, 182, 210) 100%)",
     },
@@ -243,7 +245,7 @@ test("CMS payload normalizers round-trip custom heroTheme values cleanly", () =>
 
   const home = normalizeHomeSlideshowCms({
     heroOverlayEnabled: true,
-    heroTheme: { mode: "solid", startColor: "#102A42" },
+    heroTheme: { ...DEFAULT_HERO_THEME, mode: "solid", startColor: "#102A42" },
   });
   assert.equal(home.heroOverlayEnabled, true);
   assert.equal(home.heroTheme?.startColor, "#102A42");

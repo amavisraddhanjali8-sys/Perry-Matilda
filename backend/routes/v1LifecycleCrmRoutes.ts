@@ -60,11 +60,12 @@ import {
 } from "../db/lifecycleCrmRepositories.ts";
 import { getCustomerUsers } from "../db/users.ts";
 import { getCmsDoc, setCmsDoc } from "../db/repositories.ts";
+import { isOperatorRole } from "../../shared/roleHelpers.ts";
 
 export const v1LifecycleCrmRouter = express.Router();
 
 function isAdmin(req: AuthRequest): boolean {
-  return req.user?.role === "admin" || req.user?.role === "staff";
+  return isOperatorRole(req.user?.role);
 }
 
 function getSafePublicGovernance() {

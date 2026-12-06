@@ -1,7 +1,8 @@
 import React, { useState } from "react";
-import { App as AntdApp, Button, Form, Input, Upload } from "antd";
+import { App as AntdApp, Button, Form, Input, Select, Upload } from "antd";
 import { UploadOutlined } from "@ant-design/icons";
 import AxiosConfig from "../Context/AxiosConfig";
+import type { OperatorRole } from "../../../shared/roleHelpers";
 
 interface AdminRegisterFormProps {
   onSuccess?: () => void;
@@ -54,6 +55,7 @@ const AdminRegisterForm: React.FC<AdminRegisterFormProps> = ({ onSuccess }) => {
     Admin_Username?: string;
     Admin_Email: string;
     Admin_Phone: string;
+    Admin_Role?: OperatorRole;
     Admin_Password: string;
     Admin_Profile: string;
   };
@@ -66,11 +68,12 @@ const AdminRegisterForm: React.FC<AdminRegisterFormProps> = ({ onSuccess }) => {
         Admin_Username: values.Admin_Username?.trim() || undefined,
         Admin_Email: values.Admin_Email,
         Admin_Phone: values.Admin_Phone,
+        Admin_Role: values.Admin_Role || "admin",
         Admin_Password: values.Admin_Password,
         Admin_Profile: imageUrl,
       });
 
-      message.success("Admin registered successfully.");
+      message.success("Operator account registered successfully.");
       form.resetFields();
       setImageUrl(null);
       onSuccess?.();
@@ -134,20 +137,38 @@ const AdminRegisterForm: React.FC<AdminRegisterFormProps> = ({ onSuccess }) => {
         </Form.Item>
       </div>
 
-      <Form.Item
-        name="Admin_Password"
-        label="Password"
-        rules={[
-          { required: true, message: "Please input a strong password." },
-          { min: 8, message: "Must be at least 8 characters." },
-          {
-            pattern: /(?=.*[A-Za-z])(?=.*\d)/,
-            message: "Must include both letters and numbers.",
-          },
-        ]}
-      >
-        <Input.Password placeholder="At least 8 characters with letters & numbers" />
-      </Form.Item>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
+        <Form.Item
+          name="Admin_Role"
+          label="Role & Access"
+          initialValue="admin"
+          rules={[{ required: true, message: "Select a role." }]}
+        >
+          <Select
+            options={[
+              { label: "Administrator (Full Access)", value: "admin" },
+              { label: "Product Manager (Hero, Colours & Catalogue)", value: "product_manager" },
+              { label: "Catalogue Manager (Hero, Hotspots & Categories)", value: "catalogue_manager" },
+              { label: "Showroom Staff (Operations & Leads)", value: "staff" },
+            ]}
+          />
+        </Form.Item>
+
+        <Form.Item
+          name="Admin_Password"
+          label="Password"
+          rules={[
+            { required: true, message: "Please input a strong password." },
+            { min: 8, message: "Must be at least 8 characters." },
+            {
+              pattern: /(?=.*[A-Za-z])(?=.*\d)/,
+              message: "Must include both letters and numbers.",
+            },
+          ]}
+        >
+          <Input.Password placeholder="At least 8 chars with letters & numbers" />
+        </Form.Item>
+      </div>
 
       <Form.Item label="Avatar">
         <div className="flex items-center gap-4 flex-wrap">

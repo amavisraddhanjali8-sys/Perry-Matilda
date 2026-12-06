@@ -1,7 +1,5 @@
 import { useId } from "react";
-
-const PERRY_MATILDA_LOGO =
-  "/assets/aistudio/WhatsApp_Image_2026-12-06_at_8.31.16_PM_f1ee92f5.jpeg";
+import BrandLogo from "./BrandLogo";
 
 export interface InnovistaLoaderProps {
   size?: "sm" | "md" | "lg";
@@ -11,21 +9,24 @@ export interface InnovistaLoaderProps {
 
 const SIZE_MAP = {
   sm: {
-    box: "w-14 h-14",
-    badge: "w-10 h-10 p-1.5",
-    viewBox: 56,
+    box: "w-16 h-16",
+    badge: "w-12 h-12 p-1.5",
+    logoClass: "w-full h-full",
+    viewBox: 64,
     stroke: 3.5,
   },
   md: {
-    box: "w-20 h-20",
-    badge: "w-14 h-14 p-2",
-    viewBox: 80,
+    box: "w-24 h-24",
+    badge: "w-[72px] h-[72px] p-2",
+    logoClass: "w-full h-auto",
+    viewBox: 96,
     stroke: 4,
   },
   lg: {
-    box: "w-28 h-28",
-    badge: "w-20 h-20 p-2.5",
-    viewBox: 112,
+    box: "w-32 h-32",
+    badge: "w-24 h-24 p-2.5",
+    logoClass: "w-full h-auto",
+    viewBox: 128,
     stroke: 4.5,
   },
 } as const;
@@ -63,7 +64,7 @@ export function InnovistaLoader({
             <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
               <stop offset="0%" stopColor="#0F766E" />
               <stop offset="52%" stopColor="#14B8A6" />
-              <stop offset="100%" stopColor="#22577A" />
+              <stop offset="100%" stopColor="#064E3B" />
             </linearGradient>
           </defs>
           <circle
@@ -71,7 +72,7 @@ export function InnovistaLoader({
             cy={center}
             r={radius}
             fill="none"
-            stroke="rgba(148, 163, 184, 0.22)"
+            stroke="rgba(15, 23, 42, 0.16)"
             strokeWidth={cfg.stroke}
           />
           <circle
@@ -87,12 +88,13 @@ export function InnovistaLoader({
         </svg>
 
         <div
-          className={`relative z-10 rounded-full bg-white overflow-hidden flex items-center justify-center shadow-inner ${cfg.badge}`}
+          className={`relative z-10 rounded-full overflow-hidden flex items-center justify-center perry-loader-shaded-disc ${cfg.badge}`}
         >
-          <img
-            src={PERRY_MATILDA_LOGO}
-            alt="Perry Matilda"
-            className="w-full h-full object-contain perry-loader-logo-shaded"
+          <BrandLogo
+            variant={size === "sm" ? "mark" : "full"}
+            shaded
+            className={`${cfg.logoClass} perry-loader-logo-shaded`}
+            label={label}
           />
           <span
             aria-hidden="true"

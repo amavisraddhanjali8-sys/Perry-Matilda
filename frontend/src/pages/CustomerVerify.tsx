@@ -33,7 +33,12 @@ function CustomerVerify() {
       .then((res) => {
         setStatus("success");
         setStatusMessage(res.data?.message || "Email verified successfully!");
-        updateUser({ emailVerified: true });
+        updateUser({
+          emailVerified: true,
+          ...(res.data?.classification?.statusCode
+            ? { classification: res.data.classification.statusCode }
+            : {}),
+        });
         setTimeout(() => navigate("/profile"), 1800);
       })
       .catch((err) => {
@@ -58,7 +63,12 @@ function CustomerVerify() {
       });
       setStatus("success");
       setStatusMessage(res.data?.message || "Email verified successfully!");
-      updateUser({ emailVerified: true });
+      updateUser({
+        emailVerified: true,
+        ...(res.data?.classification?.statusCode
+          ? { classification: res.data.classification.statusCode }
+          : {}),
+      });
       toast.success("Email verified!");
       setTimeout(() => navigate("/profile"), 1500);
     } catch (err: unknown) {

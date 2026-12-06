@@ -17,6 +17,7 @@ import FurnishWishlistDrawer from "../components/furnish/FurnishWishlistDrawer";
 import Furnish360Modal from "../components/furnish/Furnish360Modal";
 import BookingToastContainer from "../components/BookingToastContainer";
 import { isAdminPortalPath } from "../utils/adminPortalHelpers";
+import { isOperatorRole } from "../../../shared/roleHelpers";
 
 Spin.setDefaultIndicator(<InnovistaSpinIndicator />);
 
@@ -77,7 +78,7 @@ function RouteFallback() {
 
 function RequireAdminRoute({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  if (!user || user.role !== "admin") {
+  if (!user || !isOperatorRole(user.role)) {
     return <Navigate to="/admin-login" replace />;
   }
   return <>{children}</>;

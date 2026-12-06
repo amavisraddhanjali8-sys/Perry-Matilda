@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { FiArrowRight, FiGrid, FiSliders, FiTool, FiX } from "react-icons/fi";
 import AxiosConfig from "../Context/AxiosConfig";
 import { useAuth } from "../Context/AuthContext";
+import { isOperatorRole } from "../../../shared/roleHelpers";
 import AboutTaglineHeading from "../components/AboutTaglineHeading";
 import ProductCatalogBrowser from "../components/ProductCatalogBrowser";
 import ShowcaseHeroSlideshow from "../components/ShowcaseHeroSlideshow";
@@ -222,7 +223,7 @@ export default function Products() {
             align="center"
             compact
           />
-          {user?.role === "admin" && (
+          {isOperatorRole(user?.role) && (
             <Link
               to="/ProductCategoriesAdmin?tab=categories"
               className="-mt-1 mb-6 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-white hover:border-[#22577A] px-3.5 py-1.5 text-xs font-semibold text-[#22577A] no-underline transition-colors"

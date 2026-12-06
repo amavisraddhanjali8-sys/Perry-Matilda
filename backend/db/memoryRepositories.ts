@@ -9,6 +9,7 @@ import {
   normalizeHeroTheme,
   type HeroThemeConfig,
 } from "../../shared/heroThemeHelpers.ts";
+import type { UserRole } from "../../shared/roleHelpers.ts";
 import {
   applyMonthlyTemplateToSchedule,
   computeDefaultEndTime,
@@ -159,7 +160,7 @@ export function createUserAccountMem(payload: {
   email: string;
   phone?: string;
   company?: string;
-  role?: "admin" | "staff" | "customer";
+  role?: UserRole;
   passwordHash?: string;
   avatarUrl?: string;
   isVerified?: boolean;

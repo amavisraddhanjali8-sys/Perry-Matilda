@@ -31,6 +31,9 @@ function PasswordReset({ onSuccess }: PasswordResetProps) {
       if (res.data?.tokens?.refreshToken) {
         sessionStorage.setItem("refreshToken", res.data.tokens.refreshToken);
       }
+      if (res.data?.tokens?.accessToken || res.data?.tokens?.refreshToken) {
+        window.dispatchEvent(new Event("innovista-auth-sync"));
+      }
       message.success(res.data?.message || "Password updated successfully.");
       form.resetFields();
       onSuccess?.();

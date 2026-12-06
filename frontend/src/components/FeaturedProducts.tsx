@@ -6,6 +6,7 @@ import MainHeading from "./MainHeading";
 import HomeAccessoriesRibbon from "./HomeAccessoriesRibbon";
 import AxiosConfig from "../Context/AxiosConfig";
 import { useAuth } from "../Context/AuthContext";
+import { isOperatorRole } from "../../../shared/roleHelpers";
 import {
   DEFAULT_DESIGNS_CATALOG,
   normalizeDesignItem,
@@ -171,7 +172,7 @@ function FeaturedProducts() {
         <MainHeading heading={cms.heading} description={cms.subheading} />
       </div>
 
-      {user?.role === "admin" && (
+      {isOperatorRole(user?.role) && (
         <div className="flex justify-end mt-2">
           <Link
             to="/admin-home?tab=top-picks"

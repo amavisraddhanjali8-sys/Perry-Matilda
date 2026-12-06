@@ -12,6 +12,7 @@ import {
 } from "react-icons/fi";
 import { useFurniture } from "../../Context/useFurniture";
 import { useAuth } from "../../Context/AuthContext";
+import BrandLogo from "../BrandLogo";
 
 export default function FurnishNavbar() {
   const {
@@ -49,11 +50,7 @@ export default function FurnishNavbar() {
             aria-label="Perry Matilda Home"
             className="flex items-center gap-2 no-underline shrink-0 select-none group"
           >
-            <img
-              src="/assets/aistudio/WhatsApp_Image_2026-12-06_at_8.31.16_PM_f1ee92f5.jpeg"
-              alt="Perry Matilda"
-              className="h-11 sm:h-12 w-auto object-contain rounded-md"
-            />
+            <BrandLogo className="h-12 sm:h-14 w-auto" />
           </NavLink>
 
           {/* Desktop Navigation Links */}

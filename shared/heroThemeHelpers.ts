@@ -22,7 +22,9 @@ export interface HeroThemeConfig {
   customCssGradient: string;
   headlineColor: string;
   subheadlineColor: string;
+  eyebrowColor?: string;
   accentColor: string;
+  scrimOpacity?: number;
   imageBlendTopPercent: number;
   imageBlendBottomPercent: number;
 }
@@ -50,7 +52,9 @@ export const DEFAULT_HERO_THEME: HeroThemeConfig = {
     "linear-gradient(180deg, rgb(51, 147, 184) 0%, rgb(92, 182, 210) 50%, rgb(255, 255, 255) 100%)",
   headlineColor: "#FFFFFF",
   subheadlineColor: "#F1F5F9",
+  eyebrowColor: "#67E8F9",
   accentColor: "#3393B8",
+  scrimOpacity: 36,
   imageBlendTopPercent: 26,
   imageBlendBottomPercent: 20,
 };
@@ -550,11 +554,21 @@ export function normalizeHeroTheme(
     raw?.subheadlineColor,
     fallback.subheadlineColor
   );
+  const eyebrowColor = normalizeHexColor(
+    raw?.eyebrowColor,
+    fallback.eyebrowColor || "#67E8F9"
+  );
   const derivedStart =
     mode === "custom" ? extractFirstColorFromCss(customCssGradient) || startColor : startColor;
   const accentColor = normalizeHexColor(
     raw?.accentColor,
     derivedStart || fallback.accentColor
+  );
+  const scrimOpacity = clampPercent(
+    raw?.scrimOpacity,
+    fallback.scrimOpacity ?? 36,
+    0,
+    90
   );
 
   const imageBlendTopPercent = clampPercent(
@@ -585,7 +599,9 @@ export function normalizeHeroTheme(
     customCssGradient,
     headlineColor,
     subheadlineColor,
+    eyebrowColor,
     accentColor,
+    scrimOpacity,
     imageBlendTopPercent,
     imageBlendBottomPercent,
   };

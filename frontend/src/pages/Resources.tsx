@@ -11,6 +11,7 @@ import {
 } from "react-icons/fi";
 import AxiosConfig from "../Context/AxiosConfig";
 import { useAuth } from "../Context/AuthContext";
+import { isOperatorRole } from "../../../shared/roleHelpers";
 import AboutTaglineHeading from "../components/AboutTaglineHeading";
 import LogoLoop, { type LogoLoopItem } from "../components/LogoLoop";
 import ShowcaseHeroSlideshow from "../components/ShowcaseHeroSlideshow";
@@ -207,7 +208,7 @@ export default function Resources() {
                 tagline="Click any system or partner image to open its portal directly."
                 align="center"
               />
-              {user?.role === "admin" && (
+              {isOperatorRole(user?.role) && (
                 <div className="flex justify-center -mt-4 mb-6 sm:mt-0 sm:mb-0 sm:absolute sm:top-0 sm:right-0">
                   <Link
                     to="/PortalsAdmin"

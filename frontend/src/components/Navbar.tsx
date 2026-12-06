@@ -1,4 +1,5 @@
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { isOperatorRole } from "../../../shared/roleHelpers";
 import {
   useState,
   useRef,
@@ -40,9 +41,8 @@ import {
   CalendarOutlined,
 } from "@ant-design/icons";
 import styles from "../cssModules/Navbar.module.css";
-
-const PERRY_MATILDA_LOGO =
-  "/assets/aistudio/WhatsApp_Image_2026-12-06_at_8.31.16_PM_f1ee92f5.jpeg";
+import BrandLogo from "./BrandLogo";
+import AxiosConfig from "../Context/AxiosConfig";
 import { useAuth } from "../Context/AuthContext";
 import { buildSignupRedirectUrl } from "../utils/authHelpers";
 import { detectHorizontalSwipe } from "../utils/touchGestureHelpers";
@@ -184,7 +184,7 @@ export default function Navbar() {
       label: "Edit Profile Details",
       onClick: () => navigate("/profile?tab=settings"),
     },
-    ...(user?.role === "admin"
+    ...(isOperatorRole(user?.role)
       ? [
           {
             key: "admin-home",
@@ -221,6 +221,7 @@ export default function Navbar() {
       danger: true,
       label: "Sign Out",
       onClick: () => {
+        AxiosConfig.post("/auth/logout").catch(() => null);
         logout();
         message.success("Signed out successfully.");
         navigate("/");
@@ -401,7 +402,7 @@ export default function Navbar() {
       >
         <nav className={styles.navbar} aria-label="Primary navigation">
           <NavLink to="/" className={styles.logoContainer} aria-label="Perry Matilda Home">
-            <img src={PERRY_MATILDA_LOGO} alt="Perry Matilda Logo" className="h-10 w-auto object-contain rounded" />
+            <BrandLogo className="h-11 sm:h-12 w-auto" />
           </NavLink>
 
           {/* Enhanced Desktop & Tablet Menu Bar with Shared-Layout Spring Motion */}
@@ -703,11 +704,7 @@ export default function Navbar() {
               {/* Drawer Top Header */}
               <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-200/80 bg-white/95 backdrop-blur-md shrink-0">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <img
-                    src={PERRY_MATILDA_LOGO}
-                    alt="Perry Matilda Logo"
-                    className="h-9 w-auto object-contain rounded shrink-0"
-                  />
+                  <BrandLogo className="h-10 w-auto shrink-0" />
                 </div>
                 <motion.button
                   type="button"
@@ -782,7 +779,7 @@ export default function Navbar() {
                         </NavLink>
                       </div>
 
-                      {user.role === "admin" && (
+                      {isOperatorRole(user?.role) && (
                         <div className="flex flex-col gap-1 pt-1.5 border-t border-slate-200/80">
                           <NavLink
                             to="/admin-home"
@@ -812,6 +809,7 @@ export default function Navbar() {
                       <button
                         type="button"
                         onClick={() => {
+                          AxiosConfig.post("/auth/logout").catch(() => null);
                           logout();
                           setIsOpen(false);
                           message.success("Signed out");
@@ -1021,13 +1019,9 @@ export default function Navbar() {
             navigate("/");
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
-          className="w-[46px] h-[46px] rounded-full bg-white shrink-0 flex items-center justify-center p-1.5 shadow-[0_3px_10px_rgba(0,0,0,0.22)] cursor-pointer border-0"
+          className="w-[48px] h-[48px] rounded-full bg-slate-900/5 shrink-0 flex items-center justify-center p-1 shadow-[0_3px_10px_rgba(0,0,0,0.16)] cursor-pointer border border-teal-600/20 backdrop-blur-sm"
         >
-          <img
-            src={PERRY_MATILDA_LOGO}
-            alt="Perry Matilda"
-            className="w-8 h-8 object-contain rounded-full"
-          />
+          <BrandLogo variant="mark" className="w-9 h-9" />
         </motion.button>
 
         {/* 5 Distributed Dock Tabs with Spring-Sliding Arch Card & White Dot */}

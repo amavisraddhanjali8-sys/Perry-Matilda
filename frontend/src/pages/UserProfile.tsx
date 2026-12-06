@@ -31,6 +31,7 @@ import {
 } from "@ant-design/icons";
 import AxiosConfig from "../Context/AxiosConfig";
 import { useAuth } from "../Context/AuthContext";
+import { formatRoleLabel, isOperatorRole } from "../../../shared/roleHelpers";
 import PageMetadata from "../components/PageMetadata";
 import PasswordReset from "../components/PasswordReset";
 import {
@@ -68,6 +69,7 @@ export default function UserProfile() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user, isLoggedIn, logout, updateUser } = useAuth();
+  const [profileForm] = Form.useForm<ProfileFormValues>();
   const [activeTab, setActiveTab] = useState<string>(searchParams.get("tab") || "orders");
   const [orders, setOrders] = useState<CustomerOrderItem[]>([]);
   const [rfqs, setRfqs] = useState<CustomerRfqItem[]>([]);
@@ -177,7 +179,7 @@ export default function UserProfile() {
     if (!userId || !userRole) return;
     setLoadingPortal(true);
     try {
-      if (userRole === "admin") {
+      if (userRole === "admin" || userRole === "staff") {
         const [ordersRes, rfqRes, visitsRes] = await Promise.all([
           AxiosConfig.get("/order/getAllOrders?limit=50"),
           AxiosConfig.get("/api/rfq"),
@@ -256,6 +258,17 @@ export default function UserProfile() {
     }
   }, [userId, fetchCustomerPortalData]);
 
+  useEffect(() => {
+    if (!user) return;
+    profileForm.setFieldsValue({
+      name: user.name,
+      email: user.email,
+      phone: user.phone || "",
+      company: user.company || "",
+      logo: user.logo || "",
+    });
+  }, [user, profileForm]);
+
   const sortedSiteVisits = useMemo(() => {
     return [...siteVisits].sort((a, b) => {
       const ca = computeSiteVisitCountdown(a.date, a.slotTime, a.status, nowMs);
@@ -317,25 +330,28 @@ export default function UserProfile() {
   const handleProfileUpdate = async (values: ProfileFormValues) => {
     setSavingProfile(true);
     try {
-      if (user?.role === "customer") {
-        await AxiosConfig.put("/customer/updateProfile", {
-          CustomerId: user.id,
-          Cus_Name: values.name,
-          Cus_PhoneNumber: values.phone,
-          Cus_CompanyName: values.company,
-          Cus_Logo: values.logo || user.logo,
-        });
-      }
+      const res = await AxiosConfig.put("/customer/updateProfile", {
+        CustomerId: user?.id,
+        Cus_Name: values.name,
+        Cus_PhoneNumber: values.phone,
+        Cus_CompanyName: values.company,
+        Cus_Logo: values.logo || user?.logo,
+      });
       updateUser({
         name: values.name,
         phone: values.phone,
         company: values.company,
         logo: values.logo || user?.logo,
+        ...(res.data?.classification?.statusCode
+          ? { classification: res.data.classification.statusCode }
+          : {}),
       });
       message.success("Saved");
     } catch (err) {
       console.error(err);
-      message.error("Error saving");
+      const serverMsg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      message.error(serverMsg || "Error saving");
     } finally {
       setSavingProfile(false);
     }
@@ -352,12 +368,11 @@ export default function UserProfile() {
       const uploadedUrl = res.data?.secure_url || res.data?.url;
       if (uploadedUrl) {
         updateUser({ logo: uploadedUrl });
-        if (user?.role === "customer") {
-          await AxiosConfig.put("/customer/updateProfile", {
-            CustomerId: user.id,
-            Cus_Logo: uploadedUrl,
-          });
-        }
+        profileForm.setFieldValue("logo", uploadedUrl);
+        await AxiosConfig.put("/customer/updateProfile", {
+          CustomerId: user?.id,
+          Cus_Logo: uploadedUrl,
+        });
         message.success("Updated");
       }
     } catch (err) {
@@ -499,10 +514,10 @@ export default function UserProfile() {
                     {user.emailVerified ? "Email Verified" : "Email Unverified"}
                   </Tag>
                   <Tag
-                    color={user.role === "admin" ? "volcano" : "blue"}
+                    color={isOperatorRole(user.role) ? "volcano" : "blue"}
                     className="rounded-full px-2 py-0.5 text-xs font-semibold border-0"
                   >
-                    {user.role === "admin" ? "Admin" : "Client"}
+                    {formatRoleLabel(user.role)}
                   </Tag>
                 </div>
                 <p className="text-xs font-medium text-slate-600 flex items-center justify-center sm:justify-start gap-1.5 m-0">
@@ -525,14 +540,14 @@ export default function UserProfile() {
             </div>
 
             <div className="flex items-center gap-2">
-              {user.role === "admin" && (
+              {isOperatorRole(user.role) && (
                 <Button
                   size="middle"
                   icon={<DashboardOutlined />}
                   onClick={() => navigate("/admin-home")}
                   className="rounded-xl font-semibold text-xs"
                 >
-                  Admin
+                  Admin Portal
                 </Button>
               )}
               <Button
@@ -1280,6 +1295,7 @@ export default function UserProfile() {
                 children: (
                   <div className="max-w-md pt-4">
                     <Form
+                      form={profileForm}
                       layout="vertical"
                       onFinish={handleProfileUpdate}
                       initialValues={{

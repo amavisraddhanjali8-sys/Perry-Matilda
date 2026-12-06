@@ -1,4 +1,6 @@
-export type AuthRole = "admin" | "customer";
+import { isOperatorRole, type UserRole } from "../../../shared/roleHelpers";
+
+export type AuthRole = UserRole;
 
 export interface SignupFields {
   name: string;
@@ -35,7 +37,7 @@ export function isAdminEmail(identifier: string): boolean {
  * Resolves the post-authentication route based on the signed-in role.
  */
 export function resolvePostAuthRoute(role: AuthRole): string {
-  return role === "admin" ? "/admin-home" : "/profile";
+  return isOperatorRole(role) ? "/admin-home" : "/profile";
 }
 
 /**

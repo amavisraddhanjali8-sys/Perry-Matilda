@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { FiEdit3 } from "react-icons/fi";
 import AxiosConfig from "../Context/AxiosConfig";
 import { useAuth } from "../Context/AuthContext";
+import { isOperatorRole } from "../../../shared/roleHelpers";
 import {
   DEFAULT_HOME_SERVICES_CMS,
   normalizeHomeServicesCms,
@@ -40,7 +41,7 @@ function ServiceCarousel() {
   return (
     <section aria-label="What We Build For You" className="relative">
       <MainHeading heading={cms.heading} description={cms.subheading} />
-      {user?.role === "admin" && (
+      {isOperatorRole(user?.role) && (
         <div className="max-w-[1640px] mx-auto px-6 md:px-[70px] flex justify-end mb-2">
           <Link
             to="/admin-home?tab=services"

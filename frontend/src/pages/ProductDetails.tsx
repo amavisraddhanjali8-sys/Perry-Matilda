@@ -2,19 +2,24 @@ import { useEffect, useMemo, useRef, useState, type TouchEvent as ReactTouchEven
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { App as AntdApp, Modal } from "antd";
 import {
+  FiArrowLeft,
   FiCheck,
   FiChevronLeft,
   FiChevronRight,
   FiDownload,
   FiFileText,
+  FiHeart,
   FiLayers,
   FiMail,
   FiMaximize2,
   FiMinus,
   FiPlus,
+  FiRotateCw,
   FiSettings,
   FiShoppingBag,
   FiSliders,
+  FiStar,
+  FiTruck,
 } from "react-icons/fi";
 import {
   MdColorLens,
@@ -26,6 +31,8 @@ import {
 } from "react-icons/md";
 import AxiosConfig from "../Context/AxiosConfig";
 import { useAuth } from "../Context/AuthContext";
+import { useFurniture } from "../Context/useFurniture";
+import { isOperatorRole } from "../../../shared/roleHelpers";
 import { buildSignupRedirectUrl } from "../utils/authHelpers";
 import { detectHorizontalSwipe } from "../utils/touchGestureHelpers";
 import AboutTaglineHeading from "../components/AboutTaglineHeading";
@@ -80,12 +87,36 @@ export default function ProductDetails() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, isLoggedIn } = useAuth();
+  const {
+    products: furnitureProducts,
+    addToCart: addFurnitureToCart,
+    open360View,
+    openCustomizer,
+    toggleWishlist,
+    isInWishlist,
+  } = useFurniture();
 
   const resolvedId = useMemo(() => {
     if (designId) return designId;
     const params = new URLSearchParams(location.search);
     return params.get("id") || "1";
   }, [designId, location.search]);
+
+  const furnitureMatch = useMemo(
+    () => furnitureProducts.find((p) => p.id === resolvedId) || null,
+    [furnitureProducts, resolvedId]
+  );
+  const [selectedFurnitureColor, setSelectedFurnitureColor] = useState(0);
+  const [selectedFurnitureAngle, setSelectedFurnitureAngle] = useState(0);
+  const [furnitureQty, setFurnitureQty] = useState(1);
+  const [furnitureAdded, setFurnitureAdded] = useState(false);
+
+  useEffect(() => {
+    setSelectedFurnitureColor(0);
+    setSelectedFurnitureAngle(0);
+    setFurnitureQty(1);
+    setFurnitureAdded(false);
+  }, [resolvedId]);
 
   const [allDesigns, setAllDesigns] = useState<DesignItem[]>(() =>
     DEFAULT_DESIGNS_CATALOG.map((d) => normalizeDesignItem(d))
@@ -123,6 +154,10 @@ export default function ProductDetails() {
   };
 
   useEffect(() => {
+    if (furnitureMatch) {
+      setLoading(false);
+      return;
+    }
     let active = true;
     const load = async () => {
       try {
@@ -194,7 +229,7 @@ export default function ProductDetails() {
     return () => {
       active = false;
     };
-  }, [resolvedId]);
+  }, [resolvedId, furnitureMatch]);
 
   const design: DesignItem = useMemo(() => {
     if (rawDesign) return rawDesign;
@@ -335,6 +370,330 @@ export default function ProductDetails() {
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const canonicalProductPath = `/products/${design.DesignID}`;
 
+  if (furnitureMatch) {
+    const activeColor =
+      furnitureMatch.colors[selectedFurnitureColor] || furnitureMatch.colors[0];
+    const activeAngle =
+      furnitureMatch.angles[selectedFurnitureAngle] || furnitureMatch.angles[0];
+    const displayImg =
+      activeColor?.previewImage || activeAngle?.image || furnitureMatch.image;
+    const inWish = isInWishlist(furnitureMatch.id);
+    const discountPct =
+      furnitureMatch.originalPrice && furnitureMatch.originalPrice > furnitureMatch.price
+        ? Math.round(
+            ((furnitureMatch.originalPrice - furnitureMatch.price) /
+              furnitureMatch.originalPrice) *
+              100
+          )
+        : 0;
+    const relatedFurniture = furnitureProducts
+      .filter((p) => p.id !== furnitureMatch.id)
+      .sort((a, b) =>
+        a.category === furnitureMatch.category && b.category !== furnitureMatch.category
+          ? -1
+          : 0
+      )
+      .slice(0, 4);
+
+    return (
+      <div className="w-full bg-white text-slate-900">
+        <PageMetadata
+          title={`${furnitureMatch.name} — Furnish Showroom`}
+          description={furnitureMatch.description}
+          canonicalPath={`/product/${furnitureMatch.id}`}
+          ogType="product"
+          ogImage={furnitureMatch.image}
+        />
+
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+            <div className="flex items-center gap-2 text-xs text-slate-500">
+              <Link
+                to="/"
+                className="inline-flex items-center gap-1 font-semibold text-slate-700 hover:text-[#0e4b5d] no-underline"
+              >
+                <FiArrowLeft className="text-xs" />
+                <span>Home Showroom</span>
+              </Link>
+              <span>/</span>
+              <Link
+                to="/products"
+                className="font-semibold text-slate-700 hover:text-[#0e4b5d] no-underline capitalize"
+              >
+                {furnitureMatch.category}
+              </Link>
+              <span>/</span>
+              <span className="font-semibold text-[#0e4b5d]">
+                {furnitureMatch.name}
+              </span>
+            </div>
+
+            {isOperatorRole(user?.role) && (
+              <Link
+                to="/admin-home?tab=slideshow"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#22577A] hover:text-[#3393B8] border border-slate-200 rounded-lg px-3 py-1.5 no-underline"
+              >
+                <FiSliders className="text-xs" />
+                <span>Manage Hero Pins</span>
+              </Link>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+            {/* Showroom Gallery */}
+            <div className="lg:col-span-6 space-y-4">
+              <div className="relative aspect-[4/3] w-full rounded-2xl overflow-hidden bg-slate-100 border border-slate-200 shadow-sm">
+                <img
+                  src={displayImg}
+                  alt={furnitureMatch.name}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover block"
+                />
+                {furnitureMatch.tag && (
+                  <span className="absolute top-4 left-4 px-3 py-1 rounded-lg bg-[#0e4b5d] text-white text-xs font-bold shadow">
+                    {furnitureMatch.tag}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => open360View(furnitureMatch)}
+                  className="absolute bottom-4 right-4 px-3.5 py-2 rounded-lg bg-white/95 hover:bg-white text-slate-900 text-xs font-bold shadow-md border border-slate-200 flex items-center gap-1.5 cursor-pointer"
+                >
+                  <FiRotateCw className="text-[#0e4b5d]" />
+                  <span>360° View</span>
+                </button>
+              </div>
+
+              {furnitureMatch.angles.length > 1 && (
+                <div className="flex items-center gap-3 overflow-x-auto pb-1">
+                  {furnitureMatch.angles.map((ang, idx) => (
+                    <button
+                      key={ang.label}
+                      type="button"
+                      onClick={() => setSelectedFurnitureAngle(idx)}
+                      className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-2 cursor-pointer transition-all shrink-0 ${
+                        selectedFurnitureAngle === idx
+                          ? "border-[#0e4b5d] bg-cyan-50/70 text-[#0e4b5d]"
+                          : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                      }`}
+                    >
+                      <img
+                        src={ang.image}
+                        alt={ang.label}
+                        className="w-9 h-9 rounded-md object-cover"
+                      />
+                      <span>{ang.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Product Summary & Cart Controls */}
+            <div className="lg:col-span-6 space-y-5">
+              <div>
+                <div className="flex items-center gap-2 text-xs font-semibold text-cyan-700 uppercase tracking-wider">
+                  <span>{furnitureMatch.room} collection</span>
+                  <span>·</span>
+                  <span>{furnitureMatch.designer}</span>
+                </div>
+                <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight mt-1.5">
+                  {furnitureMatch.name}
+                </h1>
+
+                <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-slate-600">
+                  <span className="inline-flex items-center gap-1 font-bold text-amber-600">
+                    <FiStar className="fill-amber-400 text-amber-500" />
+                    <span>{furnitureMatch.rating.toFixed(1)}</span>
+                    <span className="text-slate-500 font-normal">
+                      ({furnitureMatch.reviewsCount} reviews)
+                    </span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-emerald-700 font-semibold">
+                    <FiTruck />
+                    <span>Ships in {furnitureMatch.deliveryDays} days</span>
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-baseline gap-3">
+                <span className="text-3xl font-extrabold text-[#0e4b5d] tabular-nums">
+                  ${furnitureMatch.price.toFixed(2)}
+                </span>
+                {furnitureMatch.originalPrice && (
+                  <span className="text-base text-slate-400 line-through tabular-nums">
+                    ${furnitureMatch.originalPrice.toFixed(2)}
+                  </span>
+                )}
+                {discountPct > 0 && (
+                  <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 text-xs font-bold">
+                    Save {discountPct}%
+                  </span>
+                )}
+              </div>
+
+              <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                {furnitureMatch.description}
+              </p>
+
+              {/* Color Swatches */}
+              {furnitureMatch.colors.length > 0 && (
+                <div className="pt-2 border-t border-slate-100">
+                  <div className="text-xs font-bold text-slate-700 mb-2">
+                    Finish:{" "}
+                    <span className="text-[#0e4b5d]">
+                      {activeColor?.name}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    {furnitureMatch.colors.map((c, idx) => (
+                      <button
+                        key={c.name}
+                        type="button"
+                        onClick={() => setSelectedFurnitureColor(idx)}
+                        aria-label={`Select ${c.name}`}
+                        className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-all ${
+                          selectedFurnitureColor === idx
+                            ? "border-[#0e4b5d] bg-cyan-50/70 text-[#0e4b5d] ring-2 ring-[#0e4b5d]/15"
+                            : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                        }`}
+                      >
+                        <span
+                          style={{ backgroundColor: c.hex }}
+                          className="w-4 h-4 rounded-full border border-slate-300 shrink-0"
+                        />
+                        <span>{c.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Quantity & Primary Actions */}
+              <div className="pt-3 flex flex-wrap items-center gap-3">
+                <div className="inline-flex items-center rounded-xl border border-slate-300 bg-slate-50 h-11">
+                  <button
+                    type="button"
+                    aria-label="Decrease quantity"
+                    onClick={() => setFurnitureQty((q) => Math.max(1, q - 1))}
+                    className="w-10 h-full flex items-center justify-center text-slate-700 hover:text-slate-950 cursor-pointer"
+                  >
+                    <FiMinus className="text-xs" />
+                  </button>
+                  <span className="w-9 text-center text-sm font-bold tabular-nums">
+                    {furnitureQty}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Increase quantity"
+                    onClick={() => setFurnitureQty((q) => Math.min(20, q + 1))}
+                    className="w-10 h-full flex items-center justify-center text-slate-700 hover:text-slate-950 cursor-pointer"
+                  >
+                    <FiPlus className="text-xs" />
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    addFurnitureToCart(
+                      furnitureMatch,
+                      furnitureQty,
+                      activeColor?.name
+                    );
+                    setFurnitureAdded(true);
+                    window.setTimeout(() => setFurnitureAdded(false), 1800);
+                  }}
+                  className="flex-1 min-w-[180px] h-11 px-6 rounded-xl bg-[#0e4b5d] hover:bg-[#0a3542] text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer shadow-sm transition-colors"
+                >
+                  {furnitureAdded ? (
+                    <>
+                      <FiCheck />
+                      <span>Added to Bag</span>
+                    </>
+                  ) : (
+                    <>
+                      <FiShoppingBag />
+                      <span>Add to Bag</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => toggleWishlist(furnitureMatch.id)}
+                  aria-label="Toggle wishlist"
+                  className={`h-11 px-3.5 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer transition-colors ${
+                    inWish
+                      ? "border-rose-300 bg-rose-50 text-rose-600"
+                      : "border-slate-300 bg-white text-slate-700 hover:border-slate-400"
+                  }`}
+                >
+                  <FiHeart className={inWish ? "fill-rose-500" : ""} />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => openCustomizer(furnitureMatch)}
+                  className="h-11 px-4 rounded-xl border border-slate-300 bg-white hover:border-[#0e4b5d] text-slate-800 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <FiSliders />
+                  <span>Custom Dimensions</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Related Showroom Pieces */}
+          {relatedFurniture.length > 0 && (
+            <div className="mt-14 pt-10 border-t border-slate-200">
+              <div className="flex items-center justify-between mb-6">
+                <h2 className="text-xl font-bold text-slate-900">
+                  Complementary Showroom Pieces
+                </h2>
+                <Link
+                  to="/products"
+                  className="text-xs font-bold text-[#0e4b5d] hover:underline no-underline"
+                >
+                  Browse Full Catalogue →
+                </Link>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                {relatedFurniture.map((item) => (
+                  <Link
+                    key={item.id}
+                    to={`/product/${item.id}`}
+                    className="group rounded-2xl border border-slate-200 bg-white overflow-hidden no-underline hover:shadow-md transition-all"
+                  >
+                    <div className="aspect-[4/3] w-full bg-slate-100 overflow-hidden">
+                      <img
+                        src={item.image}
+                        alt={item.name}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      />
+                    </div>
+                    <div className="p-4">
+                      <div className="text-[11px] font-semibold text-cyan-700 uppercase">
+                        {item.category}
+                      </div>
+                      <div className="text-sm font-bold text-slate-900 mt-0.5">
+                        {item.name}
+                      </div>
+                      <div className="text-sm font-extrabold text-[#0e4b5d] mt-1 tabular-nums">
+                        ${item.price.toFixed(2)}
+                      </div>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="w-full bg-white text-[#14171A]">
       <PageMetadata
@@ -451,7 +810,7 @@ export default function ProductDetails() {
                   >
                     {primaryCategory}
                   </Link>
-                  {user?.role === "admin" && (
+                  {isOperatorRole(user?.role) && (
                     <Link
                       to="/ViewAllDesigns"
                       className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#22577A] hover:text-[#3393B8] border border-slate-200 rounded-lg px-2.5 py-1 no-underline"
@@ -1242,7 +1601,7 @@ export default function ProductDetails() {
                 align="left"
                 compact
               />
-              {user?.role === "admin" && (
+              {isOperatorRole(user?.role) && (
                 <Link
                   to="/ViewAllDesigns"
                   className="text-xs font-semibold text-[#22577A] hover:text-[#3393B8] hover:underline inline-flex items-center gap-1 no-underline shrink-0 mb-2"

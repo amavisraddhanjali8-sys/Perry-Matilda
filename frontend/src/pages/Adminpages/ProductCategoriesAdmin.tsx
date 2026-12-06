@@ -429,6 +429,10 @@ export default function ProductCategoriesAdmin() {
           label: "Designs",
           onClick: () => navigate("/ViewAllDesigns"),
         },
+        {
+          label: "Hero Slides & + Pins",
+          onClick: () => navigate("/admin-home?tab=slideshow"),
+        },
       ]}
       primaryAction={
         activeTab === "categories"

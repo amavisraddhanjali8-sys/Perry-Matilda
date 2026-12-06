@@ -11,6 +11,7 @@ import { LeftOutlined, RightOutlined } from "@ant-design/icons";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import AxiosConfig from "../Context/AxiosConfig";
 import { useAuth } from "../Context/AuthContext";
+import { isOperatorRole } from "../../../shared/roleHelpers";
 import {
   DEFAULT_SLIDESHOW_SPEED_MS,
   clampSlideshowSpeedMs,
@@ -175,7 +176,7 @@ export default function ShowcaseHeroSlideshow({
         className="relative w-full overflow-hidden pt-8 sm:pt-11 pb-0 touch-pan-y transition-[background] duration-300"
       >
         {/* Top Utility Strip (Back link on Category pages / Admin Quick Edit) */}
-        {(backLink || (user?.role === "admin" && adminManageTo)) && (
+        {(backLink || (isOperatorRole(user?.role) && adminManageTo)) && (
           <div className="relative z-30 w-full max-w-[1640px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 flex items-center justify-between gap-3 mb-2">
             <div>
               {backLink && (
@@ -193,7 +194,7 @@ export default function ShowcaseHeroSlideshow({
               )}
             </div>
 
-            {user?.role === "admin" && adminManageTo && (
+            {isOperatorRole(user?.role) && adminManageTo && (
               <Link
                 to={adminManageTo}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-white/95 hover:bg-white text-neutral-900 px-3.5 py-1.5 text-xs font-semibold shadow-sm border border-slate-200/80 transition-colors whitespace-nowrap no-underline"

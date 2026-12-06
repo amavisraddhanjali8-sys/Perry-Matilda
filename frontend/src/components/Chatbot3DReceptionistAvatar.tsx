@@ -10,6 +10,8 @@ export interface Chatbot3DReceptionistAvatarProps {
   className?: string;
 }
 
+const _tmpV3 = new THREE.Vector3();
+
 function detectSoftwareWebGL(): boolean {
   if (typeof document === "undefined") return false;
   try {
@@ -27,47 +29,176 @@ function detectSoftwareWebGL(): boolean {
 }
 
 /**
- * Applies a rich cyan-blue -> cobalt -> violet-magenta gradient across geometry vertices
- * matching the glossy 3D speech-bubble mascot aesthetic.
+ * Generates the white open-loop "ci" emblem texture matching the mascot's chest & laptop lid.
  */
-function applyBotGradientVertexColors(
-  geometry: THREE.BufferGeometry,
-  minX = -1,
-  maxX = 1
-): THREE.BufferGeometry {
-  const pos = geometry.attributes.position;
-  const count = pos.count;
-  const colors = new Float32Array(count * 3);
+function createOpenLoopLogoTexture(
+  renderer: THREE.WebGLRenderer
+): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
 
-  const cCyanBlue = new THREE.Color(0x00b4ff);
-  const cElectricBlue = new THREE.Color(0x1f5eff);
-  const cViolet = new THREE.Color(0x7c2ae8);
-  const cMagentaPink = new THREE.Color(0xf42cc8);
-  const tmp = new THREE.Color();
+  if (ctx) {
+    ctx.clearRect(0, 0, size, size);
+    const cx = size * 0.48;
+    const cy = size * 0.54;
+    const r = size * 0.23;
 
-  for (let i = 0; i < count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const t = Math.max(0, Math.min(1, (x - minX) / Math.max(0.001, maxX - minX)));
-    const yShift = Math.max(0, Math.min(1, (y + 1) * 0.5));
+    // Thick white C-arc leaving gap around -42 deg (upper-right)
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = size * 0.115;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, -0.15, Math.PI * 1.62, false);
+    ctx.stroke();
 
-    if (t < 0.35) {
-      tmp.copy(cCyanBlue).lerp(cElectricBlue, t / 0.35);
-    } else if (t < 0.68) {
-      tmp.copy(cElectricBlue).lerp(cViolet, (t - 0.35) / 0.33);
-    } else {
-      tmp.copy(cViolet).lerp(cMagentaPink, (t - 0.68) / 0.32);
-    }
-
-    // Brighten upper specular crown subtly for soft 3D volume
-    tmp.offsetHSL(0, 0, (yShift - 0.5) * 0.05);
-    colors[i * 3] = tmp.r;
-    colors[i * 3 + 1] = tmp.g;
-    colors[i * 3 + 2] = tmp.b;
+    // Floating circular dot at upper-right opening
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(
+      cx + Math.cos(-0.68) * (r * 1.18),
+      cy + Math.sin(-0.68) * (r * 1.18),
+      size * 0.088,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
   }
 
-  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-  return geometry;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Generates the luminous cobalt-cyan lower-crescent glossy eye texture.
+ */
+function createMascotEyeTexture(
+  renderer: THREE.WebGLRenderer
+): THREE.CanvasTexture {
+  const w = 128;
+  const h = 192;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+
+  if (ctx) {
+    // Deep obsidian navy sclera/iris base
+    ctx.fillStyle = "#081228";
+    ctx.fillRect(0, 0, w, h);
+
+    // Vibrant electric-cyan lower crescent glow
+    const grad = ctx.createRadialGradient(
+      w * 0.5,
+      h * 0.78,
+      6,
+      w * 0.5,
+      h * 0.72,
+      w * 0.52
+    );
+    grad.addColorStop(0, "#00F0FF");
+    grad.addColorStop(0.42, "#007BFF");
+    grad.addColorStop(0.85, "#061A44");
+    grad.addColorStop(1, "#081228");
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.ellipse(w * 0.5, h * 0.66, w * 0.37, h * 0.25, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Dark center pupil occlusion so glow forms a crisp bottom crescent
+    ctx.fillStyle = "#071022";
+    ctx.beginPath();
+    ctx.ellipse(w * 0.5, h * 0.45, w * 0.34, h * 0.28, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Glossy white primary catchlight upper-left
+    ctx.fillStyle = "#FFFFFF";
+    ctx.beginPath();
+    ctx.ellipse(w * 0.34, h * 0.34, w * 0.14, h * 0.12, -0.35, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Soft secondary lower-right rim reflection
+    ctx.fillStyle = "rgba(190, 244, 255, 0.72)";
+    ctx.beginPath();
+    ctx.arc(w * 0.68, h * 0.76, w * 0.055, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Generates dark chiclet keyboard deck texture for the inside of the mascot's laptop.
+ */
+function createKeyboardTexture(
+  renderer: THREE.WebGLRenderer
+): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 160;
+  const ctx = canvas.getContext("2d");
+
+  if (ctx) {
+    ctx.fillStyle = "#16223C";
+    ctx.fillRect(0, 0, 256, 160);
+    ctx.fillStyle = "#0C1324";
+    ctx.fillRect(14, 14, 228, 86);
+
+    ctx.fillStyle = "#243456";
+    const cols = 10;
+    const rows = 4;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        ctx.fillRect(20 + c * 22, 20 + r * 20, 18, 15);
+      }
+    }
+    // Trackpad outline
+    ctx.strokeStyle = "#2A3C61";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(88, 110, 80, 38);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Builds the plump bulbous teardrop bunny ear via LatheGeometry.
+ */
+function createTeardropEarGeometry(): THREE.LatheGeometry {
+  const pts: THREE.Vector2[] = [];
+  const steps = 22;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps; // 0 = base, 1 = rounded tip
+    const y = t * 0.74;
+    // Narrow neck near bottom, plump rounded bulb toward 0.65, smoothly closing at 1.0
+    let r = 0.085;
+    if (t < 0.08) {
+      r = 0.075 * Math.sin((t / 0.08) * (Math.PI / 2));
+    } else if (t < 0.72) {
+      const k = (t - 0.08) / 0.64;
+      r = 0.075 + Math.pow(Math.sin(k * (Math.PI / 2)), 0.85) * 0.195;
+    } else {
+      const k = (t - 0.72) / 0.28;
+      r = 0.27 * Math.cos(k * (Math.PI / 2));
+    }
+    pts.push(new THREE.Vector2(Math.max(0.0005, r), y));
+  }
+  const geo = new THREE.LatheGeometry(pts, 28);
+  geo.computeVertexNormals();
+  return geo;
 }
 
 export default function Chatbot3DReceptionistAvatar({
@@ -86,7 +217,7 @@ export default function Chatbot3DReceptionistAvatar({
     y: 0,
     active: false,
   });
-  const hoverSpinTimerRef = useRef(0);
+  const hoverSpinRef = useRef(0);
   const [webglFailed, setWebglFailed] = useState(false);
 
   useEffect(() => {
@@ -97,8 +228,7 @@ export default function Chatbot3DReceptionistAvatar({
     const prev = hoveredRef.current;
     hoveredRef.current = isHovered;
     if (isHovered && !prev) {
-      // Trigger joyful 360-degree turn-around flourish on hover enter
-      hoverSpinTimerRef.current = 1.0;
+      hoverSpinRef.current = 1.0;
     }
   }, [isHovered]);
 
@@ -112,84 +242,84 @@ export default function Chatbot3DReceptionistAvatar({
     if (!container) return;
 
     const isSoftwareGl = detectSoftwareWebGL();
-    const fallbackSize = variant === "launcher" ? 104 : 52;
-    const width = Math.max(44, container.clientWidth || fallbackSize);
-    const height = Math.max(44, container.clientHeight || fallbackSize);
+    const fallbackSize = variant === "launcher" ? 116 : 60;
+    const width = Math.max(48, container.clientWidth || fallbackSize);
+    const height = Math.max(48, container.clientHeight || fallbackSize);
 
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
         alpha: true,
+        antialias: !isSoftwareGl,
         powerPreference: "high-performance",
-        preserveDrawingBuffer: true,
       });
     } catch {
       setWebglFailed(true);
       return;
     }
 
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(32, width / height, 0.1, 20);
-    if (variant === "launcher") {
-      camera.position.set(0, 0.08, 4.35);
-      camera.lookAt(0.05, 0.06, 0);
-    } else {
-      camera.position.set(0, 0.05, 3.85);
-      camera.lookAt(0.04, 0.05, 0);
-    }
-
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.2;
+    renderer.toneMappingExposure = 1.14;
     renderer.setPixelRatio(
       isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
     );
     renderer.setSize(width, height, false);
-    renderer.shadowMap.enabled = false;
-    renderer.setClearColor(0x000000, 0);
-
+    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
     renderer.domElement.style.display = "block";
-    renderer.domElement.style.pointerEvents = "none";
+
+    container.innerHTML = "";
     container.appendChild(renderer.domElement);
 
-    const handleContextLost = (e: Event) => {
-      e.preventDefault();
-      setWebglFailed(true);
-    };
-    const handleContextRestored = () => {
-      setWebglFailed(false);
-    };
-    renderer.domElement.addEventListener("webglcontextlost", handleContextLost);
-    renderer.domElement.addEventListener("webglcontextrestored", handleContextRestored);
+    const scene = new THREE.Scene();
 
-    // Studio IBL environment so glossy clearcoat shell and visor rim pop
+    // Studio environment map for rich PBR vinyl & laptop reflections
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envScene = new RoomEnvironment();
-    const envRT = pmremGenerator.fromScene(envScene, 0.04);
-    scene.environment = envRT.texture;
-    envScene.dispose();
+    const roomEnv = new RoomEnvironment();
+    const envTarget = pmremGenerator.fromScene(roomEnv, 0.04);
+    scene.environment = envTarget.texture;
+    roomEnv.dispose();
     pmremGenerator.dispose();
 
-    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0xf5d0fe, 1.15);
+    const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 40);
+    camera.position.set(0, 0.24, 5.15);
+    camera.lookAt(0, 0.1, 0);
+
+    // Bright Sunlit Ocean-Blue 3-Point Studio Lighting + Electric Aqua Rim Highlight
+    const hemiLight = new THREE.HemisphereLight(0xd8fbff, 0x0066cc, 1.15);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xffffff, 2.3);
-    keyLight.position.set(-2.4, 3.4, 3.6);
+    const keyLight = new THREE.DirectionalLight(0xfffaf2, 2.35);
+    keyLight.position.set(3.2, 4.4, 4.2);
+    if (!isSoftwareGl) {
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.set(512, 512);
+      keyLight.shadow.camera.near = 1;
+      keyLight.shadow.camera.far = 14;
+      keyLight.shadow.camera.left = -2;
+      keyLight.shadow.camera.right = 2;
+      keyLight.shadow.camera.top = 2;
+      keyLight.shadow.camera.bottom = -2;
+      keyLight.shadow.bias = -0.0005;
+    }
     scene.add(keyLight);
 
-    const magentaRim = new THREE.DirectionalLight(0xf472b6, 1.45);
-    magentaRim.position.set(2.8, 1.8, -1.6);
-    scene.add(magentaRim);
+    const fillLight = new THREE.DirectionalLight(0x7df9ff, 1.25);
+    fillLight.position.set(-3.4, 1.4, 3.0);
+    scene.add(fillLight);
 
-    const cyanRim = new THREE.DirectionalLight(0x38bdf8, 1.45);
-    cyanRim.position.set(-2.8, 1.2, -1.8);
-    scene.add(cyanRim);
+    const rimLight = new THREE.DirectionalLight(0x00f0ff, 1.85);
+    rimLight.position.set(-2.0, 2.8, -3.5);
+    scene.add(rimLight);
 
+    // Track disposable resources
     const geometries: THREE.BufferGeometry[] = [];
     const materials: THREE.Material[] = [];
+    const textures: THREE.Texture[] = [];
+
     const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
       geometries.push(g);
       return g;
@@ -199,246 +329,471 @@ export default function Chatbot3DReceptionistAvatar({
       return m;
     };
 
-    // High-gloss gradient shell material
-    const glossyBotMat = trackMat(
+    const logoTex = createOpenLoopLogoTexture(renderer);
+    const eyeTex = createMascotEyeTexture(renderer);
+    const keyboardTex = createKeyboardTexture(renderer);
+    textures.push(logoTex, eyeTex, keyboardTex);
+
+    // Bright Radiant Ocean-Blue Vinyl PBR Materials
+    const blueBodyMat = trackMat(
       new THREE.MeshPhysicalMaterial({
-        vertexColors: true,
-        roughness: 0.14,
-        metalness: 0.06,
+        color: 0x008cff,
+        emissive: 0x0046a8,
+        emissiveIntensity: 0.16,
+        roughness: 0.28,
+        metalness: 0.04,
+        clearcoat: 0.42,
+        clearcoatRoughness: 0.24,
+        sheen: 0.4,
+        sheenColor: new THREE.Color(0x5eead4),
+      })
+    );
+
+    const earBlueMat = trackMat(
+      new THREE.MeshPhysicalMaterial({
+        color: 0x009aff,
+        emissive: 0x0052bd,
+        emissiveIntensity: 0.14,
+        roughness: 0.24,
+        metalness: 0.05,
+        clearcoat: 0.48,
+        clearcoatRoughness: 0.2,
+      })
+    );
+
+    const faceWhiteMat = trackMat(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        roughness: 0.2,
+        metalness: 0.02,
+        clearcoat: 0.38,
+        clearcoatRoughness: 0.18,
+      })
+    );
+
+    const eyeMat = trackMat(
+      new THREE.MeshPhysicalMaterial({
+        map: eyeTex,
+        roughness: 0.08,
+        metalness: 0.05,
         clearcoat: 1.0,
         clearcoatRoughness: 0.06,
-        reflectivity: 0.95,
       })
     );
 
-    const visorGlassMat = trackMat(
+    const darkFeatureMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x0b152c,
+        roughness: 0.42,
+        metalness: 0.08,
+      })
+    );
+
+    const tongueMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x00b4ff,
+        emissive: 0x0077dd,
+        emissiveIntensity: 0.45,
+        roughness: 0.26,
+        metalness: 0.05,
+      })
+    );
+
+    const laptopChassisMat = trackMat(
       new THREE.MeshPhysicalMaterial({
-        color: 0x090d1a,
-        roughness: 0.12,
-        metalness: 0.18,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.05,
+        color: 0x16223b,
+        roughness: 0.3,
+        metalness: 0.62,
+        clearcoat: 0.46,
+        clearcoatRoughness: 0.22,
       })
     );
 
-    const visorBezelMat = trackMat(
-      new THREE.MeshPhysicalMaterial({
-        color: 0x1e293b,
-        roughness: 0.25,
-        metalness: 0.78,
-        clearcoat: 0.7,
-      })
-    );
-
-    const antennaStemMat = trackMat(
+    const laptopKeybedMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x0f172a,
-        roughness: 0.28,
-        metalness: 0.85,
+        map: keyboardTex,
+        roughness: 0.55,
+        metalness: 0.15,
       })
     );
 
-    const leftEyeMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        emissive: 0x60a5fa,
-        emissiveIntensity: 1.35,
-        roughness: 0.08,
-      })
-    );
-
-    const rightEyeMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        emissive: 0xe879f9,
-        emissiveIntensity: 1.35,
-        roughness: 0.08,
-      })
-    );
-
-    const eyeCoreMat = trackMat(
+    const emblemMat = trackMat(
       new THREE.MeshBasicMaterial({
-        color: 0xffffff,
+        map: logoTex,
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
       })
     );
 
-    const pupilMat = trackMat(
-      new THREE.MeshBasicMaterial({
-        color: 0x0f172a,
+    // =========================================================
+    // 1. Hierarchical Mascot Group (bottom-center grounded)
+    // =========================================================
+    const rootPivot = new THREE.Group();
+    rootPivot.position.set(0, -0.95, 0);
+    scene.add(rootPivot);
+
+    // Contact shadow grounding plane
+    const shadowCanvas = document.createElement("canvas");
+    shadowCanvas.width = 128;
+    shadowCanvas.height = 128;
+    const sCtx = shadowCanvas.getContext("2d");
+    if (sCtx) {
+      const grad = sCtx.createRadialGradient(64, 64, 6, 64, 64, 60);
+      grad.addColorStop(0, "rgba(0, 62, 190, 0.36)");
+      grad.addColorStop(0.55, "rgba(0, 140, 255, 0.16)");
+      grad.addColorStop(1, "rgba(0, 140, 255, 0)");
+      sCtx.fillStyle = grad;
+      sCtx.fillRect(0, 0, 128, 128);
+    }
+    const shadowTex = new THREE.CanvasTexture(shadowCanvas);
+    shadowTex.colorSpace = THREE.SRGBColorSpace;
+    textures.push(shadowTex);
+    const contactShadow = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(1.9, 1.35)),
+      trackMat(
+        new THREE.MeshBasicMaterial({
+          map: shadowTex,
+          transparent: true,
+          depthWrite: false,
+        })
+      )
+    );
+    contactShadow.rotation.x = -Math.PI / 2;
+    contactShadow.position.set(0, 0.02, 0.04);
+    rootPivot.add(contactShadow);
+
+    const mascotGroup = new THREE.Group();
+    // Slight hero three-quarter angle matching the reference artwork
+    mascotGroup.rotation.y = -0.14;
+    rootPivot.add(mascotGroup);
+
+    // Feet (2 chubby oval nubs resting cleanly at y = 0.12)
+    const footGeo = trackGeo(new THREE.SphereGeometry(0.24, 24, 18));
+    const leftFoot = new THREE.Mesh(footGeo, blueBodyMat);
+    leftFoot.scale.set(1.12, 0.56, 1.25);
+    leftFoot.position.set(-0.37, 0.13, 0.14);
+    leftFoot.rotation.y = 0.18;
+    leftFoot.castShadow = !isSoftwareGl;
+    leftFoot.receiveShadow = true;
+    mascotGroup.add(leftFoot);
+
+    const rightFoot = new THREE.Mesh(footGeo, blueBodyMat);
+    rightFoot.scale.set(1.12, 0.56, 1.25);
+    rightFoot.position.set(0.35, 0.13, 0.08);
+    rightFoot.rotation.y = -0.18;
+    rightFoot.castShadow = !isSoftwareGl;
+    rightFoot.receiveShadow = true;
+    mascotGroup.add(rightFoot);
+
+    // Upper body / character pivot for subtle breathing, bounce, and cursor look
+    const bodyRig = new THREE.Group();
+    bodyRig.position.set(0, 1.0, 0);
+    mascotGroup.add(bodyRig);
+
+    // Primary Silhouette: Chubby rounded cobalt-blue body
+    const bodyGeo = trackGeo(new THREE.SphereGeometry(0.92, 40, 32));
+    const bodyMesh = new THREE.Mesh(bodyGeo, blueBodyMat);
+    bodyMesh.scale.set(1.04, 0.98, 0.92);
+    bodyMesh.castShadow = !isSoftwareGl;
+    bodyMesh.receiveShadow = true;
+    bodyRig.add(bodyMesh);
+
+    // Chest white open-loop "ci" emblem
+    const chestEmblem = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(0.46, 0.46)),
+      emblemMat
+    );
+    chestEmblem.position.set(0.06, -0.35, 0.845);
+    chestEmblem.rotation.x = 0.34;
+    bodyRig.add(chestEmblem);
+
+    // Secondary Read: Asymmetric Bunny-Ear Teardrop Crest on Top
+    const earGeo = trackGeo(createTeardropEarGeometry());
+    const earsGroup = new THREE.Group();
+    earsGroup.position.set(0, 0.86, -0.02);
+    bodyRig.add(earsGroup);
+
+    const leftEarPivot = new THREE.Group();
+    leftEarPivot.position.set(-0.04, 0, 0.02);
+    leftEarPivot.rotation.set(0.08, 0, 0.46);
+    const leftEar = new THREE.Mesh(earGeo, earBlueMat);
+    leftEar.scale.set(1.06, 1.08, 0.95);
+    leftEar.castShadow = !isSoftwareGl;
+    leftEarPivot.add(leftEar);
+    earsGroup.add(leftEarPivot);
+
+    const rightEarPivot = new THREE.Group();
+    rightEarPivot.position.set(0.05, -0.02, -0.02);
+    rightEarPivot.rotation.set(-0.04, 0, -0.52);
+    const rightEar = new THREE.Mesh(earGeo, earBlueMat);
+    rightEar.scale.set(0.88, 0.86, 0.85);
+    rightEar.castShadow = !isSoftwareGl;
+    rightEarPivot.add(rightEar);
+    earsGroup.add(rightEarPivot);
+
+    // Recessed White Faceplate Oval
+    const faceGroup = new THREE.Group();
+    faceGroup.position.set(0, 0.14, 0.25);
+    bodyRig.add(faceGroup);
+
+    const faceplateGeo = trackGeo(new THREE.SphereGeometry(0.62, 36, 28));
+    const faceplate = new THREE.Mesh(faceplateGeo, faceWhiteMat);
+    faceplate.scale.set(1.04, 0.88, 0.82);
+    faceplate.position.set(0, 0.02, 0.12);
+    faceGroup.add(faceplate);
+
+    // Expressive Face Features Rig (follows cursor slightly more than body)
+    const eyesRig = new THREE.Group();
+    eyesRig.position.set(0, 0.02, 0.62);
+    faceGroup.add(eyesRig);
+
+    const eyeGeo = trackGeo(new THREE.SphereGeometry(0.118, 24, 20));
+    const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+    leftEye.scale.set(0.84, 1.15, 0.45);
+    leftEye.position.set(-0.22, 0.04, 0.01);
+    leftEye.rotation.y = -0.18;
+    eyesRig.add(leftEye);
+
+    const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
+    rightEye.scale.set(0.84, 1.15, 0.45);
+    rightEye.position.set(0.22, 0.04, 0.01);
+    rightEye.rotation.y = 0.18;
+    eyesRig.add(rightEye);
+
+    // Curved Eyebrows contoured tightly onto faceplate
+    const browCurveL = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(-0.31, 0.23, -0.045),
+      new THREE.Vector3(-0.22, 0.28, -0.025),
+      new THREE.Vector3(-0.14, 0.24, -0.032)
+    );
+    const browL = new THREE.Mesh(
+      trackGeo(new THREE.TubeGeometry(browCurveL, 14, 0.022, 8, false)),
+      darkFeatureMat
+    );
+    eyesRig.add(browL);
+
+    const browCurveR = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(0.14, 0.24, -0.032),
+      new THREE.Vector3(0.22, 0.28, -0.025),
+      new THREE.Vector3(0.31, 0.23, -0.045)
+    );
+    const browR = new THREE.Mesh(
+      trackGeo(new THREE.TubeGeometry(browCurveR, 14, 0.022, 8, false)),
+      darkFeatureMat
+    );
+    eyesRig.add(browR);
+
+    // Open Happy Smile Mouth (D-shape cavity + vibrant blue tongue)
+    const mouthGroup = new THREE.Group();
+    mouthGroup.position.set(0, -0.15, -0.005);
+    eyesRig.add(mouthGroup);
+
+    const mouthShape = new THREE.Shape();
+    mouthShape.moveTo(-0.14, 0.05);
+    mouthShape.quadraticCurveTo(0, 0.02, 0.14, 0.05);
+    mouthShape.quadraticCurveTo(0.13, -0.14, 0, -0.14);
+    mouthShape.quadraticCurveTo(-0.13, -0.14, -0.14, 0.05);
+    const mouthCavity = new THREE.Mesh(
+      trackGeo(
+        new THREE.ExtrudeGeometry(mouthShape, {
+          depth: 0.03,
+          bevelEnabled: true,
+          bevelThickness: 0.01,
+          bevelSize: 0.01,
+          bevelSegments: 2,
+        })
+      ),
+      darkFeatureMat
+    );
+    mouthGroup.add(mouthCavity);
+
+    const tongueShape = new THREE.Shape();
+    tongueShape.moveTo(-0.085, -0.06);
+    tongueShape.quadraticCurveTo(0, -0.02, 0.085, -0.06);
+    tongueShape.quadraticCurveTo(0.065, -0.125, 0, -0.125);
+    tongueShape.quadraticCurveTo(-0.065, -0.125, -0.085, -0.06);
+    const tongueMesh = new THREE.Mesh(
+      trackGeo(
+        new THREE.ExtrudeGeometry(tongueShape, {
+          depth: 0.025,
+          bevelEnabled: false,
+        })
+      ),
+      tongueMat
+    );
+    tongueMesh.position.z = 0.014;
+    mouthGroup.add(tongueMesh);
+
+    // =========================================================
+    // 2. Arms & Dark Navy Laptop with "ci" Back Emblem
+    // =========================================================
+    const laptopRig = new THREE.Group();
+    laptopRig.position.set(0.32, -0.34, 0.86);
+    laptopRig.rotation.set(0.1, -0.5, 0.05);
+    bodyRig.add(laptopRig);
+
+    // Laptop Base Deck
+    const baseShape = new THREE.Shape();
+    const bw = 0.44;
+    const bd = 0.3;
+    const br = 0.04;
+    baseShape.moveTo(-bw + br, -bd);
+    baseShape.lineTo(bw - br, -bd);
+    baseShape.quadraticCurveTo(bw, -bd, bw, -bd + br);
+    baseShape.lineTo(bw, bd - br);
+    baseShape.quadraticCurveTo(bw, bd, bw - br, bd);
+    baseShape.lineTo(-bw + br, bd);
+    baseShape.quadraticCurveTo(-bw, bd, -bw, bd - br);
+    baseShape.lineTo(-bw, -bd + br);
+    baseShape.quadraticCurveTo(-bw, -bd, -bw + br, -bd);
+
+    const baseGeo = trackGeo(
+      new THREE.ExtrudeGeometry(baseShape, {
+        depth: 0.045,
+        bevelEnabled: true,
+        bevelThickness: 0.015,
+        bevelSize: 0.012,
+        bevelSegments: 2,
       })
     );
+    baseGeo.rotateX(Math.PI / 2);
+    const laptopBase = new THREE.Mesh(baseGeo, laptopChassisMat);
+    laptopBase.castShadow = !isSoftwareGl;
+    laptopRig.add(laptopBase);
 
-    const rootGroup = new THREE.Group();
-    scene.add(rootGroup);
-
-    const botPivot = new THREE.Group();
-    rootGroup.add(botPivot);
-
-    // 1. Plump Speech-Bubble Cushion Body
-    const headGeo = applyBotGradientVertexColors(
-      trackGeo(new THREE.SphereGeometry(0.92, 36, 32)),
-      -0.95,
-      0.95
+    // Keybed plane on top of base
+    const keybedMesh = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(0.76, 0.48)),
+      laptopKeybedMat
     );
-    const bodyMesh = new THREE.Mesh(headGeo, glossyBotMat);
-    bodyMesh.scale.set(1.07, 0.92, 0.76);
-    botPivot.add(bodyMesh);
+    keybedMesh.rotation.x = -Math.PI / 2;
+    keybedMesh.position.set(0, 0.018, 0.01);
+    laptopRig.add(keybedMesh);
 
-    // 2. Sculpted Bottom-Right Speech Bubble Tail
-    const tailGeo = applyBotGradientVertexColors(
-      trackGeo(new THREE.ConeGeometry(0.28, 0.56, 22)),
-      -0.3,
-      0.3
+    // Laptop Lid hinged along the rear/right edge facing back toward character
+    const lidPivot = new THREE.Group();
+    lidPivot.position.set(0, 0.01, -0.28);
+    lidPivot.rotation.x = -0.36; // Open ~110 degrees, showing outer navy lid + white "ci" logo toward viewer
+    laptopRig.add(lidPivot);
+
+    const lidShape = new THREE.Shape();
+    const lw = 0.44;
+    const lh = 0.54;
+    const lr = 0.045;
+    lidShape.moveTo(-lw + lr, 0);
+    lidShape.lineTo(lw - lr, 0);
+    lidShape.quadraticCurveTo(lw, 0, lw, lr);
+    lidShape.lineTo(lw, lh - lr);
+    lidShape.quadraticCurveTo(lw, lh, lw - lr, lh);
+    lidShape.lineTo(-lw + lr, lh);
+    lidShape.quadraticCurveTo(-lw, lh, -lw, lh - lr);
+    lidShape.lineTo(-lw, lr);
+    lidShape.quadraticCurveTo(-lw, 0, -lw + lr, 0);
+
+    const lidGeo = trackGeo(
+      new THREE.ExtrudeGeometry(lidShape, {
+        depth: 0.036,
+        bevelEnabled: true,
+        bevelThickness: 0.012,
+        bevelSize: 0.012,
+        bevelSegments: 2,
+      })
     );
-    const tailMesh = new THREE.Mesh(tailGeo, glossyBotMat);
-    tailMesh.position.set(0.68, -0.68, 0.02);
-    tailMesh.rotation.z = -2.42;
-    tailMesh.rotation.x = 0.08;
-    botPivot.add(tailMesh);
+    const laptopLid = new THREE.Mesh(lidGeo, laptopChassisMat);
+    laptopLid.castShadow = !isSoftwareGl;
+    lidPivot.add(laptopLid);
 
-    const tailTipGeo = applyBotGradientVertexColors(
-      trackGeo(new THREE.SphereGeometry(0.082, 14, 14)),
-      -0.1,
-      0.1
+    // Crisp White Open-Loop "ci" Emblem centered on back of Laptop Lid
+    const lidEmblem = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(0.28, 0.28)),
+      emblemMat
     );
-    const tailTip = new THREE.Mesh(tailTipGeo, glossyBotMat);
-    tailTip.position.set(0.84, -0.87, 0.04);
-    botPivot.add(tailTip);
+    lidEmblem.position.set(0, 0.27, 0.052);
+    lidPivot.add(lidEmblem);
 
-    // 3. Top-Right Antenna Assembly
-    const antennaPivot = new THREE.Group();
-    antennaPivot.position.set(0.56, 0.69, 0.02);
-    antennaPivot.rotation.z = -0.46;
-    botPivot.add(antennaPivot);
-
-    const stemMesh = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(0.042, 0.052, 0.36, 14)),
-      antennaStemMat
+    // Left-Viewer Plump Wrapping Arm (cradling left edge of laptop)
+    const armCurveL = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.78, -0.08, 0.1),
+      new THREE.Vector3(-0.92, -0.28, 0.34),
+      new THREE.Vector3(-0.62, -0.38, 0.62),
+      new THREE.Vector3(-0.42, -0.36, 0.7),
+    ]);
+    const armLeft = new THREE.Mesh(
+      trackGeo(new THREE.TubeGeometry(armCurveL, 24, 0.21, 16, false)),
+      blueBodyMat
     );
-    stemMesh.position.y = 0.16;
-    antennaPivot.add(stemMesh);
+    armLeft.castShadow = !isSoftwareGl;
+    bodyRig.add(armLeft);
 
-    const antennaOrbGeo = applyBotGradientVertexColors(
-      trackGeo(new THREE.SphereGeometry(0.16, 22, 22)),
-      -0.16,
-      0.16
+    const leftHandCap = new THREE.Mesh(
+      trackGeo(new THREE.SphereGeometry(0.21, 20, 16)),
+      blueBodyMat
     );
-    const antennaOrb = new THREE.Mesh(antennaOrbGeo, glossyBotMat);
-    antennaOrb.position.y = 0.37;
-    antennaPivot.add(antennaOrb);
+    leftHandCap.position.set(-0.41, -0.36, 0.71);
+    bodyRig.add(leftHandCap);
 
-    // 4. Dark Glossy Pill Visor in Center Front
-    const visorGroup = new THREE.Group();
-    visorGroup.position.set(0, 0.01, 0.56);
-    botPivot.add(visorGroup);
-
-    const bezelCapsule = new THREE.Mesh(
-      trackGeo(new THREE.CapsuleGeometry(0.36, 0.54, 14, 28)),
-      visorBezelMat
+    // Right-Viewer Small Hand supporting right side of Laptop
+    const armRight = new THREE.Mesh(
+      trackGeo(new THREE.SphereGeometry(0.18, 20, 16)),
+      blueBodyMat
     );
-    bezelCapsule.rotation.z = Math.PI / 2;
-    bezelCapsule.scale.set(1.0, 1.0, 0.42);
-    visorGroup.add(bezelCapsule);
+    armRight.scale.set(1.15, 0.92, 1.05);
+    armRight.position.set(0.84, -0.3, 0.66);
+    armRight.castShadow = !isSoftwareGl;
+    bodyRig.add(armRight);
 
-    const screenCapsule = new THREE.Mesh(
-      trackGeo(new THREE.CapsuleGeometry(0.33, 0.52, 14, 28)),
-      visorGlassMat
-    );
-    screenCapsule.rotation.z = Math.PI / 2;
-    screenCapsule.scale.set(1.0, 1.0, 0.44);
-    screenCapsule.position.z = 0.028;
-    visorGroup.add(screenCapsule);
-
-    // 5. Expressive Interactive Glowing Eyes inside the Visor
-    const eyesAnchor = new THREE.Group();
-    eyesAnchor.position.set(0, 0.0, 0.195);
-    visorGroup.add(eyesAnchor);
-
-    // Happy glowing arch eye + expressive interactive tracking eye iris/pupil
-    const archGeo = trackGeo(
-      new THREE.TorusGeometry(0.11, 0.038, 12, 22, Math.PI)
-    );
-    const glowDiscGeo = trackGeo(new THREE.CircleGeometry(0.112, 22));
-    const trackingIrisGeo = trackGeo(new THREE.CircleGeometry(0.086, 20));
-    const trackingPupilGeo = trackGeo(new THREE.CircleGeometry(0.046, 18));
-    const glintGeo = trackGeo(new THREE.CircleGeometry(0.017, 12));
-
-    const buildMascotEye = (xOffset: number, glowMat: THREE.MeshStandardMaterial) => {
-      const eyeGroup = new THREE.Group();
-      eyeGroup.position.set(xOffset, 0, 0);
-
-      // Luminous rounded eye disc (tracks cursor)
-      const roundGroup = new THREE.Group();
-      const outerHalo = new THREE.Mesh(glowDiscGeo, glowMat);
-      outerHalo.position.z = 0.002;
-      roundGroup.add(outerHalo);
-
-      const whiteOrb = new THREE.Mesh(trackingIrisGeo, eyeCoreMat);
-      whiteOrb.position.z = 0.006;
-      roundGroup.add(whiteOrb);
-
-      const pupil = new THREE.Mesh(trackingPupilGeo, pupilMat);
-      pupil.position.z = 0.011;
-      roundGroup.add(pupil);
-
-      const glint = new THREE.Mesh(glintGeo, eyeCoreMat);
-      glint.position.set(0.016, 0.018, 0.014);
-      roundGroup.add(glint);
-
-      eyeGroup.add(roundGroup);
-
-      // Joyful arched crescent overlay (shown briefly on blink/greeting spin)
-      const happyArch = new THREE.Mesh(archGeo, glowMat);
-      happyArch.position.set(0, -0.025, 0.008);
-      happyArch.visible = false;
-      eyeGroup.add(happyArch);
-
-      eyesAnchor.add(eyeGroup);
-      return { eyeGroup, roundGroup, pupil, happyArch };
-    };
-
-    const leftEye = buildMascotEye(-0.22, leftEyeMat);
-    const rightEye = buildMascotEye(0.22, rightEyeMat);
-
+    // Pre-compile shaders on real GPU so first frame is instant
     if (!isSoftwareGl) {
       renderer.compile(scene, camera);
     }
 
-    const handleGlobalPointerMove = (e: PointerEvent | MouseEvent) => {
-      pointerRef.current = { x: e.clientX, y: e.clientY, active: true };
+    // Smooth pointer tracking
+    const onPointerMove = (e: PointerEvent) => {
+      pointerRef.current.x = e.clientX;
+      pointerRef.current.y = e.clientY;
+      pointerRef.current.active = true;
     };
-    window.addEventListener("pointermove", handleGlobalPointerMove, {
-      passive: true,
-    });
-    window.addEventListener("mousemove", handleGlobalPointerMove, {
-      passive: true,
-    });
-
-    const handleResize = () => {
-      if (!container) return;
-      const w = Math.max(44, container.clientWidth || fallbackSize);
-      const h = Math.max(44, container.clientHeight || fallbackSize);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h, false);
+    const onPointerLeave = () => {
+      pointerRef.current.active = false;
     };
-    const resizeObserver = new ResizeObserver(handleResize);
-    resizeObserver.observe(container);
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    window.addEventListener("blur", onPointerLeave);
 
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        const w = Math.max(44, Math.round(entry.contentRect.width));
+        const h = Math.max(44, Math.round(entry.contentRect.height));
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h, false);
+      });
+      resizeObserver.observe(container);
+    }
+
+    // Animation state (zero GC in loop)
     let disposed = false;
     let frameId = 0;
-    let isIntersecting = true;
-    let isTabVisible =
-      typeof document === "undefined" || document.visibilityState !== "hidden";
-    const startSec = performance.now() / 1000;
-    let lastSec = startSec;
-    let lastDatasetSync = 0;
-    let baseYaw = 0;
+    const clock = new THREE.Clock();
+    let curBodyYaw = 0;
+    let curBodyPitch = 0;
+    let curEyeX = 0;
+    let curEyeY = 0;
+    let curMouthScaleY = 1;
+    let curHoverLift = 0;
+    let curHoverSpin = 0;
+    let nextBlinkAt = 2.6;
+    let blinkProgress = 0;
 
     function afterDraw(cb: () => void) {
       const gl = renderer.getContext() as WebGL2RenderingContext;
       if (!gl || typeof gl.fenceSync !== "function") {
-        frameId = window.setTimeout(cb, 65);
+        frameId = window.setTimeout(cb, 80);
         return;
       }
       const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -453,234 +808,193 @@ export default function Chatbot3DReceptionistAvatar({
           frameId = window.setTimeout(poll, 5);
         } else {
           if (sync) gl.deleteSync(sync);
-          frameId = window.setTimeout(cb, 55);
+          frameId = window.setTimeout(cb, 80);
         }
       };
       frameId = window.setTimeout(poll, 5);
     }
 
-    const tick = () => {
+    function tick() {
       if (disposed) return;
-
-      const nowSec = performance.now() / 1000;
-      const dt = Math.min(Math.max(nowSec - lastSec, 0.001), 0.08);
-      lastSec = nowSec;
-      const t = nowSec - startSec;
-      const hovered = hoveredRef.current;
+      const dt = Math.min(0.08, clock.getDelta());
+      const t = clock.elapsedTime;
+      const isLaunch = variantRef.current === "launcher";
       const speaking = speakingRef.current;
+      const hovered = hoveredRef.current;
 
-      // Compute cursor look targets relative to container center
-      let targets = { nx: 0, ny: 0, eyeX: 0, eyeY: 0, headYaw: 0, headPitch: 0 };
+      // Cursor targets computed safely using shared helper
+      let targetYaw = Math.sin(t * 0.75) * 0.08;
+      let targetPitch = Math.cos(t * 0.55) * 0.035;
+      let targetEyeX = 0;
+      let targetEyeY = 0;
+
       if (pointerRef.current.active && wrapper) {
         const rect = wrapper.getBoundingClientRect();
         const cx = rect.left + rect.width / 2;
         const cy = rect.top + rect.height / 2;
-        targets = computeChatbotCursorTargets(
+        const targets = computeChatbotCursorTargets(
           pointerRef.current.x,
           pointerRef.current.y,
           cx,
           cy,
-          window.innerWidth || 1440,
-          window.innerHeight || 900
+          window.innerWidth,
+          window.innerHeight
         );
+        targetYaw = targets.headYaw * (isLaunch ? 0.65 : 0.45);
+        targetPitch = targets.headPitch * 0.45;
+        targetEyeX = targets.eyeX * 0.34;
+        targetEyeY = targets.eyeY * 0.28;
+      }
+
+      // Exponential damping
+      curBodyYaw = THREE.MathUtils.damp(curBodyYaw, targetYaw, 6.5, dt);
+      curBodyPitch = THREE.MathUtils.damp(curBodyPitch, targetPitch, 6.5, dt);
+      curEyeX = THREE.MathUtils.damp(curEyeX, targetEyeX, 11, dt);
+      curEyeY = THREE.MathUtils.damp(curEyeY, targetEyeY, 11, dt);
+
+      // Gentle joyful hover turn flourish
+      if (hoverSpinRef.current > 0.001) {
+        hoverSpinRef.current = THREE.MathUtils.damp(hoverSpinRef.current, 0, 4.2, dt);
+        curHoverSpin = (1 - hoverSpinRef.current) * Math.PI * 2;
       } else {
-        // Subtle lifelike idle look before user moves pointer
-        const idleX = Math.sin(t * 0.9) * 0.28;
-        const idleY = Math.cos(t * 0.65) * 0.14;
-        targets = {
-          nx: idleX,
-          ny: idleY,
-          eyeX: idleX * 0.08,
-          eyeY: -idleY * 0.04,
-          headYaw: idleX * 0.3,
-          headPitch: idleY * 0.16,
-        };
+        hoverSpinRef.current = 0;
+        curHoverSpin = 0;
       }
 
-      // Hover celebration spin decay (smooth 360-degree turn-around flourish on hover)
-      let hoverSpinYaw = 0;
-      if (hoverSpinTimerRef.current > 0) {
-        hoverSpinTimerRef.current = Math.max(0, hoverSpinTimerRef.current - dt * 1.45);
-        const p = 1 - hoverSpinTimerRef.current;
-        const eased = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
-        hoverSpinYaw = eased * Math.PI * 2;
+      // Periodic blinking
+      if (t >= nextBlinkAt) {
+        blinkProgress = 1.0;
+        nextBlinkAt = t + 3.2 + Math.random() * 2.4;
       }
-
-      // Smooth float + hover lift & energetic scale
-      const floatAmp = hovered ? 0.075 : 0.045;
-      rootGroup.position.y = Math.sin(t * 2.5) * floatAmp + (hovered ? 0.05 : 0);
-      const targetScale = hovered ? 1.09 : speaking ? 1.04 : 1.0;
-      const nextScale = THREE.MathUtils.damp(rootGroup.scale.x, targetScale, 9, dt);
-      rootGroup.scale.setScalar(nextScale);
-
-      // Bot head turns around smoothly toward cursor (plus 360 spin flourish on hover enter)
-      const desiredYaw = targets.headYaw * (hovered ? 1.2 : 1.0);
-      const desiredPitch = targets.headPitch + (speaking ? Math.sin(t * 9) * 0.05 : 0);
-      baseYaw = THREE.MathUtils.damp(baseYaw, desiredYaw, 8, dt);
-      botPivot.rotation.y = baseYaw + hoverSpinYaw;
-      botPivot.rotation.x = THREE.MathUtils.damp(botPivot.rotation.x, desiredPitch, 8, dt);
-      botPivot.rotation.z = THREE.MathUtils.damp(
-        botPivot.rotation.z,
-        hovered ? Math.sin(t * 5.2) * 0.07 : -targets.nx * 0.08,
-        7,
-        dt
-      );
-
-      // Antenna bounce on hover / speaking
-      antennaPivot.rotation.z =
-        -0.46 + Math.sin(t * (hovered ? 10 : 3.2)) * (hovered ? 0.16 : 0.05);
-
-      // Eyes follow cursor smoothly inside visor
-      const dampEyeX = THREE.MathUtils.damp(
-        leftEye.eyeGroup.position.x + 0.22,
-        targets.eyeX,
-        14,
-        dt
-      );
-      const dampEyeY = THREE.MathUtils.damp(
-        leftEye.eyeGroup.position.y,
-        targets.eyeY,
-        14,
-        dt
-      );
-      leftEye.eyeGroup.position.set(-0.22 + dampEyeX, dampEyeY, 0);
-      rightEye.eyeGroup.position.set(0.22 + dampEyeX, dampEyeY, 0);
-
-      // Pupils track even further ahead inside each eye
-      leftEye.pupil.position.set(targets.eyeX * 0.42, targets.eyeY * 0.42, 0.011);
-      rightEye.pupil.position.set(targets.eyeX * 0.42, targets.eyeY * 0.42, 0.011);
-
-      // Periodic joyful blink arches while keeping interactive tracking eyes prominent
-      const blinkCycle = t % 4.0;
-      const showHappyArch = blinkCycle > 3.84;
-      leftEye.roundGroup.visible = !showHappyArch;
-      rightEye.roundGroup.visible = !showHappyArch;
-      leftEye.happyArch.visible = showHappyArch;
-      rightEye.happyArch.visible = showHappyArch;
-
-      const glowIntensity = hovered ? 1.95 : speaking ? 1.75 : 1.35;
-      leftEyeMat.emissiveIntensity = glowIntensity;
-      rightEyeMat.emissiveIntensity = glowIntensity;
-
-      // Update lightweight inspectable DOM attributes (~8Hz) with zero React re-renders
-      if (wrapper && nowSec - lastDatasetSync > 0.1) {
-        lastDatasetSync = nowSec;
-        wrapper.dataset.eyeX = dampEyeX.toFixed(3);
-        wrapper.dataset.eyeY = dampEyeY.toFixed(3);
-        wrapper.dataset.yaw = botPivot.rotation.y.toFixed(3);
+      let eyeScaleY = 1.15;
+      if (blinkProgress > 0.01) {
+        blinkProgress = Math.max(0, blinkProgress - dt * 5.2);
+        const blinkCurve = Math.sin(blinkProgress * Math.PI);
+        eyeScaleY = 1.15 * (1 - blinkCurve * 0.88);
       }
+      leftEye.scale.y = eyeScaleY;
+      rightEye.scale.y = eyeScaleY;
+
+      // Subtle bounce & hover float
+      const targetLift = hovered ? 0.12 : 0;
+      curHoverLift = THREE.MathUtils.damp(curHoverLift, targetLift, 7.5, dt);
+      const idleFloat = Math.sin(t * 2.2) * (isLaunch ? 0.055 : 0.032);
+      const speakHop = speaking ? Math.abs(Math.sin(t * 9.5)) * 0.055 : 0;
+
+      rootPivot.position.y = -0.95 + idleFloat + curHoverLift + speakHop;
+      contactShadow.scale.setScalar(1 - (idleFloat + curHoverLift) * 0.35);
+
+      bodyRig.rotation.y = curBodyYaw + curHoverSpin;
+      bodyRig.rotation.x = curBodyPitch;
+
+      // Eyes follow cursor across faceplate
+      eyesRig.position.x = curEyeX;
+      eyesRig.position.y = 0.02 + curEyeY;
+
+      // Bunny ears playfully wiggle when hovered or speaking
+      const earWave = Math.sin(t * (speaking ? 10 : hovered ? 5.2 : 2.1));
+      leftEarPivot.rotation.z = 0.46 + earWave * (speaking ? 0.09 : 0.04);
+      rightEarPivot.rotation.z = -0.52 - earWave * (speaking ? 0.08 : 0.035);
+
+      // Mouth & laptop animation while speaking
+      const targetMouthY = speaking ? 0.72 + Math.abs(Math.sin(t * 14)) * 0.58 : 1.0;
+      curMouthScaleY = THREE.MathUtils.damp(curMouthScaleY, targetMouthY, 15, dt);
+      mouthGroup.scale.y = curMouthScaleY;
+      laptopRig.position.y = -0.34 + (speaking ? Math.sin(t * 12) * 0.015 : 0);
+
+      // Camera softly centers on character
+      _tmpV3.set(0, 0.14, 0);
+      camera.lookAt(_tmpV3);
 
       renderer.render(scene, camera);
-      if (!isIntersecting || !isTabVisible) {
-        frameId = 0;
-        return;
-      }
+
       if (isSoftwareGl) {
         afterDraw(tick);
       } else {
         frameId = requestAnimationFrame(tick);
       }
-    };
-
-    const scheduleTick = () => {
-      if (disposed || frameId || !isIntersecting || !isTabVisible) return;
-      lastSec = performance.now() / 1000;
-      frameId = requestAnimationFrame(tick);
-    };
-
-    const intersectionObserver =
-      typeof IntersectionObserver !== "undefined"
-        ? new IntersectionObserver(
-            (entries) => {
-              isIntersecting = entries.some((entry) => entry.isIntersecting);
-              if (isIntersecting) {
-                scheduleTick();
-              } else {
-                cancelAnimationFrame(frameId);
-                clearTimeout(frameId);
-                frameId = 0;
-              }
-            },
-            { rootMargin: "80px" }
-          )
-        : null;
-
-    if (intersectionObserver) {
-      intersectionObserver.observe(container);
     }
 
-    const onVisibilityChange = () => {
-      isTabVisible = document.visibilityState !== "hidden";
-      if (isTabVisible) {
-        scheduleTick();
-      } else {
-        cancelAnimationFrame(frameId);
-        clearTimeout(frameId);
-        frameId = 0;
-      }
-    };
-    document.addEventListener("visibilitychange", onVisibilityChange);
-
-    tick();
+    if (isSoftwareGl) {
+      // Render initial frame right away, then pace software WebGL via afterDraw
+      renderer.render(scene, camera);
+      afterDraw(tick);
+    } else {
+      frameId = requestAnimationFrame(tick);
+    }
 
     return () => {
       disposed = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
-      window.removeEventListener("pointermove", handleGlobalPointerMove);
-      window.removeEventListener("mousemove", handleGlobalPointerMove);
-      resizeObserver.disconnect();
-      intersectionObserver?.disconnect();
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-      renderer.domElement.removeEventListener("webglcontextlost", handleContextLost);
-      renderer.domElement.removeEventListener("webglcontextrestored", handleContextRestored);
-
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("blur", onPointerLeave);
+      resizeObserver?.disconnect();
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());
-      envRT.dispose();
+      textures.forEach((tx) => tx.dispose());
+      envTarget.dispose();
       renderer.dispose();
-
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
     };
   }, [variant]);
 
+  const isLauncher = variant === "launcher";
+
   return (
     <div
       ref={wrapperRef}
       data-testid={`receptionist-3d-${variant}`}
-      data-hovered={isHovered ? "true" : "false"}
-      className={`relative w-full h-full overflow-visible flex items-center justify-center ${className}`}
+      className={`relative w-full h-full select-none flex items-center justify-center ${className}`}
     >
-      {webglFailed && (
-        <svg
-          viewBox="0 0 84 84"
-          className="w-full h-full drop-shadow-md"
+      {/* Multi-layer bright ocean-blue outer neon aura behind the unclipped 3D character */}
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute rounded-full transition-all duration-300 ${
+          isLauncher
+            ? isHovered || isSpeaking
+              ? "-inset-1.5 bg-[radial-gradient(circle,rgba(0,224,255,0.78)_0%,rgba(0,145,255,0.56)_54%,transparent_76%)] blur-lg opacity-100 scale-110"
+              : "inset-0 bg-[radial-gradient(circle,rgba(0,210,255,0.62)_0%,rgba(0,136,255,0.42)_54%,transparent_76%)] blur-md opacity-95"
+            : "inset-0 bg-[radial-gradient(circle,rgba(0,225,255,0.56)_0%,rgba(0,140,255,0.34)_58%,transparent_78%)] blur-sm opacity-95"
+        }`}
+      />
+
+      {!webglFailed ? (
+        <div
+          ref={mountRef}
           aria-hidden="true"
+          className="relative z-10 w-full h-full overflow-visible"
+        />
+      ) : (
+        /* Graceful fallback SVG matching the exact 3D bright ocean-blue bunny mascot if WebGL is unavailable */
+        <svg
+          viewBox="0 0 96 96"
+          aria-hidden="true"
+          className="relative z-10 w-full h-full drop-shadow-[0_0_14px_rgba(0,204,255,0.78)]"
         >
           <defs>
-            <linearGradient id="bot-grad-fallback" x1="0%" y1="30%" x2="100%" y2="70%">
-              <stop offset="0%" stopColor="#00B4FF" />
-              <stop offset="50%" stopColor="#3B5BFF" />
-              <stop offset="100%" stopColor="#F02CC8" />
+            <linearGradient id="inno3dFallbackBody" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#00A3FF" />
+              <stop offset="100%" stopColor="#006EE6" />
             </linearGradient>
           </defs>
-          <line x1="58" y1="22" x2="67" y2="11" stroke="#0F172A" strokeWidth="3.5" strokeLinecap="round" />
-          <circle cx="68" cy="10" r="6" fill="url(#bot-grad-fallback)" />
-          <path
-            d="M42 16 C61 16 74 28 74 44 C74 52 70 59 64 64 L71 75 L55 68 C51 70 46.7 71 42 71 C23 71 10 59 10 44 C10 28 23 16 42 16 Z"
-            fill="url(#bot-grad-fallback)"
-          />
-          <rect x="20" y="31" width="44" height="25" rx="12.5" fill="#0B101E" />
-          <path d="M28 45 Q33 37 38 45" fill="none" stroke="#FFFFFF" strokeWidth="3.6" strokeLinecap="round" />
-          <path d="M46 45 Q51 37 56 45" fill="none" stroke="#FFFFFF" strokeWidth="3.6" strokeLinecap="round" />
+          <ellipse cx="40" cy="18" rx="9" ry="12" transform="rotate(-20 40 18)" fill="#0094FF" />
+          <ellipse cx="58" cy="21" rx="7.5" ry="10" transform="rotate(24 58 21)" fill="#00A6FF" />
+          <circle cx="48" cy="54" r="28" fill="url(#inno3dFallbackBody)" />
+          <ellipse cx="48" cy="48" rx="19" ry="15" fill="#FFFFFF" />
+          <ellipse cx="40" cy="46" rx="4.2" ry="5.6" fill="#081228" />
+          <ellipse cx="56" cy="46" rx="4.2" ry="5.6" fill="#081228" />
+          <circle cx="38.5" cy="44" r="1.7" fill="#FFFFFF" />
+          <circle cx="54.5" cy="44" r="1.7" fill="#FFFFFF" />
+          <circle cx="40" cy="48.5" r="2" fill="#00E1FF" />
+          <circle cx="56" cy="48.5" r="2" fill="#00E1FF" />
+          <path d="M42 54 Q48 61 54 54 Z" fill="#081228" />
+          <rect x="44" y="61" width="32" height="19" rx="3.5" transform="rotate(-10 44 61)" fill="#16223B" />
+          <circle cx="60" cy="70" r="4.5" fill="none" stroke="#FFFFFF" strokeWidth="2.2" />
         </svg>
       )}
-      <div
-        ref={mountRef}
-        className={`w-full h-full ${webglFailed ? "hidden" : "block"}`}
-      />
     </div>
   );
 }

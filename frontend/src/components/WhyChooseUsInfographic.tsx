@@ -15,6 +15,7 @@ import {
   FiVolumeX,
 } from "react-icons/fi";
 import { useAuth } from "../Context/AuthContext";
+import { isOperatorRole } from "../../../shared/roleHelpers";
 import { buildSignupRedirectUrl } from "../utils/authHelpers";
 import AboutTaglineHeading from "./AboutTaglineHeading";
 import RequestQuoteModal from "./RequestQuoteModal";
@@ -109,7 +110,7 @@ export default function WhyChooseUsInfographic({
         {/* Simple Signature Header — No description */}
         <div className="flex flex-col items-center">
           <AboutTaglineHeading heading={heading} align="center" compact />
-          {user?.role === "admin" && (
+          {isOperatorRole(user?.role) && (
             <Link
               to="/ProductCategoriesAdmin?tab=whychoose"
               className="-mt-1 mb-6 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#22577A] px-3.5 py-1.5 text-xs font-semibold text-[#22577A] no-underline transition-colors"
