@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { FiArrowRight, FiInstagram, FiPlus, FiCheck } from "react-icons/fi";
 import { useNavigate } from "react-router-dom";
 import { useFurniture } from "../../Context/useFurniture";

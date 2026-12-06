@@ -114,7 +114,14 @@ AxiosConfig.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config;
 
-    if (error.response?.status === 401 && !originalRequest?._retry) {
+    const reqUrl = String(originalRequest?.url || "");
+    const isAuthAttempt =
+      reqUrl.includes("/auth/refresh") ||
+      reqUrl.includes("/auth/login") ||
+      reqUrl.includes("/customer/login") ||
+      reqUrl.includes("/api/auth/login");
+
+    if (error.response?.status === 401 && !originalRequest?._retry && !isAuthAttempt) {
       if (isRefreshing) {
         return new Promise(function (resolve, reject) {
           failedQueue.push({ resolve, reject });

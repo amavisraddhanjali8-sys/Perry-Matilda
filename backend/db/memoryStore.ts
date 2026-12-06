@@ -139,6 +139,49 @@ import {
   type FeatureFlag,
   type ConfigurationVersion,
 } from "../../shared/enterpriseFoundationHelpers.ts";
+import {
+  DEFAULT_CHANNEL_GOVERNANCE,
+  DEFAULT_MARKETING_WORKFLOWS,
+  DEFAULT_NOTIFICATION_TEMPLATES,
+  DEFAULT_SPARE_PARTS,
+  DEFAULT_TECHNICIANS,
+  DEFAULT_WARRANTY_RULES,
+  type ChannelGovernanceConfig,
+  type CrmFollowUpTaskRecord,
+  type CustomerAssetRecord,
+  type CustomerComplaintRecord,
+  type DeliveryEventRecord,
+  type MaintenancePlanRecord,
+  type MarketingAutomationWorkflowRecord,
+  type MessageJobRecord,
+  type NotificationTemplateRecord,
+  type ProductAlertSubscriptionRecord,
+  type ServiceBookingRecord,
+  type SparePartRecord,
+  type SuppressionEntryRecord,
+  type TechnicianPartnerRecord,
+  type WarrantyCertificateRecord,
+  type WarrantyClaimRecord,
+  type WarrantyRuleRecord,
+} from "../../shared/lifecycleCrmHelpers.ts";
+import {
+  DEFAULT_BACKGROUND_WORKERS,
+  DEFAULT_CORPORATE_ACCOUNTS,
+  DEFAULT_CORPORATE_MEMBERS,
+  DEFAULT_CORPORATE_POS,
+  DEFAULT_DEPLOYMENT_RELEASES,
+  DEFAULT_IMPROVEMENT_REGISTER,
+  DEFAULT_PILOT_CUSTOMERS,
+  type BackgroundWorkerJobRecord,
+  type CorporateAccountRecord,
+  type CorporateMemberRecord,
+  type CorporatePurchaseOrderRecord,
+  type CorporateStatementRecord,
+  type DeploymentReleaseRecord,
+  type ImprovementRegisterItem,
+  type PilotCustomerRecord,
+  type SystemValidationRunRecord,
+} from "../../shared/corporateOpsHelpers.ts";
 import { hashPassword } from "../utils/securityHelpers.ts";
 
 export interface MemoryUserRecord {
@@ -552,6 +595,48 @@ export interface MemoryStoreState {
   invoices: InvoiceRecord[];
   refundRequests: RefundRequestRecord[];
   financialLedger: FinancialLedgerEntry[];
+  customerAssets: CustomerAssetRecord[];
+  warrantyRules: WarrantyRuleRecord[];
+  warrantyCertificates: WarrantyCertificateRecord[];
+  warrantyClaims: WarrantyClaimRecord[];
+  maintenancePlans: MaintenancePlanRecord[];
+  serviceBookings: ServiceBookingRecord[];
+  technicians: TechnicianPartnerRecord[];
+  spareParts: SparePartRecord[];
+  customerComplaints: CustomerComplaintRecord[];
+  crmFollowUpTasks: CrmFollowUpTaskRecord[];
+  notificationTemplates: NotificationTemplateRecord[];
+  notificationPreferences: Array<{
+    id: number;
+    userId: number | null;
+    contactEmail: string;
+    contactPhone: string;
+    emailTransactional: boolean;
+    emailMarketing: boolean;
+    whatsappTransactional: boolean;
+    whatsappMarketing: boolean;
+    smsTransactional: boolean;
+    smsMarketing: boolean;
+    unsubscribeToken: string;
+    weeklyCapOverride?: number | null;
+    updatedAt: string;
+  }>;
+  messageJobs: MessageJobRecord[];
+  deliveryEvents: DeliveryEventRecord[];
+  suppressionList: SuppressionEntryRecord[];
+  channelGovernance: ChannelGovernanceConfig;
+  marketingAutomations: MarketingAutomationWorkflowRecord[];
+  productAlerts: ProductAlertSubscriptionRecord[];
+  productViews: Array<{ productId: string; productName: string; viewedAt: string }>;
+  corporateAccounts: CorporateAccountRecord[];
+  corporateMembers: CorporateMemberRecord[];
+  corporatePurchaseOrders: CorporatePurchaseOrderRecord[];
+  corporateStatements: CorporateStatementRecord[];
+  systemValidationRuns: SystemValidationRunRecord[];
+  deploymentReleases: DeploymentReleaseRecord[];
+  backgroundWorkers: BackgroundWorkerJobRecord[];
+  pilotCustomers: PilotCustomerRecord[];
+  improvementRegister: ImprovementRegisterItem[];
   cmsDocs: Map<string, Record<string, unknown>>;
 }
 
@@ -978,6 +1063,197 @@ function createInitialStore(): MemoryStoreState {
         createdAt: new Date().toISOString(),
       },
     ],
+    customerAssets: [
+      {
+        id: 1,
+        assetTag: "AST-2026-0001",
+        customerUserId: 1,
+        customerEmail: `${(process.env.ADMIN_SEED_UID || "EMP-001").trim().toLowerCase()}@innovistafabriconix.lk`,
+        customerName: `Administrator (${(process.env.ADMIN_SEED_UID || "EMP-001").trim()})`,
+        orderId: 1,
+        orderCode: "ORD-2026-1001",
+        productId: "slim-slide-door-45",
+        productName: "Slimline Thermal-Break Sliding Door System",
+        variantLabel: "Matte Charcoal / Double Low-E 24mm",
+        serialNumber: "SN-SLIM45-2026-8812",
+        ownershipSource: "INNOVISTA_PURCHASE",
+        verificationStatus: "VERIFIED",
+        purchaseDate: new Date(Date.now() - 86400_000 * 45).toISOString(),
+        handoverDate: new Date(Date.now() - 86400_000 * 30).toISOString(),
+        externalRetailer: "",
+        transferCode: null,
+        status: "ACTIVE",
+        locations: [
+          {
+            id: 1,
+            assetId: 1,
+            locationLabel: "Main Residence - Living Terrace",
+            addressLine: "No. 45, Horton Place",
+            city: "Colombo 07",
+            floorOrRoom: "Ground Floor West Wing",
+            isCurrent: true,
+            effectiveFrom: new Date(Date.now() - 86400_000 * 30).toISOString(),
+            notes: "Commissioned and laser-leveled at handover.",
+          },
+        ],
+        components: [
+          {
+            id: 1,
+            assetId: 1,
+            componentName: "6063-T6 Thermal Break Aluminium Frame",
+            componentType: "STRUCTURAL_FRAME",
+            serialOrBatch: "BATCH-6063-09A",
+            supplierName: "AluProfile Systems",
+            warrantyMonths: 60,
+            conditionStatus: "OPTIMAL",
+          },
+          {
+            id: 2,
+            assetId: 1,
+            componentName: "Stainless Tandem Sliding Rollers & Multi-Point Lock",
+            componentType: "HARDWARE_MECHANISM",
+            serialOrBatch: "NL-ROLL-442",
+            supplierName: "NordicLock Hardware Systems",
+            warrantyMonths: 24,
+            conditionStatus: "OPTIMAL",
+          },
+        ],
+        documents: [
+          {
+            id: 1,
+            assetId: 1,
+            docType: "HANDOVER",
+            title: "Signed Site Commissioning & Handover Report",
+            fileUrl: "/assets/products/door.jpg",
+            uploadedAt: new Date(Date.now() - 86400_000 * 30).toISOString(),
+          },
+        ],
+        events: [
+          {
+            id: 1,
+            assetId: 1,
+            eventType: "HANDOVER_COMPLETED",
+            summary: "Product commissioned and registered to customer ownership register.",
+            actorEmail: "ruwan.tech@innovistafabriconix.lk",
+            metadata: { orderCode: "ORD-2026-1001" },
+            createdAt: new Date(Date.now() - 86400_000 * 30).toISOString(),
+          },
+        ],
+        createdAt: new Date(Date.now() - 86400_000 * 30).toISOString(),
+        updatedAt: new Date(Date.now() - 86400_000 * 30).toISOString(),
+      },
+    ],
+    warrantyRules: DEFAULT_WARRANTY_RULES.map((r) => ({ ...r })),
+    warrantyCertificates: [
+      {
+        id: 1,
+        certificateNumber: "CERT-2026-0001",
+        assetId: 1,
+        orderId: 1,
+        customerUserId: 1,
+        customerEmail: `${(process.env.ADMIN_SEED_UID || "EMP-001").trim().toLowerCase()}@innovistafabriconix.lk`,
+        customerName: `Administrator (${(process.env.ADMIN_SEED_UID || "EMP-001").trim()})`,
+        productId: "slim-slide-door-45",
+        productName: "Slimline Thermal-Break Sliding Door System",
+        variantLabel: "Matte Charcoal / Double Low-E 24mm",
+        warrantyProvider: "Innovista Fabriconix Engineering Assurance",
+        periods: [
+          {
+            periodLabel: "Structural Frame Warranty",
+            componentType: "STRUCTURAL_FRAME",
+            durationMonths: 60,
+            startDate: new Date(Date.now() - 86400_000 * 30).toISOString(),
+            expiryDate: new Date(Date.now() + 86400_000 * 1795).toISOString(),
+            status: "ACTIVE",
+          },
+          {
+            periodLabel: "Surface Coating Warranty",
+            componentType: "SURFACE_FINISH",
+            durationMonths: 120,
+            startDate: new Date(Date.now() - 86400_000 * 30).toISOString(),
+            expiryDate: new Date(Date.now() + 86400_000 * 3620).toISOString(),
+            status: "ACTIVE",
+          },
+          {
+            periodLabel: "Hardware & Moving Parts",
+            componentType: "HARDWARE_MECHANISM",
+            durationMonths: 24,
+            startDate: new Date(Date.now() - 86400_000 * 30).toISOString(),
+            expiryDate: new Date(Date.now() + 86400_000 * 700).toISOString(),
+            status: "ACTIVE",
+          },
+        ],
+        coverageTerms: "Multi-tier architectural warranty covering structural alloy, Qualicoat finish, and precision rollers.",
+        exclusions: ["Impact or storm damage", "Unauthorized structural alterations", "Abrasive chemical cleaning"],
+        claimProcedure: "Submit claim with asset tag and daylight photos inside Customer Portal -> Warranties.",
+        policySnapshot: {
+          capturedAt: new Date(Date.now() - 86400_000 * 30).toISOString(),
+          ruleCodes: ["WR-STRUCT-60M", "WR-FINISH-120M", "WR-HW-24M"],
+          installationVerified: true,
+        },
+        status: "ACTIVE",
+        issuedAt: new Date(Date.now() - 86400_000 * 30).toISOString(),
+        expiryDate: new Date(Date.now() + 86400_000 * 3620).toISOString(),
+      },
+    ],
+    warrantyClaims: [],
+    maintenancePlans: [
+      {
+        id: 1,
+        planCode: "MNT-2026-001",
+        assetId: 1,
+        customerUserId: 1,
+        customerEmail: `${(process.env.ADMIN_SEED_UID || "EMP-001").trim().toLowerCase()}@innovistafabriconix.lk`,
+        productId: "slim-slide-door-45",
+        productName: "Slimline Thermal-Break Sliding Door System",
+        basis: "MANUFACTURER_INSTRUCTION",
+        intervalDays: 180,
+        nextDueDate: new Date(Date.now() + 86400_000 * 21).toISOString(),
+        lastCompletedDate: new Date(Date.now() - 86400_000 * 159).toISOString(),
+        reminderSentAt: null,
+        recommendedTasks: [
+          "Vacuum bottom sliding drainage tracks and clear weep slots",
+          "Inspect EPDM acoustic gaskets and apply silicone conditioner",
+          "Lubricate multi-point locking cams with dry PTFE spray",
+        ],
+        status: "DUE_SOON",
+        records: [
+          {
+            id: "MREC-101",
+            performedAt: new Date(Date.now() - 86400_000 * 159).toISOString(),
+            technicianName: "Ruwan Jayawardena",
+            summary: "Initial 6-month post-handover track calibration and gasket conditioning.",
+            serviceReportUrl: "/assets/products/door.jpg",
+            recommendations: "Keep coastal salt buildup cleared every 3 months.",
+            conditionScore: 5,
+          },
+        ],
+        createdAt: new Date(Date.now() - 86400_000 * 160).toISOString(),
+      },
+    ],
+    serviceBookings: [],
+    technicians: DEFAULT_TECHNICIANS.map((t) => ({ ...t, skills: [...t.skills], qualifications: [...t.qualifications], serviceRegions: [...t.serviceRegions], workHistory: [...t.workHistory] })),
+    spareParts: DEFAULT_SPARE_PARTS.map((p) => ({ ...p, compatibleModels: [...p.compatibleModels] })),
+    customerComplaints: [],
+    crmFollowUpTasks: [],
+    notificationTemplates: DEFAULT_NOTIFICATION_TEMPLATES.map((t) => ({ ...t, variables: [...t.variables] })),
+    notificationPreferences: [],
+    messageJobs: [],
+    deliveryEvents: [],
+    suppressionList: [],
+    channelGovernance: JSON.parse(JSON.stringify(DEFAULT_CHANNEL_GOVERNANCE)),
+    marketingAutomations: DEFAULT_MARKETING_WORKFLOWS.map((w) => ({ ...w })),
+    productAlerts: [],
+    productViews: [],
+    corporateAccounts: DEFAULT_CORPORATE_ACCOUNTS.map((a) => ({ ...a })),
+    corporateMembers: DEFAULT_CORPORATE_MEMBERS.map((m) => ({ ...m })),
+    corporatePurchaseOrders: DEFAULT_CORPORATE_POS.map((po) => ({ ...po, items: po.items.map((i) => ({ ...i })) })),
+    corporateStatements: [],
+    systemValidationRuns: [],
+    deploymentReleases: DEFAULT_DEPLOYMENT_RELEASES.map((r) => ({ ...r })),
+    backgroundWorkers: DEFAULT_BACKGROUND_WORKERS.map((w) => ({ ...w })),
+    pilotCustomers: DEFAULT_PILOT_CUSTOMERS.map((p) => ({ ...p })),
+    improvementRegister: DEFAULT_IMPROVEMENT_REGISTER.map((i) => ({ ...i })),
     cmsDocs: new Map<string, Record<string, unknown>>(),
   };
 

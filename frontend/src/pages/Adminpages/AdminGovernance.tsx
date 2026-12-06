@@ -7,6 +7,7 @@ import {
   FiArchive,
 } from "react-icons/fi";
 import AdminPortalShell from "../../components/AdminPortalShell";
+import { authFetch } from "../../utils/adminPortalHelpers";
 import { Badge, Button, Card, DataTable, Modal } from "../../components/designSystem";
 import type {
   BusinessModel,
@@ -33,10 +34,10 @@ export default function AdminGovernance() {
     try {
       setLoading(true);
       const [modelsRes, flagsRes, rolesRes, versionsRes] = await Promise.all([
-        fetch("/api/v1/governance/business-models"),
-        fetch("/api/v1/governance/feature-flags"),
-        fetch("/api/v1/permissions/roles"),
-        fetch("/api/v1/governance/versions"),
+        authFetch("/api/v1/governance/business-models"),
+        authFetch("/api/v1/governance/feature-flags"),
+        authFetch("/api/v1/permissions/roles"),
+        authFetch("/api/v1/governance/versions"),
       ]);
 
       if (modelsRes.ok) setBusinessModels((await modelsRes.json()).data || []);
@@ -57,7 +58,7 @@ export default function AdminGovernance() {
   const toggleBusinessModel = async (model: BusinessModel) => {
     try {
       const nextActive = !model.isActive;
-      const res = await fetch(`/api/v1/governance/business-models/${model.id}`, {
+      const res = await authFetch(`/api/v1/governance/business-models/${model.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isActive: nextActive }),
@@ -79,7 +80,7 @@ export default function AdminGovernance() {
   const toggleFeatureFlag = async (flag: FeatureFlag) => {
     try {
       const nextEnabled = !flag.isEnabled;
-      const res = await fetch(`/api/v1/governance/feature-flags/${flag.key}`, {
+      const res = await authFetch(`/api/v1/governance/feature-flags/${flag.key}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isEnabled: nextEnabled }),
@@ -103,7 +104,7 @@ export default function AdminGovernance() {
     if (!changeSummary.trim()) return;
     try {
       setSavingSnapshot(true);
-      const res = await fetch("/api/v1/governance/versions", {
+      const res = await authFetch("/api/v1/governance/versions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

@@ -1,6 +1,7 @@
 import express, { type Request, type Response } from "express";
 import {
   validateCheckoutPayload,
+  validateAndApplyCoupon,
   mergeGuestCartIntoUserCart,
   computeInstallmentPlans,
   buildOrderMilestoneSchedule,
@@ -62,43 +63,72 @@ import {
   appendFinancialLedgerEntry,
   getFinancialReconciliationReport,
 } from "../db/advancedCommerceRepositories.ts";
-import { requireAuth, requireAdminOrStaff, type AuthRequest } from "../middleware/auth.ts";
+import { optionalAuth, requireAuth, requireAdminOrStaff, type AuthRequest } from "../middleware/auth.ts";
+import { listProducts } from "../db/repositories.ts";
 
 export const v1CommerceRouter = express.Router();
+
+function isAdminUser(req: AuthRequest): boolean {
+  return req.user?.role === "admin" || req.user?.role === "staff";
+}
+
+function safeCommerceErr(err: unknown): string {
+  const msg = err instanceof Error ? err.message : "Operation failed";
+  if (/sql|postgres|syntax|stack|enoent/i.test(msg)) {
+    return "An internal processing constraint prevented completing this request.";
+  }
+  return msg;
+}
 
 // ============================================================================
 // PHASE 041 & 042: CARTS & CHECKOUT
 // ============================================================================
-v1CommerceRouter.get("/cart/saved", async (req: Request, res: Response) => {
+v1CommerceRouter.get("/cart/saved", requireAuth, async (req: AuthRequest, res: Response) => {
   try {
-    const userId = req.query.userId ? Number(req.query.userId) : undefined;
+    const userId = isAdminUser(req) && req.query.userId
+      ? Number(req.query.userId)
+      : isAdminUser(req)
+        ? undefined
+        : req.user?.userId;
     const carts = await listSavedCarts(userId);
     return res.json({ data: carts });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
-v1CommerceRouter.post("/cart/save", async (req: Request, res: Response) => {
+v1CommerceRouter.post("/cart/save", requireAuth, async (req: AuthRequest, res: Response) => {
   try {
-    const { userId, sessionId, title, items } = req.body;
+    const { sessionId, title, items } = req.body || {};
     if (!items || !Array.isArray(items)) {
       return res.status(400).json({ message: "Cart items array is required." });
     }
-    const saved = await saveCartRecord({ userId, sessionId, title, items });
+    const saved = await saveCartRecord({
+      userId: req.user?.userId,
+      sessionId,
+      title,
+      items,
+    });
     return res.status(201).json({ message: "Cart saved successfully", data: saved });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
-v1CommerceRouter.delete("/cart/saved/:id", async (req: Request, res: Response) => {
+v1CommerceRouter.delete("/cart/saved/:id", requireAuth, async (req: AuthRequest, res: Response) => {
   try {
-    const ok = await deleteSavedCart(req.params.id);
+    const cartId = String(req.params.id || "");
+    if (!isAdminUser(req)) {
+      const ownCarts = await listSavedCarts(req.user?.userId);
+      if (!ownCarts.some((c) => c.id === cartId)) {
+        return res.status(403).json({ message: "Forbidden: Not your saved cart." });
+      }
+    }
+    const ok = await deleteSavedCart(cartId);
     if (!ok) return res.status(404).json({ message: "Saved cart not found" });
     return res.json({ message: "Saved cart removed" });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -130,7 +160,16 @@ v1CommerceRouter.get("/promotions", async (req: Request, res: Response) => {
   try {
     const activeOnly = req.query.activeOnly === "true";
     const promos = await listPromotions(activeOnly);
-    return res.json({ data: promos });
+    const normalizedPromotions = promos.map((p) => ({
+      id: p.id,
+      name: p.title,
+      description: p.description,
+      promotionType: p.promoType.toLowerCase(),
+      discountValue: p.discountValue,
+      minOrderAmount: p.minPurchaseAmount,
+      isActive: p.isActive,
+    }));
+    return res.json({ success: true, data: promos, promotions: normalizedPromotions });
   } catch (err) {
     return res.status(500).json({ message: (err as Error).message });
   }
@@ -147,7 +186,7 @@ v1CommerceRouter.post("/promotions", requireAdminOrStaff, async (req: AuthReques
 
 v1CommerceRouter.patch("/promotions/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
-    const updated = await updatePromotion(req.params.id, req.body);
+    const updated = await updatePromotion(String(req.params.id || ""), req.body);
     if (!updated) return res.status(404).json({ message: "Promotion not found" });
     return res.json({ message: "Promotion updated", data: updated });
   } catch (err) {
@@ -157,7 +196,7 @@ v1CommerceRouter.patch("/promotions/:id", requireAdminOrStaff, async (req: AuthR
 
 v1CommerceRouter.delete("/promotions/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
-    const ok = await deletePromotion(req.params.id);
+    const ok = await deletePromotion(String(req.params.id || ""));
     if (!ok) return res.status(404).json({ message: "Promotion not found" });
     return res.json({ message: "Promotion deleted" });
   } catch (err) {
@@ -174,6 +213,40 @@ v1CommerceRouter.get("/coupons", async (_req: Request, res: Response) => {
   }
 });
 
+v1CommerceRouter.post("/coupons/validate", async (req: Request, res: Response) => {
+  try {
+    const code = String(req.body?.code || "").trim().toUpperCase();
+    const orderAmount = Number(req.body?.orderAmount || 0);
+    const customerIdNum = Number(req.body?.customerId);
+    const coupons = await listCoupons();
+    const matched = coupons.find((c) => c.code.toUpperCase() === code);
+    if (!matched) {
+      return res.json({ success: false, error: "Invalid or expired coupon code." });
+    }
+    const result = validateAndApplyCoupon(
+      matched,
+      orderAmount,
+      Number.isFinite(customerIdNum) ? customerIdNum : null
+    );
+    if (!result.valid) {
+      return res.json({ success: false, error: result.error });
+    }
+    return res.json({
+      success: true,
+      discountAmount: result.discountAmount,
+      coupon: {
+        id: matched.id,
+        code: matched.code,
+        description: matched.description,
+        discountType: matched.discountType.toLowerCase(),
+        discountValue: matched.discountValue,
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: (err as Error).message });
+  }
+});
+
 v1CommerceRouter.post("/coupons", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
     const coupon = await createCoupon(req.body);
@@ -185,7 +258,7 @@ v1CommerceRouter.post("/coupons", requireAdminOrStaff, async (req: AuthRequest, 
 
 v1CommerceRouter.patch("/coupons/:code", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
-    const updated = await updateCoupon(req.params.code, req.body);
+    const updated = await updateCoupon(String(req.params.code || ""), req.body);
     if (!updated) return res.status(404).json({ message: "Coupon not found" });
     return res.json({ message: "Coupon updated", data: updated });
   } catch (err) {
@@ -195,13 +268,12 @@ v1CommerceRouter.patch("/coupons/:code", requireAdminOrStaff, async (req: AuthRe
 
 v1CommerceRouter.post("/coupons/:code/redeem", async (req: Request, res: Response) => {
   try {
-    const { userId, orderNumber, discountAmount } = req.body;
-    const ok = await recordCouponRedemption(
-      req.params.code,
-      userId ? Number(userId) : 1,
-      orderNumber || `ORD-${Date.now()}`,
-      Number(discountAmount || 0)
-    );
+    const { userId, orderNumber, discountAmount } = req.body || {};
+    const ok = await recordCouponRedemption(String(req.params.code || ""), {
+      userId: userId ? Number(userId) : 1,
+      orderNumber: orderNumber || `ORD-${Date.now()}`,
+      discountAmount: Number(discountAmount || 0),
+    });
     if (!ok) return res.status(400).json({ message: "Coupon cannot be redeemed (limit reached or expired)" });
     return res.json({ message: "Coupon redeemed successfully", data: ok });
   } catch (err) {
@@ -212,28 +284,53 @@ v1CommerceRouter.post("/coupons/:code/redeem", async (req: Request, res: Respons
 // ============================================================================
 // PHASE 045: NEGOTIATED OFFERS
 // ============================================================================
-v1CommerceRouter.get("/offers", async (req: Request, res: Response) => {
+v1CommerceRouter.get("/offers", requireAuth, async (req: AuthRequest, res: Response) => {
   try {
-    const userId = req.query.userId ? Number(req.query.userId) : undefined;
+    const userId = isAdminUser(req) && req.query.userId
+      ? Number(req.query.userId)
+      : isAdminUser(req)
+        ? undefined
+        : req.user?.userId;
     const offers = await listNegotiatedOffers(userId);
     return res.json({ data: offers });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
-v1CommerceRouter.post("/offers", async (req: Request, res: Response) => {
+v1CommerceRouter.post("/offers", optionalAuth, async (req: AuthRequest, res: Response) => {
   try {
-    const offer = await createNegotiatedOffer(req.body);
-    return res.status(201).json({ message: "Offer submitted for architectural review", data: offer });
+    const body = req.body || {};
+    const offer = await createNegotiatedOffer({
+      productId: String(body.productId || ""),
+      productName: String(body.productName || "Architectural Piece"),
+      catalogPrice: Number(body.catalogPrice ?? body.originalPrice ?? 0),
+      customerOfferedPrice: Number(body.customerOfferedPrice ?? body.offeredPrice ?? 0),
+      quantity: Math.max(1, Number(body.quantity || 1)),
+      customerUserId: req.user?.userId ?? (body.customerUserId ? Number(body.customerUserId) : null),
+      customerName: String(body.customerName || req.user?.name || "Client"),
+      customerEmail: req.user?.email || String(body.customerEmail || ""),
+      customerPhone: body.customerPhone ? String(body.customerPhone) : undefined,
+      minimumMarginFloor: body.minimumMarginFloor ? Number(body.minimumMarginFloor) : undefined,
+    });
+    return res.status(201).json({
+      success: true,
+      message: "Offer submitted for architectural review",
+      data: offer,
+      offer: {
+        ...offer,
+        status: offer.status.toLowerCase(),
+        counterPrice: offer.counterOfferedPrice,
+      },
+    });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
 v1CommerceRouter.patch("/offers/:id/decide", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
-    const decided = await decideNegotiatedOffer(req.params.id, {
+    const decided = await decideNegotiatedOffer(String(req.params.id || ""), {
       ...req.body,
       adminUserId: req.user?.userId,
     });
@@ -259,7 +356,7 @@ v1CommerceRouter.get("/auctions", async (req: Request, res: Response) => {
 
 v1CommerceRouter.get("/auctions/:id", async (req: Request, res: Response) => {
   try {
-    const item = await getAuctionById(req.params.id);
+    const item = await getAuctionById(String(req.params.id || ""));
     if (!item) return res.status(404).json({ message: "Auction item not found" });
     return res.json({ data: item });
   } catch (err) {
@@ -272,7 +369,7 @@ v1CommerceRouter.post("/auctions/:id/bid", requireAuth, async (req: AuthRequest,
     const amount = Number(req.body.bidAmount);
     const bidderName = req.user?.email || "Verified Bidder";
     const userId = req.user?.userId || 1;
-    const result = await placeAuctionBidAction(req.params.id, userId, bidderName, amount);
+    const result = await placeAuctionBidAction(String(req.params.id || ""), userId, bidderName, amount);
     if (!result.success) {
       return res.status(400).json({ message: result.error });
     }
@@ -285,7 +382,7 @@ v1CommerceRouter.post("/auctions/:id/bid", requireAuth, async (req: AuthRequest,
 v1CommerceRouter.post("/auctions/:id/review", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
     const { approved, notes } = req.body;
-    const result = await reviewAuctionWinnerAction(req.params.id, Boolean(approved), notes);
+    const result = await reviewAuctionWinnerAction(String(req.params.id || ""), Boolean(approved), notes);
     if (!result) return res.status(404).json({ message: "Auction not found" });
     return res.json({ message: "Auction winner status updated", data: result });
   } catch (err) {
@@ -318,7 +415,7 @@ v1CommerceRouter.post("/ads", requireAdminOrStaff, async (req: AuthRequest, res:
 
 v1CommerceRouter.patch("/ads/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
-    const ad = await updateAd(req.params.id, req.body);
+    const ad = await updateAd(String(req.params.id || ""), req.body);
     if (!ad) return res.status(404).json({ message: "Ad not found" });
     return res.json({ message: "Ad updated", data: ad });
   } catch (err) {
@@ -328,7 +425,7 @@ v1CommerceRouter.patch("/ads/:id", requireAdminOrStaff, async (req: AuthRequest,
 
 v1CommerceRouter.delete("/ads/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
-    const ok = await deleteAd(req.params.id);
+    const ok = await deleteAd(String(req.params.id || ""));
     if (!ok) return res.status(404).json({ message: "Ad not found" });
     return res.json({ message: "Ad deleted" });
   } catch (err) {
@@ -339,7 +436,7 @@ v1CommerceRouter.delete("/ads/:id", requireAdminOrStaff, async (req: AuthRequest
 v1CommerceRouter.post("/ads/:id/event", async (req: Request, res: Response) => {
   try {
     const eventType = req.body.eventType as "impression" | "click" | "conversion";
-    await recordAdInteraction(req.params.id, eventType || "impression");
+    await recordAdInteraction(String(req.params.id || ""), eventType || "impression");
     return res.json({ status: "ok" });
   } catch (err) {
     return res.status(500).json({ message: (err as Error).message });
@@ -370,7 +467,7 @@ v1CommerceRouter.post("/popups", requireAdminOrStaff, async (req: AuthRequest, r
 
 v1CommerceRouter.patch("/popups/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
-    const popup = await updatePopup(req.params.id, req.body);
+    const popup = await updatePopup(String(req.params.id || ""), req.body);
     if (!popup) return res.status(404).json({ message: "Popup not found" });
     return res.json({ message: "Popup updated", data: popup });
   } catch (err) {
@@ -380,7 +477,7 @@ v1CommerceRouter.patch("/popups/:id", requireAdminOrStaff, async (req: AuthReque
 
 v1CommerceRouter.delete("/popups/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
-    const ok = await deletePopup(req.params.id);
+    const ok = await deletePopup(String(req.params.id || ""));
     if (!ok) return res.status(404).json({ message: "Popup not found" });
     return res.json({ message: "Popup deleted" });
   } catch (err) {
@@ -391,7 +488,7 @@ v1CommerceRouter.delete("/popups/:id", requireAdminOrStaff, async (req: AuthRequ
 v1CommerceRouter.post("/popups/:id/event", async (req: Request, res: Response) => {
   try {
     const eventType = req.body.eventType as "impression" | "dismiss" | "click";
-    await recordPopupInteraction(req.params.id, eventType || "impression");
+    await recordPopupInteraction(String(req.params.id || ""), eventType || "impression");
     return res.json({ status: "ok" });
   } catch (err) {
     return res.status(500).json({ message: (err as Error).message });
@@ -412,7 +509,7 @@ v1CommerceRouter.get("/campaigns", async (_req: Request, res: Response) => {
 
 v1CommerceRouter.get("/campaigns/:slug", async (req: Request, res: Response) => {
   try {
-    const campaign = await getCampaignBySlug(req.params.slug);
+    const campaign = await getCampaignBySlug(String(req.params.slug || ""));
     if (!campaign) return res.status(404).json({ message: "Campaign not found" });
     return res.json({ data: campaign });
   } catch (err) {
@@ -431,7 +528,7 @@ v1CommerceRouter.post("/campaigns", requireAdminOrStaff, async (req: AuthRequest
 
 v1CommerceRouter.patch("/campaigns/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
-    const camp = await updateCampaign(req.params.id, req.body);
+    const camp = await updateCampaign(String(req.params.id || ""), req.body);
     if (!camp) return res.status(404).json({ message: "Campaign not found" });
     return res.json({ message: "Campaign updated", data: camp });
   } catch (err) {
@@ -451,7 +548,7 @@ v1CommerceRouter.get("/guides", async (req: Request, res: Response) => {
 
 v1CommerceRouter.get("/guides/:slug", async (req: Request, res: Response) => {
   try {
-    const guide = await getContentGuideBySlug(req.params.slug);
+    const guide = await getContentGuideBySlug(String(req.params.slug || ""));
     if (!guide) return res.status(404).json({ message: "Guide not found" });
     return res.json({ data: guide });
   } catch (err) {
@@ -499,34 +596,119 @@ v1CommerceRouter.get("/sitemap", async (_req: Request, res: Response) => {
 // ============================================================================
 // PHASE 051: ENTERPRISE ORDERS
 // ============================================================================
-v1CommerceRouter.get("/orders", async (req: Request, res: Response) => {
+v1CommerceRouter.get("/orders", requireAuth, async (req: AuthRequest, res: Response) => {
   try {
-    const customerUserId = req.query.customerUserId ? Number(req.query.customerUserId) : undefined;
+    const customerUserId = isAdminUser(req) && req.query.customerUserId
+      ? Number(req.query.customerUserId)
+      : isAdminUser(req)
+        ? undefined
+        : req.user?.userId;
     const status = req.query.status as string | undefined;
     const orderType = req.query.orderType as string | undefined;
     const orders = await listEnterpriseOrders({ customerUserId, status, orderType });
     return res.json({ data: orders });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
-v1CommerceRouter.get("/orders/:id", async (req: Request, res: Response) => {
+v1CommerceRouter.get("/orders/:id", requireAuth, async (req: AuthRequest, res: Response) => {
   try {
-    const order = await getEnterpriseOrderById(req.params.id);
+    const order = await getEnterpriseOrderById(String(req.params.id || ""));
     if (!order) return res.status(404).json({ message: "Order not found" });
+    if (!isAdminUser(req) && order.customerUserId !== req.user?.userId) {
+      return res.status(403).json({ message: "Forbidden: Not your order record." });
+    }
     return res.json({ data: order });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
-v1CommerceRouter.post("/orders", async (req: Request, res: Response) => {
+v1CommerceRouter.post("/orders", optionalAuth, async (req: AuthRequest, res: Response) => {
   try {
-    const order = await createEnterpriseOrder(req.body);
-    return res.status(201).json({ message: "Enterprise Order Placed", data: order });
+    const payload = { ...(req.body || {}) };
+    // Enforce server-side catalog pricing where catalog item matches
+    let normalizedItems = [];
+    if (Array.isArray(payload.items)) {
+      const catalog = await listProducts().catch(() => []);
+      normalizedItems = payload.items.map((item: { productId?: string; productName?: string; unitPrice?: number; quantity?: number; itemType?: string }) => {
+        const match = catalog.find(
+          (c) =>
+            String(c.DesignID) === String(item.productId) ||
+            c.Design_Name.toLowerCase() === String(item.productName || "").toLowerCase()
+        );
+        const rawType = String(item.itemType || "REGULAR").toUpperCase();
+        const itemType = (
+          ["REGULAR", "CUSTOMIZED", "ROOM_PACKAGE", "SERVICE", "PREORDER"].includes(rawType)
+            ? rawType
+            : "REGULAR"
+        ) as "REGULAR" | "CUSTOMIZED" | "ROOM_PACKAGE" | "SERVICE" | "PREORDER";
+        return {
+          ...item,
+          id: String(item.productId || `item-${Date.now()}`),
+          productId: String(item.productId || ""),
+          productName: String(item.productName || "Architectural Piece"),
+          itemType,
+          unitPrice: match && Number(match.price) > 0 ? Number(match.price) : Math.max(0, Number(item.unitPrice) || 0),
+          quantity: Math.max(1, Math.round(Number(item.quantity) || 1)),
+          addedAt: new Date().toISOString(),
+        };
+      });
+    }
+    const itemsSubtotal = normalizedItems.reduce(
+      (sum: number, it: { unitPrice: number; quantity: number }) => sum + it.unitPrice * it.quantity,
+      0
+    );
+    const totalOrderAmount = Number(payload.financials?.totalOrderAmount ?? payload.totalAmount ?? itemsSubtotal);
+    const depositRequired = Number(payload.financials?.depositRequired ?? payload.depositRequired ?? 0);
+    const depositPercent = Number(
+      payload.financials?.depositPercent ??
+        (totalOrderAmount > 0 && depositRequired > 0
+          ? Math.round((depositRequired / totalOrderAmount) * 100)
+          : 100)
+    );
+    const financials = payload.financials || {
+      subtotal: Number(payload.subtotal ?? itemsSubtotal),
+      customizationAdjustmentsTotal: 0,
+      tradeDiscountPercent: 0,
+      tradeDiscountAmount: Number(payload.discountAmount ?? 0),
+      installationFee: Number(payload.deliveryFee ?? 0),
+      taxAmount: 0,
+      totalOrderAmount,
+      depositPercent,
+      depositRequired,
+      balanceRemaining: Math.max(0, totalOrderAmount - depositRequired),
+      estimatedLeadTimeDays: 14,
+    };
+    const rawOrderType = String(payload.orderType || "READY_STOCK").toUpperCase();
+    const orderType = (
+      ["READY_STOCK", "CUSTOMIZED_FURNITURE", "ADVANCE_ORDER", "CORPORATE_PROJECT", "BULK_PURCHASE", "SERVICE_ONLY"].includes(rawOrderType)
+        ? rawOrderType
+        : "READY_STOCK"
+    ) as "READY_STOCK" | "CUSTOMIZED_FURNITURE" | "ADVANCE_ORDER" | "CORPORATE_PROJECT" | "BULK_PURCHASE" | "SERVICE_ONLY";
+
+    const shippingAddress =
+      typeof payload.shippingAddress === "string"
+        ? { address: payload.shippingAddress }
+        : (payload.shippingAddress as Record<string, string>) || {};
+
+    const order = await createEnterpriseOrder({
+      orderType,
+      customerUserId: req.user?.userId ?? (payload.customer?.userId ? Number(payload.customer.userId) : null),
+      customerName: String(payload.customerName || payload.customer?.name || req.user?.name || "Client"),
+      customerEmail: String(req.user?.email || payload.customerEmail || payload.customer?.email || ""),
+      customerPhone: String(payload.customerPhone || payload.customer?.phone || ""),
+      customerBusinessTier: payload.customerBusinessTier || "REGULAR",
+      items: normalizedItems,
+      financials,
+      paymentMethod: String(payload.paymentMethod || "BANK_TRANSFER").toUpperCase(),
+      shippingAddress,
+      notes: payload.notes ? String(payload.notes) : undefined,
+    });
+    return res.status(201).json({ success: true, message: "Enterprise Order Placed", data: order, order });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -607,28 +789,44 @@ v1CommerceRouter.post("/payments/callback", async (req: Request, res: Response) 
 // ============================================================================
 // PHASE 054: BANK TRANSFERS
 // ============================================================================
-v1CommerceRouter.get("/bank-transfers", async (req: Request, res: Response) => {
+v1CommerceRouter.get("/bank-transfers", requireAuth, async (req: AuthRequest, res: Response) => {
   try {
     const status = req.query.status as string | undefined;
-    const transfers = await listBankTransfers(status);
+    let transfers = await listBankTransfers(status);
+    if (!isAdminUser(req)) {
+      const ownOrders = await listEnterpriseOrders({ customerUserId: req.user?.userId });
+      const ownNums = new Set(ownOrders.map((o) => o.orderNumber));
+      transfers = transfers.filter((t) => ownNums.has(t.orderNumber));
+    }
     return res.json({ data: transfers });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
-v1CommerceRouter.post("/bank-transfers", async (req: Request, res: Response) => {
+v1CommerceRouter.post("/bank-transfers", optionalAuth, async (req: AuthRequest, res: Response) => {
   try {
-    const transfer = await submitBankTransferSlip(req.body);
+    const body = req.body || {};
+    const transfer = await submitBankTransferSlip({
+      orderId: Number(body.orderId || 0),
+      orderNumber: String(body.orderNumber || `ORD-${Date.now()}`),
+      depositorName: String(body.depositorName || body.customerName || req.user?.name || "Client"),
+      bankName: String(body.bankName || "Bank Transfer"),
+      branchName: body.branchName ? String(body.branchName) : undefined,
+      transactionReference: String(body.transactionReference || body.referenceNumber || `REF-${Date.now()}`),
+      transferAmount: Number(body.transferAmount ?? body.amountTransferred ?? 0),
+      depositDate: String(body.depositDate || new Date().toISOString().slice(0, 10)),
+      paymentSlipUrl: String(body.paymentSlipUrl || body.evidenceUrl || "/uploads/bank_slips/receipt.pdf"),
+    });
     return res.status(201).json({ message: "Bank transfer slip submitted for finance verification", data: transfer });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
 v1CommerceRouter.patch("/bank-transfers/:id/review", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
-    const transfer = await reviewBankTransfer(req.params.id, {
+    const transfer = await reviewBankTransfer(String(req.params.id || ""), {
       status: req.body.status,
       notes: req.body.notes || "Reviewed by Finance Department",
       verifiedByUserId: req.user?.userId || 1,
@@ -636,7 +834,7 @@ v1CommerceRouter.patch("/bank-transfers/:id/review", requireAdminOrStaff, async 
     if (!transfer) return res.status(404).json({ message: "Transfer not found" });
     return res.json({ message: `Bank transfer marked as ${transfer.status}`, data: transfer });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -649,42 +847,56 @@ v1CommerceRouter.get("/installments/calculate", (req: Request, res: Response) =>
     const plans = computeInstallmentPlans(amount);
     return res.json({ data: plans });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
-v1CommerceRouter.get("/orders/:id/milestones", async (req: Request, res: Response) => {
+v1CommerceRouter.get("/orders/:id/milestones", requireAuth, async (req: AuthRequest, res: Response) => {
   try {
-    const order = await getEnterpriseOrderById(req.params.id);
+    const order = await getEnterpriseOrderById(String(req.params.id || ""));
     if (!order) return res.status(404).json({ message: "Order not found" });
+    if (!isAdminUser(req) && order.customerUserId !== req.user?.userId) {
+      return res.status(403).json({ message: "Forbidden: Not your order record." });
+    }
     const depositPercent = order.financials.depositPercent || 30;
     const schedule = buildOrderMilestoneSchedule(order.financials.totalOrderAmount, depositPercent);
     return res.json({ data: schedule });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
 // ============================================================================
 // PHASE 058: INVOICES & REVISION VERSIONS
 // ============================================================================
-v1CommerceRouter.get("/invoices", async (req: Request, res: Response) => {
+v1CommerceRouter.get("/invoices", requireAuth, async (req: AuthRequest, res: Response) => {
   try {
     const orderId = req.query.orderId ? Number(req.query.orderId) : undefined;
-    const invoices = await listInvoices(orderId);
+    let invoices = await listInvoices(orderId);
+    if (!isAdminUser(req)) {
+      const ownOrders = await listEnterpriseOrders({ customerUserId: req.user?.userId });
+      const ownIds = new Set(ownOrders.map((o) => o.id));
+      invoices = invoices.filter((inv) => ownIds.has(inv.orderId));
+    }
     return res.json({ data: invoices });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
-v1CommerceRouter.get("/invoices/:id", async (req: Request, res: Response) => {
+v1CommerceRouter.get("/invoices/:id", requireAuth, async (req: AuthRequest, res: Response) => {
   try {
-    const invoice = await getInvoiceById(req.params.id);
+    const invoice = await getInvoiceById(String(req.params.id || ""));
     if (!invoice) return res.status(404).json({ message: "Invoice not found" });
+    if (!isAdminUser(req)) {
+      const ownOrders = await listEnterpriseOrders({ customerUserId: req.user?.userId });
+      if (!ownOrders.some((o) => o.id === invoice.orderId)) {
+        return res.status(403).json({ message: "Forbidden: Not your invoice record." });
+      }
+    }
     return res.json({ data: invoice });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -695,29 +907,37 @@ v1CommerceRouter.post("/invoices/generate", requireAdminOrStaff, async (req: Aut
     const invoice = await generateInvoiceForOrder(Number(orderId), invoiceType || "COMMERCIAL", author, revisionReason);
     return res.status(201).json({ message: `${invoiceType} generated (v${invoice.version})`, data: invoice });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
 // ============================================================================
 // PHASE 059: REFUNDS & CANCELLATIONS
 // ============================================================================
-v1CommerceRouter.get("/refunds", async (req: Request, res: Response) => {
+v1CommerceRouter.get("/refunds", requireAuth, async (req: AuthRequest, res: Response) => {
   try {
-    const customerUserId = req.query.customerUserId ? Number(req.query.customerUserId) : undefined;
+    const customerUserId = isAdminUser(req) && req.query.customerUserId
+      ? Number(req.query.customerUserId)
+      : isAdminUser(req)
+        ? undefined
+        : req.user?.userId;
     const refunds = await listRefundRequests(customerUserId);
     return res.json({ data: refunds });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
-v1CommerceRouter.post("/refunds", async (req: Request, res: Response) => {
+v1CommerceRouter.post("/refunds", requireAuth, async (req: AuthRequest, res: Response) => {
   try {
-    const refund = await createRefundRequest(req.body);
+    const payload = {
+      ...req.body,
+      customerUserId: isAdminUser(req) ? req.body?.customerUserId || req.user?.userId : req.user?.userId,
+    };
+    const refund = await createRefundRequest(payload);
     return res.status(201).json({ message: "Refund request submitted for finance audit", data: refund });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -725,7 +945,7 @@ v1CommerceRouter.patch("/refunds/:id/review", requireAdminOrStaff, async (req: A
   try {
     const { status, approvedAmount, restockingFeeDeduction, reviewNotes } = req.body;
     const adminUserId = req.user?.userId || 1;
-    const updated = await reviewRefundRequest(req.params.id, {
+    const updated = await reviewRefundRequest(String(req.params.id || ""), {
       status,
       approvedAmount: Number(approvedAmount),
       restockingFeeDeduction: Number(restockingFeeDeduction || 0),

@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import {
   FiX,
   FiSliders,
@@ -12,8 +13,8 @@ import type { FurnitureProduct } from "../../data/furnitureCatalog";
 import type {
   CustomizationOptionGroup,
   ProductCustomizationPayload,
-} from "../../../shared/commercePlatformHelpers";
-import { DEFAULT_CUSTOMIZATION_OPTIONS } from "../../../shared/commercePlatformHelpers";
+} from "../../../../shared/commercePlatformHelpers";
+import { DEFAULT_CUSTOMIZATION_OPTION_GROUPS } from "../../../../shared/commercePlatformHelpers";
 
 interface FurnishCustomizerModalProps {
   product: FurnitureProduct | null;
@@ -27,21 +28,21 @@ export default function FurnishCustomizerModal({
   const { addToCart } = useFurniture();
 
   const [optionGroups, setOptionGroups] = useState<CustomizationOptionGroup[]>(
-    DEFAULT_CUSTOMIZATION_OPTIONS
+    DEFAULT_CUSTOMIZATION_OPTION_GROUPS
   );
 
   // Selected customization state
   const [selectedFinish, setSelectedFinish] = useState(
-    DEFAULT_CUSTOMIZATION_OPTIONS.find((g) => g.category === "WOOD_FINISH")?.options[0]
+    DEFAULT_CUSTOMIZATION_OPTION_GROUPS.find((g) => g.category === "WOOD_FINISH")?.options[0]
   );
   const [selectedFabric, setSelectedFabric] = useState(
-    DEFAULT_CUSTOMIZATION_OPTIONS.find((g) => g.category === "FABRIC")?.options[0]
+    DEFAULT_CUSTOMIZATION_OPTION_GROUPS.find((g) => g.category === "FABRIC")?.options[0]
   );
   const [selectedHardware, setSelectedHardware] = useState(
-    DEFAULT_CUSTOMIZATION_OPTIONS.find((g) => g.category === "HARDWARE")?.options[0]
+    DEFAULT_CUSTOMIZATION_OPTION_GROUPS.find((g) => g.category === "HARDWARE")?.options[0]
   );
   const [selectedDimension, setSelectedDimension] = useState(
-    DEFAULT_CUSTOMIZATION_OPTIONS.find((g) => g.category === "DIMENSIONS")?.options[0]
+    DEFAULT_CUSTOMIZATION_OPTION_GROUPS.find((g) => g.category === "DIMENSIONS")?.options[0]
   );
   const [customNotes, setCustomNotes] = useState("");
   const [quantity, setQuantity] = useState(1);

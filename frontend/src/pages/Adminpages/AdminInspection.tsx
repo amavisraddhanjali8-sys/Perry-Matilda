@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { App as AntdApp } from "antd";
 import { FiRefreshCw } from "react-icons/fi";
 import AdminPortalShell from "../../components/AdminPortalShell";

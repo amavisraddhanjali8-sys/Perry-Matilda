@@ -33,6 +33,17 @@ import {
   inferSourceTypeFromUrl,
   normalizeMediaAssetInput,
 } from "../../shared/mediaAssetHelpers.ts";
+import type {
+  SupplierRecord,
+  PurchaseOrderRecord,
+  PaymentTransactionRecord,
+  InteriorShowcase,
+  CustomizationOption,
+  TradeApplicationRecord,
+  CrmCaseRecord,
+  ServiceTicketRecord,
+  WarrantyRecord,
+} from "../../shared/commercePlatformHelpers.ts";
 
 // ============================================================================
 // MEDIA ASSETS

@@ -1,4 +1,3 @@
-import React from "react";
 import { FiShoppingBag, FiTruck, FiHeadphones, FiShield } from "react-icons/fi";
 
 const FEATURES = [

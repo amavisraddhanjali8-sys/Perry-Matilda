@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { App as AntdApp } from "antd";
 import {
   FiShoppingBag,
@@ -14,6 +14,7 @@ import {
   FiTrendingUp,
 } from "react-icons/fi";
 import AdminPortalShell from "../../components/AdminPortalShell";
+import { authFetch } from "../../utils/adminPortalHelpers";
 import { Badge, Button, Card, DataTable, Modal } from "../../components/designSystem";
 import {
   formatCurrencyUsd,
@@ -69,15 +70,15 @@ export default function AdminCommerce() {
       setLoading(true);
       const [promosRes, coupRes, offRes, aucRes, adsRes, popRes, campRes, guideRes, cartsRes] =
         await Promise.all([
-          fetch("/api/v1/commerce/promotions"),
-          fetch("/api/v1/commerce/coupons"),
-          fetch("/api/v1/commerce/offers"),
-          fetch("/api/v1/commerce/auctions"),
-          fetch("/api/v1/commerce/ads"),
-          fetch("/api/v1/commerce/popups"),
-          fetch("/api/v1/commerce/campaigns"),
-          fetch("/api/v1/commerce/guides"),
-          fetch("/api/v1/commerce/cart/saved"),
+          authFetch("/api/v1/commerce/promotions"),
+          authFetch("/api/v1/commerce/coupons"),
+          authFetch("/api/v1/commerce/offers"),
+          authFetch("/api/v1/commerce/auctions"),
+          authFetch("/api/v1/commerce/ads"),
+          authFetch("/api/v1/commerce/popups"),
+          authFetch("/api/v1/commerce/campaigns"),
+          authFetch("/api/v1/commerce/guides"),
+          authFetch("/api/v1/commerce/cart/saved"),
         ]);
 
       if (promosRes.ok) setPromotions((await promosRes.json()).data || DEFAULT_PROMOTIONS);
@@ -105,7 +106,7 @@ export default function AdminCommerce() {
   ) => {
     if (!selectedOffer) return;
     try {
-      const res = await fetch(`/api/v1/commerce/offers/${selectedOffer.id}/decide`, {
+      const res = await authFetch(`/api/v1/commerce/offers/${selectedOffer.id}/decide`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -132,7 +133,7 @@ export default function AdminCommerce() {
       return;
     }
     try {
-      const res = await fetch("/api/v1/commerce/promotions", {
+      const res = await authFetch("/api/v1/commerce/promotions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

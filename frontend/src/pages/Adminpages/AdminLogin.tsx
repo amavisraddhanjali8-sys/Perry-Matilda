@@ -12,7 +12,6 @@ import {
 } from "antd";
 import { LockOutlined, UserOutlined } from "@ant-design/icons";
 import axios from "axios";
-import AdminLogo from "../../assets/Images/logo/AdminLogin.jpg";
 import { useAuth } from "../../Context/AuthContext";
 import {
   AccountStatusBanner,
@@ -23,6 +22,9 @@ import {
   type AccountClassification,
   type LoginFlowStep,
 } from "../../components/SecurityAuthWidgets";
+
+const PERRY_MATILDA_LOGO =
+  "/assets/aistudio/WhatsApp_Image_2026-12-06_at_8.31.16_PM_f1ee92f5.jpeg";
 
 interface LoginValues {
   identifier: string;
@@ -57,9 +59,15 @@ function AdminLogin() {
   const [verifiedEmail, setVerifiedEmail] = useState("");
   const [adminSecretKey, setAdminSecretKey] = useState("");
 
-  // Password reset modal
+  // Password reset modal (2-step: request token -> confirm new password)
   const [resetEmail, setResetEmail] = useState("");
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
+  const [resetStep, setResetStep] = useState<"request" | "confirm">("request");
+  const [resetToken, setResetToken] = useState("");
+  const [resetNewPassword, setResetNewPassword] = useState("");
+  const [resetConfirmPassword, setResetConfirmPassword] = useState("");
+  const [resetPreviewNote, setResetPreviewNote] = useState<string | null>(null);
+  const [resetSubmitting, setResetSubmitting] = useState(false);
 
   useEffect(() => {
     axios
@@ -260,13 +268,67 @@ function AdminLogin() {
 
   const handleResetSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (resetStep === "request") {
+      setResetSubmitting(true);
+      try {
+        const response = await axios.post("/auth/ResetPassword", { email: resetEmail.trim() });
+        const previewToken = response.data?.resetPreview?.token;
+        if (previewToken) {
+          setResetToken(previewToken);
+          setResetPreviewNote(response.data?.resetPreview?.note || null);
+        } else {
+          setResetToken("");
+          setResetPreviewNote(null);
+        }
+        message.success(response.data?.message || "Password reset instructions issued.");
+        setResetStep("confirm");
+      } catch (err: unknown) {
+        if (axios.isAxiosError(err) && err.response?.data?.message) {
+          message.error(String(err.response.data.message));
+        } else {
+          message.error("Could not process password reset.");
+        }
+      } finally {
+        setResetSubmitting(false);
+      }
+      return;
+    }
+
+    if (!resetToken.trim()) {
+      message.warning("Please enter the recovery token.");
+      return;
+    }
+    if (resetNewPassword.length < 8 || !/(?=.*[A-Za-z])(?=.*\d)/.test(resetNewPassword)) {
+      message.warning("Password must be at least 8 characters and include letters and numbers.");
+      return;
+    }
+    if (resetNewPassword !== resetConfirmPassword) {
+      message.warning("Passwords do not match.");
+      return;
+    }
+
+    setResetSubmitting(true);
     try {
-      const response = await axios.post("/auth/ResetPassword", { email: resetEmail.trim() });
-      message.success(response.data?.message || "Password reset instructions sent.");
+      const response = await axios.post("/auth/ResetPassword", {
+        token: resetToken.trim(),
+        newPassword: resetNewPassword,
+      });
+      message.success(response.data?.message || "Password updated successfully.");
       setIsResetModalOpen(false);
       setResetEmail("");
-    } catch {
-      message.error("Could not process password reset.");
+      setResetToken("");
+      setResetNewPassword("");
+      setResetConfirmPassword("");
+      setResetPreviewNote(null);
+      setResetStep("request");
+    } catch (err: unknown) {
+      if (axios.isAxiosError(err) && err.response?.data?.message) {
+        message.error(String(err.response.data.message));
+      } else {
+        message.error("Invalid or expired password reset token.");
+      }
+    } finally {
+      setResetSubmitting(false);
     }
   };
 
@@ -287,9 +349,9 @@ function AdminLogin() {
         <Row gutter={[32, 20]} align="middle" justify="center">
           <Col xs={24} md={10} className="text-center">
             <img
-              src={AdminLogo}
-              alt="Innovista Administrator Security"
-              className="w-full max-w-[260px] max-h-[165px] md:max-h-none md:max-w-[300px] mx-auto rounded-2xl shadow-md object-cover"
+              src={PERRY_MATILDA_LOGO}
+              alt="Perry Matilda Administrator Portal"
+              className="w-full max-w-[260px] max-h-[180px] md:max-w-[300px] mx-auto rounded-2xl shadow-md bg-white p-4 object-contain border border-slate-100"
             />
           </Col>
 
@@ -337,6 +399,10 @@ function AdminLogin() {
                     rules={[
                       { required: true, message: "Enter a strong password" },
                       { min: 8, message: "At least 8 characters with letters & numbers" },
+                      {
+                        pattern: /(?=.*[A-Za-z])(?=.*\d)/,
+                        message: "Must contain at least one letter and one number",
+                      },
                     ]}
                   >
                     <Input.Password
@@ -491,25 +557,65 @@ function AdminLogin() {
       <Modal
         title="Reset Admin Password"
         open={isResetModalOpen}
-        onCancel={() => setIsResetModalOpen(false)}
+        onCancel={() => {
+          setIsResetModalOpen(false);
+          setResetStep("request");
+          setResetPreviewNote(null);
+        }}
         footer={null}
         centered
         width="min(460px, calc(100vw - 24px))"
       >
         <form onSubmit={handleResetSubmit} className="space-y-3 pt-2">
-          <p className="text-xs text-slate-500">
-            Enter your administrator email address to issue password recovery instructions.
-          </p>
-          <Input
-            type="email"
-            value={resetEmail}
-            placeholder="Enter your admin email"
-            onChange={(e) => setResetEmail(e.target.value)}
-            required
-          />
-          <Button htmlType="submit" type="primary" block style={{ background: "#22577A" }}>
-            Send Recovery Instructions
-          </Button>
+          {resetStep === "request" ? (
+            <>
+              <p className="text-xs text-slate-500">
+                Enter your administrator email address to issue a password recovery token.
+              </p>
+              <Input
+                type="email"
+                value={resetEmail}
+                placeholder="Enter your admin email"
+                onChange={(e) => setResetEmail(e.target.value)}
+                required
+              />
+              <Button htmlType="submit" type="primary" loading={resetSubmitting} block style={{ background: "#22577A" }}>
+                Send Recovery Token
+              </Button>
+            </>
+          ) : (
+            <>
+              {resetPreviewNote && (
+                <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-900">
+                  {resetPreviewNote}
+                </div>
+              )}
+              <Input
+                value={resetToken}
+                placeholder="Recovery token"
+                onChange={(e) => setResetToken(e.target.value)}
+                required
+              />
+              <Input.Password
+                value={resetNewPassword}
+                placeholder="New password (min 8 chars, letters + numbers)"
+                onChange={(e) => setResetNewPassword(e.target.value)}
+                required
+              />
+              <Input.Password
+                value={resetConfirmPassword}
+                placeholder="Confirm new password"
+                onChange={(e) => setResetConfirmPassword(e.target.value)}
+                required
+              />
+              <div className="flex gap-2">
+                <Button onClick={() => setResetStep("request")}>Back</Button>
+                <Button htmlType="submit" type="primary" loading={resetSubmitting} block style={{ background: "#22577A" }}>
+                  Update Password
+                </Button>
+              </div>
+            </>
+          )}
         </form>
       </Modal>
     </div>

@@ -275,6 +275,7 @@ import {
   calculateCheckoutOrder,
   type BusinessTier,
   type SelectedCustomization,
+  type WarrantyRecord,
 } from "../shared/commercePlatformHelpers.ts";
 import {
   DEFAULT_ADMIN_SECRET_KEY,
@@ -304,6 +305,9 @@ import { validateProjectImageInput } from "../shared/projectValidation.ts";
 import { enterpriseSecurityHeaders, wafAndDdosProtection } from "./middleware/wafSecurity.ts";
 import { v1Router } from "./routes/v1FoundationRoutes.ts";
 import { v1CommerceRouter } from "./routes/v1CommerceRoutes.ts";
+import { v1LifecycleCrmRouter } from "./routes/v1LifecycleCrmRoutes.ts";
+import { v1CorporateOpsRouter } from "./routes/v1CorporateOpsRoutes.ts";
+import { v1MasterApiRouter } from "./routes/v1MasterApiRoutes.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -351,8 +355,14 @@ app.use(wafAndDdosProtection);
 
 // Mount Enterprise Foundation v1 Routes (Phases 001-010 & 3.5/3.6)
 app.use("/api/v1", v1Router);
+// Mount Master API canonical v1 Routes (Part 06)
+app.use("/api/v1", v1MasterApiRouter);
 // Mount Advanced Commerce & Marketing and Stage F Financial Routes (Phases 041-060)
 app.use("/api/v1/commerce", v1CommerceRouter);
+// Mount Product Lifecycle, After-Sales, CRM & Communications Routes (Phases 076-095)
+app.use("/api/v1/lifecycle", v1LifecycleCrmRouter);
+// Mount Corporate B2B, System Validation, Deployment, Pilot 20 & Continuous Improvement (Phases 096-100)
+app.use("/api/v1/corporate-ops", v1CorporateOpsRouter);
 
 // Sliding-window rate limiter for auth & security endpoints
 const rateLimitBuckets = new Map<string, number[]>();
@@ -1934,10 +1944,22 @@ app.post("/api/auth/firebase-session", requireAuth, async (req: AuthRequest, res
   const dbUser = await getOrCreateUser(req.user.uid, req.user.email, {
     name: req.user.name,
     role: req.user.role,
+    emailVerified: req.user.emailVerified,
   });
+  const classification = classifyAccountStatus(dbUser);
+  if (classification.accountStatus === "SUSPENDED") {
+    return res.status(403).json({ message: classification.message, classification });
+  }
+  const tokens = issueUserSessionTokens(dbUser, true);
+  await persistUserSession(req, dbUser.id, tokens.refreshToken, true);
+  const isAdmin = dbUser.role === "admin" || dbUser.role === "staff";
   return res.json({
     user: sanitizeUserRecord(dbUser),
-    classification: classifyAccountStatus(dbUser),
+    classification,
+    tokens,
+    ...(isAdmin
+      ? { admin: mapAdminUserToLegacy(dbUser) }
+      : { customer: mapCustomerUserToLegacy(dbUser) }),
   });
 });
 
@@ -2640,17 +2662,32 @@ app.delete("/auth/RemoveAdmin", requireAdminOrStaff, async (req: AuthRequest, re
         req.body?.AdminId ||
         req.body?.adminId
     );
+    if (!Number.isFinite(adminId) || adminId <= 0) {
+      return res.status(400).json({ message: "Valid AdminId is required." });
+    }
     if (req.user?.userId === adminId) {
       return res.status(400).json({ message: "You cannot delete your own active administrator account." });
     }
-    await deleteUserAccount(adminId);
+    const admins = await getAdminAndStaffUsers();
+    const targetAdmin = admins.find((a) => a.id === adminId);
+    if (!targetAdmin) {
+      return res.status(404).json({ message: "Admin account not found." });
+    }
+    if (admins.length <= 1) {
+      return res.status(400).json({ message: "Cannot remove the last remaining administrator account." });
+    }
+    const deleted = await deleteUserAccount(adminId);
+    if (!deleted) {
+      return res.status(404).json({ message: "Admin account not found." });
+    }
     await recordAuditEvent(req, {
       targetUserId: adminId,
+      targetIdentifier: targetAdmin.email,
       action: "ADMIN_REMOVED",
       category: "ACCOUNT_GOVERNANCE",
       status: "SUCCESS",
       severity: "HIGH",
-      details: `Admin removed admin ID ${adminId}.`,
+      details: `Admin removed admin ID ${adminId} (${targetAdmin.email}).`,
     });
     return res.json({ message: "Admin removed" });
   } catch (err) {
@@ -2693,6 +2730,7 @@ app.post("/auth/ResetPassword", authRateLimiter, async (req: Request, res: Respo
     return res.status(400).json({ message: "Please provide a valid email address." });
   }
   const user = await findUserByEmail(email);
+  let resetPreview: { token: string; expiresInMinutes: number; note: string } | undefined;
   if (user) {
     const resetToken = randomBytes(24).toString("hex");
     await createSecurityChallenge({
@@ -2704,6 +2742,39 @@ app.post("/auth/ResetPassword", authRateLimiter, async (req: Request, res: Respo
       maxAttempts: 3,
       expiresAt: new Date(Date.now() + 30 * 60_000),
     });
+
+    const resendApiKey = (process.env.RESEND_API_KEY || "").trim();
+    const fromAddress = (process.env.EMAIL_FROM || "Perry Matilda Security <security@perrymatilda.com>").trim();
+    let emailDispatched = false;
+    if (resendApiKey) {
+      try {
+        const resp = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${resendApiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from: fromAddress,
+            to: [user.email],
+            subject: "Reset your account password",
+            html: `<p>Hello ${user.name},</p><p>Your password reset token is: <strong>${resetToken}</strong></p><p>This token expires in 30 minutes.</p>`,
+          }),
+        });
+        emailDispatched = resp.ok;
+      } catch {
+        emailDispatched = false;
+      }
+    }
+
+    if (!emailDispatched) {
+      resetPreview = {
+        token: resetToken,
+        expiresInMinutes: 30,
+        note: "Mail service is not configured in this environment; enter the recovery token below to reset your password.",
+      };
+    }
+
     await recordAuditEvent(req, {
       targetUserId: user.id,
       targetIdentifier: user.email,
@@ -2716,6 +2787,7 @@ app.post("/auth/ResetPassword", authRateLimiter, async (req: Request, res: Respo
   }
   return res.json({
     message: "If an account exists for that email, password recovery instructions have been issued.",
+    ...(resetPreview ? { resetPreview } : {}),
   });
 });
 
@@ -2736,6 +2808,8 @@ app.post("/api/auth/change-password", requireAuth, async (req: AuthRequest, res:
     }
     await updateUserAccount(user.id, { passwordHash: hashPassword(newPassword) });
     await revokeAllUserSessionsForUser(user.id).catch(() => 0);
+    const tokens = issueUserSessionTokens(user, true);
+    await persistUserSession(req, user.id, tokens.refreshToken, true);
     await recordAuditEvent(req, {
       targetUserId: user.id,
       targetIdentifier: user.email,
@@ -2745,7 +2819,7 @@ app.post("/api/auth/change-password", requireAuth, async (req: AuthRequest, res:
       severity: "HIGH",
       details: `${user.email} updated account password.`,
     });
-    return res.json({ message: "Password updated successfully." });
+    return res.json({ message: "Password updated successfully.", tokens });
   } catch (err) {
     return res.status(500).json({ message: (err as Error).message });
   }
@@ -3218,6 +3292,9 @@ app.post("/customer/Customer_register", strictLoginRateLimiter, optionalAuth, as
 app.put("/customer/updateCustomer", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
     const id = Number(req.body?.CustomerId);
+    if (!Number.isFinite(id) || id <= 0) {
+      return res.status(400).json({ message: "Valid CustomerId is required." });
+    }
     const updated = await updateUserAccount(id, {
       name: req.body?.Cus_Name,
       username: req.body?.Cus_Username,
@@ -3268,7 +3345,13 @@ app.delete("/customer/deleteCustomer", requireAdminOrStaff, async (req: AuthRequ
         req.body?.CustomerId ||
         req.body?.customerId
     );
-    await deleteUserAccount(id);
+    if (!Number.isFinite(id) || id <= 0) {
+      return res.status(400).json({ message: "Valid CustomerId is required." });
+    }
+    const deleted = await deleteUserAccount(id);
+    if (!deleted) {
+      return res.status(404).json({ message: "Customer not found" });
+    }
     await recordAuditEvent(req, {
       targetUserId: id,
       action: "CUSTOMER_DELETED",
@@ -3373,6 +3456,9 @@ app.post("/customer/verifyCustomer", requireAdminOrStaff, async (req: AuthReques
         req.query.CustomerId ||
         req.query.customerId
     );
+    if (!Number.isFinite(id) || id <= 0) {
+      return res.status(400).json({ message: "Valid CustomerId is required." });
+    }
     const nextState =
       typeof req.body?.Verify_State === "boolean" ? req.body.Verify_State : true;
     const updated = await updateUserAccount(id, { isVerified: nextState });
@@ -3655,7 +3741,7 @@ app.post("/api/commerce/checkout", publicSubmissionRateLimiter, optionalAuth, as
     });
 
     // Register active warranty certificates for ordered items
-    const generatedWarranties = [];
+    const generatedWarranties: WarrantyRecord[] = [];
     if (req.user?.userId) {
       for (const item of items) {
         const w = await createWarranty({
@@ -3846,7 +3932,7 @@ app.get("/api/showcases", async (_req: Request, res: Response) => {
 
 app.get("/api/showcases/:slug", async (req: Request, res: Response) => {
   try {
-    const showcase = await getInteriorShowcaseBySlug(req.params.slug);
+    const showcase = await getInteriorShowcaseBySlug(String(req.params.slug || ""));
     if (!showcase) return res.status(404).json({ message: "Showcase not found." });
     return res.json({ data: showcase });
   } catch (err) {
@@ -3966,13 +4052,13 @@ app.post("/api/crm/trade-apply", requireAuth, async (req: AuthRequest, res: Resp
       return res.status(400).json({ message: "Business name, professional tier, and tax registration number are required." });
     }
     const created = await createTradeApplication({
-      userId: req.user!.userId,
+      userId: req.user!.userId ?? 0,
       businessName,
       businessType,
       taxNumber,
       portfolioUrl: portfolioUrl || "",
       annualVolumeEstimate: annualVolumeEstimate || "",
-      contactPerson: contactPerson || req.user!.name,
+      contactPerson: contactPerson || req.user!.name || req.user!.email,
       email: req.user!.email,
       phone: phone || "",
     });
@@ -4008,7 +4094,7 @@ app.put("/api/crm/trade-applications/:id/review", requireAdminOrStaff, async (re
     }
     const reviewed = await reviewTradeApplication(
       id,
-      req.user!.userId,
+      req.user!.userId ?? 1,
       status,
       Number(approvedDiscountPercent) || 15,
       reviewNotes || ""
@@ -4045,7 +4131,7 @@ app.post("/api/crm/cases", requireAuth, async (req: AuthRequest, res: Response) 
       return res.status(400).json({ message: "Case title and message are required." });
     }
     const created = await createCrmCase({
-      customerUserId: req.user!.userId,
+      customerUserId: req.user!.userId ?? 0,
       title,
       caseType: caseType || "PROJECT_CONSULTATION",
       priority: priority || "MEDIUM",
@@ -4066,7 +4152,7 @@ app.post("/api/crm/cases/:id/message", requireAuth, async (req: AuthRequest, res
     }
     const updated = await addCrmCaseMessage(
       caseId,
-      { id: req.user!.userId, name: req.user!.name, role: req.user!.role },
+      { id: req.user!.userId ?? 0, name: req.user!.name || req.user!.email || "User", role: req.user!.role },
       message.trim()
     );
     if (!updated) return res.status(404).json({ message: "Case not found." });
@@ -4097,7 +4183,7 @@ app.post("/api/services/tickets", requireAuth, async (req: AuthRequest, res: Res
     }
     const created = await createServiceTicket({
       orderId: orderId ? Number(orderId) : null,
-      customerUserId: req.user!.userId,
+      customerUserId: req.user!.userId ?? 0,
       serviceType: serviceType || "INSTALLATION",
       siteAddress,
       preferredDate,

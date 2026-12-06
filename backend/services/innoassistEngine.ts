@@ -50,8 +50,20 @@ import {
   createNotificationRecord,
   getCmsDoc,
   listCategories,
+  listOrders,
   listProducts,
 } from "../db/repositories.ts";
+import { listEnterpriseOrders } from "../db/advancedCommerceRepositories.ts";
+import {
+  listSpareParts,
+  listWarrantyCertificates,
+  listWarrantyRules,
+} from "../db/lifecycleCrmRepositories.ts";
+import {
+  computeRemainingWarrantyDays,
+  detectRestrictedChatbotFinancialAction,
+  SUPPORTIVE_SERVICE_CATEGORIES,
+} from "../../shared/lifecycleCrmHelpers.ts";
 
 export interface AskInnoassistInput {
   message: string;
@@ -550,6 +562,185 @@ export async function processInnoassistMessage(
       confidence: 1,
       creditSaved: true,
       suggestHandover: true,
+    });
+  }
+
+  // PHASE 093 STRICT GUARDRAIL: Prevent autonomous refund approval, financial record edits, or policy overrides
+  const financialActionGuard = detectRestrictedChatbotFinancialAction(cleanMessage);
+  if (financialActionGuard.restricted) {
+    await createAuditLog({
+      eventId: `EVT-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
+      actorEmail: input.customerUser?.email || session.customerEmail || "anonymous",
+      actorRole: "customer",
+      targetIdentifier: session.sessionId,
+      action: `CHATBOT_RESTRICTED_${financialActionGuard.actionType}`,
+      category: "SECURITY",
+      status: "BLOCKED",
+      severity: "HIGH",
+      ipAddress: input.ipAddress || "",
+      userAgent: input.userAgent || "",
+      details: financialActionGuard.reason || "Blocked restricted autonomous financial/policy request in chatbot.",
+      metadata: { sample: cleanMessage.slice(0, 140) },
+    }).catch(() => null);
+
+    return finalizeReply({
+      reply: localizedText(
+        detectedLang,
+        `I cannot independently approve refunds, modify financial records, or override company policies. ${financialActionGuard.reason || ""} Would you like me to connect you with a human support supervisor to review your case?`,
+        "මට ස්වාධීනව මුදල් ආපසු ගෙවීම් අනුමත කිරීමට, මූල්‍ය වාර්තා වෙනස් කිරීමට හෝ ආයතනික ප්‍රතිපත්ති වෙනස් කිරීමට නොහැක. ඔබව විශේෂඥයෙකු වෙත යොමු කරන්නද?",
+        "பணம் திரும்பப் பெறுதலை அங்கீகரிக்கவோ, நிதிப் பதிவுகளை மாற்றவோ அல்லது நிறுவனக் கொள்கைகளை மீறவோ என்னால் முடியாது. மனித ஆலோசகரிடம் இணைக்கட்டுமா?"
+      ),
+      source: "security-guard",
+      confidence: 1,
+      creditSaved: true,
+      suggestHandover: true,
+      suggestWhatsapp: true,
+      quickReplies: ["Connect to a human specialist", "Open Support Portal"],
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // 2B. PHASE 093 DETERMINISTIC RULES: ORDER STATUS (AUTH-ONLY), COMPARE, AVAILABILITY, WARRANTY, SERVICE BOOKING
+  // --------------------------------------------------------------------------
+  const qLowerPhase93 = cleanMessage.toLowerCase();
+
+  // Order status lookup strictly gated on authentication
+  if (/(order\s+status|track\s+(my\s+)?order|where\s+is\s+my\s+order|my\s+orders|delivery\s+status)/i.test(qLowerPhase93)) {
+    if (!input.customerUser?.userId || !input.customerUser?.email) {
+      return finalizeReply({
+        reply: localizedText(
+          detectedLang,
+          "For your privacy and security, please sign in to your Client Portal account first so I can verify your identity and show your live order & delivery status.",
+          "ඔබගේ ආරක්ෂාව සඳහා ඇණවුම් තත්ත්වය බැලීමට කරුණාකර පළමුව ඔබගේ ගිණුමට පිවිසෙන්න.",
+          "உங்கள் தனியுரிமைக்காக, ஆர்டர் நிலையைப் பார்க்க முதலில் உங்கள் கணக்கில் உள்நுழையவும்."
+        ),
+        source: "published-kb",
+        confidence: 1,
+        creditSaved: true,
+        quickReplies: ["Client Login", "Talk to a specialist"],
+        suggestHandover: false,
+      });
+    }
+    const [allOrders, entOrders] = await Promise.all([
+      listOrders(),
+      listEnterpriseOrders({ customerUserId: input.customerUser.userId }),
+    ]);
+    const custEmailLower = input.customerUser.email.toLowerCase();
+    const myLegacyOrders = allOrders.filter((o) => o.Client_Email.toLowerCase() === custEmailLower);
+    const totalCount = myLegacyOrders.length + entOrders.length;
+    if (totalCount === 0) {
+      return finalizeReply({
+        reply: `Signed in as ${input.customerUser.email}: You currently have no placed orders on record. Would you like to request a custom quotation or browse architectural systems?`,
+        source: "published-kb",
+        confidence: 0.98,
+        creditSaved: true,
+        suggestQuote: true,
+      });
+    }
+    const latestEnt = entOrders[0];
+    const latestLeg = myLegacyOrders[0];
+    const summary = latestEnt
+      ? `Latest order ${latestEnt.orderNumber}: Status ${latestEnt.orderStatus} | Payment ${latestEnt.paymentStatus} (Balance Due: $${latestEnt.financials.balanceRemaining}).`
+      : `Latest order #${latestLeg.OrderID}: Status ${latestLeg.Order_Status} (Balance Due: Rs ${latestLeg.balanceDue || 0}).`;
+    return finalizeReply({
+      reply: `Verified account (${input.customerUser.email}) — you have ${totalCount} order(s). ${summary} Open your Client Portal for full milestone & delivery tracking.`,
+      source: "published-kb",
+      confidence: 1,
+      creditSaved: true,
+      quickReplies: ["Open Client Portal", "Warranty Status", "Book a service"],
+    });
+  }
+
+  // Product comparison rule
+  if (/(compare|difference\s+between|vs\.?)\b/i.test(qLowerPhase93) && !session.activeWorkflowId) {
+    const compareTokens = normalizeAndExpandQuery(cleanMessage).tokens.filter((t) => t.length >= 3);
+    const candidates = products
+      .map((p) => {
+        const hay = `${p.Design_Name} ${p.Categories.join(" ")} ${p.Design_Description}`.toLowerCase();
+        const score = compareTokens.reduce((acc, tok) => acc + (hay.includes(tok) ? 1 : 0), 0);
+        return { p, score };
+      })
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 2);
+    const pair = candidates.length >= 2 ? candidates.map((c) => c.p) : products.slice(0, 2);
+    if (pair.length >= 2) {
+      const [a, b] = pair;
+      return finalizeReply({
+        reply: `Product Comparison:\n• ${a.Design_Name} (${a.Categories.join(", ")}): ${a.price ? `From $${a.price}` : "Custom BOQ"} · Stock: ${a.stockStatus || "IN_STOCK"} · Lead time: ${a.leadTimeDays || 14}d.\n• ${b.Design_Name} (${b.Categories.join(", ")}): ${b.price ? `From $${b.price}` : "Custom BOQ"} · Stock: ${b.stockStatus || "IN_STOCK"} · Lead time: ${b.leadTimeDays || 14}d.\nAsk if you'd like engineering specs or an official quotation for either model.`,
+        source: "catalog-local",
+        confidence: 0.92,
+        creditSaved: true,
+        suggestQuote: true,
+        quickReplies: ["Request a quotation", "Book a site visit"],
+      });
+    }
+  }
+
+  // Product availability & spare part stock rule
+  if (/(in\s+stock|availability|available\s+now|lead\s+time|spare\s+part)/i.test(qLowerPhase93) && !session.activeWorkflowId) {
+    const tokensAvail = normalizeAndExpandQuery(cleanMessage).tokens.filter((t) => t.length >= 3);
+    const matchedProd = products.find((p) =>
+      tokensAvail.some((t) => `${p.Design_Name} ${p.Categories.join(" ")}`.toLowerCase().includes(t))
+    );
+    if (matchedProd) {
+      return finalizeReply({
+        reply: `${matchedProd.Design_Name} is currently listed as ${matchedProd.stockStatus || "IN_STOCK"} with an estimated fabrication/delivery lead time of ${matchedProd.leadTimeDays ?? 14} days. Standard warranty rules apply upon installation.`,
+        source: "catalog-local",
+        confidence: 0.9,
+        creditSaved: true,
+        suggestQuote: true,
+      });
+    }
+    if (/spare\s+part|roller|gasket|damper|lock/i.test(qLowerPhase93)) {
+      const parts = await listSpareParts();
+      const inStockParts = parts.filter((sp) => sp.quantityInStock > 0).slice(0, 3);
+      return finalizeReply({
+        reply: `Available OEM Spare Parts: ${inStockParts.map((sp) => `${sp.name} (${sp.quantityInStock} in stock, $${sp.replacementPrice})`).join(" | ")}. You can request Replacement Parts installation inside your Client Portal.`,
+        source: "catalog-local",
+        confidence: 0.9,
+        creditSaved: true,
+        quickReplies: ["Book Replacement Parts Service", "Talk to a specialist"],
+      });
+    }
+  }
+
+  // Warranty guidance rule
+  if (/(warranty|guarantee|coverage|claim\s+warranty|certificate)/i.test(qLowerPhase93) && !session.activeWorkflowId) {
+    const rules = await listWarrantyRules();
+    const rulesSummary = rules
+      .filter((r) => r.isActive)
+      .slice(0, 4)
+      .map((r) => `${r.periodLabel}: ${r.durationMonths} months`)
+      .join(" · ");
+    let personalCertText = "";
+    if (input.customerUser?.userId) {
+      const certs = await listWarrantyCertificates(input.customerUser.userId);
+      if (certs.length > 0) {
+        const c = certs[0];
+        const rem = computeRemainingWarrantyDays(c.expiryDate);
+        personalCertText = `\nYour active certificate ${c.certificateNumber} (${c.productName}) has ${rem.daysRemaining} days remaining.`;
+      }
+    }
+    return finalizeReply({
+      reply: `Innovista Multi-Period Warranty Coverage: ${rulesSummary}.${personalCertText} Submit claims with evidence photos or view policy snapshots under Client Portal -> Warranties.`,
+      source: "published-kb",
+      confidence: 0.93,
+      creditSaved: true,
+      quickReplies: ["Open Client Portal", "Connect to specialist"],
+    });
+  }
+
+  // Supportive service booking guidance rule
+  if (/(book\s+(a\s+)?service|polishing|upholstery|refinishing|relocation|equipment\s+servicing|repair\s+service)/i.test(qLowerPhase93) && !session.activeWorkflowId) {
+    const sampleCats = SUPPORTIVE_SERVICE_CATEGORIES.slice(0, 6).map((c) => c.name).join(", ");
+    return finalizeReply({
+      reply: `We offer 14 after-sales & supportive services (including ${sampleCats}, and more) for both Innovista installations and eligible external products. Open Client Portal -> Services & Repairs to attach photos, choose your date/time, and get an instant service quote, or ask me to connect a coordinator.`,
+      source: "published-kb",
+      confidence: 0.92,
+      creditSaved: true,
+      quickReplies: ["Connect to a human specialist", "Book a site visit"],
+      suggestSiteVisit: true,
     });
   }
 

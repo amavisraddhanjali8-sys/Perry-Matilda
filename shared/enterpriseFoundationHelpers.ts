@@ -42,7 +42,7 @@ export interface SystemInspectionReport {
     category: "SECURITY" | "PERFORMANCE" | "COMPLIANCE" | "OPERATIONAL";
     description: string;
     likelihood: "LOW" | "MEDIUM" | "HIGH";
-    impact: "LOW" | "MEDIUM" | "CRITICAL";
+    impact: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
     mitigationStrategy: string;
     residualRisk: "LOW" | "ACCEPTABLE";
   }[];

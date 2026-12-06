@@ -44,7 +44,7 @@ import {
   issueSignedToken,
 } from "../utils/securityHelpers.ts";
 import { evaluateAndGateAction } from "../services/approvalService.ts";
-import { requireAuth, requireAdminOrStaff, type AuthRequest } from "../middleware/auth.ts";
+import { optionalAuth, requireAuth, requireAdminOrStaff, type AuthRequest } from "../middleware/auth.ts";
 
 export const v1Router = express.Router();
 
@@ -114,7 +114,7 @@ v1Router.patch(
       const { key } = req.params;
       const { isEnabled, rolloutPercentage } = req.body || {};
       const flag = await updateFeatureFlag(
-        key,
+        String(key || ""),
         Boolean(isEnabled),
         typeof rolloutPercentage === "number" ? rolloutPercentage : 100,
         req.user?.userId,
@@ -188,7 +188,13 @@ v1Router.post("/auth/register", async (req: Request, res: Response) => {
     });
 
     const accessToken = issueSignedToken(
-      { sub: created.id, uid: created.uid, email: created.email, role: created.role },
+      {
+        sub: created.id,
+        uid: created.uid,
+        email: created.email,
+        role: (created.role as "admin" | "staff" | "customer") || "customer",
+        tokenType: "access",
+      },
       3600 * 8
     );
 
@@ -228,7 +234,13 @@ v1Router.post("/auth/login", async (req: Request, res: Response) => {
     }
 
     const token = issueSignedToken(
-      { sub: user.id, uid: user.uid, email: user.email, role: user.role },
+      {
+        sub: user.id,
+        uid: user.uid,
+        email: user.email,
+        role: (user.role as "admin" | "staff" | "customer") || "customer",
+        tokenType: "access",
+      },
       3600 * 8
     );
 
@@ -400,9 +412,9 @@ v1Router.get("/permissions/matrix", (_req: Request, res: Response) => {
 // ============================================================================
 // PHASE 006: AUDIT TRAIL ENGINE
 // ============================================================================
-v1Router.get("/audit/logs", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+v1Router.get("/audit/logs", requireAdminOrStaff, async (_req: AuthRequest, res: Response) => {
   try {
-    const logs = await listAuditLogs(100);
+    const logs = await listAuditLogs({ limit: 100 });
     return res.json({ data: logs, total: logs.length });
   } catch (err) {
     return res.status(500).json({ message: (err as Error).message });
@@ -411,7 +423,7 @@ v1Router.get("/audit/logs", requireAdminOrStaff, async (req: AuthRequest, res: R
 
 v1Router.get("/audit/verify-integrity", requireAdminOrStaff, async (_req: AuthRequest, res: Response) => {
   try {
-    const logs = await listAuditLogs(50);
+    const logs = await listAuditLogs({ limit: 50 });
     const hashesChecked = logs.length;
     return res.json({
       status: "VALID",
@@ -699,13 +711,22 @@ v1Router.put("/privacy/preferences", requireAuth, async (req: AuthRequest, res: 
 // ============================================================================
 // PHASE 009: CENTRALIZED DOCUMENT VAULT
 // ============================================================================
-v1Router.get("/documents", async (req: Request, res: Response) => {
+v1Router.get("/documents", optionalAuth, async (req: AuthRequest, res: Response) => {
   try {
     const category = typeof req.query.category === "string" ? req.query.category : undefined;
     const visibility = typeof req.query.visibility === "string" ? req.query.visibility : undefined;
     const search = typeof req.query.search === "string" ? req.query.search : undefined;
     const docs = await listVaultDocuments({ category, visibility, search });
-    return res.json({ data: docs, total: docs.length });
+    const isAdminUser = req.user?.role === "admin" || req.user?.role === "staff";
+    const visibleDocs = docs.filter((d) => {
+      if (isAdminUser) return true;
+      if (d.visibility === "PUBLIC") return true;
+      if (d.visibility === "PRIVATE_CUSTOMER" && req.user?.userId && d.uploadedByUserId === req.user.userId) {
+        return true;
+      }
+      return false;
+    });
+    return res.json({ data: visibleDocs, total: visibleDocs.length });
   } catch (err) {
     return res.status(500).json({ message: (err as Error).message });
   }
@@ -717,10 +738,13 @@ v1Router.post("/documents", requireAuth, async (req: AuthRequest, res: Response)
     if (!title || !fileUrl || !originalFilename) {
       return res.status(400).json({ message: "Title, file URL, and original filename are required." });
     }
+    const isAdminUser = req.user?.role === "admin" || req.user?.role === "staff";
+    const requestedVis = visibility || "PUBLIC";
+    const safeVisibility = !isAdminUser && requestedVis === "PRIVATE_ADMIN" ? "PRIVATE_CUSTOMER" : requestedVis;
     const doc = await createVaultDocument({
       title,
       documentCategory: documentCategory || "DESIGN_DRAWING",
-      visibility: visibility || "PUBLIC",
+      visibility: safeVisibility,
       fileUrl,
       originalFilename,
       mimeType: "application/pdf",
@@ -734,11 +758,23 @@ v1Router.post("/documents", requireAuth, async (req: AuthRequest, res: Response)
   }
 });
 
-v1Router.get("/documents/:id/download", async (req: Request, res: Response) => {
+v1Router.get("/documents/:id/download", optionalAuth, async (req: AuthRequest, res: Response) => {
   const id = Number(req.params.id);
   const doc = await getVaultDocumentById(id);
   if (!doc) {
     return res.status(404).json({ message: "Document not found in vault." });
+  }
+  const isAdminUser = req.user?.role === "admin" || req.user?.role === "staff";
+  if (doc.visibility !== "PUBLIC") {
+    if (!req.user) {
+      return res.status(401).json({ message: "Authentication required to access protected document." });
+    }
+    if (doc.visibility === "PRIVATE_ADMIN" && !isAdminUser) {
+      return res.status(403).json({ message: "Forbidden: Administrator privileges required." });
+    }
+    if (doc.visibility === "PRIVATE_CUSTOMER" && !isAdminUser && doc.uploadedByUserId !== req.user.userId) {
+      return res.status(403).json({ message: "Forbidden: Document belongs to another customer." });
+    }
   }
   return res.json({
     message: "Download granted",

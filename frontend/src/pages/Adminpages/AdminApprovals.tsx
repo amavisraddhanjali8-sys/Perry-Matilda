@@ -10,6 +10,7 @@ import {
   FiSend,
 } from "react-icons/fi";
 import AdminPortalShell from "../../components/AdminPortalShell";
+import { authFetch } from "../../utils/adminPortalHelpers";
 import { Badge, Button, Card, DataTable, Modal } from "../../components/designSystem";
 import type {
   ApprovalRequest,
@@ -40,8 +41,8 @@ export default function AdminApprovals() {
     try {
       setLoading(true);
       const [reqsRes, rulesRes] = await Promise.all([
-        fetch("/api/v1/approvals/requests"),
-        fetch("/api/v1/approvals/rules"),
+        authFetch("/api/v1/approvals/requests"),
+        authFetch("/api/v1/approvals/rules"),
       ]);
 
       if (reqsRes.ok) {
@@ -67,7 +68,7 @@ export default function AdminApprovals() {
     if (!selectedReq) return;
     try {
       setSubmittingDecision(true);
-      const res = await fetch(`/api/v1/approvals/requests/${selectedReq.id}/decide`, {
+      const res = await authFetch(`/api/v1/approvals/requests/${selectedReq.id}/decide`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -123,7 +124,7 @@ export default function AdminApprovals() {
         };
       }
 
-      const res = await fetch(endpoint, {
+      const res = await authFetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),

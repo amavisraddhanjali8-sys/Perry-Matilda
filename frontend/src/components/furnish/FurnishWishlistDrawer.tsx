@@ -1,4 +1,3 @@
-import React from "react";
 import { FiX, FiHeart, FiTrash2, FiShoppingBag } from "react-icons/fi";
 import { useFurniture } from "../../Context/useFurniture";
 

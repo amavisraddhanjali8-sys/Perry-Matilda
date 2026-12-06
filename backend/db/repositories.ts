@@ -2024,6 +2024,18 @@ export async function listOrders() {
       Subject: o.subject || "",
       Notes: o.notes || "",
       Source: o.source || "web",
+      currency: o.currency || "USD",
+      totalAmount: o.totalEstimatedAmount ? Number(o.totalEstimatedAmount) : undefined,
+      paymentType: (o.paymentType || "FULL") as "FULL" | "MILESTONE_ADVANCE" | "TRADE_CREDIT" | "INVOICE_NET30",
+      depositPercent: o.depositPercent ?? 100,
+      depositAmount: o.depositAmount ? Number(o.depositAmount) : undefined,
+      balanceDue: o.balanceDue ? Number(o.balanceDue) : undefined,
+      paymentStatus: (o.paymentStatus || "PENDING") as "PENDING" | "DEPOSIT_PAID" | "PAID_IN_FULL" | "REFUNDED",
+      paymentMethod: (o.paymentMethod || "BANK_TRANSFER") as "BANK_TRANSFER" | "CARD_ONLINE" | "TRADE_CREDIT" | "CORPORATE_INVOICE",
+      tradeDiscountPercent: o.tradeDiscountPercent || 0,
+      tradeDiscountAmount: o.tradeDiscountAmount ? Number(o.tradeDiscountAmount) : 0,
+      installationRequired: Boolean(o.installationRequired),
+      shippingAddress: o.shippingAddress || {},
       Customer: {
         Cus_CompanyName: o.customerCompany || "New Client",
         Cus_Logo: o.customerLogo || "/assets/logos/client-zenith.svg",
@@ -2038,6 +2050,8 @@ export async function listOrders() {
             ...(it.selectedColor ? { Color: it.selectedColor } : {}),
             ...(it.selectedSize ? { Size: it.selectedSize } : {}),
             Quantity: it.quantity,
+            UnitPrice: it.unitPrice ? Number(it.unitPrice) : undefined,
+            Subtotal: it.subtotal ? Number(it.subtotal) : undefined,
             ...(it.notes ? { Notes: it.notes } : {}),
           },
         })),
@@ -2057,6 +2071,18 @@ export async function createOrderRecord(input: {
   Subject?: string;
   Notes?: string;
   Source?: string;
+  currency?: string;
+  totalAmount?: number;
+  paymentType?: "FULL" | "MILESTONE_ADVANCE" | "TRADE_CREDIT" | "INVOICE_NET30";
+  depositPercent?: number;
+  depositAmount?: number;
+  balanceDue?: number;
+  paymentStatus?: "PENDING" | "DEPOSIT_PAID" | "PAID_IN_FULL" | "REFUNDED";
+  paymentMethod?: "BANK_TRANSFER" | "CARD_ONLINE" | "TRADE_CREDIT" | "CORPORATE_INVOICE";
+  tradeDiscountPercent?: number;
+  tradeDiscountAmount?: number;
+  installationRequired?: boolean;
+  shippingAddress?: Record<string, unknown>;
   Designs?: Array<{
     DesignID?: string | number;
     Design_Name?: string;
@@ -2065,6 +2091,9 @@ export async function createOrderRecord(input: {
     Size?: string;
     Quantity?: number;
     Notes?: string;
+    UnitPrice?: number;
+    Subtotal?: number;
+    Customization?: Record<string, unknown>;
   }>;
 }) {
   if (isMemoryFallbackActive()) return createOrderRecordMem(input);
@@ -2093,6 +2122,18 @@ export async function createOrderRecord(input: {
         subject: input.Subject || "",
         notes: input.Notes || "",
         source: input.Source || "web",
+        currency: input.currency || "USD",
+        ...(input.totalAmount !== undefined ? { totalEstimatedAmount: String(input.totalAmount) } : {}),
+        paymentType: input.paymentType || "FULL",
+        depositPercent: input.depositPercent ?? 100,
+        ...(input.depositAmount !== undefined ? { depositAmount: String(input.depositAmount) } : {}),
+        ...(input.balanceDue !== undefined ? { balanceDue: String(input.balanceDue) } : {}),
+        paymentStatus: input.paymentStatus || "PENDING",
+        paymentMethod: input.paymentMethod || "BANK_TRANSFER",
+        tradeDiscountPercent: input.tradeDiscountPercent || 0,
+        tradeDiscountAmount: String(input.tradeDiscountAmount || 0),
+        installationRequired: Boolean(input.installationRequired),
+        shippingAddress: input.shippingAddress || {},
       })
       .returning();
 
@@ -2118,11 +2159,15 @@ export async function createOrderRecord(input: {
           ? Math.floor(Number(entry.Quantity))
           : 1;
       const numericUnit =
-        productRow?.price !== null && productRow?.price !== undefined
+        entry.UnitPrice !== undefined && Number.isFinite(Number(entry.UnitPrice))
+          ? Number(entry.UnitPrice)
+          : productRow?.price !== null && productRow?.price !== undefined
           ? Number(productRow.price)
           : null;
       const subtotal =
-        numericUnit !== null && Number.isFinite(numericUnit)
+        entry.Subtotal !== undefined && Number.isFinite(Number(entry.Subtotal))
+          ? String(entry.Subtotal)
+          : numericUnit !== null && Number.isFinite(numericUnit)
           ? String(numericUnit * qty)
           : null;
 

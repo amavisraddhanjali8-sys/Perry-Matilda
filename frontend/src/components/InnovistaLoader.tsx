@@ -1,5 +1,8 @@
 import { useId } from "react";
 
+const PERRY_MATILDA_LOGO =
+  "/assets/aistudio/WhatsApp_Image_2026-12-06_at_8.31.16_PM_f1ee92f5.jpeg";
+
 export interface InnovistaLoaderProps {
   size?: "sm" | "md" | "lg";
   className?: string;
@@ -9,28 +12,28 @@ export interface InnovistaLoaderProps {
 const SIZE_MAP = {
   sm: {
     box: "w-14 h-14",
+    badge: "w-10 h-10 p-1.5",
     viewBox: 56,
     stroke: 3.5,
-    textClass: "text-[9px]",
   },
   md: {
     box: "w-20 h-20",
+    badge: "w-14 h-14 p-2",
     viewBox: 80,
     stroke: 4,
-    textClass: "text-[12px]",
   },
   lg: {
     box: "w-28 h-28",
+    badge: "w-20 h-20 p-2.5",
     viewBox: 112,
     stroke: 4.5,
-    textClass: "text-[16px]",
   },
 } as const;
 
 export function InnovistaLoader({
   size = "lg",
   className = "",
-  label = "Loading Innovista",
+  label = "Loading Perry Matilda",
 }: InnovistaLoaderProps) {
   const uid = useId().replace(/:/g, "");
   const gradId = `innovista-ring-${uid}`;
@@ -58,8 +61,8 @@ export function InnovistaLoader({
         >
           <defs>
             <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#E60000" />
-              <stop offset="52%" stopColor="#0D9488" />
+              <stop offset="0%" stopColor="#0F766E" />
+              <stop offset="52%" stopColor="#14B8A6" />
               <stop offset="100%" stopColor="#22577A" />
             </linearGradient>
           </defs>
@@ -83,12 +86,19 @@ export function InnovistaLoader({
           />
         </svg>
 
-        <span
-          className={`relative z-10 font-extrabold tracking-tight leading-none bg-gradient-to-r from-[#E60000] via-[#0D9488] to-[#22577A] bg-clip-text text-transparent ${cfg.textClass}`}
-          style={{ fontFamily: "'Plus Jakarta Sans', 'Inter', sans-serif" }}
+        <div
+          className={`relative z-10 rounded-full bg-white overflow-hidden flex items-center justify-center shadow-inner ${cfg.badge}`}
         >
-          Innovista
-        </span>
+          <img
+            src={PERRY_MATILDA_LOGO}
+            alt="Perry Matilda"
+            className="w-full h-full object-contain perry-loader-logo-shaded"
+          />
+          <span
+            aria-hidden="true"
+            className="absolute inset-0 perry-loader-shade-scrim pointer-events-none"
+          />
+        </div>
       </div>
     </div>
   );

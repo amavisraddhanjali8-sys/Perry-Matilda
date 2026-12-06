@@ -41,6 +41,19 @@ import {
   type CustomerRfqItem,
   type CustomerSiteVisitItem,
 } from "../utils/customerPortalHelpers";
+import CustomerLifecycleAssetsAndWarranties from "../components/customerPortal/CustomerLifecycleAssetsAndWarranties";
+import CustomerServicesFinancesAndSupport from "../components/customerPortal/CustomerServicesFinancesAndSupport";
+import CustomerCorporateB2BSection from "../components/customerPortal/CustomerCorporateB2BSection";
+import type {
+  CustomerAssetRecord,
+  CustomerComplaintRecord,
+  MaintenancePlanRecord,
+  ProductAlertSubscriptionRecord,
+  ServiceBookingRecord,
+  SparePartRecord,
+  WarrantyCertificateRecord,
+  WarrantyClaimRecord,
+} from "../../../shared/lifecycleCrmHelpers";
 
 interface ProfileFormValues {
   name: string;
@@ -75,6 +88,51 @@ export default function UserProfile() {
     } catch {
       return [];
     }
+  });
+  const [lifecycleWorkspace, setLifecycleWorkspace] = useState<{
+    enterpriseOrders: Array<{
+      id: number;
+      orderCode: string;
+      status: string;
+      createdAt: string;
+      financials: { totalOrderAmount: number; amountPaid: number; balanceDue: number; paymentState: string; paymentPlanType: string };
+      delivery?: { trackingCode?: string; carrierName?: string; estimatedDeliveryDate?: string; deliveryStatus?: string };
+    }>;
+    customizationProjects: Array<{ id: number; projectTitle: string; projectReferenceNumber?: string; interiorStyle?: string; materialBrand?: string; colorCode?: string; status?: string }>;
+    outstandingBalance: number;
+    assets: CustomerAssetRecord[];
+    warrantyCertificates: WarrantyCertificateRecord[];
+    warrantyClaims: WarrantyClaimRecord[];
+    maintenancePlans: MaintenancePlanRecord[];
+    serviceBookings: ServiceBookingRecord[];
+    spareParts: SparePartRecord[];
+    savedDesigns: Array<{ id: string; productId: string; productName: string; coverImage?: string; savedAt: string }>;
+    productAlerts: ProductAlertSubscriptionRecord[];
+    recommendations: Array<{ DesignID?: string | number; Design_Name: string; Design_Image?: string[]; price?: number; stockStatus?: string }>;
+    complaints: CustomerComplaintRecord[];
+    communicationPreferences: {
+      emailTransactional: boolean;
+      emailMarketing: boolean;
+      whatsappTransactional: boolean;
+      whatsappMarketing: boolean;
+      smsTransactional: boolean;
+      smsMarketing: boolean;
+    } | null;
+  }>({
+    enterpriseOrders: [],
+    customizationProjects: [],
+    outstandingBalance: 0,
+    assets: [],
+    warrantyCertificates: [],
+    warrantyClaims: [],
+    maintenancePlans: [],
+    serviceBookings: [],
+    spareParts: [],
+    savedDesigns: [],
+    productAlerts: [],
+    recommendations: [],
+    complaints: [],
+    communicationPreferences: null,
   });
 
   useEffect(() => {
@@ -165,6 +223,25 @@ export default function UserProfile() {
         setOrders(filtered.orders);
         setRfqs(filtered.rfqs);
         setSiteVisits(filtered.siteVisits);
+      }
+      const wsRes = await AxiosConfig.get("/api/v1/lifecycle/portal/workspace").catch(() => null);
+      if (wsRes?.data) {
+        setLifecycleWorkspace({
+          enterpriseOrders: Array.isArray(wsRes.data.enterpriseOrders) ? wsRes.data.enterpriseOrders : [],
+          customizationProjects: Array.isArray(wsRes.data.customizationProjects) ? wsRes.data.customizationProjects : [],
+          outstandingBalance: Number(wsRes.data.outstandingBalance || 0),
+          assets: Array.isArray(wsRes.data.assets) ? wsRes.data.assets : [],
+          warrantyCertificates: Array.isArray(wsRes.data.warrantyCertificates) ? wsRes.data.warrantyCertificates : [],
+          warrantyClaims: Array.isArray(wsRes.data.warrantyClaims) ? wsRes.data.warrantyClaims : [],
+          maintenancePlans: Array.isArray(wsRes.data.maintenancePlans) ? wsRes.data.maintenancePlans : [],
+          serviceBookings: Array.isArray(wsRes.data.serviceBookings) ? wsRes.data.serviceBookings : [],
+          spareParts: Array.isArray(wsRes.data.spareParts) ? wsRes.data.spareParts : [],
+          savedDesigns: Array.isArray(wsRes.data.savedDesigns) ? wsRes.data.savedDesigns : [],
+          productAlerts: Array.isArray(wsRes.data.productAlerts) ? wsRes.data.productAlerts : [],
+          recommendations: Array.isArray(wsRes.data.recommendations) ? wsRes.data.recommendations : [],
+          complaints: Array.isArray(wsRes.data.complaints) ? wsRes.data.complaints : [],
+          communicationPreferences: wsRes.data.communicationPreferences || null,
+        });
       }
     } catch (err) {
       console.error("Failed to load customer portal workspace", err);
@@ -470,8 +547,8 @@ export default function UserProfile() {
             </div>
           </div>
 
-          {/* 3-Card Summary Strip: Orders · RFQ Details · Site Visit Countdown */}
-          <div className="mt-6 pt-6 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          {/* 4-Card Summary Strip: Orders · RFQs · Site Visits · Warranties & Balance */}
+          <div className="mt-6 pt-6 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             <button
               type="button"
               onClick={() => handleTabChange("orders")}
@@ -542,6 +619,28 @@ export default function UserProfile() {
                 {nextUpcomingVisit
                   ? `${nextUpcomingVisit.visit.date} · ${nextUpcomingVisit.visit.slotLabel}`
                   : "Book site inspection anytime"}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleTabChange("warranties")}
+              data-testid="portal-kpi-warranties"
+              className={`text-left rounded-2xl p-4 border transition-all cursor-pointer ${
+                activeTab === "warranties" || activeTab === "payments"
+                  ? "bg-sky-50/70 border-[#3393B8]/60 shadow-xs"
+                  : "bg-slate-50/70 border-slate-200/80 hover:bg-white"
+              }`}
+            >
+              <div className="flex items-center justify-between text-xs font-semibold text-[#22577A]">
+                <span>Warranties &amp; Balance</span>
+                <SafetyCertificateOutlined />
+              </div>
+              <div className="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">
+                {lifecycleWorkspace.warrantyCertificates.length} Certs
+              </div>
+              <div className="text-[11px] text-slate-500 mt-0.5 truncate">
+                {lifecycleWorkspace.assets.length} assets · Due ${lifecycleWorkspace.outstandingBalance.toLocaleString()}
               </div>
             </button>
           </div>
@@ -1007,6 +1106,169 @@ export default function UserProfile() {
                     )}
                   </div>
                 ),
+              },
+              {
+                key: "payments",
+                label: (
+                  <span className="font-semibold px-2">
+                    Payments &amp; Customizations
+                  </span>
+                ),
+                children: (
+                  <CustomerServicesFinancesAndSupport
+                    activeSection="payments"
+                    enterpriseOrders={lifecycleWorkspace.enterpriseOrders}
+                    outstandingBalance={lifecycleWorkspace.outstandingBalance}
+                    customizationProjects={lifecycleWorkspace.customizationProjects}
+                    assets={lifecycleWorkspace.assets}
+                    serviceBookings={lifecycleWorkspace.serviceBookings}
+                    spareParts={lifecycleWorkspace.spareParts}
+                    savedDesigns={lifecycleWorkspace.savedDesigns}
+                    productAlerts={lifecycleWorkspace.productAlerts}
+                    recommendations={lifecycleWorkspace.recommendations}
+                    complaints={lifecycleWorkspace.complaints}
+                    prefs={lifecycleWorkspace.communicationPreferences}
+                    onRefresh={fetchCustomerPortalData}
+                  />
+                ),
+              },
+              {
+                key: "assets",
+                label: (
+                  <span className="font-semibold px-2">
+                    Owned Products ({lifecycleWorkspace.assets.length})
+                  </span>
+                ),
+                children: (
+                  <CustomerLifecycleAssetsAndWarranties
+                    activeSection="assets"
+                    assets={lifecycleWorkspace.assets}
+                    certificates={lifecycleWorkspace.warrantyCertificates}
+                    claims={lifecycleWorkspace.warrantyClaims}
+                    maintenancePlans={lifecycleWorkspace.maintenancePlans}
+                    onRefresh={fetchCustomerPortalData}
+                  />
+                ),
+              },
+              {
+                key: "warranties",
+                label: (
+                  <span className="font-semibold px-2">
+                    Warranties &amp; Claims ({lifecycleWorkspace.warrantyCertificates.length})
+                  </span>
+                ),
+                children: (
+                  <CustomerLifecycleAssetsAndWarranties
+                    activeSection="warranties"
+                    assets={lifecycleWorkspace.assets}
+                    certificates={lifecycleWorkspace.warrantyCertificates}
+                    claims={lifecycleWorkspace.warrantyClaims}
+                    maintenancePlans={lifecycleWorkspace.maintenancePlans}
+                    onRefresh={fetchCustomerPortalData}
+                  />
+                ),
+              },
+              {
+                key: "maintenance",
+                label: (
+                  <span className="font-semibold px-2">
+                    Maintenance ({lifecycleWorkspace.maintenancePlans.length})
+                  </span>
+                ),
+                children: (
+                  <CustomerLifecycleAssetsAndWarranties
+                    activeSection="maintenance"
+                    assets={lifecycleWorkspace.assets}
+                    certificates={lifecycleWorkspace.warrantyCertificates}
+                    claims={lifecycleWorkspace.warrantyClaims}
+                    maintenancePlans={lifecycleWorkspace.maintenancePlans}
+                    onRefresh={fetchCustomerPortalData}
+                  />
+                ),
+              },
+              {
+                key: "services",
+                label: (
+                  <span className="font-semibold px-2">
+                    Services &amp; Parts ({lifecycleWorkspace.serviceBookings.length})
+                  </span>
+                ),
+                children: (
+                  <CustomerServicesFinancesAndSupport
+                    activeSection="services"
+                    enterpriseOrders={lifecycleWorkspace.enterpriseOrders}
+                    outstandingBalance={lifecycleWorkspace.outstandingBalance}
+                    customizationProjects={lifecycleWorkspace.customizationProjects}
+                    assets={lifecycleWorkspace.assets}
+                    serviceBookings={lifecycleWorkspace.serviceBookings}
+                    spareParts={lifecycleWorkspace.spareParts}
+                    savedDesigns={lifecycleWorkspace.savedDesigns}
+                    productAlerts={lifecycleWorkspace.productAlerts}
+                    recommendations={lifecycleWorkspace.recommendations}
+                    complaints={lifecycleWorkspace.complaints}
+                    prefs={lifecycleWorkspace.communicationPreferences}
+                    onRefresh={fetchCustomerPortalData}
+                  />
+                ),
+              },
+              {
+                key: "saved",
+                label: (
+                  <span className="font-semibold px-2">
+                    Saved &amp; Alerts ({lifecycleWorkspace.savedDesigns.length})
+                  </span>
+                ),
+                children: (
+                  <CustomerServicesFinancesAndSupport
+                    activeSection="saved"
+                    enterpriseOrders={lifecycleWorkspace.enterpriseOrders}
+                    outstandingBalance={lifecycleWorkspace.outstandingBalance}
+                    customizationProjects={lifecycleWorkspace.customizationProjects}
+                    assets={lifecycleWorkspace.assets}
+                    serviceBookings={lifecycleWorkspace.serviceBookings}
+                    spareParts={lifecycleWorkspace.spareParts}
+                    savedDesigns={lifecycleWorkspace.savedDesigns}
+                    productAlerts={lifecycleWorkspace.productAlerts}
+                    recommendations={lifecycleWorkspace.recommendations}
+                    complaints={lifecycleWorkspace.complaints}
+                    prefs={lifecycleWorkspace.communicationPreferences}
+                    onRefresh={fetchCustomerPortalData}
+                  />
+                ),
+              },
+              {
+                key: "support",
+                label: (
+                  <span className="font-semibold px-2">
+                    Support &amp; Comms ({lifecycleWorkspace.complaints.length})
+                  </span>
+                ),
+                children: (
+                  <CustomerServicesFinancesAndSupport
+                    activeSection="support"
+                    enterpriseOrders={lifecycleWorkspace.enterpriseOrders}
+                    outstandingBalance={lifecycleWorkspace.outstandingBalance}
+                    customizationProjects={lifecycleWorkspace.customizationProjects}
+                    assets={lifecycleWorkspace.assets}
+                    serviceBookings={lifecycleWorkspace.serviceBookings}
+                    spareParts={lifecycleWorkspace.spareParts}
+                    savedDesigns={lifecycleWorkspace.savedDesigns}
+                    productAlerts={lifecycleWorkspace.productAlerts}
+                    recommendations={lifecycleWorkspace.recommendations}
+                    complaints={lifecycleWorkspace.complaints}
+                    prefs={lifecycleWorkspace.communicationPreferences}
+                    onRefresh={fetchCustomerPortalData}
+                  />
+                ),
+              },
+              {
+                key: "corporate",
+                label: (
+                  <span className="font-semibold px-2">
+                    <BankOutlined className="mr-1" /> B2B Wholesale
+                  </span>
+                ),
+                children: <CustomerCorporateB2BSection />,
               },
               {
                 key: "settings",

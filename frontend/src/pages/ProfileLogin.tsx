@@ -11,7 +11,6 @@ import axios from "axios";
 import { useAuth } from "../Context/AuthContext";
 import PageMetadata from "../components/PageMetadata";
 import loginCharacters from "../assets/images/login_dashboard_characters_1794509717439.jpg";
-import brandIcon from "../assets/Images/logo/titleImage.png";
 import { signInWithPopup } from "firebase/auth";
 import { auth, googleAuthProvider } from "../lib/firebase";
 import GoogleSignInButton from "../components/GoogleSignInButton";
@@ -33,6 +32,9 @@ import {
   validateSignupInput,
   type SignupFields,
 } from "../utils/authHelpers";
+
+const PERRY_MATILDA_LOGO =
+  "/assets/aistudio/WhatsApp_Image_2026-12-06_at_8.31.16_PM_f1ee92f5.jpeg";
 
 export default function ProfileLogin() {
   const { message } = AntdApp.useApp();
@@ -94,10 +96,15 @@ export default function ProfileLogin() {
   });
   const [signupErrors, setSignupErrors] = useState<Partial<Record<keyof SignupFields, string>>>({});
 
-  // Forgot password modal state
+  // Forgot password modal state (Step 1: Request recovery token, Step 2: Confirm new password)
   const [resetOpen, setResetOpen] = useState(false);
   const [resetEmail, setResetEmail] = useState("");
   const [resetSending, setResetSending] = useState(false);
+  const [resetStep, setResetStep] = useState<"request" | "confirm">("request");
+  const [resetToken, setResetToken] = useState("");
+  const [resetNewPassword, setResetNewPassword] = useState("");
+  const [resetConfirmPassword, setResetConfirmPassword] = useState("");
+  const [resetPreviewNote, setResetPreviewNote] = useState<string | null>(null);
 
   const checkAccountStatus = useCallback(async (rawId: string) => {
     const clean = rawId.trim();
@@ -342,42 +349,50 @@ export default function ProfileLogin() {
         { headers: { Authorization: `Bearer ${idToken}` } }
       );
       const dbUser = res.data?.user;
+      const issuedAccessToken = res.data?.tokens?.accessToken || idToken;
+      const issuedRefreshToken = res.data?.tokens?.refreshToken;
+
       if (dbUser?.role === "admin" || dbUser?.role === "staff") {
-        loginAdmin(
-          {
-            AdminId: dbUser.id,
-            Admin_Name: dbUser.name,
-            Admin_Email: dbUser.email,
-            Admin_Phone: dbUser.phone,
-            Admin_Profile: dbUser.avatarUrl,
-            isVerified: Boolean(dbUser.isVerified),
-            emailVerified: Boolean(dbUser.emailVerified),
-            totpEnabled: Boolean(dbUser.totpEnabled),
-          },
-          idToken
-        );
+        const adminPayload = res.data?.admin || {
+          AdminId: dbUser.id,
+          Admin_Name: dbUser.name,
+          Admin_Email: dbUser.email,
+          Admin_Phone: dbUser.phone,
+          Admin_Profile: dbUser.avatarUrl,
+          isVerified: Boolean(dbUser.isVerified),
+          emailVerified: Boolean(dbUser.emailVerified),
+          totpEnabled: Boolean(dbUser.totpEnabled),
+        };
+        loginAdmin(adminPayload, issuedAccessToken, issuedRefreshToken);
         message.success("Signed in with Google");
         navigate(parsePostAuthRedirect(location.search, "admin"));
       } else {
-        loginCustomer(
-          {
-            CustomerId: dbUser?.id || cred.user.uid,
-            Cus_Name: dbUser?.name || cred.user.displayName || "Client",
-            Cus_Email: dbUser?.email || cred.user.email || "",
-            Cus_PhoneNumber: dbUser?.phone || "",
-            Cus_CompanyName: dbUser?.company || "",
-            Cus_Logo: dbUser?.avatarUrl || cred.user.photoURL || "",
-            Verify_State: Boolean(dbUser?.isVerified),
-            Email_Verified: Boolean(dbUser?.emailVerified ?? cred.user.emailVerified),
-          },
-          idToken
-        );
+        const customerPayload = res.data?.customer || {
+          CustomerId: dbUser?.id || cred.user.uid,
+          Cus_Name: dbUser?.name || cred.user.displayName || "Client",
+          Cus_Email: dbUser?.email || cred.user.email || "",
+          Cus_PhoneNumber: dbUser?.phone || "",
+          Cus_CompanyName: dbUser?.company || "",
+          Cus_Logo: dbUser?.avatarUrl || cred.user.photoURL || PERRY_MATILDA_LOGO,
+          Verify_State: Boolean(dbUser?.isVerified),
+          Email_Verified: Boolean(dbUser?.emailVerified ?? cred.user.emailVerified),
+        };
+        loginCustomer(customerPayload, issuedAccessToken, issuedRefreshToken);
         message.success("Signed in with Google");
         navigate(parsePostAuthRedirect(location.search, "customer"));
       }
-    } catch (err) {
+    } catch (err: unknown) {
       console.error("Google Sign-In failed:", err);
-      setErrorMessage("Google Sign-In was cancelled or failed. Please try again.");
+      if (axios.isAxiosError(err) && err.response?.data?.message) {
+        setErrorMessage(String(err.response.data.message));
+      } else {
+        const code = (err as { code?: string })?.code;
+        if (code === "auth/popup-closed-by-user") {
+          setErrorMessage("Google Sign-In popup was closed before completing authentication.");
+        } else {
+          setErrorMessage("Google Sign-In failed. Please try again.");
+        }
+      }
     } finally {
       setLoading(false);
     }
@@ -407,7 +422,7 @@ export default function ProfileLogin() {
         Cus_PhoneNumber: signupFields.phone.trim(),
         Cus_CompanyName: signupFields.company.trim(),
         Cus_Password: signupFields.password,
-        Cus_Logo: brandIcon,
+        Cus_Logo: PERRY_MATILDA_LOGO,
         ...captcha.getSubmissionPayload(),
       };
 
@@ -476,18 +491,69 @@ export default function ProfileLogin() {
 
   const handlePasswordReset = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!resetEmail.trim()) {
-      message.warning("Please enter your registered email address.");
+    if (resetStep === "request") {
+      if (!resetEmail.trim()) {
+        message.warning("Please enter your registered email address.");
+        return;
+      }
+      setResetSending(true);
+      try {
+        const res = await axios.post("/auth/ResetPassword", { email: resetEmail.trim() });
+        const previewToken = res.data?.resetPreview?.token;
+        if (previewToken) {
+          setResetToken(previewToken);
+          setResetPreviewNote(res.data?.resetPreview?.note || null);
+        } else {
+          setResetToken("");
+          setResetPreviewNote(null);
+        }
+        message.success(res.data?.message || "Password reset instructions issued.");
+        setResetStep("confirm");
+      } catch (err: unknown) {
+        if (axios.isAxiosError(err) && err.response?.data?.message) {
+          message.error(String(err.response.data.message));
+        } else {
+          message.error("Could not issue password reset instructions.");
+        }
+      } finally {
+        setResetSending(false);
+      }
       return;
     }
+
+    if (!resetToken.trim()) {
+      message.warning("Enter the recovery token issued to your account.");
+      return;
+    }
+    if (resetNewPassword.length < 8 || !/(?=.*[A-Za-z])(?=.*\d)/.test(resetNewPassword)) {
+      message.warning("Password must be at least 8 characters and include letters and numbers.");
+      return;
+    }
+    if (resetNewPassword !== resetConfirmPassword) {
+      message.warning("Passwords do not match.");
+      return;
+    }
+
     setResetSending(true);
     try {
-      const res = await axios.post("/auth/ResetPassword", { email: resetEmail.trim() });
-      message.success(res.data?.message || "Password reset instructions issued.");
+      const res = await axios.post("/auth/ResetPassword", {
+        token: resetToken.trim(),
+        newPassword: resetNewPassword,
+      });
+      message.success(res.data?.message || "Password updated successfully. You may now sign in.");
       setResetOpen(false);
       setResetEmail("");
-    } catch {
-      message.error("Could not send password reset email.");
+      setResetToken("");
+      setResetNewPassword("");
+      setResetConfirmPassword("");
+      setResetPreviewNote(null);
+      setResetStep("request");
+    } catch (err: unknown) {
+      if (axios.isAxiosError(err) && err.response?.data?.message) {
+        message.error(String(err.response.data.message));
+      } else {
+        message.error("Invalid or expired password reset token.");
+      }
     } finally {
       setResetSending(false);
     }
@@ -574,25 +640,12 @@ export default function ProfileLogin() {
         >
           <div className="w-full max-w-[380px] mx-auto">
             {/* Brand Lockup */}
-            <div className="flex items-center justify-center gap-2.5">
-              <span className="w-9 h-9 rounded-full bg-[#FF6B1E] flex items-center justify-center shadow-sm shadow-[#FF6B1E]/25 shrink-0">
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  className="w-4.5 h-4.5 text-white"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M3 9l9-6 9 6v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-                  <path d="M9 21V12h6v9" />
-                </svg>
-              </span>
-              <span className="text-[19px] font-bold tracking-tight text-neutral-900">
-                Innovista
-              </span>
+            <div className="flex items-center justify-center">
+              <img
+                src={PERRY_MATILDA_LOGO}
+                alt="Perry Matilda"
+                className="h-12 w-auto object-contain rounded-lg"
+              />
             </div>
 
             {/* Title & Subtitle */}
@@ -1076,46 +1129,118 @@ export default function ProfileLogin() {
       {/* Password Reset Modal */}
       <Modal
         open={resetOpen}
-        onCancel={() => setResetOpen(false)}
+        onCancel={() => {
+          setResetOpen(false);
+          setResetStep("request");
+          setResetPreviewNote(null);
+        }}
         footer={null}
         centered
         width="min(460px, calc(100vw - 24px))"
         title={<span className="text-base font-bold text-neutral-900">Reset Password</span>}
       >
         <form onSubmit={handlePasswordReset} className="space-y-4 pt-2">
-          <p className="text-xs text-neutral-500">
-            Enter your registered email address and we will issue password recovery instructions.
-          </p>
-          <div>
-            <label htmlFor="reset-email" className="sr-only">
-              Email address
-            </label>
-            <input
-              id="reset-email"
-              type="email"
-              value={resetEmail}
-              onChange={(e) => setResetEmail(e.target.value)}
-              placeholder="name@company.com"
-              className="w-full h-11 rounded-xl bg-[#F4F5F7] px-3.5 text-sm text-neutral-900 placeholder:text-neutral-400 border border-transparent focus:border-[#FF6B1E]/45 focus:bg-white focus:outline-none"
-            />
-          </div>
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setResetOpen(false)}
-              className="h-10 px-4 rounded-xl border border-neutral-200 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={resetSending}
-              className="h-10 px-5 rounded-xl bg-[#FF6B1E] hover:bg-[#F25D10] text-xs font-semibold text-white cursor-pointer disabled:opacity-60 flex items-center gap-1.5"
-            >
-              {resetSending && <LoadingOutlined />}
-              <span>Send Instructions</span>
-            </button>
-          </div>
+          {resetStep === "request" ? (
+            <>
+              <p className="text-xs text-neutral-500">
+                Enter your registered email address and we will issue a password recovery token.
+              </p>
+              <div>
+                <label htmlFor="reset-email" className="sr-only">
+                  Email address
+                </label>
+                <input
+                  id="reset-email"
+                  type="email"
+                  value={resetEmail}
+                  onChange={(e) => setResetEmail(e.target.value)}
+                  placeholder="name@company.com"
+                  className="w-full h-11 rounded-xl bg-[#F4F5F7] px-3.5 text-sm text-neutral-900 placeholder:text-neutral-400 border border-transparent focus:border-[#FF6B1E]/45 focus:bg-white focus:outline-none"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setResetOpen(false)}
+                  className="h-10 px-4 rounded-xl border border-neutral-200 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={resetSending}
+                  className="h-10 px-5 rounded-xl bg-[#FF6B1E] hover:bg-[#F25D10] text-xs font-semibold text-white cursor-pointer disabled:opacity-60 flex items-center gap-1.5"
+                >
+                  {resetSending && <LoadingOutlined />}
+                  <span>Send Recovery Token</span>
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              {resetPreviewNote && (
+                <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-900">
+                  {resetPreviewNote}
+                </div>
+              )}
+              <div>
+                <label htmlFor="reset-token" className="block text-xs font-semibold text-neutral-700 mb-1">
+                  Recovery Token
+                </label>
+                <input
+                  id="reset-token"
+                  type="text"
+                  value={resetToken}
+                  onChange={(e) => setResetToken(e.target.value)}
+                  placeholder="Paste recovery token"
+                  className="w-full h-11 rounded-xl bg-[#F4F5F7] px-3.5 text-xs font-mono text-neutral-900 border border-transparent focus:border-[#FF6B1E]/45 focus:bg-white focus:outline-none"
+                />
+              </div>
+              <div>
+                <label htmlFor="reset-new-password" className="block text-xs font-semibold text-neutral-700 mb-1">
+                  New Password
+                </label>
+                <input
+                  id="reset-new-password"
+                  type="password"
+                  value={resetNewPassword}
+                  onChange={(e) => setResetNewPassword(e.target.value)}
+                  placeholder="Min 8 chars with letters & numbers"
+                  className="w-full h-11 rounded-xl bg-[#F4F5F7] px-3.5 text-sm text-neutral-900 border border-transparent focus:border-[#FF6B1E]/45 focus:bg-white focus:outline-none"
+                />
+              </div>
+              <div>
+                <label htmlFor="reset-confirm-password" className="block text-xs font-semibold text-neutral-700 mb-1">
+                  Confirm New Password
+                </label>
+                <input
+                  id="reset-confirm-password"
+                  type="password"
+                  value={resetConfirmPassword}
+                  onChange={(e) => setResetConfirmPassword(e.target.value)}
+                  placeholder="Re-enter new password"
+                  className="w-full h-11 rounded-xl bg-[#F4F5F7] px-3.5 text-sm text-neutral-900 border border-transparent focus:border-[#FF6B1E]/45 focus:bg-white focus:outline-none"
+                />
+              </div>
+              <div className="flex justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setResetStep("request")}
+                  className="h-10 px-4 rounded-xl border border-neutral-200 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 cursor-pointer"
+                >
+                  Back
+                </button>
+                <button
+                  type="submit"
+                  disabled={resetSending}
+                  className="h-10 px-5 rounded-xl bg-[#FF6B1E] hover:bg-[#F25D10] text-xs font-semibold text-white cursor-pointer disabled:opacity-60 flex items-center gap-1.5"
+                >
+                  {resetSending && <LoadingOutlined />}
+                  <span>Update Password</span>
+                </button>
+              </div>
+            </>
+          )}
         </form>
       </Modal>
     </div>

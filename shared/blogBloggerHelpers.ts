@@ -591,8 +591,8 @@ export function parseBloggerAtomFeed(xml: string): {
       /<media:thumbnail[^>]*url=["']([^"']+)["']/i
     );
     const labelMatches = Array.from(
-      block.matchAll(/<category[^>]*term=["']([^"']+)["']/gi)
-    ).map((m) => decodeXmlEntities(m[1].trim()));
+      block.matchAll(/<category[^>]*term=["']([^"']+)["']/gi) as Iterable<RegExpMatchArray>
+    ).map((m) => decodeXmlEntities((m[1] || "").trim()));
 
     const rawId = idMatch?.[1]?.trim() || `atom-${idx}`;
     const rawBody = decodeXmlEntities(contentMatch?.[1] || "");

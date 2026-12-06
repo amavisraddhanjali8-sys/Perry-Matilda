@@ -158,6 +158,8 @@ export interface DesignItem {
   Design_Image: string[];
   Design_CreatedAt: string;
   price?: number;
+  stockStatus?: string;
+  leadTimeDays?: number;
   features?: string[];
   featureTable?: ProductFeatureTable;
   performance?: ProductPerformanceSpec;

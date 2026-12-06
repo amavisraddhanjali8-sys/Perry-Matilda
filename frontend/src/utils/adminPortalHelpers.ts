@@ -121,10 +121,28 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     matchPaths: ["/AdminFinance"],
   },
   {
+    key: "lifecycle",
+    label: "Lifecycle",
+    path: "/AdminLifecycle",
+    matchPaths: ["/AdminLifecycle"],
+  },
+  {
+    key: "crm-comms",
+    label: "CRM",
+    path: "/AdminCrmComms",
+    matchPaths: ["/AdminCrmComms"],
+  },
+  {
     key: "security",
     label: "Security",
     path: "/AdminSecurity",
     matchPaths: ["/AdminSecurity"],
+  },
+  {
+    key: "enterprise-ops",
+    label: "Enterprise Ops",
+    path: "/AdminEnterpriseOps",
+    matchPaths: ["/AdminEnterpriseOps"],
   },
 ];
 
@@ -284,11 +302,32 @@ export function getAdminBreadcrumb(pathname: string): AdminBreadcrumbMeta {
         title: "Inspection",
         subtitle: "",
       };
+    case "/adminlifecycle":
+      return {
+        parent: "Lifecycle",
+        current: "Lifecycle",
+        title: "Lifecycle",
+        subtitle: "",
+      };
+    case "/admincrmcomms":
+      return {
+        parent: "CRM",
+        current: "CRM",
+        title: "CRM",
+        subtitle: "",
+      };
     case "/adminsecurity":
       return {
         parent: "Security",
         current: "Security",
         title: "Security",
+        subtitle: "",
+      };
+    case "/adminenterpriseops":
+      return {
+        parent: "Enterprise Ops",
+        current: "B2B, Validation & Ops",
+        title: "Enterprise Operations & Control",
         subtitle: "",
       };
     default:
@@ -395,4 +434,13 @@ export function formatCurrencyLkr(amount: number): string {
   return `RS. ${new Intl.NumberFormat("en-US", {
     maximumFractionDigits: 0,
   }).format(safe)}`;
+}
+
+export function authFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const token = typeof window !== "undefined" ? sessionStorage.getItem("accessToken") : null;
+  const headers = new Headers(init.headers || {});
+  if (token && !headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  return fetch(input, { ...init, headers });
 }

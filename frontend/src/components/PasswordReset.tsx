@@ -20,11 +20,18 @@ function PasswordReset({ onSuccess }: PasswordResetProps) {
   const onFinish = async (values: PasswordResetFormValues) => {
     try {
       setSubmitting(true);
-      await AxiosConfig.post("/api/auth/change-password", {
+      const res = await AxiosConfig.post("/api/auth/change-password", {
         currentPassword: values.currentPassword,
         newPassword: values.password,
       });
-      message.success("Password updated successfully.");
+      if (res.data?.tokens?.accessToken) {
+        sessionStorage.setItem("accessToken", res.data.tokens.accessToken);
+        AxiosConfig.defaults.headers.common.Authorization = `Bearer ${res.data.tokens.accessToken}`;
+      }
+      if (res.data?.tokens?.refreshToken) {
+        sessionStorage.setItem("refreshToken", res.data.tokens.refreshToken);
+      }
+      message.success(res.data?.message || "Password updated successfully.");
       form.resetFields();
       onSuccess?.();
     } catch (error: unknown) {
@@ -60,6 +67,10 @@ function PasswordReset({ onSuccess }: PasswordResetProps) {
         rules={[
           { required: true, message: "Please enter a new password." },
           { min: 8, message: "Password must be at least 8 characters with letters and numbers." },
+          {
+            pattern: /(?=.*[A-Za-z])(?=.*\d)/,
+            message: "Password must contain at least one letter and one number.",
+          },
         ]}
         hasFeedback
       >

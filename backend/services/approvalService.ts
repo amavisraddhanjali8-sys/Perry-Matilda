@@ -1,9 +1,8 @@
 import {
   getApprovalRule,
   createApprovalRequest,
-  type ApprovalRequest,
 } from "../db/enterpriseRepositories.ts";
-import type { ApprovalActionType } from "../../shared/enterpriseFoundationHelpers.ts";
+import type { ApprovalActionType, ApprovalRequest } from "../../shared/enterpriseFoundationHelpers.ts";
 
 export interface GateEvaluationResult {
   requiresSecondaryApproval: boolean;

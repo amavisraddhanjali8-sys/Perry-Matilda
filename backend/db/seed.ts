@@ -9,14 +9,19 @@ import {
   chatbotWorkflows,
   cmsDocuments,
   customerFeedbacks,
+  marketingAutomations,
   mediaAssets,
+  notificationTemplates,
   productCategories,
   productImages,
   products,
   projectImages,
   projects,
   relatedPortals,
+  spareParts,
+  technicians,
   users,
+  warrantyRules,
 } from "./schema.ts";
 import {
   DEFAULT_ADMIN_SECRET_KEY,
@@ -82,6 +87,13 @@ import {
   inferMediaKindFromUrlOrMime,
   inferSourceTypeFromUrl,
 } from "../../shared/mediaAssetHelpers.ts";
+import {
+  DEFAULT_MARKETING_WORKFLOWS,
+  DEFAULT_NOTIFICATION_TEMPLATES,
+  DEFAULT_SPARE_PARTS,
+  DEFAULT_TECHNICIANS,
+  DEFAULT_WARRANTY_RULES,
+} from "../../shared/lifecycleCrmHelpers.ts";
 
 let seedPromise: Promise<void> | null = null;
 
@@ -626,6 +638,123 @@ async function runSeed(): Promise<void> {
         updatedByUserId: null,
       })
       .onConflictDoNothing();
+  }
+
+  // 11. Seed Lifecycle & CRM Defaults (Phases 078-095)
+  const [{ value: existingRulesCount }] = await db.select({ value: count() }).from(warrantyRules);
+  if (Number(existingRulesCount) === 0) {
+    for (const r of DEFAULT_WARRANTY_RULES) {
+      await db
+        .insert(warrantyRules)
+        .values({
+          ruleCode: r.ruleCode,
+          name: r.name,
+          productId: r.productId,
+          variantMatch: r.variantMatch,
+          componentType: r.componentType,
+          supplierName: r.supplierName,
+          installationRequired: r.installationRequired,
+          periodLabel: r.periodLabel,
+          durationMonths: r.durationMonths,
+          coverageSummary: r.coverageSummary,
+          exclusions: r.exclusions,
+          providerName: r.providerName,
+          claimProcedure: r.claimProcedure,
+          priority: r.priority,
+          isActive: r.isActive,
+        })
+        .onConflictDoNothing();
+    }
+  }
+
+  const [{ value: existingTechCount }] = await db.select({ value: count() }).from(technicians);
+  if (Number(existingTechCount) === 0) {
+    for (const t of DEFAULT_TECHNICIANS) {
+      await db
+        .insert(technicians)
+        .values({
+          technicianCode: t.technicianCode,
+          name: t.name,
+          partnerType: t.partnerType,
+          email: t.email,
+          phone: t.phone,
+          skills: t.skills,
+          qualifications: t.qualifications,
+          availabilityStatus: t.availabilityStatus,
+          serviceRegions: t.serviceRegions,
+          assignedJobsCount: t.assignedJobsCount,
+          completedJobsCount: t.completedJobsCount,
+          averageRating: String(t.averageRating),
+          workHistory: t.workHistory,
+          isActive: t.isActive,
+        })
+        .onConflictDoNothing();
+    }
+  }
+
+  const [{ value: existingPartsCount }] = await db.select({ value: count() }).from(spareParts);
+  if (Number(existingPartsCount) === 0) {
+    for (const sp of DEFAULT_SPARE_PARTS) {
+      await db
+        .insert(spareParts)
+        .values({
+          partSku: sp.partSku,
+          name: sp.name,
+          category: sp.category,
+          compatibleModels: sp.compatibleModels,
+          quantityInStock: sp.quantityInStock,
+          reorderLevel: sp.reorderLevel,
+          replacementPrice: String(sp.replacementPrice),
+          installationFee: String(sp.installationFee),
+          installationAvailable: sp.installationAvailable,
+          supplierName: sp.supplierName,
+          supplierAvailability: sp.supplierAvailability,
+          isActive: sp.isActive,
+        })
+        .onConflictDoNothing();
+    }
+  }
+
+  const [{ value: existingTplCount }] = await db.select({ value: count() }).from(notificationTemplates);
+  if (Number(existingTplCount) === 0) {
+    for (const tpl of DEFAULT_NOTIFICATION_TEMPLATES) {
+      await db
+        .insert(notificationTemplates)
+        .values({
+          templateKey: tpl.templateKey,
+          name: tpl.name,
+          channel: tpl.channel,
+          category: tpl.category,
+          subject: tpl.subject,
+          bodyTemplate: tpl.bodyTemplate,
+          whatsappApprovalStatus: tpl.whatsappApprovalStatus || "APPROVED",
+          variables: tpl.variables,
+          isActive: tpl.isActive,
+        })
+        .onConflictDoNothing();
+    }
+  }
+
+  const [{ value: existingAutoCount }] = await db.select({ value: count() }).from(marketingAutomations);
+  if (Number(existingAutoCount) === 0) {
+    for (const wf of DEFAULT_MARKETING_WORKFLOWS) {
+      await db
+        .insert(marketingAutomations)
+        .values({
+          triggerType: wf.triggerType,
+          name: wf.name,
+          description: wf.description,
+          channel: wf.channel,
+          delayHours: wf.delayHours,
+          requiresPromotionalConsent: wf.requiresPromotionalConsent,
+          respectsFrequencyCap: wf.respectsFrequencyCap,
+          templateKey: wf.templateKey,
+          isActive: wf.isActive,
+          triggeredCount: wf.triggeredCount,
+          convertedCount: wf.convertedCount,
+        })
+        .onConflictDoNothing();
+    }
   }
 }
 

@@ -2123,6 +2123,386 @@ export const financialRecordCorrections = pgTable("financial_record_corrections"
 });
 
 // ============================================================================
+// PRODUCT LIFECYCLE & AFTER-SALES MANAGEMENT (PHASES 077-087)
+// ============================================================================
+
+export const customerAssets = pgTable(
+  "customer_assets",
+  {
+    id: serial("id").primaryKey(),
+    assetTag: text("asset_tag").notNull().unique(),
+    customerUserId: integer("customer_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    customerEmail: text("customer_email").notNull(),
+    customerName: text("customer_name").notNull(),
+    orderId: integer("order_id").references(() => orders.id, { onDelete: "set null" }),
+    orderCode: text("order_code").default(""),
+    productId: text("product_id").notNull(),
+    productName: text("product_name").notNull(),
+    variantLabel: text("variant_label").default(""),
+    serialNumber: text("serial_number").notNull(),
+    ownershipSource: text("ownership_source").notNull().default("INNOVISTA_PURCHASE"),
+    verificationStatus: text("verification_status").notNull().default("VERIFIED"),
+    purchaseDate: timestamp("purchase_date", { withTimezone: true }).notNull().defaultNow(),
+    handoverDate: timestamp("handover_date", { withTimezone: true }),
+    externalRetailer: text("external_retailer").default(""),
+    transferCode: text("transfer_code"),
+    status: text("status").notNull().default("ACTIVE"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_customer_assets_user").on(table.customerUserId),
+    index("idx_customer_assets_serial").on(table.serialNumber),
+  ]
+);
+
+export const assetLocations = pgTable("asset_locations", {
+  id: serial("id").primaryKey(),
+  assetId: integer("asset_id").notNull().references(() => customerAssets.id, { onDelete: "cascade" }),
+  locationLabel: text("location_label").notNull(),
+  addressLine: text("address_line").notNull(),
+  city: text("city").default(""),
+  floorOrRoom: text("floor_or_room").default(""),
+  isCurrent: boolean("is_current").notNull().default(true),
+  effectiveFrom: timestamp("effective_from", { withTimezone: true }).notNull().defaultNow(),
+  notes: text("notes").default(""),
+});
+
+export const assetComponents = pgTable("asset_components", {
+  id: serial("id").primaryKey(),
+  assetId: integer("asset_id").notNull().references(() => customerAssets.id, { onDelete: "cascade" }),
+  componentName: text("component_name").notNull(),
+  componentType: text("component_type").notNull(),
+  serialOrBatch: text("serial_or_batch").default(""),
+  supplierName: text("supplier_name").default(""),
+  warrantyMonths: integer("warranty_months").notNull().default(24),
+  conditionStatus: text("condition_status").notNull().default("OPTIMAL"),
+});
+
+export const assetDocuments = pgTable("asset_documents", {
+  id: serial("id").primaryKey(),
+  assetId: integer("asset_id").notNull().references(() => customerAssets.id, { onDelete: "cascade" }),
+  docType: text("doc_type").notNull().default("HANDOVER"),
+  title: text("title").notNull(),
+  fileUrl: text("file_url").notNull(),
+  uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const assetEvents = pgTable("asset_events", {
+  id: serial("id").primaryKey(),
+  assetId: integer("asset_id").notNull().references(() => customerAssets.id, { onDelete: "cascade" }),
+  eventType: text("event_type").notNull(),
+  summary: text("summary").notNull(),
+  actorEmail: text("actor_email").default("system"),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const warrantyRules = pgTable("warranty_rules", {
+  id: serial("id").primaryKey(),
+  ruleCode: text("rule_code").notNull().unique(),
+  name: text("name").notNull(),
+  productId: text("product_id").notNull().default("*"),
+  variantMatch: text("variant_match").notNull().default("*"),
+  componentType: text("component_type").notNull().default("STRUCTURAL_FRAME"),
+  supplierName: text("supplier_name").notNull().default("*"),
+  installationRequired: boolean("installation_required").notNull().default(false),
+  periodLabel: text("period_label").notNull(),
+  durationMonths: integer("duration_months").notNull().default(36),
+  coverageSummary: text("coverage_summary").notNull(),
+  exclusions: jsonb("exclusions").$type<string[]>().notNull().default([]),
+  providerName: text("provider_name").notNull(),
+  claimProcedure: text("claim_procedure").notNull(),
+  priority: integer("priority").notNull().default(50),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const warrantyCertificates = pgTable("warranty_certificates", {
+  id: serial("id").primaryKey(),
+  certificateNumber: text("certificate_number").notNull().unique(),
+  assetId: integer("asset_id").references(() => customerAssets.id, { onDelete: "set null" }),
+  orderId: integer("order_id").references(() => orders.id, { onDelete: "set null" }),
+  customerUserId: integer("customer_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  customerEmail: text("customer_email").notNull(),
+  customerName: text("customer_name").notNull(),
+  productId: text("product_id").notNull(),
+  productName: text("product_name").notNull(),
+  variantLabel: text("variant_label").default(""),
+  warrantyProvider: text("warranty_provider").notNull(),
+  periods: jsonb("periods").$type<Array<Record<string, unknown>>>().notNull().default([]),
+  coverageTerms: text("coverage_terms").notNull(),
+  exclusions: jsonb("exclusions").$type<string[]>().notNull().default([]),
+  claimProcedure: text("claim_procedure").notNull(),
+  policySnapshot: jsonb("policy_snapshot").$type<Record<string, unknown>>().notNull().default({}),
+  status: text("status").notNull().default("ACTIVE"),
+  issuedAt: timestamp("issued_at", { withTimezone: true }).notNull().defaultNow(),
+  expiryDate: timestamp("expiry_date", { withTimezone: true }).notNull(),
+});
+
+export const warrantyClaims = pgTable("warranty_claims", {
+  id: serial("id").primaryKey(),
+  claimNumber: text("claim_number").notNull().unique(),
+  certificateId: integer("certificate_id").notNull().references(() => warrantyCertificates.id, { onDelete: "cascade" }),
+  assetId: integer("asset_id").references(() => customerAssets.id, { onDelete: "set null" }),
+  customerUserId: integer("customer_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  customerName: text("customer_name").notNull(),
+  customerEmail: text("customer_email").notNull(),
+  productName: text("product_name").notNull(),
+  issueSummary: text("issue_summary").notNull(),
+  issueDetails: text("issue_details").notNull(),
+  evidenceUrls: jsonb("evidence_urls").$type<string[]>().notNull().default([]),
+  status: text("status").notNull().default("SUBMITTED"),
+  coverageDecision: text("coverage_decision").default("PENDING"),
+  decisionReason: text("decision_reason").default(""),
+  resolutionType: text("resolution_type").default("NONE"),
+  assignedTechnicianId: integer("assigned_technician_id"),
+  assignedTechnicianName: text("assigned_technician_name").default(""),
+  customerAccepted: boolean("customer_accepted"),
+  customerAcceptanceNote: text("customer_acceptance_note").default(""),
+  complaintId: integer("complaint_id"),
+  timeline: jsonb("timeline").$type<Array<Record<string, unknown>>>().notNull().default([]),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const maintenancePlans = pgTable("maintenance_plans", {
+  id: serial("id").primaryKey(),
+  planCode: text("plan_code").notNull().unique(),
+  assetId: integer("asset_id").references(() => customerAssets.id, { onDelete: "set null" }),
+  customerUserId: integer("customer_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  customerEmail: text("customer_email").notNull(),
+  productId: text("product_id").notNull(),
+  productName: text("product_name").notNull(),
+  basis: text("basis").notNull().default("MANUFACTURER_INSTRUCTION"),
+  intervalDays: integer("interval_days").notNull().default(180),
+  nextDueDate: timestamp("next_due_date", { withTimezone: true }).notNull(),
+  lastCompletedDate: timestamp("last_completed_date", { withTimezone: true }),
+  reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true }),
+  recommendedTasks: jsonb("recommended_tasks").$type<string[]>().notNull().default([]),
+  status: text("status").notNull().default("ACTIVE"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const maintenanceRecords = pgTable("maintenance_records", {
+  id: serial("id").primaryKey(),
+  planId: integer("plan_id").notNull().references(() => maintenancePlans.id, { onDelete: "cascade" }),
+  recordKey: text("record_key").notNull().unique(),
+  technicianName: text("technician_name").notNull(),
+  summary: text("summary").notNull(),
+  serviceReportUrl: text("service_report_url").default(""),
+  recommendations: text("recommendations").default(""),
+  conditionScore: integer("condition_score").notNull().default(5),
+  performedAt: timestamp("performed_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const technicians = pgTable("technicians", {
+  id: serial("id").primaryKey(),
+  technicianCode: text("technician_code").notNull().unique(),
+  name: text("name").notNull(),
+  partnerType: text("partner_type").notNull().default("IN_HOUSE"),
+  email: text("email").notNull(),
+  phone: text("phone").notNull(),
+  skills: jsonb("skills").$type<string[]>().notNull().default([]),
+  qualifications: jsonb("qualifications").$type<string[]>().notNull().default([]),
+  availabilityStatus: text("availability_status").notNull().default("AVAILABLE"),
+  serviceRegions: jsonb("service_regions").$type<string[]>().notNull().default([]),
+  assignedJobsCount: integer("assigned_jobs_count").notNull().default(0),
+  completedJobsCount: integer("completed_jobs_count").notNull().default(0),
+  averageRating: numeric("average_rating", { precision: 3, scale: 2 }).default("5.00"),
+  workHistory: jsonb("work_history").$type<Array<Record<string, unknown>>>().notNull().default([]),
+  isActive: boolean("is_active").notNull().default(true),
+});
+
+export const serviceBookings = pgTable("service_bookings", {
+  id: serial("id").primaryKey(),
+  bookingNumber: text("booking_number").notNull().unique(),
+  customerUserId: integer("customer_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  customerName: text("customer_name").notNull(),
+  customerEmail: text("customer_email").notNull(),
+  assetId: integer("asset_id").references(() => customerAssets.id, { onDelete: "set null" }),
+  isExternalProduct: boolean("is_external_product").notNull().default(false),
+  productName: text("product_name").notNull(),
+  serviceCategory: text("service_category").notNull(),
+  serviceCategoryLabel: text("service_category_label").notNull(),
+  description: text("description").notNull(),
+  photoUrls: jsonb("photo_urls").$type<string[]>().notNull().default([]),
+  serviceLocation: text("service_location").notNull(),
+  preferredDate: text("preferred_date").notNull(),
+  preferredTimeWindow: text("preferred_time_window").default("09:00 - 12:00"),
+  quotedAmount: numeric("quoted_amount", { precision: 12, scale: 2 }).default("0.00"),
+  quoteStatus: text("quote_status").notNull().default("PENDING_QUOTE"),
+  status: text("status").notNull().default("BOOKED"),
+  assignedTechnicianId: integer("assigned_technician_id").references(() => technicians.id, { onDelete: "set null" }),
+  assignedTechnicianName: text("assigned_technician_name").default(""),
+  progressNotes: jsonb("progress_notes").$type<Array<Record<string, unknown>>>().notNull().default([]),
+  customerRating: integer("customer_rating"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const spareParts = pgTable("spare_parts", {
+  id: serial("id").primaryKey(),
+  partSku: text("part_sku").notNull().unique(),
+  name: text("name").notNull(),
+  category: text("category").notNull(),
+  compatibleModels: jsonb("compatible_models").$type<string[]>().notNull().default([]),
+  quantityInStock: integer("quantity_in_stock").notNull().default(0),
+  reorderLevel: integer("reorder_level").notNull().default(5),
+  replacementPrice: numeric("replacement_price", { precision: 12, scale: 2 }).notNull().default("0.00"),
+  installationFee: numeric("installation_fee", { precision: 12, scale: 2 }).notNull().default("0.00"),
+  installationAvailable: boolean("installation_available").notNull().default(true),
+  supplierName: text("supplier_name").notNull(),
+  supplierAvailability: text("supplier_availability").notNull().default("IN_STOCK"),
+  isActive: boolean("is_active").notNull().default(true),
+});
+
+export const customerComplaints = pgTable("customer_complaints", {
+  id: serial("id").primaryKey(),
+  complaintNumber: text("complaint_number").notNull().unique(),
+  customerUserId: integer("customer_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  customerName: text("customer_name").notNull(),
+  customerEmail: text("customer_email").notNull(),
+  relatedType: text("related_type").notNull().default("GENERAL"),
+  relatedRef: text("related_ref").default(""),
+  subject: text("subject").notNull(),
+  description: text("description").notNull(),
+  escalationLevel: text("escalation_level").notNull().default("L1_SUPPORT"),
+  status: text("status").notNull().default("OPEN"),
+  responseDeadline: timestamp("response_deadline", { withTimezone: true }).notNull(),
+  correctiveAction: text("corrective_action").default(""),
+  refundRecommended: boolean("refund_recommended").notNull().default(false),
+  refundAmount: numeric("refund_amount", { precision: 12, scale: 2 }).default("0.00"),
+  satisfactionScore: integer("satisfaction_score"),
+  satisfactionComment: text("satisfaction_comment").default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ============================================================================
+// STAGE I: CRM, COMMUNICATIONS & SALES AUTOMATION (PHASES 088-095)
+// ============================================================================
+
+export const crmFollowUpTasks = pgTable("crm_follow_up_tasks", {
+  id: serial("id").primaryKey(),
+  taskNumber: text("task_number").notNull().unique(),
+  customerUserId: integer("customer_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  customerEmail: text("customer_email").notNull(),
+  assignedStaffEmail: text("assigned_staff_email").notNull(),
+  title: text("title").notNull(),
+  channel: text("channel").notNull().default("CALL"),
+  dueAt: timestamp("due_at", { withTimezone: true }).notNull(),
+  priority: text("priority").notNull().default("MEDIUM"),
+  status: text("status").notNull().default("PENDING"),
+  notes: text("notes").default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const notificationTemplates = pgTable("notification_templates", {
+  id: serial("id").primaryKey(),
+  templateKey: text("template_key").notNull().unique(),
+  name: text("name").notNull(),
+  channel: text("channel").notNull().default("EMAIL"),
+  category: text("category").notNull().default("TRANSACTIONAL"),
+  subject: text("subject").notNull(),
+  bodyTemplate: text("body_template").notNull(),
+  whatsappApprovalStatus: text("whatsapp_approval_status").default("APPROVED"),
+  variables: jsonb("variables").$type<string[]>().notNull().default([]),
+  isActive: boolean("is_active").notNull().default(true),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const notificationPreferences = pgTable("notification_preferences", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
+  contactEmail: text("contact_email").notNull().unique(),
+  contactPhone: text("contact_phone").default(""),
+  emailTransactional: boolean("email_transactional").notNull().default(true),
+  emailMarketing: boolean("email_marketing").notNull().default(true),
+  whatsappTransactional: boolean("whatsapp_transactional").notNull().default(true),
+  whatsappMarketing: boolean("whatsapp_marketing").notNull().default(false),
+  smsTransactional: boolean("sms_transactional").notNull().default(true),
+  smsMarketing: boolean("sms_marketing").notNull().default(false),
+  unsubscribeToken: text("unsubscribe_token").notNull().unique(),
+  weeklyCapOverride: integer("weekly_cap_override"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const messageJobs = pgTable(
+  "message_jobs",
+  {
+    id: serial("id").primaryKey(),
+    jobKey: text("job_key").notNull().unique(),
+    recipientUserId: integer("recipient_user_id").references(() => users.id, { onDelete: "set null" }),
+    recipientContact: text("recipient_contact").notNull(),
+    channel: text("channel").notNull().default("EMAIL"),
+    templateKey: text("template_key").notNull(),
+    subject: text("subject").default(""),
+    renderedBody: text("rendered_body").notNull(),
+    status: text("status").notNull().default("QUEUED"),
+    retryCount: integer("retry_count").notNull().default(0),
+    maxRetries: integer("max_retries").notNull().default(3),
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull().defaultNow(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    failureReason: text("failure_reason").default(""),
+    providerName: text("provider_name").default("INNOVISTA_ORCHESTRATOR"),
+    providerMessageId: text("provider_message_id").default(""),
+    costEstimate: numeric("cost_estimate", { precision: 10, scale: 4 }).default("0.0000"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_message_jobs_status").on(table.status),
+    index("idx_message_jobs_channel").on(table.channel),
+  ]
+);
+
+export const deliveryEvents = pgTable("delivery_events", {
+  id: serial("id").primaryKey(),
+  jobKey: text("job_key").notNull(),
+  channel: text("channel").notNull(),
+  recipientContact: text("recipient_contact").notNull(),
+  eventType: text("event_type").notNull(),
+  details: text("details").default(""),
+  occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const suppressionLists = pgTable("suppression_lists", {
+  id: serial("id").primaryKey(),
+  contact: text("contact").notNull(),
+  channel: text("channel").notNull().default("EMAIL"),
+  reason: text("reason").notNull().default("UNSUBSCRIBED"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const marketingAutomations = pgTable("marketing_automations", {
+  id: serial("id").primaryKey(),
+  triggerType: text("trigger_type").notNull().unique(),
+  name: text("name").notNull(),
+  description: text("description").notNull(),
+  channel: text("channel").notNull().default("EMAIL"),
+  delayHours: integer("delay_hours").notNull().default(0),
+  requiresPromotionalConsent: boolean("requires_promotional_consent").notNull().default(true),
+  respectsFrequencyCap: boolean("respects_frequency_cap").notNull().default(true),
+  templateKey: text("template_key").notNull(),
+  isActive: boolean("is_active").notNull().default(true),
+  triggeredCount: integer("triggered_count").notNull().default(0),
+  convertedCount: integer("converted_count").notNull().default(0),
+  lastRunAt: timestamp("last_run_at", { withTimezone: true }),
+});
+
+export const productAlerts = pgTable("product_alerts", {
+  id: serial("id").primaryKey(),
+  customerUserId: integer("customer_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  customerEmail: text("customer_email").notNull(),
+  productId: text("product_id").notNull(),
+  productName: text("product_name").notNull(),
+  alertType: text("alert_type").notNull().default("PRICE_DROP"),
+  targetPrice: numeric("target_price", { precision: 12, scale: 2 }),
+  status: text("status").notNull().default("ACTIVE"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ============================================================================
 // EXPORTED TYPES
 // ============================================================================
 export type UserRow = typeof users.$inferSelect;
@@ -2167,4 +2547,201 @@ export type SupplierBankAccountRow = typeof supplierBankAccounts.$inferSelect;
 export type InventoryWriteOffRow = typeof inventoryWriteOffs.$inferSelect;
 export type WarrantyExceptionRow = typeof warrantyExceptions.$inferSelect;
 export type FinancialRecordCorrectionRow = typeof financialRecordCorrections.$inferSelect;
+export type CustomerAssetRow = typeof customerAssets.$inferSelect;
+export type WarrantyRuleRow = typeof warrantyRules.$inferSelect;
+export type WarrantyCertificateRow = typeof warrantyCertificates.$inferSelect;
+export type WarrantyClaimRow = typeof warrantyClaims.$inferSelect;
+export type MaintenancePlanRow = typeof maintenancePlans.$inferSelect;
+export type ServiceBookingRow = typeof serviceBookings.$inferSelect;
+export type TechnicianRow = typeof technicians.$inferSelect;
+export type SparePartRow = typeof spareParts.$inferSelect;
+export type CustomerComplaintRow = typeof customerComplaints.$inferSelect;
+export type NotificationTemplateRow = typeof notificationTemplates.$inferSelect;
+export type MessageJobRow = typeof messageJobs.$inferSelect;
+export type DeliveryEventRow = typeof deliveryEvents.$inferSelect;
+export type SuppressionListRow = typeof suppressionLists.$inferSelect;
+
+// ============================================================================
+// CORPORATE EXPANSION, VALIDATION, DEPLOYMENT & PILOT (PHASES 096-100)
+// ============================================================================
+
+export const corporateAccounts = pgTable("corporate_accounts", {
+  id: serial("id").primaryKey(),
+  accountCode: text("account_code").notNull().unique(),
+  companyName: text("company_name").notNull(),
+  sector: text("sector").notNull().default("CORPORATE"),
+  registrationNumber: text("registration_number").default(""),
+  taxId: text("tax_id").default(""),
+  primaryContactName: text("primary_contact_name").notNull(),
+  primaryContactEmail: text("primary_contact_email").notNull(),
+  primaryContactPhone: text("primary_contact_phone").default(""),
+  billingAddress: text("billing_address").default(""),
+  creditLimit: numeric("credit_limit", { precision: 12, scale: 2 }).notNull().default("15000.00"),
+  creditUsed: numeric("credit_used", { precision: 12, scale: 2 }).notNull().default("0.00"),
+  paymentTerms: text("payment_terms").notNull().default("NET30"),
+  tradeDiscountPercent: integer("trade_discount_percent").notNull().default(15),
+  status: text("status").notNull().default("PENDING_APPROVAL"),
+  accountManagerEmail: text("account_manager_email").default("b2b@innovistafabriconix.lk"),
+  notes: text("notes").default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const corporateMembers = pgTable("corporate_members", {
+  id: serial("id").primaryKey(),
+  corporateAccountId: integer("corporate_account_id")
+    .notNull()
+    .references(() => corporateAccounts.id, { onDelete: "cascade" }),
+  userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+  role: text("role").notNull().default("PROCUREMENT_OFFICER"),
+  approvalLimitAmount: numeric("approval_limit_amount", { precision: 12, scale: 2 }).notNull().default("5000.00"),
+  canIssuePo: boolean("can_issue_po").notNull().default(true),
+  isActive: boolean("is_active").notNull().default(true),
+  addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const corporatePurchaseOrders = pgTable("corporate_purchase_orders", {
+  id: serial("id").primaryKey(),
+  poNumber: text("po_number").notNull().unique(),
+  corporateAccountId: integer("corporate_account_id")
+    .notNull()
+    .references(() => corporateAccounts.id, { onDelete: "cascade" }),
+  companyName: text("company_name").notNull(),
+  clientPoReference: text("client_po_reference").notNull(),
+  submittedByUserId: integer("submitted_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  submittedByEmail: text("submitted_by_email").notNull(),
+  grossSubtotal: numeric("gross_subtotal", { precision: 12, scale: 2 }).notNull().default("0.00"),
+  tradeDiscountPercent: integer("trade_discount_percent").notNull().default(0),
+  tradeDiscountAmount: numeric("trade_discount_amount", { precision: 12, scale: 2 }).notNull().default("0.00"),
+  taxAmount: numeric("tax_amount", { precision: 12, scale: 2 }).notNull().default("0.00"),
+  netPayableAmount: numeric("net_payable_amount", { precision: 12, scale: 2 }).notNull().default("0.00"),
+  currency: text("currency").notNull().default("USD"),
+  status: text("status").notNull().default("PENDING_HIERARCHY_APPROVAL"),
+  approvalTierRequired: text("approval_tier_required").notNull().default("FINANCE_APPROVER_SIGN_OFF"),
+  approverEmail: text("approver_email"),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  rejectionReason: text("rejection_reason").default(""),
+  items: jsonb("items").$type<Array<Record<string, unknown>>>().notNull().default([]),
+  deliverySiteAddress: text("delivery_site_address").notNull(),
+  notes: text("notes").default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const corporateStatements = pgTable("corporate_statements", {
+  id: serial("id").primaryKey(),
+  statementNumber: text("statement_number").notNull().unique(),
+  corporateAccountId: integer("corporate_account_id")
+    .notNull()
+    .references(() => corporateAccounts.id, { onDelete: "cascade" }),
+  companyName: text("company_name").notNull(),
+  periodLabel: text("period_label").notNull(),
+  openingBalance: numeric("opening_balance", { precision: 12, scale: 2 }).notNull().default("0.00"),
+  chargesTotal: numeric("charges_total", { precision: 12, scale: 2 }).notNull().default("0.00"),
+  paymentsTotal: numeric("payments_total", { precision: 12, scale: 2 }).notNull().default("0.00"),
+  closingBalance: numeric("closing_balance", { precision: 12, scale: 2 }).notNull().default("0.00"),
+  overdueAmount: numeric("overdue_amount", { precision: 12, scale: 2 }).notNull().default("0.00"),
+  dueDate: text("due_date").notNull(),
+  status: text("status").notNull().default("OPEN"),
+  lineItems: jsonb("line_items").$type<Array<Record<string, unknown>>>().notNull().default([]),
+  generatedAt: timestamp("generated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const systemValidationRuns = pgTable("system_validation_runs", {
+  id: serial("id").primaryKey(),
+  runId: text("run_id").notNull().unique(),
+  triggeredBy: text("triggered_by").notNull(),
+  environment: text("environment").notNull().default("STAGING"),
+  overallStatus: text("overall_status").notNull(),
+  criticalCount: integer("critical_count").notNull().default(0),
+  passCount: integer("pass_count").notNull().default(0),
+  totalChecks: integer("total_checks").notNull().default(13),
+  checks: jsonb("checks").$type<Array<Record<string, unknown>>>().notNull().default([]),
+  executedAt: timestamp("executed_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const deploymentReleases = pgTable("deployment_releases", {
+  id: serial("id").primaryKey(),
+  releaseTag: text("release_tag").notNull().unique(),
+  environment: text("environment").notNull().default("STAGING"),
+  gitCommitRef: text("git_commit_ref").notNull(),
+  tlsEnforced: boolean("tls_enforced").notNull().default(true),
+  privateDbNetwork: boolean("private_db_network").notNull().default(true),
+  dbMigrationVersion: text("db_migration_version").notNull(),
+  approvalStatus: text("approval_status").notNull().default("PENDING_FOUR_EYES"),
+  requestedByEmail: text("requested_by_email").notNull(),
+  approvedByEmail: text("approved_by_email"),
+  deployedByEmail: text("deployed_by_email"),
+  backupSnapshotId: text("backup_snapshot_id").notNull(),
+  rollbackTargetTag: text("rollback_target_tag").notNull(),
+  healthStatus: text("health_status").notNull().default("HEALTHY"),
+  alertsConfigured: boolean("alerts_configured").notNull().default(true),
+  logRetentionDays: integer("log_retention_days").notNull().default(90),
+  notes: text("notes").default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  deployedAt: timestamp("deployed_at", { withTimezone: true }),
+});
+
+export const backgroundWorkerJobs = pgTable("background_worker_jobs", {
+  id: serial("id").primaryKey(),
+  jobKey: text("job_key").notNull().unique(),
+  name: text("name").notNull(),
+  scheduleCron: text("schedule_cron").notNull(),
+  lastRunAt: timestamp("last_run_at", { withTimezone: true }),
+  nextRunAt: timestamp("next_run_at", { withTimezone: true }).notNull().defaultNow(),
+  status: text("status").notNull().default("SUCCEEDED"),
+  lastProcessedCount: integer("last_processed_count").notNull().default(0),
+  lastDurationMs: integer("last_duration_ms").notNull().default(0),
+  description: text("description").default(""),
+});
+
+export const pilotCustomers = pgTable("pilot_customers", {
+  id: serial("id").primaryKey(),
+  cohortNumber: integer("cohort_number").notNull(),
+  customerName: text("customer_name").notNull(),
+  customerEmail: text("customer_email").notNull(),
+  segment: text("segment").notNull().default("RESIDENTIAL"),
+  orderNumber: text("order_number").notNull(),
+  orderType: text("order_type").notNull().default("CUSTOM_MADE"),
+  advancePaymentVerified: boolean("advance_payment_verified").notNull().default(false),
+  warrantyIssued: boolean("warranty_issued").notNull().default(false),
+  cancellationTested: boolean("cancellation_tested").notNull().default(false),
+  installationCompleted: boolean("installation_completed").notNull().default(false),
+  notificationDelivered: boolean("notification_delivered").notNull().default(false),
+  maintenanceRequested: boolean("maintenance_requested").notNull().default(false),
+  revenueAmount: numeric("revenue_amount", { precision: 12, scale: 2 }).notNull().default("0.00"),
+  actualCostAmount: numeric("actual_cost_amount", { precision: 12, scale: 2 }).notNull().default("0.00"),
+  contributionMarginPercent: numeric("contribution_margin_percent", { precision: 5, scale: 2 }).notNull().default("0.00"),
+  onTimeDelivery: boolean("on_time_delivery").notNull().default(true),
+  csatScore: numeric("csat_score", { precision: 3, scale: 2 }).notNull().default("5.00"),
+  status: text("status").notNull().default("IN_FLIGHT"),
+  reviewNotes: text("review_notes").default(""),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const improvementRegister = pgTable("improvement_register", {
+  id: serial("id").primaryKey(),
+  itemCode: text("item_code").notNull().unique(),
+  title: text("title").notNull(),
+  category: text("category").notNull().default("COMMERCE"),
+  releasePhase: text("release_phase").notNull().default("RELEASE_4"),
+  commercialImpact: text("commercial_impact").notNull().default("HIGH"),
+  complexityScore: integer("complexity_score").notNull().default(2),
+  priorityScore: integer("priority_score").notNull().default(80),
+  status: text("status").notNull().default("PROPOSED"),
+  ownerEmail: text("owner_email").notNull(),
+  measuredOutcome: text("measured_outcome").default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type CorporateAccountRow = typeof corporateAccounts.$inferSelect;
+export type CorporateMemberRow = typeof corporateMembers.$inferSelect;
+export type CorporatePurchaseOrderRow = typeof corporatePurchaseOrders.$inferSelect;
+export type CorporateStatementRow = typeof corporateStatements.$inferSelect;
+export type PilotCustomerRow = typeof pilotCustomers.$inferSelect;
+export type ImprovementRegisterRow = typeof improvementRegister.$inferSelect;
+export type DeploymentReleaseRow = typeof deploymentReleases.$inferSelect;
+
 

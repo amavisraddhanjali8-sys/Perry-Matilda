@@ -7,7 +7,38 @@ export type BusinessTier =
   | "HOTEL"
   | "WHOLESALER";
 
-export type TradeStatus = "NONE" | "PENDING_REVIEW" | "VERIFIED" | "REJECTED";
+export type TradeStatus = "NONE" | "PENDING_REVIEW" | "VERIFIED" | "APPROVED" | "REJECTED";
+
+export interface ProductCustomizationPayload {
+  finishId?: string;
+  finishName?: string;
+  finishPriceDelta?: number;
+  fabricId?: string;
+  fabricName?: string;
+  fabricPriceDelta?: number;
+  hardwareId?: string;
+  hardwareName?: string;
+  hardwarePriceDelta?: number;
+  dimensionOptionId?: string;
+  dimensionLabel?: string;
+  dimensionPriceDelta?: number;
+  customNotes?: string;
+  totalCustomizationDelta: number;
+}
+
+export interface CustomizationOptionGroupItem {
+  id: string;
+  name: string;
+  description: string;
+  priceDelta: number;
+  swatchHex?: string;
+}
+
+export interface CustomizationOptionGroup {
+  category: "WOOD_FINISH" | "FABRIC" | "HARDWARE" | "DIMENSIONS";
+  name: string;
+  options: CustomizationOptionGroupItem[];
+}
 
 export interface CustomizationOption {
   code: string;
@@ -355,6 +386,55 @@ export const DEFAULT_CUSTOMIZATION_OPTIONS: CustomizationOption[] = [
     description: "360-degree precision bearing pivot with magnetic return-to-center.",
     priceAdjustment: 50,
     leadTimeDaysAdjustment: 2,
+  },
+];
+
+export const DEFAULT_CUSTOMIZATION_OPTION_GROUPS: CustomizationOptionGroup[] = [
+  {
+    category: "WOOD_FINISH",
+    name: "Architectural Wood Finish",
+    options: DEFAULT_CUSTOMIZATION_OPTIONS.filter((o) => o.group === "wood_finish").map((o) => ({
+      id: o.code,
+      name: o.label,
+      description: o.description,
+      priceDelta: o.priceAdjustment,
+      swatchHex: o.swatchHex,
+    })),
+  },
+  {
+    category: "FABRIC",
+    name: "Fabric & Upholstery",
+    options: DEFAULT_CUSTOMIZATION_OPTIONS.filter((o) => o.group === "upholstery").map((o) => ({
+      id: o.code,
+      name: o.label,
+      description: o.description,
+      priceDelta: o.priceAdjustment,
+      swatchHex: o.swatchHex,
+    })),
+  },
+  {
+    category: "HARDWARE",
+    name: "Hardware & Trim",
+    options: DEFAULT_CUSTOMIZATION_OPTIONS.filter(
+      (o) => o.group === "hardware" || o.group === "metal_accent"
+    ).map((o) => ({
+      id: o.code,
+      name: o.label,
+      description: o.description,
+      priceDelta: o.priceAdjustment,
+      swatchHex: o.swatchHex,
+    })),
+  },
+  {
+    category: "DIMENSIONS",
+    name: "Dimensions & Scale",
+    options: DEFAULT_CUSTOMIZATION_OPTIONS.filter((o) => o.group === "dimensions").map((o) => ({
+      id: o.code,
+      name: o.label,
+      description: o.description,
+      priceDelta: o.priceAdjustment,
+      swatchHex: o.swatchHex,
+    })),
   },
 ];
 
@@ -855,6 +935,19 @@ export type PromotionType =
   | "CUSTOMER_SPECIFIC"
   | "CATEGORY_DISCOUNT";
 
+export interface Promotion {
+  id: string;
+  name: string;
+  description: string;
+  promotionType: string;
+  discountValue: number;
+  discountPercent?: number;
+  minOrderAmount?: number;
+  priority?: number;
+  isActive: boolean;
+  active?: boolean;
+}
+
 export interface PromotionRecord {
   id: string;
   title: string;
@@ -946,6 +1039,14 @@ export interface CouponUsageRecord {
   orderNumber: string;
   discountAmount: number;
   usedAt: string;
+}
+
+export interface Coupon {
+  id?: string;
+  code: string;
+  description: string;
+  discountType: "percentage" | "fixed" | "free_delivery";
+  discountValue: number;
 }
 
 export interface CouponRecord {
@@ -1618,6 +1719,7 @@ export interface MarketingCampaignRecord {
   };
   inquiriesCount: number;
   ordersCount: number;
+  conversions?: number;
   totalRevenue: number;
   budget: number;
   startDate: string;

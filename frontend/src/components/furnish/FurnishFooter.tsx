@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { NavLink } from "react-router-dom";
 import { FiArrowRight, FiCheck, FiMail, FiMapPin, FiPhone } from "react-icons/fi";
 
@@ -6,7 +6,7 @@ export default function FurnishFooter() {
   const [email, setEmail] = useState("");
   const [subscribed, setSubscribed] = useState(false);
 
-  const handleSubscribe = (e: React.FormEvent) => {
+  const handleSubscribe = (e: FormEvent) => {
     e.preventDefault();
     if (email.trim()) {
       setSubscribed(true);
@@ -23,9 +23,14 @@ export default function FurnishFooter() {
           <div className="lg:col-span-2 space-y-4">
             <NavLink
               to="/"
-              className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white no-underline inline-block"
+              aria-label="Perry Matilda Home"
+              className="inline-flex items-center bg-white rounded-xl px-3 py-2 shadow-sm no-underline"
             >
-              Furnish<span className="text-teal-400">.</span>
+              <img
+                src="/assets/aistudio/WhatsApp_Image_2026-12-06_at_8.31.16_PM_f1ee92f5.jpeg"
+                alt="Perry Matilda"
+                className="h-10 sm:h-11 w-auto object-contain"
+              />
             </NavLink>
             <p className="text-sm text-slate-400 leading-relaxed max-w-sm">
               Architectural luxury furnishings, bespoke modular sofas, and sculptural interior seating designed for contemporary spaces worldwide.

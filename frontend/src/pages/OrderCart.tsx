@@ -170,12 +170,44 @@ function OrderCart() {
     window.dispatchEvent(new Event("innovista-cart-updated"));
   };
 
-  // Fetch active promotions
   const fetchPromotions = useCallback(async () => {
     try {
       const res = await AxiosConfig.get("/api/v1/commerce/promotions?activeOnly=true");
-      if (res.data?.success && Array.isArray(res.data.promotions)) {
-        setActivePromotions(res.data.promotions);
+      const rawPromos = Array.isArray(res.data?.promotions)
+        ? res.data.promotions
+        : Array.isArray(res.data?.data)
+        ? res.data.data
+        : [];
+      if (rawPromos.length > 0) {
+        setActivePromotions(
+          rawPromos.map((p: Record<string, unknown>) => ({
+            id: String(p.id || ""),
+            name: String(p.name || p.title || "Seasonal Offer"),
+            description: String(p.description || ""),
+            promotionType: String(p.promotionType || p.promoType || "SEASONAL"),
+            discountValue: Number(p.discountValue ?? p.discountPercent ?? 0),
+            discountPercent: Number(p.discountPercent ?? p.discountValue ?? 0),
+            minOrderAmount:
+              p.minOrderAmount !== undefined
+                ? Number(p.minOrderAmount)
+                : p.minPurchaseAmount !== undefined
+                ? Number(p.minPurchaseAmount)
+                : undefined,
+            priority: p.priority !== undefined ? Number(p.priority) : 1,
+            isActive:
+              p.isActive !== undefined
+                ? Boolean(p.isActive)
+                : p.active !== undefined
+                ? Boolean(p.active)
+                : true,
+            active:
+              p.active !== undefined
+                ? Boolean(p.active)
+                : p.isActive !== undefined
+                ? Boolean(p.isActive)
+                : true,
+          }))
+        );
       }
     } catch {
       // Fallback
@@ -645,7 +677,7 @@ function OrderCart() {
             </div>
             <div className="flex items-center gap-2">
               <Tag color="blue" className="font-mono font-bold text-[11px] m-0">
-                PROMO PRIORITY {activePromotions[0].priority}
+                PROMO PRIORITY {activePromotions[0].priority ?? 1}
               </Tag>
             </div>
           </div>

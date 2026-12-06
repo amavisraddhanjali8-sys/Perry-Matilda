@@ -39,9 +39,10 @@ import {
   FileTextOutlined,
   CalendarOutlined,
 } from "@ant-design/icons";
-import logo from "../assets/Images/logo/CompanyLogo.png";
-import titleMark from "../assets/Images/logo/titleImage.png";
 import styles from "../cssModules/Navbar.module.css";
+
+const PERRY_MATILDA_LOGO =
+  "/assets/aistudio/WhatsApp_Image_2026-12-06_at_8.31.16_PM_f1ee92f5.jpeg";
 import { useAuth } from "../Context/AuthContext";
 import { buildSignupRedirectUrl } from "../utils/authHelpers";
 import { detectHorizontalSwipe } from "../utils/touchGestureHelpers";
@@ -399,8 +400,8 @@ export default function Navbar() {
         }`}
       >
         <nav className={styles.navbar} aria-label="Primary navigation">
-          <NavLink to="/" className={styles.logoContainer} aria-label="Innovista Home">
-            <img src={logo} alt="Innovista Fabriconix Logo" />
+          <NavLink to="/" className={styles.logoContainer} aria-label="Perry Matilda Home">
+            <img src={PERRY_MATILDA_LOGO} alt="Perry Matilda Logo" className="h-10 w-auto object-contain rounded" />
           </NavLink>
 
           {/* Enhanced Desktop & Tablet Menu Bar with Shared-Layout Spring Motion */}
@@ -703,9 +704,9 @@ export default function Navbar() {
               <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-200/80 bg-white/95 backdrop-blur-md shrink-0">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <img
-                    src={logo}
-                    alt="Innovista Logo"
-                    className="h-8 w-auto shrink-0"
+                    src={PERRY_MATILDA_LOGO}
+                    alt="Perry Matilda Logo"
+                    className="h-9 w-auto object-contain rounded shrink-0"
                   />
                 </div>
                 <motion.button
@@ -1023,9 +1024,9 @@ export default function Navbar() {
           className="w-[46px] h-[46px] rounded-full bg-white shrink-0 flex items-center justify-center p-1.5 shadow-[0_3px_10px_rgba(0,0,0,0.22)] cursor-pointer border-0"
         >
           <img
-            src={titleMark}
-            alt="Innovista"
-            className="w-7 h-7 object-contain"
+            src={PERRY_MATILDA_LOGO}
+            alt="Perry Matilda"
+            className="w-8 h-8 object-contain rounded-full"
           />
         </motion.button>
 

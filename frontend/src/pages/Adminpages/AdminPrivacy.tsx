@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { App as AntdApp } from "antd";
 import { FiRefreshCw } from "react-icons/fi";
 import AdminPortalShell from "../../components/AdminPortalShell";
+import { authFetch } from "../../utils/adminPortalHelpers";
 import { Badge, Button, Card, DataTable, Modal } from "../../components/designSystem";
 import type { PrivacyRequestRecord } from "../../../../shared/enterpriseFoundationHelpers";
 
@@ -19,7 +20,7 @@ export default function AdminPrivacy() {
   const fetchPrivacyData = useCallback(async () => {
     try {
       setLoading(true);
-      const reqRes = await fetch("/api/v1/privacy/requests");
+      const reqRes = await authFetch("/api/v1/privacy/requests");
       if (reqRes.ok) {
         const d = await reqRes.json();
         setRequests(d.data || []);
@@ -39,7 +40,7 @@ export default function AdminPrivacy() {
     if (!selectedReq) return;
     try {
       setSavingStatus(true);
-      const res = await fetch(`/api/v1/privacy/requests/${selectedReq.id}`, {
+      const res = await authFetch(`/api/v1/privacy/requests/${selectedReq.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

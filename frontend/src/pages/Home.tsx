@@ -1,4 +1,3 @@
-import React from "react";
 import PageMetadata from "../components/PageMetadata";
 import FurnishHero from "../components/furnish/FurnishHero";
 import FurnishFeatures from "../components/furnish/FurnishFeatures";

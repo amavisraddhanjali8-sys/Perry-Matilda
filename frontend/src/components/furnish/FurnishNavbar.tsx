@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import {
   FiSearch,
@@ -43,15 +43,17 @@ export default function FurnishNavbar() {
     <>
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-100 transition-all">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-6">
-          {/* Brand Wordmark (Furnish. with bold font and stylish dot) */}
+          {/* Brand Logo */}
           <NavLink
             to="/"
-            className="flex items-center gap-1 text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 no-underline shrink-0 select-none group"
+            aria-label="Perry Matilda Home"
+            className="flex items-center gap-2 no-underline shrink-0 select-none group"
           >
-            <span className="flex items-center">
-              <span className="w-2.5 h-6 bg-[#0e4b5d] rounded-l-md mr-1 transform group-hover:scale-y-110 transition-transform"></span>
-              Furnish<span className="text-[#0e4b5d]">.</span>
-            </span>
+            <img
+              src="/assets/aistudio/WhatsApp_Image_2026-12-06_at_8.31.16_PM_f1ee92f5.jpeg"
+              alt="Perry Matilda"
+              className="h-11 sm:h-12 w-auto object-contain rounded-md"
+            />
           </NavLink>
 
           {/* Desktop Navigation Links */}

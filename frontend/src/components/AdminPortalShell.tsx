@@ -25,8 +25,10 @@ import {
 } from "react-icons/fi";
 import AxiosConfig from "../Context/AxiosConfig";
 import { useAuth } from "../Context/AuthContext";
-import companyLogo from "../assets/Images/logo/CompanyLogo.png";
 import Notification from "../pages/Adminpages/Notification";
+
+const PERRY_MATILDA_LOGO =
+  "/assets/aistudio/WhatsApp_Image_2026-12-06_at_8.31.16_PM_f1ee92f5.jpeg";
 import PasswordReset from "./PasswordReset";
 import {
   ADMIN_NAV_ITEMS,
@@ -117,6 +119,10 @@ const NAV_ICONS: Record<string, React.ReactNode> = {
   vault: <FiArchive className="text-[13px]" />,
   privacy: <FiLock className="text-[13px]" />,
   inspection: <FiCpu className="text-[13px]" />,
+  commerce: <FiShoppingBag className="text-[13px]" />,
+  finance: <FiBriefcase className="text-[13px]" />,
+  lifecycle: <FiArchive className="text-[13px]" />,
+  "crm-comms": <FiMessageSquare className="text-[13px]" />,
   security: <FiShield className="text-[13px]" />,
 };
 
@@ -277,9 +283,9 @@ export default function AdminPortalShell({
                   className="flex items-center no-underline shrink-0"
                 >
                   <img
-                    src={companyLogo}
-                    alt="Innovista"
-                    className="h-8 sm:h-9 w-auto object-contain block"
+                    src={PERRY_MATILDA_LOGO}
+                    alt="Perry Matilda"
+                    className="h-9 sm:h-10 w-auto object-contain rounded block"
                   />
                 </Link>
               </div>
@@ -332,7 +338,7 @@ export default function AdminPortalShell({
             <div className="hidden lg:block border-t border-slate-200/80 bg-slate-50/85">
               <nav
                 aria-label="Admin Navigation"
-                className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-6 xl:px-8 h-11 flex items-center justify-between gap-0.5 xl:gap-1"
+                className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-6 xl:px-8 h-11 flex items-center justify-between gap-0.5 xl:gap-1 overflow-x-auto no-scrollbar"
               >
                 {ADMIN_NAV_ITEMS.map((item) => {
                   const isActive = activeNavKey === item.key;
@@ -442,9 +448,9 @@ export default function AdminPortalShell({
           <Drawer
             title={
               <img
-                src={companyLogo}
-                alt="Innovista"
-                className="h-7 w-auto object-contain block"
+                src={PERRY_MATILDA_LOGO}
+                alt="Perry Matilda"
+                className="h-8 w-auto object-contain rounded block"
               />
             }
             placement="left"

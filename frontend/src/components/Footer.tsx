@@ -9,8 +9,10 @@ import {
   FiMapPin,
 } from "react-icons/fi";
 import { useSiteSettings } from "../Context/SiteSettingsContext";
-import companyLogo from "../assets/Images/logo/CompanyLogo.png";
 import AnimatedSocialIcons from "./AnimatedSocialIcons";
+
+const PERRY_MATILDA_LOGO =
+  "/assets/aistudio/WhatsApp_Image_2026-12-06_at_8.31.16_PM_f1ee92f5.jpeg";
 import FooterBuildingConstructionBg from "./FooterBuildingConstructionBg";
 import InteractiveContactSection from "./InteractiveContactSection";
 import RequestQuoteButton from "./RequestQuoteButton";
@@ -205,9 +207,9 @@ function Footer() {
                 className="flex flex-wrap items-center justify-center gap-2 sm:gap-4 select-none text-center max-w-full"
               >
                 <img
-                  src={companyLogo}
-                  alt="Innovista Logo"
-                  className="h-8 sm:h-14 lg:h-20 w-auto object-contain shrink-0"
+                  src={PERRY_MATILDA_LOGO}
+                  alt="Perry Matilda Logo"
+                  className="h-12 sm:h-16 lg:h-24 w-auto object-contain rounded-xl bg-white p-1.5 shadow-xs shrink-0"
                 />
                 <span
                   style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}

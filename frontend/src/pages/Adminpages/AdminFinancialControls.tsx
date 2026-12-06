@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { App as AntdApp } from "antd";
 import {
   FiFileText,
@@ -10,8 +10,10 @@ import {
   FiAlertTriangle,
   FiArchive,
   FiActivity,
+  FiShield,
 } from "react-icons/fi";
 import AdminPortalShell from "../../components/AdminPortalShell";
+import { authFetch } from "../../utils/adminPortalHelpers";
 import { Badge, Button, Card, DataTable, Modal } from "../../components/designSystem";
 import {
   formatCurrencyUsd,
@@ -70,12 +72,12 @@ export default function AdminFinancialControls() {
     try {
       setLoading(true);
       const [ordRes, btRes, invRes, refRes, ledRes, recRes] = await Promise.all([
-        fetch("/api/v1/commerce/orders"),
-        fetch("/api/v1/commerce/bank-transfers"),
-        fetch("/api/v1/commerce/invoices"),
-        fetch("/api/v1/commerce/refunds"),
-        fetch("/api/v1/commerce/finance/ledger"),
-        fetch("/api/v1/commerce/finance/reconciliation"),
+        authFetch("/api/v1/commerce/orders"),
+        authFetch("/api/v1/commerce/bank-transfers"),
+        authFetch("/api/v1/commerce/invoices"),
+        authFetch("/api/v1/commerce/refunds"),
+        authFetch("/api/v1/commerce/finance/ledger"),
+        authFetch("/api/v1/commerce/finance/reconciliation"),
       ]);
 
       if (ordRes.ok) setOrders((await ordRes.json()).data || []);
@@ -100,7 +102,7 @@ export default function AdminFinancialControls() {
       setSimulatingCallback(true);
       const eventId = `evt_sim_${Date.now()}`;
       const txnRef = `TXN-${simProvider}-${Date.now().toString(36).toUpperCase()}`;
-      const res = await fetch("/api/v1/commerce/payments/callback", {
+      const res = await authFetch("/api/v1/commerce/payments/callback", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -134,7 +136,7 @@ export default function AdminFinancialControls() {
     if (!selectedTransfer) return;
     try {
       setReviewingTransfer(true);
-      const res = await fetch(`/api/v1/commerce/bank-transfers/${selectedTransfer.id}/review`, {
+      const res = await authFetch(`/api/v1/commerce/bank-transfers/${selectedTransfer.id}/review`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -165,7 +167,7 @@ export default function AdminFinancialControls() {
     }
     try {
       setGeneratingInvoice(true);
-      const res = await fetch("/api/v1/commerce/invoices/generate", {
+      const res = await authFetch("/api/v1/commerce/invoices/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -194,7 +196,7 @@ export default function AdminFinancialControls() {
     if (!selectedRefund) return;
     try {
       setReviewingRefund(true);
-      const res = await fetch(`/api/v1/commerce/refunds/${selectedRefund.id}/review`, {
+      const res = await authFetch(`/api/v1/commerce/refunds/${selectedRefund.id}/review`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

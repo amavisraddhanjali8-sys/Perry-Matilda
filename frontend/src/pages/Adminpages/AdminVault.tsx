@@ -7,6 +7,7 @@ import {
   FiRefreshCw,
 } from "react-icons/fi";
 import AdminPortalShell from "../../components/AdminPortalShell";
+import { authFetch } from "../../utils/adminPortalHelpers";
 import { Badge, Button, Card, DataTable, Modal } from "../../components/designSystem";
 import type {
   VaultDocument,
@@ -34,7 +35,7 @@ export default function AdminVault() {
   const fetchVaultDocs = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await fetch("/api/v1/documents");
+      const res = await authFetch("/api/v1/documents");
       if (res.ok) {
         const d = await res.json();
         setDocuments(d.data || []);
@@ -63,7 +64,7 @@ export default function AdminVault() {
         .map((t) => t.trim())
         .filter(Boolean);
 
-      const res = await fetch("/api/v1/documents", {
+      const res = await authFetch("/api/v1/documents", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -99,7 +100,7 @@ export default function AdminVault() {
 
   const handleDelete = async (id: number) => {
     try {
-      const res = await fetch(`/api/v1/documents/${id}`, { method: "DELETE" });
+      const res = await authFetch(`/api/v1/documents/${id}`, { method: "DELETE" });
       if (res.ok) {
         message.success("Document removed from vault");
         setDocuments((prev) => prev.filter((d) => d.id !== id));

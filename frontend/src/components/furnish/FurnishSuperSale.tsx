@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { FiSmartphone, FiShoppingBag, FiCheck } from "react-icons/fi";
 import { useFurniture } from "../../Context/useFurniture";
 
