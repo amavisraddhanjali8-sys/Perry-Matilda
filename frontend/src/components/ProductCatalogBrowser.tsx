@@ -168,7 +168,7 @@ export default function ProductCatalogBrowser({
                 filter.colorFamily !== "all" ||
                 filter.sizeFilter !== "all" ||
                 filter.maxPrice !== null
-                  ? "bg-gradient-to-r from-[#22577A] via-[#3393B8] to-[#5CB6D2] text-white border-transparent shadow-xs"
+                  ? "bg-[#0e4b5d] text-white border-[#0e4b5d] shadow-xs"
                   : "bg-white text-slate-700 border-slate-200 hover:border-[#3393B8]"
               }`}
             >
@@ -197,7 +197,7 @@ export default function ProductCatalogBrowser({
               onClick={() => handleCategoryChange("all")}
               className={`snap-start min-h-[40px] sm:min-h-0 px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 border tabular-nums ${
                 filter.categorySlug === "all"
-                  ? "bg-gradient-to-r from-[#22577A] via-[#3393B8] to-[#5CB6D2] text-white border-transparent shadow-xs"
+                  ? "bg-[#0e4b5d] text-white border-[#0e4b5d] shadow-xs"
                   : "bg-slate-50 text-slate-700 border-slate-200/80 hover:bg-white hover:border-[#3393B8]"
               }`}
             >
@@ -214,7 +214,7 @@ export default function ProductCatalogBrowser({
                   onClick={() => handleCategoryChange(cat.slug)}
                   className={`snap-start min-h-[40px] sm:min-h-0 px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 border tabular-nums ${
                     isSelected
-                      ? "bg-gradient-to-r from-[#22577A] via-[#3393B8] to-[#5CB6D2] text-white border-transparent shadow-xs"
+                      ? "bg-[#0e4b5d] text-white border-[#0e4b5d] shadow-xs"
                       : "bg-slate-50 text-slate-700 border-slate-200/80 hover:bg-white hover:border-[#3393B8]"
                   }`}
                 >

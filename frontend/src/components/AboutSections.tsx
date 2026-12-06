@@ -42,7 +42,7 @@ function ImageWithFallback({
     return (
       <div
         aria-label={alt}
-        className={`flex items-center justify-center bg-gradient-to-br from-[#22577A] to-[#3393B8] text-white font-semibold tracking-tight select-none ${className}`}
+        className={`flex items-center justify-center bg-gradient-to-br from-[#0e4b5d] to-[#082a35] text-white font-semibold tracking-tight select-none ${className}`}
       >
         <span>{fallbackText.slice(0, 2).toUpperCase()}</span>
       </div>
@@ -73,7 +73,7 @@ export function DirectorMessageSection({
       <section
         id="directors-message"
         aria-label="Director's Message"
-        className="w-full bg-slate-50/75 border-y border-slate-100 py-8 sm:py-11"
+        className="w-full bg-[#f6f7f9] border-y border-slate-100 py-10 sm:py-14"
       >
         <div className="w-full max-w-[1640px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10">
           <AboutTaglineHeading
@@ -89,11 +89,11 @@ export function DirectorMessageSection({
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: "some" }}
             transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-            className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-10 items-stretch rounded-[24px] bg-white border border-slate-200/80 p-5 sm:p-8 shadow-[0_18px_50px_-24px_rgba(15,23,42,0.12)]"
+            className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-10 items-stretch rounded-3xl bg-white border border-slate-100 p-5 sm:p-8 shadow-[0_8px_30px_-8px_rgba(14,75,93,0.1)]"
           >
             {/* Editorial Portrait */}
             <div className="lg:col-span-5">
-              <div className="w-full h-full min-h-[280px] max-h-[400px] rounded-2xl overflow-hidden bg-slate-100">
+              <div className="w-full h-full min-h-[280px] max-h-[400px] rounded-2xl overflow-hidden bg-[#f6f7f9]">
                 <ImageWithFallback
                   src={data.image}
                   alt={data.directorName}
@@ -108,27 +108,27 @@ export function DirectorMessageSection({
               <div>
                 <p
                   style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", textWrap: "balance" }}
-                  className="text-[20px] sm:text-[24px] lg:text-[26px] font-medium text-[#14171A] leading-[1.32] tracking-tight"
+                  className="text-[20px] sm:text-[24px] lg:text-[26px] font-bold text-slate-900 leading-[1.32] tracking-tight"
                 >
                   &ldquo;{data.quote}&rdquo;
                 </p>
 
-                <p className="mt-4 text-[14.5px] sm:text-[15.5px] leading-[1.7] text-[#475569]">
+                <p className="mt-4 text-[14.5px] sm:text-[15.5px] leading-[1.7] text-slate-600">
                   {data.message}
                 </p>
               </div>
 
               <div className="mt-6 pt-5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <div className="text-base font-bold text-[#14171A]">
+                  <div className="text-base font-bold text-slate-900">
                     {data.directorName}
                   </div>
-                  <div className="text-xs text-[#64748B] mt-0.5">
+                  <div className="text-xs text-slate-500 mt-0.5">
                     {data.directorTitle}
                   </div>
                 </div>
 
-                <div className="text-xs font-medium text-[#22577A] tracking-wide">
+                <div className="text-xs font-bold uppercase tracking-wider text-teal-800">
                   ISO 9001 Fabrication Standards
                 </div>
               </div>
@@ -176,11 +176,11 @@ function TeamCollageTile({
       whileHover={{ y: -4, scale: 1.012 }}
       onMouseEnter={() => onHover(member.id)}
       onMouseLeave={() => onHover(null)}
-      className={`group relative overflow-hidden rounded-[22px] bg-slate-900 transition-all duration-300 ${
+      className={`group relative overflow-hidden rounded-3xl bg-slate-900 transition-all duration-300 ${
         isDimmed ? "opacity-80" : "opacity-100"
       } ${
         isHovered || activeHighlight
-          ? "ring-2 ring-[#3393B8]/80 shadow-[0_22px_45px_-18px_rgba(34,87,122,0.38)]"
+          ? "ring-2 ring-[#0e4b5d] shadow-[0_22px_45px_-18px_rgba(14,75,93,0.42)]"
           : "ring-1 ring-slate-200/80 shadow-[0_14px_34px_-20px_rgba(15,23,42,0.2)]"
       } ${className}`}
     >
@@ -191,10 +191,10 @@ function TeamCollageTile({
         className="w-full h-full object-cover object-[50%_18%] block transition-transform duration-700 ease-out group-hover:scale-[1.06]"
       />
 
-      {/* Subtle Bottom Scrim + Name & Role Only (Zero Descriptions) */}
+      {/* Subtle Bottom Scrim + Name & Role Only */}
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/20 to-transparent pointer-events-none"
+        className="absolute inset-0 bg-gradient-to-t from-[#082a35]/90 via-slate-950/20 to-transparent pointer-events-none"
       />
 
       {/* Animated Accent Bar */}
@@ -204,12 +204,12 @@ function TeamCollageTile({
         animate={{ scaleX: isHovered || activeHighlight ? 1 : 0.35, opacity: isHovered || activeHighlight ? 1 : 0.6 }}
         transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
         style={{ transformOrigin: "left" }}
-        className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-[#E60000] via-[#3393B8] to-[#5CB6D2]"
+        className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-[#0e4b5d] via-[#1f7b94] to-[#c85a32]"
       />
 
       <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5 flex items-end justify-between gap-2">
         <div>
-          <span className="block text-[11px] font-semibold tracking-wider uppercase text-sky-300">
+          <span className="block text-[11px] font-semibold tracking-wider uppercase text-teal-200">
             {member.role}
           </span>
           <h3
@@ -442,9 +442,9 @@ export function OurJourneySection({
                 >
                   <defs>
                     <linearGradient id="roadmapActiveGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                      <stop offset="0%" stopColor="#3393B8" />
-                      <stop offset="65%" stopColor="#22577A" />
-                      <stop offset="100%" stopColor="#E60000" />
+                      <stop offset="0%" stopColor="#1f7b94" />
+                      <stop offset="65%" stopColor="#0e4b5d" />
+                      <stop offset="100%" stopColor="#c85a32" />
                     </linearGradient>
                   </defs>
 
@@ -460,7 +460,7 @@ export function OurJourneySection({
                   {/* Asphalt Inner Track */}
                   <path
                     d={fullRoadPath}
-                    stroke="#1E293B"
+                    stroke="#082a35"
                     strokeWidth="12"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -493,7 +493,7 @@ export function OurJourneySection({
                     cx={activePoint.x}
                     cy={activePoint.y}
                     r={18}
-                    fill="rgba(51, 147, 184, 0.16)"
+                    fill="rgba(14, 75, 93, 0.16)"
                     className="roadmap-beacon-pulse"
                     style={{ transformOrigin: `${activePoint.x}px ${activePoint.y}px` }}
                   />
@@ -523,10 +523,10 @@ export function OurJourneySection({
                       <span
                         className={`relative z-10 flex items-center justify-center w-8 h-8 rounded-full border-2 font-bold text-xs tabular-nums transition-all duration-300 ${
                           isActive
-                            ? "bg-[#E60000] text-white border-white scale-115 shadow-md"
+                            ? "bg-[#c85a32] text-white border-white scale-115 shadow-md"
                             : isPassed
-                            ? "bg-[#22577A] text-white border-white"
-                            : "bg-white text-[#1E293B] border-slate-400 group-hover:border-[#3393B8]"
+                            ? "bg-[#0e4b5d] text-white border-white"
+                            : "bg-white text-slate-800 border-slate-400 group-hover:border-[#0e4b5d]"
                         }`}
                       >
                         {idx + 1}
@@ -540,14 +540,14 @@ export function OurJourneySection({
                       >
                         <span
                           className={`inline-block text-xs font-bold tabular-nums ${
-                            isActive ? "text-[#E60000]" : "text-[#22577A]"
+                            isActive ? "text-[#c85a32]" : "text-[#0e4b5d]"
                           }`}
                         >
                           {item.year}
                         </span>
                         <span
                           className={`block text-[11px] leading-snug font-semibold line-clamp-2 ${
-                            isActive ? "text-[#14171A]" : "text-slate-600"
+                            isActive ? "text-slate-900" : "text-slate-600"
                           }`}
                         >
                           {item.title}
@@ -577,25 +577,25 @@ export function OurJourneySection({
                     aria-pressed={isActive}
                     className={`relative w-full text-left rounded-xl px-4 py-3 border transition-all cursor-pointer ${
                       isActive
-                        ? "bg-white border-[#3393B8] shadow-xs"
+                        ? "bg-white border-[#0e4b5d] shadow-xs"
                         : "bg-white/75 border-slate-200/80"
                     }`}
                   >
                     <span
                       aria-hidden="true"
                       className={`absolute -left-[22px] top-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full border-2 border-white ${
-                        isActive ? "bg-[#E60000] scale-115" : "bg-[#22577A]"
+                        isActive ? "bg-[#c85a32] scale-115" : "bg-[#0e4b5d]"
                       }`}
                     />
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#E60000] tabular-nums">
+                      <span className="text-xs font-bold text-[#c85a32] tabular-nums">
                         {item.year}
                       </span>
                       <span className="text-[11px] font-semibold text-slate-400">
                         0{idx + 1}
                       </span>
                     </div>
-                    <div className="text-sm font-semibold text-[#14171A] mt-0.5">
+                    <div className="text-sm font-semibold text-slate-900 mt-0.5">
                       {item.title}
                     </div>
                   </button>
@@ -606,7 +606,7 @@ export function OurJourneySection({
 
           {/* Auto-Running Active Station Showcase Card */}
           {activeMilestone && (
-            <div className="relative rounded-2xl bg-white border border-slate-200/80 overflow-hidden shadow-[0_14px_38px_-22px_rgba(34,87,122,0.18)]">
+            <div className="relative rounded-3xl bg-white border border-slate-100 overflow-hidden shadow-[0_8px_30px_-8px_rgba(14,75,93,0.1)]">
               <div className="px-5 py-5 sm:px-8 sm:py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
                 <div className="flex-1 min-w-0">
                   <AnimatePresence mode="wait">
@@ -618,20 +618,20 @@ export function OurJourneySection({
                       transition={{ duration: 0.34, ease: [0.16, 1, 0.3, 1] }}
                     >
                       <div className="flex items-center gap-2.5 text-xs font-bold uppercase tracking-wider">
-                        <span className="text-[#E60000] tabular-nums">
+                        <span className="text-[#c85a32] tabular-nums">
                           Stop 0{safeIdx + 1} / 0{milestones.length}
                         </span>
                         <span aria-hidden="true" className="text-slate-300">
                           |
                         </span>
-                        <span className="text-[#22577A] tabular-nums">
+                        <span className="text-[#0e4b5d] tabular-nums">
                           {activeMilestone.year}
                         </span>
                       </div>
-                      <h3 className="mt-1 text-lg sm:text-xl font-semibold text-[#14171A] tracking-tight">
+                      <h3 className="mt-1 text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
                         {activeMilestone.title}
                       </h3>
-                      <p className="mt-1.5 text-sm leading-relaxed text-[#5F6672] max-w-2xl">
+                      <p className="mt-1.5 text-sm leading-relaxed text-slate-600 max-w-2xl">
                         {activeMilestone.summary}
                       </p>
                     </motion.div>
@@ -646,7 +646,7 @@ export function OurJourneySection({
                       onClick={() =>
                         setActiveIdx((prev) => getPrevSlideIndex(prev, milestones.length))
                       }
-                      className="w-9 h-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center cursor-pointer transition-colors"
+                      className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:border-[#0e4b5d] flex items-center justify-center cursor-pointer transition-colors"
                     >
                       <LeftOutlined className="text-xs" />
                     </button>
@@ -656,7 +656,7 @@ export function OurJourneySection({
                       onClick={() =>
                         setActiveIdx((prev) => getNextSlideIndex(prev, milestones.length))
                       }
-                      className="w-9 h-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center cursor-pointer transition-colors"
+                      className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:border-[#0e4b5d] flex items-center justify-center cursor-pointer transition-colors"
                     >
                       <RightOutlined className="text-xs" />
                     </button>
@@ -673,7 +673,7 @@ export function OurJourneySection({
                     animate={{ scaleX: 1 }}
                     transition={{ duration: speedMs / 1000, ease: "linear" }}
                     style={{ transformOrigin: "left" }}
-                    className="h-full w-full bg-gradient-to-r from-[#3393B8] via-[#22577A] to-[#E60000]"
+                    className="h-full w-full bg-gradient-to-r from-[#1f7b94] via-[#0e4b5d] to-[#c85a32]"
                   />
                 </div>
               )}
@@ -894,9 +894,11 @@ const feedbackSlideVariants = {
 export function ClientFeedbackSection({
   feedbacks,
   feedbackSpeedMs = DEFAULT_FEEDBACK_SPEED_MS,
+  onOpenReviewModal,
 }: {
   feedbacks: ClientFeedbackItem[];
   feedbackSpeedMs?: number;
+  onOpenReviewModal?: () => void;
 }) {
   const speedMs = clampSlideshowSpeedMs(feedbackSpeedMs, DEFAULT_FEEDBACK_SPEED_MS);
   const [[activeIndex, direction], setSlideState] = useState<[number, number]>([0, 1]);
@@ -947,34 +949,35 @@ export function ClientFeedbackSection({
         onMouseLeave={() => setIsPaused(false)}
         onFocusCapture={() => setIsPaused(true)}
         onBlurCapture={() => setIsPaused(false)}
-        className="w-full bg-white py-8 sm:py-11"
+        className="w-full bg-white py-10 sm:py-14"
       >
         <div className="w-full max-w-[1640px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10">
-          <AboutTaglineHeading
-            kicker="Verified Outcomes"
-            heading="Client Feedbacks"
-            tagline="Direct reflections from property developers, corporate workplace leads, and project architects."
-            editTab="feedbacks"
-            editLabel="Manage Feedbacks"
-          />
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+            <div className="flex-1">
+              <AboutTaglineHeading
+                kicker="Verified Outcomes"
+                heading="Client Feedbacks"
+                tagline="Direct reflections from property developers, corporate workplace leads, and project architects."
+                editTab="feedbacks"
+                editLabel="Manage Feedbacks"
+                align="left"
+                compact
+              />
+            </div>
+            {onOpenReviewModal && (
+              <button
+                type="button"
+                onClick={onOpenReviewModal}
+                className="self-start sm:self-end px-5 py-2.5 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs font-semibold cursor-pointer border-0 shadow-sm transition-colors whitespace-nowrap shrink-0"
+              >
+                Share Your Review
+              </button>
+            )}
+          </div>
 
-          {/* Interactive 3D Depth Stack Spotlight Card */}
+          {/* Interactive Dark-Teal Home Feature Card */}
           {featured && (
             <div className="relative mb-6 pb-3">
-              {/* Layered 3D Stack Depth Backdrop Cards */}
-              {feedbacks.length > 2 && (
-                <div
-                  aria-hidden="true"
-                  className="hidden sm:block absolute inset-x-8 top-4 bottom-0 rounded-[24px] border border-slate-200/70 bg-slate-50/80 scale-[0.95] pointer-events-none"
-                />
-              )}
-              {feedbacks.length > 1 && (
-                <div
-                  aria-hidden="true"
-                  className="hidden sm:block absolute inset-x-4 top-2 bottom-1.5 rounded-[24px] border border-slate-200/80 bg-white/95 scale-[0.975] shadow-xs pointer-events-none"
-                />
-              )}
-
               <AnimatePresence mode="popLayout" initial={false} custom={direction}>
                 <motion.div
                   key={featured.id}
@@ -984,10 +987,10 @@ export function ClientFeedbackSection({
                   animate="center"
                   exit="exit"
                   transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
-                  className="relative z-10 w-full rounded-[24px] border border-slate-200/85 bg-gradient-to-br from-[#F8FAFC] to-white overflow-hidden shadow-[0_20px_50px_-24px_rgba(15,23,42,0.16)]"
+                  className="relative z-10 w-full rounded-3xl bg-gradient-to-br from-[#0c3c4b] to-[#082a35] text-white overflow-hidden shadow-xl"
                 >
-                  <div className="p-5 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-center">
-                    <div className="lg:col-span-4 aspect-[4/3] rounded-2xl overflow-hidden bg-slate-100">
+                  <div className="p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-center">
+                    <div className="lg:col-span-4 aspect-[4/3] rounded-2xl overflow-hidden bg-slate-900/50">
                       <ImageWithFallback
                         src={featured.image}
                         alt={featured.project}
@@ -999,7 +1002,7 @@ export function ClientFeedbackSection({
                     <div className="lg:col-span-8">
                       <div className="flex items-center justify-between gap-4 flex-wrap">
                         <div
-                          className="flex items-center gap-1 text-amber-500"
+                          className="flex items-center gap-1 text-amber-400"
                           aria-label={`${featured.rating} out of 5 stars`}
                         >
                           {Array.from({ length: featured.rating }).map((_, idx) => (
@@ -1013,7 +1016,7 @@ export function ClientFeedbackSection({
                               type="button"
                               aria-label="Previous feedback"
                               onClick={handlePrev}
-                              className="w-9 h-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center cursor-pointer transition-colors"
+                              className="w-9 h-9 rounded-xl border border-white/20 bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer transition-colors"
                             >
                               <LeftOutlined className="text-xs" />
                             </button>
@@ -1021,7 +1024,7 @@ export function ClientFeedbackSection({
                               type="button"
                               aria-label="Next feedback"
                               onClick={handleNext}
-                              className="w-9 h-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center cursor-pointer transition-colors"
+                              className="w-9 h-9 rounded-xl border border-white/20 bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer transition-colors"
                             >
                               <RightOutlined className="text-xs" />
                             </button>
@@ -1031,19 +1034,19 @@ export function ClientFeedbackSection({
 
                       <p
                         style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
-                        className="mt-3.5 text-lg sm:text-xl font-medium text-[#14171A] leading-relaxed"
+                        className="mt-4 text-lg sm:text-xl font-medium text-white leading-relaxed"
                       >
                         &ldquo;{featured.comment}&rdquo;
                       </p>
 
-                      <div className="mt-5 flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                        <span className="font-semibold text-sm text-[#14171A]">
+                      <div className="mt-5 flex flex-wrap items-center gap-2 text-xs text-teal-100/80">
+                        <span className="font-bold text-sm text-white">
                           {featured.clientName}
                         </span>
                         <span aria-hidden="true">·</span>
                         <span>{featured.role}</span>
                         <span aria-hidden="true">·</span>
-                        <span className="text-[#22577A] font-medium">
+                        <span className="text-teal-200 font-semibold">
                           {featured.company}
                         </span>
                         <span aria-hidden="true">·</span>
@@ -1054,14 +1057,14 @@ export function ClientFeedbackSection({
 
                   {/* Synchronized Auto-Advance Testimonial Progress Track */}
                   {!isPaused && feedbacks.length > 1 && (
-                    <div className="w-full h-1 bg-slate-100 overflow-hidden">
+                    <div className="w-full h-1 bg-white/10 overflow-hidden">
                       <motion.div
                         key={`${safeIndex}-${speedMs}`}
                         initial={{ scaleX: 0 }}
                         animate={{ scaleX: 1 }}
                         transition={{ duration: speedMs / 1000, ease: "linear" }}
                         style={{ transformOrigin: "left" }}
-                        className="h-full w-full bg-gradient-to-r from-[#3393B8] via-[#22577A] to-[#E60000]"
+                        className="h-full w-full bg-gradient-to-r from-teal-300 via-[#c85a32] to-amber-300"
                       />
                     </div>
                   )}
@@ -1076,15 +1079,15 @@ export function ClientFeedbackSection({
               const isSelected = idx === safeIndex;
               return (
                 <motion.button
-                  key={item.id}
+                  key={`${item.id}-${idx}`}
                   type="button"
                   onClick={() => handleSelectIndex(idx)}
                   whileHover={{ y: -3 }}
                   transition={{ duration: 0.2 }}
                   className={`text-left rounded-2xl p-4 sm:p-5 border transition-all cursor-pointer ${
                     isSelected
-                      ? "bg-sky-50/55 border-[#3393B8] shadow-xs"
-                      : "bg-white border-slate-200/80 hover:border-slate-300"
+                      ? "bg-[#f6f7f9] border-[#0e4b5d] shadow-xs"
+                      : "bg-white border-slate-200 hover:border-slate-300"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 text-xs text-amber-500">
@@ -1096,12 +1099,12 @@ export function ClientFeedbackSection({
                     <span className="text-slate-500 truncate">{item.project}</span>
                   </div>
 
-                  <p className="mt-2.5 text-xs sm:text-sm text-[#475569] leading-relaxed line-clamp-2">
+                  <p className="mt-2.5 text-xs sm:text-sm text-slate-600 leading-relaxed line-clamp-2">
                     &ldquo;{item.comment}&rdquo;
                   </p>
 
                   <div className="mt-3 pt-2.5 border-t border-slate-100 text-xs">
-                    <div className="font-semibold text-[#14171A]">
+                    <div className="font-bold text-slate-900">
                       {item.clientName}
                     </div>
                     <div className="text-slate-500">

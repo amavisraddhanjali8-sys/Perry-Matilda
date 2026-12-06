@@ -92,7 +92,7 @@ export default function FurnishVignetteStory() {
           <div className="mt-8 flex flex-wrap items-center gap-4">
             <button
               type="button"
-              onClick={() => navigate("/products")}
+              onClick={() => navigate("/shop")}
               className="px-6 py-3 rounded-full bg-[#0e4b5d] text-white text-sm font-semibold hover:bg-[#0a3542] transition-all flex items-center gap-2 cursor-pointer shadow-md hover:shadow-lg group"
             >
               <span>Shop Now</span>

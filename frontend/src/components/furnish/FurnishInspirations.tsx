@@ -21,7 +21,7 @@ export default function FurnishInspirations() {
           <div className="pt-2">
             <button
               type="button"
-              onClick={() => navigate("/products")}
+              onClick={() => navigate("/shop")}
               className="px-6 py-3 rounded-full bg-[#0e4b5d] text-white text-sm font-semibold hover:bg-[#09323e] transition-all flex items-center gap-2 cursor-pointer shadow-md group"
             >
               <span>Explore More</span>
@@ -54,7 +54,7 @@ export default function FurnishInspirations() {
               </div>
               <button
                 type="button"
-                onClick={() => navigate("/products")}
+                onClick={() => navigate("/shop")}
                 className="w-9 h-9 rounded-full bg-white text-slate-900 flex items-center justify-center shadow-md hover:bg-[#0e4b5d] hover:text-white transition-colors cursor-pointer"
                 aria-label="View room products"
               >
@@ -84,7 +84,7 @@ export default function FurnishInspirations() {
               </div>
               <button
                 type="button"
-                onClick={() => navigate("/products")}
+                onClick={() => navigate("/shop")}
                 className="w-9 h-9 rounded-full bg-white text-slate-900 flex items-center justify-center shadow-md hover:bg-[#0e4b5d] hover:text-white transition-colors cursor-pointer"
                 aria-label="View room products"
               >

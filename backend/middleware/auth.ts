@@ -161,7 +161,33 @@ export const requireAdminOrStaff = async (
   if (!isOperatorRole(principal.role)) {
     return res.status(403).json({
       error: "Forbidden: Operator privileges required",
-      message: "Administrator, Product Manager, Catalogue Manager, or Staff privileges required for this operation.",
+      message: "Administrator, Product Manager, Catalogue Manager, Advertising Manager, or Staff privileges required for this operation.",
+    });
+  }
+  req.user = principal;
+  return next();
+};
+
+export const requireAdminOnly = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    return res.status(401).json({ error: "Unauthorized: Missing token", message: "Administrator authentication required." });
+  }
+  const principal = await resolvePrincipalFromHeader(authHeader);
+  if (!principal) {
+    return res.status(401).json({
+      error: "Unauthorized: Invalid or expired session",
+      message: "Invalid, expired, or MFA-incomplete administrator session.",
+    });
+  }
+  if (normalizeUserRole(principal.role) !== "admin") {
+    return res.status(403).json({
+      error: "Forbidden: Administrator approval required",
+      message: "Only an Administrator account can approve or reject submitted changes.",
     });
   }
   req.user = principal;

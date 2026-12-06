@@ -15,7 +15,7 @@ export default function FurnishBentoCategories() {
 
   const handleCategoryClick = (cat: string) => {
     setSelectedCategory(cat);
-    navigate("/products");
+    navigate(`/shop?category=${encodeURIComponent(cat)}`);
   };
 
   return (

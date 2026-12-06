@@ -2,17 +2,39 @@ import { useState, type FormEvent } from "react";
 import { NavLink } from "react-router-dom";
 import { FiArrowRight, FiCheck, FiMail, FiMapPin, FiPhone } from "react-icons/fi";
 import BrandLogo from "../BrandLogo";
+import AxiosConfig from "../../Context/AxiosConfig";
+import { useSiteSettings } from "../../Context/SiteSettingsContext";
 
 export default function FurnishFooter() {
+  const { contactSettings } = useSiteSettings();
   const [email, setEmail] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [subscribed, setSubscribed] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
 
-  const handleSubscribe = (e: FormEvent) => {
+  const handleSubscribe = async (e: FormEvent) => {
     e.preventDefault();
-    if (email.trim()) {
+    const trimmed = email.trim();
+    if (!trimmed) return;
+    setSubmitting(true);
+    setErrorMsg("");
+    try {
+      await AxiosConfig.post("/api/contact-inquiries", {
+        name: "Furnish Circle Subscriber",
+        email: trimmed,
+        intent: "Newsletter Subscription",
+        department: "Marketing & Newsletter",
+        subject: "Furnish Circle Newsletter Signup",
+        message: "Subscribed via Furnish storefront footer newsletter.",
+        source: "footer_newsletter",
+      });
       setSubscribed(true);
       setEmail("");
-      setTimeout(() => setSubscribed(false), 4000);
+      setTimeout(() => setSubscribed(false), 5000);
+    } catch {
+      setErrorMsg("Unable to subscribe right now. Please try again.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -35,15 +57,17 @@ export default function FurnishFooter() {
             <div className="space-y-1.5 text-xs text-slate-400">
               <div className="flex items-center gap-2">
                 <FiMapPin className="text-teal-400 shrink-0" />
-                <span>Showroom &amp; Design Studio, 420 Atelier Blvd</span>
+                <span>{contactSettings.address}</span>
               </div>
               <div className="flex items-center gap-2">
                 <FiPhone className="text-teal-400 shrink-0" />
-                <span>+1 (800) 489-3288 (Mon-Sat 9AM-8PM)</span>
+                <span>
+                  {contactSettings.phone} ({contactSettings.workingHours})
+                </span>
               </div>
               <div className="flex items-center gap-2">
                 <FiMail className="text-teal-400 shrink-0" />
-                <span>concierge@furnish-store.com</span>
+                <span>{contactSettings.email}</span>
               </div>
             </div>
           </div>
@@ -55,27 +79,27 @@ export default function FurnishFooter() {
             </h4>
             <ul className="space-y-2 text-sm text-slate-400">
               <li>
-                <NavLink to="/products" className="hover:text-white transition-colors">
+                <NavLink to="/shop?category=sofa" className="hover:text-white transition-colors">
                   Drawing Room Sofas
                 </NavLink>
               </li>
               <li>
-                <NavLink to="/products" className="hover:text-white transition-colors">
+                <NavLink to="/shop?category=chair" className="hover:text-white transition-colors">
                   Sculptural Chairs
                 </NavLink>
               </li>
               <li>
-                <NavLink to="/products" className="hover:text-white transition-colors">
+                <NavLink to="/shop?category=table" className="hover:text-white transition-colors">
                   Dining Pedestals
                 </NavLink>
               </li>
               <li>
-                <NavLink to="/products" className="hover:text-white transition-colors">
+                <NavLink to="/shop?category=lamp" className="hover:text-white transition-colors">
                   Architectural Lighting
                 </NavLink>
               </li>
               <li>
-                <NavLink to="/products" className="hover:text-white transition-colors">
+                <NavLink to="/shop?room=outdoor" className="hover:text-white transition-colors">
                   Outdoor Loungers
                 </NavLink>
               </li>
@@ -90,12 +114,12 @@ export default function FurnishFooter() {
             <ul className="space-y-2 text-sm text-slate-400">
               <li>
                 <NavLink to="/contact" className="hover:text-white transition-colors">
-                  Book Virtual Consultation
+                  Book Site &amp; Studio Visit
                 </NavLink>
               </li>
               <li>
-                <NavLink to="/resources" className="hover:text-white transition-colors">
-                  Material &amp; Leather Guide
+                <NavLink to="/products" className="hover:text-white transition-colors">
+                  Architectural Systems
                 </NavLink>
               </li>
               <li>
@@ -104,13 +128,13 @@ export default function FurnishFooter() {
                 </NavLink>
               </li>
               <li>
-                <NavLink to="/request-quote" className="hover:text-white transition-colors">
-                  Custom Trade Quotations
+                <NavLink to="/OrderCart" className="hover:text-white transition-colors">
+                  Shopping &amp; Quote Cart
                 </NavLink>
               </li>
               <li>
-                <NavLink to="/profile" className="hover:text-white transition-colors">
-                  Order Tracking
+                <NavLink to="/blogs" className="hover:text-white transition-colors">
+                  Editorial Journal
                 </NavLink>
               </li>
             </ul>
@@ -122,7 +146,8 @@ export default function FurnishFooter() {
               Join Furnish Circle
             </h4>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Receive limited showroom drop previews, designer interviews, and exclusive 10% private voucher.
+              Receive limited showroom drop previews, designer interviews, and code{" "}
+              <span className="font-mono text-teal-300 font-bold">FURNISH30</span> privileges.
             </p>
             <form onSubmit={handleSubscribe} className="space-y-2">
               <div className="relative">
@@ -132,11 +157,14 @@ export default function FurnishFooter() {
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="Enter your email"
                   required
-                  className="w-full bg-slate-800 text-xs text-white placeholder-slate-500 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-teal-400"
+                  disabled={submitting}
+                  className="w-full bg-slate-800 text-xs text-white placeholder-slate-500 rounded-xl px-3.5 py-2.5 pr-11 focus:outline-none focus:ring-2 focus:ring-teal-400"
                 />
                 <button
                   type="submit"
-                  className="absolute right-1 top-1 bottom-1 px-3 bg-[#0e4b5d] hover:bg-teal-600 text-white rounded-lg text-xs font-semibold flex items-center justify-center transition-colors cursor-pointer"
+                  disabled={submitting}
+                  aria-label="Subscribe to newsletter"
+                  className="absolute right-1 top-1 bottom-1 px-3 bg-[#0e4b5d] hover:bg-teal-600 text-white rounded-lg text-xs font-semibold flex items-center justify-center transition-colors cursor-pointer disabled:opacity-60"
                 >
                   <FiArrowRight />
                 </button>
@@ -146,6 +174,7 @@ export default function FurnishFooter() {
                   <FiCheck /> Subscribed to Furnish Circle!
                 </p>
               )}
+              {errorMsg && <p className="text-[11px] text-rose-400">{errorMsg}</p>}
             </form>
           </div>
         </div>
@@ -153,12 +182,18 @@ export default function FurnishFooter() {
         {/* Bottom Credits & Copyright */}
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
           <div>
-            © {new Date().getFullYear()} Furnish. All rights reserved. Architectural and residential showroom.
+            © {new Date().getFullYear()} Furnish &amp; Innovista. Architectural and residential showroom.
           </div>
           <div className="flex items-center gap-6">
-            <span className="hover:text-slate-400 cursor-pointer">Privacy Policy</span>
-            <span className="hover:text-slate-400 cursor-pointer">Terms of Service</span>
-            <span className="hover:text-slate-400 cursor-pointer">30-Day Guarantee</span>
+            <NavLink to="/resources" className="hover:text-slate-300 text-slate-500 no-underline">
+              Technical Resources
+            </NavLink>
+            <NavLink to="/request-quote" className="hover:text-slate-300 text-slate-500 no-underline">
+              Trade RFQ
+            </NavLink>
+            <NavLink to="/profile" className="hover:text-slate-300 text-slate-500 no-underline">
+              Order Tracking
+            </NavLink>
           </div>
         </div>
       </div>

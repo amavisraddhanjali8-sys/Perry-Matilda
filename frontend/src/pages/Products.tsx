@@ -153,7 +153,7 @@ export default function Products() {
                       className="w-11 h-11 rounded-lg object-cover border border-slate-200 shrink-0"
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#22577A]">
+                      <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#0e4b5d]">
                         <FiGrid className="text-[11px]" />
                         <span>Matching Category</span>
                       </div>
@@ -164,7 +164,7 @@ export default function Products() {
                         {catMatch.subtitle}
                       </div>
                     </div>
-                    <FiArrowRight className="text-[#22577A] shrink-0" />
+                    <FiArrowRight className="text-[#0e4b5d] shrink-0" />
                   </Link>
                 ))}
                 {searchQuickMatches.solutions.map((solMatch) => (
@@ -180,7 +180,7 @@ export default function Products() {
                       className="w-11 h-11 rounded-lg object-cover border border-slate-200 shrink-0"
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#22577A]">
+                      <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#0e4b5d]">
                         <FiTool className="text-[11px]" />
                         <span>Architectural Solution</span>
                       </div>
@@ -191,7 +191,7 @@ export default function Products() {
                         {solMatch.subtitle}
                       </div>
                     </div>
-                    <FiArrowRight className="text-[#22577A] shrink-0" />
+                    <FiArrowRight className="text-[#0e4b5d] shrink-0" />
                   </Link>
                 ))}
               </div>
@@ -226,7 +226,7 @@ export default function Products() {
           {isOperatorRole(user?.role) && (
             <Link
               to="/ProductCategoriesAdmin?tab=categories"
-              className="-mt-1 mb-6 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-white hover:border-[#22577A] px-3.5 py-1.5 text-xs font-semibold text-[#22577A] no-underline transition-colors"
+              className="-mt-1 mb-6 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-white hover:border-[#0e4b5d] px-3.5 py-1.5 text-xs font-semibold text-[#0e4b5d] no-underline transition-colors"
             >
               <FiSliders className="text-xs" />
               <span>Manage Categories</span>
@@ -269,10 +269,10 @@ export default function Products() {
                 </div>
 
                 <div className="px-4 py-4 sm:px-5 flex items-center justify-between gap-3">
-                  <h3 className="text-[16px] font-bold text-slate-900 group-hover:text-[#22577A] transition-colors truncate">
+                  <h3 className="text-[16px] font-bold text-slate-900 group-hover:text-[#0e4b5d] transition-colors truncate">
                     {cat.name}
                   </h3>
-                  <FiArrowRight className="text-base text-[#22577A] shrink-0 transition-transform duration-200 group-hover:translate-x-1" />
+                  <FiArrowRight className="text-base text-[#0e4b5d] shrink-0 transition-transform duration-200 group-hover:translate-x-1" />
                 </div>
               </Link>
             </motion.div>

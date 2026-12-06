@@ -1,5 +1,8 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, type FormEvent } from "react";
+import { Modal, message } from "antd";
+import { FiStar } from "react-icons/fi";
 import AxiosConfig from "../Context/AxiosConfig";
+import { useAuth } from "../Context/AuthContext";
 import AboutHead from "../components/AboutHead";
 import VisionSection from "../components/VisionSection";
 import PageMetadata from "../components/PageMetadata";
@@ -27,7 +30,9 @@ import {
   DEFAULT_TEAM_MEMBERS,
   normalizeAboutCmsPayload,
   type AboutCmsPayload,
+  type ClientFeedbackItem,
 } from "../../../shared/aboutContentHelpers";
+import type { CustomerFeedbackRecord } from "../../../shared/customerFeedbackHelpers";
 import { DEFAULT_HERO_THEME } from "../../../shared/heroThemeHelpers";
 
 const INITIAL_CMS_STATE: AboutCmsPayload = {
@@ -48,20 +53,58 @@ const INITIAL_CMS_STATE: AboutCmsPayload = {
   heroTheme: DEFAULT_HERO_THEME,
 };
 
+function mapFeedbackRecordToItem(rec: CustomerFeedbackRecord): ClientFeedbackItem {
+  return {
+    id: `live-fb-${rec.Feed_backId}`,
+    clientName: rec.Customer?.Cus_Name || "Valued Client",
+    role: rec.Customer?.Cus_Role || "Project Partner",
+    company: rec.Customer?.Cus_CompanyName || "Client Commission",
+    project: rec.Design?.Design_Name || "Custom Furnish & Glazing",
+    rating: rec.Rating || 5,
+    comment: rec.Feed_back_comment || "",
+    image:
+      rec.Feed_Back_Images?.[0] ||
+      rec.Customer?.Cus_Avatar ||
+      "/assets/about/terrace.jpg",
+  };
+}
+
 function About() {
+  const { user } = useAuth();
   const [cmsData, setCmsData] = useState<AboutCmsPayload>(INITIAL_CMS_STATE);
+  const [liveFeedbacks, setLiveFeedbacks] = useState<ClientFeedbackItem[]>([]);
+  const [reviewModalOpen, setReviewModalOpen] = useState(false);
+  const [submittingReview, setSubmittingReview] = useState(false);
+
+  const [revName, setRevName] = useState(user?.name || "");
+  const [revRole, setRevRole] = useState("Architect / Homeowner");
+  const [revCompany, setRevCompany] = useState("");
+  const [revProject, setRevProject] = useState("");
+  const [revRating, setRevRating] = useState(5);
+  const [revComment, setRevComment] = useState("");
 
   useEffect(() => {
     let active = true;
     const loadAboutContent = async () => {
-      try {
-        const res = await AxiosConfig.get("/about/vision-mission");
-        if (!active || !res.data) return;
-        const rawPayload = res.data?.data ?? res.data;
+      const [aboutRes, fbRes] = await Promise.allSettled([
+        AxiosConfig.get("/about/vision-mission"),
+        AxiosConfig.get<{ data?: CustomerFeedbackRecord[] }>("/feedback/allFeedbacks"),
+      ]);
+
+      if (!active) return;
+
+      if (aboutRes.status === "fulfilled" && aboutRes.value.data) {
+        const rawPayload = aboutRes.value.data?.data ?? aboutRes.value.data;
         const normalized = normalizeAboutCmsPayload(rawPayload, INITIAL_CMS_STATE);
         setCmsData(normalized);
-      } catch {
-        // Fallback to verified local defaults
+      }
+
+      if (
+        fbRes.status === "fulfilled" &&
+        Array.isArray(fbRes.value.data?.data) &&
+        fbRes.value.data.data.length > 0
+      ) {
+        setLiveFeedbacks(fbRes.value.data.data.map(mapFeedbackRecordToItem));
       }
     };
 
@@ -70,6 +113,74 @@ function About() {
       active = false;
     };
   }, []);
+
+  const mergedFeedbacks = (() => {
+    const combined =
+      liveFeedbacks.length > 0
+        ? [
+            ...liveFeedbacks,
+            ...cmsData.clientFeedbacks.filter(
+              (cf) =>
+                !liveFeedbacks.some(
+                  (lf) =>
+                    lf.id === cf.id ||
+                    (lf.clientName.toLowerCase() === cf.clientName.toLowerCase() &&
+                      lf.comment.slice(0, 30) === cf.comment.slice(0, 30))
+                )
+            ),
+          ]
+        : cmsData.clientFeedbacks;
+
+    const seenIds = new Set<string>();
+    return combined.filter((item) => {
+      if (seenIds.has(item.id)) return false;
+      seenIds.add(item.id);
+      return true;
+    });
+  })();
+
+  const handleReviewSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!revName.trim() || !revComment.trim()) {
+      message.warning("Please enter your name and project review.");
+      return;
+    }
+    setSubmittingReview(true);
+    try {
+      const res = await AxiosConfig.post<{
+        feedback?: CustomerFeedbackRecord;
+      }>("/feedback/createFeedback", {
+        Customer: {
+          Cus_Name: revName.trim(),
+          Cus_Role: revRole.trim() || "Client",
+          Cus_CompanyName: revCompany.trim() || "Private Residence",
+          Cus_Avatar: "/assets/about/director.jpg",
+        },
+        Rating: revRating,
+        Feed_back_comment: revComment.trim(),
+        Feed_Back_Images: ["/assets/about/terrace.jpg"],
+        Design: {
+          Design_Name: revProject.trim() || "Custom Interior & Aluminium Suite",
+        },
+        showOnHome: true,
+      });
+
+      if (res.data?.feedback) {
+        setLiveFeedbacks((prev) => [
+          mapFeedbackRecordToItem(res.data.feedback!),
+          ...prev,
+        ]);
+      }
+      message.success("Thank you! Your client review has been published.");
+      setRevComment("");
+      setRevProject("");
+      setReviewModalOpen(false);
+    } catch {
+      message.error("Unable to publish review right now. Please try again.");
+    } finally {
+      setSubmittingReview(false);
+    }
+  };
 
   return (
     <div className="w-full bg-white flex flex-col">
@@ -100,9 +211,132 @@ function About() {
         ribbonSpeed={cmsData.clientsRibbonSpeed}
       />
       <ClientFeedbackSection
-        feedbacks={cmsData.clientFeedbacks}
+        feedbacks={mergedFeedbacks}
         feedbackSpeedMs={cmsData.feedbackSpeedMs}
+        onOpenReviewModal={() => setReviewModalOpen(true)}
       />
+
+      {/* Submit Client Review Modal -> POST /feedback/createFeedback */}
+      <Modal
+        open={reviewModalOpen}
+        onCancel={() => setReviewModalOpen(false)}
+        footer={null}
+        centered
+        title={
+          <span className="text-base font-bold text-slate-900">
+            Share Your Project Review
+          </span>
+        }
+      >
+        <form onSubmit={handleReviewSubmit} className="space-y-4 pt-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Your Name *
+              </label>
+              <input
+                type="text"
+                required
+                value={revName}
+                onChange={(e) => setRevName(e.target.value)}
+                placeholder="e.g. Nadeesha Wijesinghe"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#f6f7f9] border border-slate-200 focus:border-[#0e4b5d] focus:bg-white focus:outline-none text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Role / Title
+              </label>
+              <input
+                type="text"
+                value={revRole}
+                onChange={(e) => setRevRole(e.target.value)}
+                placeholder="Architect / Homeowner"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#f6f7f9] border border-slate-200 focus:border-[#0e4b5d] focus:bg-white focus:outline-none text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Studio or Company
+              </label>
+              <input
+                type="text"
+                value={revCompany}
+                onChange={(e) => setRevCompany(e.target.value)}
+                placeholder="e.g. Harborline Studio"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#f6f7f9] border border-slate-200 focus:border-[#0e4b5d] focus:bg-white focus:outline-none text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                System or Collection
+              </label>
+              <input
+                type="text"
+                value={revProject}
+                onChange={(e) => setRevProject(e.target.value)}
+                placeholder="e.g. Minimalist Slimline Sliding Door"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#f6f7f9] border border-slate-200 focus:border-[#0e4b5d] focus:bg-white focus:outline-none text-sm"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Rating
+            </label>
+            <div className="flex items-center gap-1.5">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  type="button"
+                  onClick={() => setRevRating(star)}
+                  aria-label={`Rate ${star} stars`}
+                  className={`p-1.5 rounded-lg border-0 bg-transparent cursor-pointer transition-colors ${
+                    star <= revRating ? "text-amber-500" : "text-slate-300"
+                  }`}
+                >
+                  <FiStar className="w-5 h-5 fill-current" />
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Your Review *
+            </label>
+            <textarea
+              rows={4}
+              required
+              value={revComment}
+              onChange={(e) => setRevComment(e.target.value)}
+              placeholder="Tell us about the fabrication quality, finish, or installation experience..."
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#f6f7f9] border border-slate-200 focus:border-[#0e4b5d] focus:bg-white focus:outline-none text-sm resize-none"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={() => setReviewModalOpen(false)}
+              className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={submittingReview}
+              className="px-5 py-2.5 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs font-semibold border-0 cursor-pointer disabled:opacity-60 transition-colors"
+            >
+              {submittingReview ? "Publishing..." : "Submit Review"}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

@@ -178,7 +178,7 @@ export default function CategoryLanding() {
                     color: ensureLightSurfaceAccent(
                       activeCategory.heroTheme?.accentColor ||
                         activeCategory.heroTheme?.startColor ||
-                        "#22577A"
+                        "#0e4b5d"
                     ),
                   }}
                   className="font-semibold"
@@ -203,7 +203,7 @@ export default function CategoryLanding() {
                       color: ensureLightSurfaceAccent(
                         activeCategory.heroTheme?.accentColor ||
                           activeCategory.heroTheme?.startColor ||
-                          "#22577A"
+                          "#0e4b5d"
                       ),
                     }}
                     className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-xs font-semibold"
@@ -228,7 +228,7 @@ export default function CategoryLanding() {
                   to={`/ProductCategoriesAdmin?tab=categories&edit=${encodeURIComponent(
                     activeCategory.CategoryID
                   )}`}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:border-[#22577A] text-xs font-semibold text-[#22577A] no-underline transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:border-[#0e4b5d] text-xs font-semibold text-[#0e4b5d] no-underline transition-colors whitespace-nowrap"
                 >
                   <FiSliders />
                   <span>Edit Category</span>
@@ -282,7 +282,7 @@ export default function CategoryLanding() {
                   className={`snap-start min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                     isCurrent
                       ? "border-transparent shadow-xs"
-                      : "bg-white text-slate-700 border-slate-200 hover:border-[#3393B8] hover:text-[#22577A]"
+                      : "bg-white text-slate-700 border-slate-200 hover:border-[#3393B8] hover:text-[#0e4b5d]"
                   }`}
                 >
                   {cat.name}
@@ -333,10 +333,10 @@ export default function CategoryLanding() {
                     />
                   </div>
                   <div className="p-4 flex items-center justify-between gap-2">
-                    <div className="text-sm font-bold text-slate-900 truncate group-hover:text-[#22577A]">
+                    <div className="text-sm font-bold text-slate-900 truncate group-hover:text-[#0e4b5d]">
                       {cat.name}
                     </div>
-                    <FiArrowRight className="text-[#22577A] shrink-0 transition-transform group-hover:translate-x-1" />
+                    <FiArrowRight className="text-[#0e4b5d] shrink-0 transition-transform group-hover:translate-x-1" />
                   </div>
                 </Link>
               ))}

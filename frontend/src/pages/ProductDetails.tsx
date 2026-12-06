@@ -45,6 +45,7 @@ import RequestQuoteModal from "../components/RequestQuoteModal";
 import PageMetadata from "../components/PageMetadata";
 import RequestQuoteButton from "../components/RequestQuoteButton";
 import { buildProductJsonLd } from "../../../shared/seoMetadataHelpers";
+import { DEFAULT_CUSTOMIZATION_OPTIONS } from "../../../shared/commercePlatformHelpers";
 import {
   DEFAULT_DESIGNS_CATALOG,
   DEFAULT_PRODUCT_CATEGORIES,
@@ -141,6 +142,13 @@ export default function ProductDetails() {
   const [inCart, setInCart] = useState(false);
   const [quoteModalOpen, setQuoteModalOpen] = useState(false);
   const [quoteAccessory, setQuoteAccessory] = useState<string | undefined>(undefined);
+  const [estQty, setEstQty] = useState(1);
+  const [selectedEstOptions, setSelectedEstOptions] = useState<string[]>([]);
+  const [estimateResult, setEstimateResult] = useState<{
+    unitPrice: number;
+    estimatedTotal: number;
+    estimatedLeadTimeDays: number;
+  } | null>(null);
   const photoTouchRef = useRef<{ x: number; y: number; t: number } | null>(null);
 
   const openQuoteModal = (accessory?: string) => {
@@ -296,12 +304,35 @@ export default function ProductDetails() {
     }
   }, [availableTabs, activeTab]);
 
+  useEffect(() => {
+    if (furnitureMatch) return;
+    const base = Number(design.price || 450);
+    let active = true;
+    AxiosConfig.post<{
+      data?: { unitPrice: number; estimatedTotal: number; estimatedLeadTimeDays: number };
+    }>("/api/v1/configurations/estimate", {
+      basePrice: base,
+      quantity: estQty,
+      optionCodes: selectedEstOptions,
+    })
+      .then((res) => {
+        if (active && res.data?.data) setEstimateResult(res.data.data);
+      })
+      .catch(() => {
+        if (active) {
+          setEstimateResult({
+            unitPrice: base,
+            estimatedTotal: base * estQty,
+            estimatedLeadTimeDays: 7,
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [furnitureMatch, design.DesignID, design.price, estQty, selectedEstOptions]);
+
   const handleAddToCart = () => {
-    if (!isLoggedIn) {
-      message.info("Please create a customer account to add items to your order.");
-      navigate(buildSignupRedirectUrl(`${location.pathname}${location.search}`, "cart"));
-      return;
-    }
     try {
       const saved = JSON.parse(localStorage.getItem("cart") || "[]");
       const currentList: (string | number)[] = Array.isArray(saved) ? saved : [];
@@ -312,12 +343,12 @@ export default function ProductDetails() {
         localStorage.setItem("cart", JSON.stringify(nextList));
         setInCart(true);
         window.dispatchEvent(new Event("innovista-cart-updated"));
-        message.success(`${design.Design_Name} saved to your Customer Portal order selections.`);
+        message.success(`${design.Design_Name} added to your Quote & Order Cart.`);
       } else {
-        message.info(`${design.Design_Name} is already in your order selections.`);
+        navigate("/OrderCart");
       }
     } catch {
-      message.error("Could not update order selections.");
+      message.error("Could not update quote cart.");
     }
   };
 
@@ -409,15 +440,15 @@ export default function ProductDetails() {
           <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
             <div className="flex items-center gap-2 text-xs text-slate-500">
               <Link
-                to="/"
+                to="/shop"
                 className="inline-flex items-center gap-1 font-semibold text-slate-700 hover:text-[#0e4b5d] no-underline"
               >
                 <FiArrowLeft className="text-xs" />
-                <span>Home Showroom</span>
+                <span>Shop Showroom</span>
               </Link>
               <span>/</span>
               <Link
-                to="/products"
+                to={`/shop?category=${encodeURIComponent(furnitureMatch.category)}`}
                 className="font-semibold text-slate-700 hover:text-[#0e4b5d] no-underline capitalize"
               >
                 {furnitureMatch.category}
@@ -652,10 +683,10 @@ export default function ProductDetails() {
                   Complementary Showroom Pieces
                 </h2>
                 <Link
-                  to="/products"
+                  to="/shop"
                   className="text-xs font-bold text-[#0e4b5d] hover:underline no-underline"
                 >
-                  Browse Full Catalogue →
+                  Browse Full Shop →
                 </Link>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
@@ -806,35 +837,25 @@ export default function ProductDetails() {
                 <div className="flex items-center justify-between gap-3 mb-1.5">
                   <Link
                     to={`/products/category/${categorySlug}`}
-                    className="inline-block text-[11px] font-bold uppercase tracking-[0.16em] text-[#3393B8] hover:text-[#22577A] no-underline"
+                    className="inline-block text-xs font-bold uppercase tracking-widest text-teal-800 hover:text-[#0e4b5d] no-underline"
                   >
                     {primaryCategory}
                   </Link>
                   {isOperatorRole(user?.role) && (
                     <Link
                       to="/ViewAllDesigns"
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#22577A] hover:text-[#3393B8] border border-slate-200 rounded-lg px-2.5 py-1 no-underline"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0e4b5d] hover:text-[#09323e] border border-slate-200 rounded-lg px-2.5 py-1 no-underline"
                     >
                       <FiSliders className="text-xs" />
                       <span>Edit in Admin</span>
                     </Link>
                   )}
                 </div>
-                <h1
-                  style={{
-                    fontFamily: "'Plus Jakarta Sans', sans-serif",
-                    background:
-                      "linear-gradient(to right, #e60000 0%, #6a2c40 22%, #22577a 50%, #6a2c40 78%, #e60000 100%)",
-                    WebkitBackgroundClip: "text",
-                    WebkitTextFillColor: "transparent",
-                    backgroundClip: "text",
-                  }}
-                  className="inline-block text-2xl sm:text-3xl lg:text-[34px] font-bold tracking-tight leading-tight"
-                >
+                <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight leading-tight">
                   {design.Design_Name}
                 </h1>
 
-                <p className="mt-4 text-sm sm:text-[15px] text-[#475569] leading-relaxed">
+                <p className="mt-4 text-sm sm:text-base text-slate-600 leading-relaxed">
                   {design.Design_Description}
                 </p>
               </div>
@@ -844,7 +865,7 @@ export default function ProductDetails() {
                 <div className="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                   {design.Design_Colors?.length > 0 && (
                     <div>
-                      <div className="font-semibold text-[#22577A] uppercase tracking-wider text-[10.5px] mb-2">
+                      <div className="font-bold text-[#0e4b5d] uppercase tracking-wider text-[11px] mb-2">
                         Available Finishes
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -862,7 +883,7 @@ export default function ProductDetails() {
 
                   {design.Design_Sizes?.length > 0 && (
                     <div>
-                      <div className="font-semibold text-[#22577A] uppercase tracking-wider text-[10.5px] mb-2">
+                      <div className="font-bold text-[#0e4b5d] uppercase tracking-wider text-[11px] mb-2">
                         Standard &amp; Custom Spans
                       </div>
                       <div className="text-slate-700 font-medium leading-snug">
@@ -873,30 +894,90 @@ export default function ProductDetails() {
                 </div>
               )}
 
+              {/* Live Configuration & Lead Time Estimator */}
+              <div className="rounded-2xl bg-[#f6f7f9] border border-slate-200/80 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-teal-800">
+                    Instant Architectural Configurator
+                  </span>
+                  <span className="text-xs font-extrabold text-[#0e4b5d] tabular-nums">
+                    {estimateResult
+                      ? `$${estimateResult.estimatedTotal.toLocaleString()} · ${estimateResult.estimatedLeadTimeDays} days`
+                      : "Calculating..."}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {DEFAULT_CUSTOMIZATION_OPTIONS.slice(0, 4).map((opt) => {
+                    const checked = selectedEstOptions.includes(opt.code);
+                    return (
+                      <button
+                        key={opt.code}
+                        type="button"
+                        onClick={() =>
+                          setSelectedEstOptions((prev) =>
+                            prev.includes(opt.code)
+                              ? prev.filter((c) => c !== opt.code)
+                              : [...prev, opt.code]
+                          )
+                        }
+                        className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border transition-colors cursor-pointer ${
+                          checked
+                            ? "bg-[#0e4b5d] text-white border-[#0e4b5d]"
+                            : "bg-white text-slate-700 border-slate-200 hover:border-[#0e4b5d]"
+                        }`}
+                      >
+                        {opt.label}
+                        {opt.priceAdjustment > 0 ? ` (+$${opt.priceAdjustment})` : ""}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex items-center justify-between text-xs pt-1">
+                  <span className="text-slate-500 font-medium">Units / Modules:</span>
+                  <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white">
+                    <button
+                      type="button"
+                      onClick={() => setEstQty((q) => Math.max(1, q - 1))}
+                      className="px-2.5 py-1 text-slate-700 cursor-pointer"
+                    >
+                      <FiMinus className="text-xs" />
+                    </button>
+                    <span className="px-2.5 font-bold tabular-nums">{estQty}</span>
+                    <button
+                      type="button"
+                      onClick={() => setEstQty((q) => Math.min(50, q + 1))}
+                      className="px-2.5 py-1 text-slate-700 cursor-pointer"
+                    >
+                      <FiPlus className="text-xs" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
               {/* Primary & Secondary Action Buttons */}
-              <div className="pt-2 flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3">
-                <RequestQuoteButton
-                  size="lg"
-                  className="w-full sm:w-auto justify-center min-h-[44px]"
+              <div className="pt-1 flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3">
+                <button
+                  type="button"
                   onClick={() => openQuoteModal()}
+                  className="w-full sm:w-auto min-h-[44px] px-6 py-3 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer shadow-md transition-colors"
                 >
                   <FiMail className="text-base" />
                   <span>Request Quote</span>
-                </RequestQuoteButton>
+                </button>
 
                 <button
                   type="button"
                   onClick={handleAddToCart}
-                  className={`w-full sm:w-auto min-h-[44px] px-5 py-3 rounded-lg border text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+                  className={`w-full sm:w-auto min-h-[44px] px-5 py-3 rounded-xl border text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${
                     inCart
-                      ? "bg-sky-50 border-[#3393B8] text-[#22577A]"
-                      : "bg-white border-slate-300 hover:border-[#22577A] text-slate-800 hover:text-[#22577A]"
+                      ? "bg-teal-50 border-[#0e4b5d] text-[#0e4b5d]"
+                      : "bg-white border-slate-300 hover:border-[#0e4b5d] text-slate-800 hover:text-[#0e4b5d]"
                   }`}
                 >
                   {inCart ? (
                     <>
-                      <FiCheck className="text-base text-[#3393B8]" />
-                      <span>In Quote Cart</span>
+                      <FiCheck className="text-base text-[#0e4b5d]" />
+                      <span>View Quote Cart</span>
                     </>
                   ) : (
                     <>
@@ -904,6 +985,20 @@ export default function ProductDetails() {
                       <span>Add to Quote Cart</span>
                     </>
                   )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => toggleWishlist(design.DesignID)}
+                  aria-label="Save system to favorites"
+                  className={`min-h-[44px] px-4 py-3 rounded-xl border inline-flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer transition-colors ${
+                    isInWishlist(design.DesignID)
+                      ? "border-rose-300 bg-rose-50 text-rose-600"
+                      : "border-slate-300 bg-white text-slate-700 hover:border-slate-400"
+                  }`}
+                >
+                  <FiHeart className={isInWishlist(design.DesignID) ? "fill-rose-500" : ""} />
+                  <span>{isInWishlist(design.DesignID) ? "Saved" : "Wishlist"}</span>
                 </button>
               </div>
             </div>
@@ -917,7 +1012,7 @@ export default function ProductDetails() {
           <div
             role="tablist"
             aria-label="Product technical specification tabs"
-            className="grid grid-cols-2 sm:grid-cols-4 bg-[#F1F5F9] border border-slate-200/80 rounded-t-xl overflow-hidden"
+            className="grid grid-cols-2 sm:grid-cols-4 bg-[#f6f7f9] border border-slate-200/80 rounded-2xl p-1.5 gap-1"
           >
             {availableTabs.map((tab) => {
               const isActive = activeTab === tab.key;
@@ -928,10 +1023,10 @@ export default function ProductDetails() {
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => setActiveTab(tab.key)}
-                  className={`py-3.5 px-4 text-xs sm:text-sm font-semibold transition-all cursor-pointer text-center ${
+                  className={`py-3 px-4 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer text-center ${
                     isActive
-                      ? "bg-gradient-to-r from-[#22577A] via-[#3393B8] to-[#5CB6D2] text-white"
-                      : "text-slate-700 hover:text-[#22577A] hover:bg-slate-200/50"
+                      ? "bg-[#0e4b5d] text-white shadow-sm"
+                      : "text-slate-700 hover:text-[#0e4b5d] hover:bg-white"
                   }`}
                 >
                   {tab.label}
@@ -957,7 +1052,7 @@ export default function ProductDetails() {
                 {hasFeatureTable && featureTable && (
                   <div className="space-y-3">
                     {featureTable.title && (
-                      <h3 className="text-base sm:text-lg font-bold text-[#22577A] m-0">
+                      <h3 className="text-base sm:text-lg font-bold text-[#0e4b5d] m-0">
                         {featureTable.title}
                       </h3>
                     )}
@@ -974,7 +1069,7 @@ export default function ProductDetails() {
                               key={cIdx}
                               className="flex items-start justify-between gap-3 text-xs border-b last:border-b-0 border-slate-100 pb-1.5 last:pb-0"
                             >
-                              <span className="font-semibold text-[#22577A] shrink-0">
+                              <span className="font-semibold text-[#0e4b5d] shrink-0">
                                 {header}
                               </span>
                               <span className="text-slate-700 text-right font-medium">
@@ -993,7 +1088,7 @@ export default function ProductDetails() {
                     >
                       <table className="w-full min-w-[600px] border-collapse text-left text-xs sm:text-[13px]">
                         <thead>
-                          <tr className="bg-[#22577A] text-white font-semibold">
+                          <tr className="bg-[#0e4b5d] text-white font-semibold">
                             {featureTable.headers.map((header, hIdx) => (
                               <th
                                 key={hIdx}
@@ -1050,7 +1145,7 @@ export default function ProductDetails() {
                       key={spec.label}
                       className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 text-xs"
                     >
-                      <span className="font-semibold text-[#22577A]">{spec.label}</span>
+                      <span className="font-semibold text-[#0e4b5d]">{spec.label}</span>
                       <span className="font-semibold text-slate-800 text-right tabular-nums">
                         {spec.value || "—"}
                       </span>
@@ -1061,7 +1156,7 @@ export default function ProductDetails() {
                 <div className="hidden sm:block overflow-x-auto rounded-xl border border-slate-200">
                   <table className="w-full min-w-[700px] border-collapse text-left text-xs sm:text-[13px]">
                     <tbody>
-                      <tr className="bg-[#22577A] text-white font-semibold">
+                      <tr className="bg-[#0e4b5d] text-white font-semibold">
                         <th className="p-3.5 border-b border-r border-white/15 w-1/5">
                           Airtightness
                         </th>
@@ -1096,7 +1191,7 @@ export default function ProductDetails() {
                         </td>
                       </tr>
 
-                      <tr className="bg-[#F1F5F9] text-[#22577A] font-semibold">
+                      <tr className="bg-[#F1F5F9] text-[#0e4b5d] font-semibold">
                         <th className="p-3.5 border-b border-r border-slate-200">
                           System Type
                         </th>
@@ -1131,7 +1226,7 @@ export default function ProductDetails() {
                         </td>
                       </tr>
 
-                      <tr className="bg-[#F1F5F9] text-[#22577A] font-semibold">
+                      <tr className="bg-[#F1F5F9] text-[#0e4b5d] font-semibold">
                         <th className="p-3.5 border-b border-r border-slate-200" colSpan={3}>
                           Glass Thickness
                         </th>
@@ -1170,10 +1265,10 @@ export default function ProductDetails() {
                     key={doc.id}
                     type="button"
                     onClick={() => triggerDesignSpecDownload(design, doc)}
-                    className="w-full flex items-center justify-between gap-4 p-4 rounded-xl border border-slate-200 hover:border-[#22577A] bg-[#F8FAFC] hover:bg-white text-left cursor-pointer transition-all group"
+                    className="w-full flex items-center justify-between gap-4 p-4 rounded-xl border border-slate-200 hover:border-[#0e4b5d] bg-[#F8FAFC] hover:bg-white text-left cursor-pointer transition-all group"
                   >
                     <div className="flex items-center gap-3.5">
-                      <div className="w-10 h-10 rounded-lg bg-[#22577A] text-white flex flex-col items-center justify-center shrink-0">
+                      <div className="w-10 h-10 rounded-lg bg-[#0e4b5d] text-white flex flex-col items-center justify-center shrink-0">
                         {doc.fileType === "CAD" ? (
                           <FiLayers className="text-base" />
                         ) : (
@@ -1183,11 +1278,11 @@ export default function ProductDetails() {
                           {doc.fileType}
                         </span>
                       </div>
-                      <span className="text-sm font-semibold text-slate-800 group-hover:text-[#22577A]">
+                      <span className="text-sm font-semibold text-slate-800 group-hover:text-[#0e4b5d]">
                         {doc.title}
                       </span>
                     </div>
-                    <FiDownload className="text-slate-400 group-hover:text-[#22577A] text-base shrink-0" />
+                    <FiDownload className="text-slate-400 group-hover:text-[#0e4b5d] text-base shrink-0" />
                   </button>
                 ))}
               </div>
@@ -1241,7 +1336,7 @@ export default function ProductDetails() {
                       />
                     </div>
                     <div className="px-3 py-2.5 bg-white border-t border-slate-100 flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#22577A] line-clamp-1">
+                      <span className="text-xs font-semibold text-[#0e4b5d] line-clamp-1">
                         {item.title}
                       </span>
                       <FiMaximize2 className="text-[11px] text-slate-400 group-hover:text-[#3393B8] shrink-0" />
@@ -1264,7 +1359,7 @@ export default function ProductDetails() {
                           (prev) => (prev - 1 + certPagesCount) % certPagesCount
                         )
                       }
-                      className="w-9 h-9 rounded-full border border-slate-200 hover:border-[#22577A] text-slate-500 hover:text-[#22577A] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                      className="w-9 h-9 rounded-full border border-slate-200 hover:border-[#0e4b5d] text-slate-500 hover:text-[#0e4b5d] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
                     >
                       <FiChevronLeft />
                     </button>
@@ -1287,7 +1382,7 @@ export default function ProductDetails() {
                       onClick={() =>
                         setCertPageIndex((prev) => (prev + 1) % certPagesCount)
                       }
-                      className="w-9 h-9 rounded-full border border-slate-200 hover:border-[#22577A] text-slate-500 hover:text-[#22577A] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                      className="w-9 h-9 rounded-full border border-slate-200 hover:border-[#0e4b5d] text-slate-500 hover:text-[#0e4b5d] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
                     >
                       <FiChevronRight />
                     </button>
@@ -1303,7 +1398,7 @@ export default function ProductDetails() {
                         aria-label={`Certifications page ${idx + 1}`}
                         onClick={() => setCertPageIndex(idx)}
                         className={`w-2 h-2 rounded-full cursor-pointer transition-colors ${
-                          idx === certPageIndex ? "bg-[#22577A]" : "bg-slate-300"
+                          idx === certPageIndex ? "bg-[#0e4b5d]" : "bg-slate-300"
                         }`}
                       />
                     ))}
@@ -1341,7 +1436,7 @@ export default function ProductDetails() {
                     >
                       <span
                         className={`w-11 shrink-0 text-white flex items-center justify-center text-sm font-bold transition-colors ${
-                          isOpen ? "bg-[#3393B8]" : "bg-[#22577A]"
+                          isOpen ? "bg-[#3393B8]" : "bg-[#0e4b5d]"
                         }`}
                       >
                         {isOpen ? <FiMinus /> : <FiPlus />}
@@ -1388,7 +1483,7 @@ export default function ProductDetails() {
                     />
                   </div>
                   <div className="p-5 space-y-2 flex-1">
-                    <h3 className="text-base font-bold text-[#22577A]">{adv.title}</h3>
+                    <h3 className="text-base font-bold text-[#0e4b5d]">{adv.title}</h3>
                     <p className="text-xs sm:text-[13px] text-[#475569] leading-relaxed m-0">
                       {adv.description}
                     </p>
@@ -1429,7 +1524,7 @@ export default function ProductDetails() {
                   key={cust.id}
                   className="bg-white rounded-2xl border border-slate-200/90 shadow-[0_4px_14px_rgba(15,23,42,0.03)] p-7 text-center flex flex-col items-center gap-3 hover:border-[#3393B8]/60 transition-colors"
                 >
-                  <div className="w-14 h-14 rounded-full bg-[#22577A] flex items-center justify-center shadow-sm">
+                  <div className="w-14 h-14 rounded-full bg-[#0e4b5d] flex items-center justify-center shadow-sm">
                     {renderCustomizationIcon(cust.category)}
                   </div>
                   <h3 className="text-base font-bold text-[#14171A] mt-1">
@@ -1496,7 +1591,7 @@ export default function ProductDetails() {
                   key={srv.id}
                   className="bg-white rounded-xl p-7 text-center shadow-lg flex flex-col items-center gap-3 border border-white/60"
                 >
-                  <div className="w-12 h-12 rounded-full bg-[#22577A] text-white text-base font-bold flex items-center justify-center tabular-nums shadow-xs">
+                  <div className="w-12 h-12 rounded-full bg-[#0e4b5d] text-white text-base font-bold flex items-center justify-center tabular-nums shadow-xs">
                     {srv.step}
                   </div>
                   <h3 className="text-base font-bold text-[#14171A] mt-1">
@@ -1536,8 +1631,8 @@ export default function ProductDetails() {
                       onClick={() => setActiveShowcaseIdx(idx)}
                       className={`shrink-0 lg:w-full min-h-[44px] px-4 py-3 rounded-lg text-left text-xs sm:text-[13px] font-semibold transition-all cursor-pointer border whitespace-nowrap lg:whitespace-normal ${
                         isSelected
-                          ? "bg-gradient-to-r from-[#22577A] via-[#3393B8] to-[#5CB6D2] text-white border-transparent shadow-xs"
-                          : "bg-[#F1F5F9] text-[#22577A] border-slate-200 hover:bg-slate-200/70"
+                          ? "bg-gradient-to-r from-[#0e4b5d] via-[#3393B8] to-[#5CB6D2] text-white border-transparent shadow-xs"
+                          : "bg-[#F1F5F9] text-[#0e4b5d] border-slate-200 hover:bg-slate-200/70"
                       }`}
                     >
                       {sc.location}
@@ -1604,7 +1699,7 @@ export default function ProductDetails() {
               {isOperatorRole(user?.role) && (
                 <Link
                   to="/ViewAllDesigns"
-                  className="text-xs font-semibold text-[#22577A] hover:text-[#3393B8] hover:underline inline-flex items-center gap-1 no-underline shrink-0 mb-2"
+                  className="text-xs font-semibold text-[#0e4b5d] hover:text-[#3393B8] hover:underline inline-flex items-center gap-1 no-underline shrink-0 mb-2"
                 >
                   <FiSettings className="text-xs" />
                   <span>Manage Linked Products</span>

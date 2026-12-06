@@ -768,6 +768,19 @@ export const SYSTEM_ROLES: RoleItem[] = [
   },
   {
     id: 6,
+    code: "advertising_manager",
+    name: "Advertising Manager",
+    description: "Manages top navbar promotional ribbons, free delivery & service banners, page popups, and campaign placements.",
+    isSystem: true,
+    priority: 55,
+    permissions: [
+      "MARKETING:*",
+      "COMMERCE:VIEW",
+      "CATALOGUE:VIEW",
+    ],
+  },
+  {
+    id: 7,
     code: "staff",
     name: "Showroom & Customer Staff",
     description: "Standard staff role for creating orders, servicing customer inquiries and updating inventory.",

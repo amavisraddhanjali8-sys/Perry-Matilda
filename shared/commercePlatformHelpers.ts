@@ -1106,6 +1106,21 @@ export const DEFAULT_COUPONS: CouponRecord[] = [
     isActive: true,
     usageHistory: [],
   },
+  {
+    id: "COUPON-FURNISH30",
+    code: "FURNISH30",
+    description: "30% off seasonal showroom orders over $100.",
+    discountType: "PERCENTAGE",
+    discountValue: 30,
+    validFrom: "2026-01-01T00:00:00.000Z",
+    validUntil: "2027-12-31T23:59:59.000Z",
+    maxRedemptions: 500,
+    currentRedemptions: 18,
+    perUserLimit: 5,
+    minPurchaseAmount: 100,
+    isActive: true,
+    usageHistory: [],
+  },
 ];
 
 export function validateAndApplyCoupon(

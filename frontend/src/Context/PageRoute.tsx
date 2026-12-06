@@ -22,6 +22,7 @@ import { isOperatorRole } from "../../../shared/roleHelpers";
 Spin.setDefaultIndicator(<InnovistaSpinIndicator />);
 
 const Products = lazy(() => import("../pages/Products"));
+const Shop = lazy(() => import("../pages/Shop"));
 const Blogs = lazy(() => import("../pages/Blogs"));
 const Projects = lazy(() => import("../pages/Projects"));
 const About = lazy(() => import("../pages/About"));
@@ -115,6 +116,7 @@ function MainContent() {
               <Routes location={location}>
                 <Route path="/" element={<Home />} />
                 <Route path="/about" element={<About />} />
+                <Route path="/shop" element={<Shop />} />
                 <Route path="/products" element={<Products />} />
                 <Route path="/products/category/:slug" element={<CategoryLanding />} />
                 <Route path="/products/:designId" element={<ProductDetails />} />

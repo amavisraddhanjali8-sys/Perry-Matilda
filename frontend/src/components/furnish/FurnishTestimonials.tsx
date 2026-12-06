@@ -1,7 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FiChevronLeft, FiChevronRight, FiStar } from "react-icons/fi";
+import AxiosConfig from "../../Context/AxiosConfig";
 
-const TESTIMONIALS = [
+interface TestimonialItem {
+  id: string;
+  name: string;
+  role: string;
+  avatar: string;
+  rating: number;
+  quote: string;
+}
+
+const FALLBACK_TESTIMONIALS: TestimonialItem[] = [
   {
     id: "t1",
     name: "Hamida Jannet",
@@ -32,17 +42,48 @@ const TESTIMONIALS = [
 ];
 
 export default function FurnishTestimonials() {
+  const [items, setItems] = useState<TestimonialItem[]>(FALLBACK_TESTIMONIALS);
   const [activeIdx, setActiveIdx] = useState(0);
 
+  useEffect(() => {
+    let active = true;
+    AxiosConfig.get<{ data?: Array<Record<string, unknown>> }>("/feedback/allFeedbacks?homeOnly=true")
+      .then((res) => {
+        if (!active) return;
+        const rows = Array.isArray(res.data?.data) ? res.data.data : [];
+        if (rows.length > 0) {
+          const mapped: TestimonialItem[] = rows.map((f, idx) => ({
+            id: String(f.Feed_backId ?? `fb-${idx}`),
+            name: String(f.Customer_Name || f.Name || "Verified Client"),
+            role: [f.Role, f.Company].filter(Boolean).join(" · ") || String(f.Project || "Verified Showroom Client"),
+            avatar: FALLBACK_TESTIMONIALS[idx % FALLBACK_TESTIMONIALS.length].avatar,
+            rating: Math.min(5, Math.max(1, Number(f.Rating || 5))),
+            quote: String(f.Feedback_Text || f.Feedback || ""),
+          })).filter((x) => x.quote.trim().length > 0);
+          if (mapped.length > 0) {
+            setItems(mapped);
+            setActiveIdx(0);
+          }
+        }
+      })
+      .catch(() => {
+        // Keep curated testimonials smoothly if offline
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const safeList = items.length > 0 ? items : FALLBACK_TESTIMONIALS;
+  const current = safeList[activeIdx % safeList.length];
+
   const handleNext = () => {
-    setActiveIdx((prev) => (prev + 1) % TESTIMONIALS.length);
+    setActiveIdx((prev) => (prev + 1) % safeList.length);
   };
 
   const handlePrev = () => {
-    setActiveIdx((prev) => (prev - 1 + TESTIMONIALS.length) % TESTIMONIALS.length);
+    setActiveIdx((prev) => (prev - 1 + safeList.length) % safeList.length);
   };
-
-  const current = TESTIMONIALS[activeIdx];
 
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-14">

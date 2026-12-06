@@ -871,25 +871,157 @@ button:focus-visible,
 }
 
 /* =========================================================
-   Branded Innovista Buffering Circle & Antd Spin Indicator
+   Branded Perry Matilda Typing-Motion Logo Loader & Buffering
    ========================================================= */
-@keyframes innovistaSpinRotate {
-  from {
-    transform: rotate(0deg);
+@keyframes innovistaTypeLine1 {
+  0% {
+    width: 0%;
+    border-right-color: #00a68d;
   }
-  to {
-    transform: rotate(360deg);
+  18% {
+    width: 100%;
+    border-right-color: #00a68d;
+  }
+  19%,
+  87% {
+    width: 100%;
+    border-right-color: transparent;
+  }
+  94%,
+  100% {
+    width: 0%;
+    border-right-color: transparent;
   }
 }
 
-.innovista-spin-ring {
-  animation: innovistaSpinRotate 0.95s linear infinite;
-  transform-origin: center;
+@keyframes innovistaTypeLine2 {
+  0%,
+  18% {
+    width: 0%;
+    border-right-color: transparent;
+  }
+  19% {
+    width: 0%;
+    border-right-color: #0e4b5d;
+  }
+  44% {
+    width: 100%;
+    border-right-color: #0e4b5d;
+  }
+  45%,
+  87% {
+    width: 100%;
+    border-right-color: transparent;
+  }
+  94%,
+  100% {
+    width: 0%;
+    border-right-color: transparent;
+  }
+}
+
+@keyframes innovistaRegMarkReveal {
+  0%,
+  42% {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  48%,
+  87% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  94%,
+  100% {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+
+@keyframes innovistaTypeTagline {
+  0%,
+  45% {
+    width: 0%;
+    border-right-color: transparent;
+  }
+  46% {
+    width: 0%;
+    border-right-color: #c85a32;
+  }
+  74% {
+    width: 100%;
+    border-right-color: #c85a32;
+  }
+  78%,
+  87% {
+    width: 100%;
+    border-right-color: transparent;
+  }
+  94%,
+  100% {
+    width: 0%;
+    border-right-color: transparent;
+  }
+}
+
+@keyframes innovistaBufferSweep {
+  0% {
+    transform: translateX(-110%);
+  }
+  55% {
+    transform: translateX(130%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+.innovista-type-1 {
+  width: 0%;
+  border-right: 2.5px solid transparent;
+  padding-right: 2px;
+  animation: innovistaTypeLine1 3.4s steps(5, end) infinite;
+}
+
+.innovista-type-2 {
+  width: 0%;
+  border-right: 2.5px solid transparent;
+  padding-right: 2px;
+  animation: innovistaTypeLine2 3.4s steps(8, end) infinite;
+}
+
+.innovista-type-reg {
+  opacity: 0;
+  animation: innovistaRegMarkReveal 3.4s ease-out infinite;
+}
+
+.innovista-type-tagline {
+  width: 0%;
+  border-right: 1.5px solid transparent;
+  padding-right: 2px;
+  animation: innovistaTypeTagline 3.4s steps(28, end) infinite;
+}
+
+.innovista-buffer-beam {
+  animation: innovistaBufferSweep 1.45s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .innovista-spin-ring {
-    animation-duration: 2.8s;
+  .innovista-type-1,
+  .innovista-type-2,
+  .innovista-type-tagline {
+    animation: none;
+    width: 100%;
+    border-right-color: transparent;
+  }
+  .innovista-type-reg {
+    animation: none;
+    opacity: 1;
+  }
+  .innovista-buffer-beam {
+    animation: none;
+    transform: translateX(0);
+    width: 100%;
   }
 }
 
@@ -908,32 +1040,6 @@ button:focus-visible,
   transform: translate(-50%, -50%) !important;
 }
 
-.perry-loader-shaded-disc {
-  background: radial-gradient(
-    circle at 35% 28%,
-    rgba(241, 245, 249, 0.92) 0%,
-    rgba(148, 163, 184, 0.42) 66%,
-    rgba(51, 65, 85, 0.38) 100%
-  );
-  backdrop-filter: blur(6px);
-  box-shadow:
-    inset 0 3px 10px rgba(15, 23, 42, 0.24),
-    0 2px 10px rgba(15, 23, 42, 0.12);
-}
-
-.perry-loader-logo-shaded {
-  filter: brightness(0.76) contrast(1.12) saturate(0.72);
-  transition: filter 0.25s ease;
-}
-
-.perry-loader-shade-scrim {
-  background: radial-gradient(
-    circle,
-    rgba(15, 23, 42, 0.04) 10%,
-    rgba(15, 23, 42, 0.28) 100%
-  );
-}
-
 @keyframes innoassistMascotFloat {
   0%,
   100% {
@@ -950,6 +1056,33 @@ button:focus-visible,
 
 @media (prefers-reduced-motion: reduce) {
   .innoassist-mascot-float {
+    animation: none;
+  }
+}
+
+@keyframes topRibbonFlowRtl {
+  0% {
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.top-ribbon-marquee-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: topRibbonFlowRtl var(--ribbon-duration, 34s) linear infinite;
+}
+
+.top-ribbon-marquee-root[data-pause-on-hover="true"]:hover .top-ribbon-marquee-track,
+.top-ribbon-marquee-root[data-pause-on-hover="true"]:focus-within .top-ribbon-marquee-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .top-ribbon-marquee-track {
     animation: none;
   }
 }

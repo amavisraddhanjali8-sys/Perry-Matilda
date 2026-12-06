@@ -429,7 +429,9 @@ export function classifyAccountStatus(
   const normalizedRole = normalizeUserRole(user.role);
   const isAdmin = isOperatorRole(normalizedRole);
   const roleDisplayName =
-    normalizedRole === "product_manager" || normalizedRole === "catalogue_manager"
+    normalizedRole === "product_manager" ||
+    normalizedRole === "catalogue_manager" ||
+    normalizedRole === "advertising_manager"
       ? formatRoleLabel(normalizedRole)
       : "Admin";
   const suspended =

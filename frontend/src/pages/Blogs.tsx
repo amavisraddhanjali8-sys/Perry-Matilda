@@ -21,7 +21,6 @@ import { useAuth } from "../Context/AuthContext";
 import { isOperatorRole } from "../../../shared/roleHelpers";
 import PageAdBannerSlideshow from "../components/PageAdBannerSlideshow";
 import PageMetadata from "../components/PageMetadata";
-import RequestQuoteButton from "../components/RequestQuoteButton";
 import {
   BLOGGER_COVER_FALLBACKS,
   DEFAULT_BLOGGER_CONFIG,
@@ -126,7 +125,6 @@ export default function Blogs() {
     loadBlogs(false);
   }, [loadBlogs]);
 
-  // Deep link via /blogs?post=<id>
   useEffect(() => {
     const requestedId = searchParams.get("post");
     if (!requestedId || posts.length === 0) return;
@@ -198,7 +196,7 @@ export default function Blogs() {
   return (
     <div
       style={SANS_FONT}
-      className="w-full bg-[#FCFAF6] text-[#181715] flex flex-col"
+      className="w-full bg-white text-slate-900 flex flex-col"
     >
       <PageMetadata
         title={
@@ -209,7 +207,7 @@ export default function Blogs() {
         description={
           activeArticle
             ? activeArticle.excerpt
-            : "Read architectural aluminium facade engineering studies, thermal glazing insights, and fabrication notes from Innovista Fabriconix."
+            : "Read architectural aluminium facade engineering studies, interior living guides, and fabrication notes."
         }
         canonicalPath={
           activeArticle ? `/blogs?post=${activeArticle.id}` : "/blogs"
@@ -221,72 +219,76 @@ export default function Blogs() {
           "/assets/about/pavilion.jpg"
         }
       />
-      {/* Editorial Monograph Masthead & Blogger.com Integration Strip */}
-      <header className="w-full border-b border-[#E4DDD0] bg-[#FCFAF6]">
-        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-5 sm:py-6 flex flex-col gap-4">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+
+      {/* Home-Aligned Editorial Header */}
+      <header className="w-full border-b border-slate-100 bg-[#f6f7f9]">
+        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-8 sm:py-10 flex flex-col gap-5">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#22577A]">
-                <span>Innovista Architectural Journal</span>
-                <span aria-hidden="true" className="text-[#C7BFAF]">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-bold uppercase tracking-[0.18em] text-teal-800">
+                <span>Living &amp; Architectural Journal</span>
+                <span aria-hidden="true" className="text-slate-300">
                   /
                 </span>
-                <span className="text-[#8E2A3B]">
+                <span className="text-[#c85a32]">
                   {bloggerConfig.blogUrl
-                    ? `Blogger.com Live · ${bloggerConfig.blogTitle}`
-                    : "Blogger.com Ready Edition"}
+                    ? `Blogger Live · ${bloggerConfig.blogTitle}`
+                    : "Design & Engineering Essays"}
                 </span>
               </div>
               <h1
                 style={SANS_FONT}
-                className="text-2xl sm:text-3xl lg:text-[2.25rem] font-extrabold tracking-tight text-[#14171A] leading-[1.12] mt-1.5 mb-0"
+                className="text-3xl sm:text-4xl lg:text-[2.6rem] font-extrabold tracking-tight text-slate-900 leading-[1.12] mt-2 mb-0"
               >
-                Essays, Facade Notes &amp; Craft Studies
+                Essays, Material Guides &amp; Craft Studies
               </h1>
+              <p className="mt-2 text-sm text-slate-600 max-w-2xl mb-0">
+                Interior spatial stories, thermally broken facade insights, and bespoke joinery studies from our studio.
+              </p>
             </div>
 
-            {/* Utility Strip: Blogger Refresh + Admin CMS + Search */}
+            {/* Utility Strip */}
             <div className="flex flex-wrap items-center gap-2.5">
               {bloggerConfig.blogUrl && (
                 <button
                   type="button"
                   onClick={() => loadBlogs(true)}
                   disabled={syncing}
-                  className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 border border-[#D8D0C2] bg-white hover:border-[#22577A] text-xs font-semibold text-[#22577A] cursor-pointer transition-colors disabled:opacity-60"
+                  className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:border-[#0e4b5d] text-xs font-semibold text-[#0e4b5d] cursor-pointer transition-colors disabled:opacity-60"
                 >
                   <FiRefreshCw
                     className={`text-xs ${syncing ? "animate-spin" : ""}`}
                   />
-                  <span>{syncing ? "Syncing..." : "Sync Blogger.com"}</span>
+                  <span>{syncing ? "Syncing..." : "Sync Blogger"}</span>
                 </button>
               )}
 
               {isOperatorRole(user?.role) && (
                 <Link
                   to="/BlogsAdmin"
-                  className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 border border-[#D8D0C2] bg-white hover:border-[#22577A] text-xs font-semibold text-[#181715] hover:text-[#22577A] no-underline transition-colors"
+                  className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:border-[#0e4b5d] text-xs font-semibold text-slate-900 hover:text-[#0e4b5d] no-underline transition-colors"
                 >
-                  <FiSliders className="text-xs text-[#22577A]" />
-                  <span>Manage &amp; Home Blogs</span>
+                  <FiSliders className="text-xs text-[#0e4b5d]" />
+                  <span>Manage Blogs</span>
                 </Link>
               )}
 
               <div className="relative w-full sm:w-64">
-                <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-[#78716C] text-xs" />
+                <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs" />
                 <input
                   type="search"
                   aria-label="Search journal essays"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search essays or topics..."
-                  className="w-full min-h-[40px] pl-8 pr-7 py-1.5 border border-[#D8D0C2] bg-white text-xs text-[#181715] placeholder:text-[#8C857B] focus:outline-none focus:border-[#22577A]"
+                  className="w-full min-h-[42px] pl-9 pr-8 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0e4b5d]"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     aria-label="Clear search"
                     onClick={() => setSearchQuery("")}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[#78716C] hover:text-[#181715] bg-transparent border-0 p-1 cursor-pointer"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-900 bg-transparent border-0 p-1 cursor-pointer"
                   >
                     <FiX className="text-xs" />
                   </button>
@@ -295,11 +297,11 @@ export default function Blogs() {
             </div>
           </div>
 
-          {/* Hairline Category & Source Index Strip (Zero-Pill Typography) */}
-          <div className="pt-3 border-t border-[#E4DDD0] flex flex-col md:flex-row md:items-center justify-between gap-3">
+          {/* Pill Category Tabs & Source Filter */}
+          <div className="pt-4 border-t border-slate-200/70 flex flex-col md:flex-row md:items-center justify-between gap-3">
             <nav
               aria-label="Journal topic sections"
-              className="flex items-center gap-5 overflow-x-auto pb-1 md:pb-0 no-scrollbar"
+              className="flex items-center gap-2 overflow-x-auto pb-1 md:pb-0 no-scrollbar"
             >
               {categories.map((cat) => {
                 const isActive = selectedCategory === cat;
@@ -309,10 +311,10 @@ export default function Blogs() {
                     type="button"
                     aria-pressed={isActive}
                     onClick={() => setSelectedCategory(cat)}
-                    className={`relative pb-1.5 text-xs font-semibold tracking-wide whitespace-nowrap bg-transparent border-0 border-b-2 transition-colors cursor-pointer px-0 ${
+                    className={`px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap border-0 cursor-pointer transition-colors ${
                       isActive
-                        ? "border-[#22577A] text-[#181715]"
-                        : "border-transparent text-[#6E675F] hover:text-[#22577A]"
+                        ? "bg-[#0e4b5d] text-white shadow-xs"
+                        : "bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-100"
                     }`}
                   >
                     {cat}
@@ -321,7 +323,7 @@ export default function Blogs() {
               })}
             </nav>
 
-            <div className="flex items-center gap-4 text-xs text-[#6E675F] shrink-0">
+            <div className="flex items-center gap-4 text-xs text-slate-600 shrink-0">
               {bloggerCount > 0 && (
                 <div
                   role="group"
@@ -344,8 +346,8 @@ export default function Blogs() {
                       onClick={() => setSourceFilter(opt.key)}
                       className={`text-xs font-semibold bg-transparent border-0 p-0 cursor-pointer transition-colors ${
                         sourceFilter === opt.key
-                          ? "text-[#8E2A3B] underline underline-offset-4"
-                          : "text-[#6E675F] hover:text-[#181715]"
+                          ? "text-[#c85a32] underline underline-offset-4"
+                          : "text-slate-500 hover:text-slate-900"
                       }`}
                     >
                       {opt.label}
@@ -356,9 +358,9 @@ export default function Blogs() {
 
               <Link
                 to="/news"
-                className="text-xs font-semibold text-[#22577A] hover:underline no-underline whitespace-nowrap"
+                className="text-xs font-semibold text-[#0e4b5d] hover:underline no-underline whitespace-nowrap"
               >
-                Press Newsroom »
+                Press Newsroom →
               </Link>
             </div>
           </div>
@@ -366,24 +368,24 @@ export default function Blogs() {
       </header>
 
       {/* Main Editorial Canvas */}
-      <main className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-8 sm:py-10">
+      <main className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-10 sm:py-12">
         {loading ? (
           <div className="flex flex-col items-center justify-center py-24 gap-3">
             <Spin size="large" />
-            <span className="text-xs font-medium text-[#6E675F]">
-              Loading architectural journal &amp; Blogger.com feed...
+            <span className="text-xs font-medium text-slate-500">
+              Loading architectural journal &amp; Blogger feed...
             </span>
           </div>
         ) : visiblePosts.length === 0 ? (
-          <div className="border border-[#E4DDD0] bg-white py-16 px-6 text-center max-w-lg mx-auto">
+          <div className="rounded-3xl border border-slate-100 bg-[#f6f7f9] py-16 px-6 text-center max-w-lg mx-auto">
             <h2
               style={SANS_FONT}
-              className="text-xl font-bold tracking-tight text-[#14171A] m-0"
+              className="text-xl font-bold tracking-tight text-slate-900 m-0"
             >
               No matching essays found
             </h2>
-            <p className="text-xs sm:text-sm text-[#6E675F] mt-2 mb-5">
-              Adjust your topic selection or search terms to browse the full architectural publication.
+            <p className="text-xs sm:text-sm text-slate-600 mt-2 mb-5">
+              Adjust your topic selection or search terms to browse our full publication.
             </p>
             <button
               type="button"
@@ -392,15 +394,14 @@ export default function Blogs() {
                 setSourceFilter("all");
                 setSearchQuery("");
               }}
-              className="min-h-[42px] px-5 py-2 bg-[#22577A] hover:bg-[#19435E] text-white text-xs font-semibold cursor-pointer border-0"
+              className="min-h-[42px] px-6 py-2.5 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs font-semibold cursor-pointer border-0 transition-colors"
             >
               Reset Journal View
             </button>
           </div>
         ) : isFilteredView ? (
-          /* Focused 4-Column Archive View when a user clicks View all » or searches */
           <section aria-label="Filtered Journal Essays">
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 mb-7 border-b border-[#181715]/80">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-8 border-b border-slate-100">
               <div className="flex items-center gap-3">
                 <button
                   type="button"
@@ -409,29 +410,32 @@ export default function Blogs() {
                     setSourceFilter("all");
                     setSearchQuery("");
                   }}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#22577A] hover:underline bg-transparent border-0 p-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0e4b5d] hover:underline bg-transparent border-0 p-0 cursor-pointer"
                 >
                   <FiArrowLeft className="text-xs" />
                   <span>All Sections</span>
                 </button>
-                <span aria-hidden="true" className="text-[#C7BFAF]">
+                <span aria-hidden="true" className="text-slate-300">
                   /
                 </span>
-                <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-[#181715] m-0">
+                <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-slate-900 m-0">
                   {selectedCategory !== "All" ? selectedCategory : "Search Results"} (
                   {visiblePosts.length})
                 </h2>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-10">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
               {visiblePosts.map((post, idx) => (
-                <article key={post.id} className="flex flex-col">
+                <article
+                  key={post.id}
+                  className="rounded-3xl bg-white border border-slate-100 overflow-hidden shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)] hover:shadow-[0_12px_30px_-6px_rgba(14,75,93,0.12)] transition-all flex flex-col"
+                >
                   <button
                     type="button"
                     onClick={() => openArticleReader(post)}
                     aria-label={`Read essay: ${post.title}`}
-                    className="group w-full aspect-[16/10] bg-[#ECE6DB] overflow-hidden border-0 p-0 cursor-pointer block"
+                    className="group w-full aspect-[16/10] bg-[#f6f7f9] overflow-hidden border-0 p-0 cursor-pointer block"
                   >
                     <BlogImageWithFallback
                       src={post.coverImage}
@@ -442,40 +446,40 @@ export default function Blogs() {
                     />
                   </button>
 
-                  <div className="pt-3 flex-1 flex flex-col">
-                    <div className="flex flex-wrap items-center gap-2 text-[10.5px] font-bold uppercase tracking-[0.11em] text-[#22577A]">
+                  <div className="p-5 flex-1 flex flex-col">
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-[0.12em] text-teal-800">
                       <span>{post.category}</span>
                       {post.source === "blogger" && (
-                        <span className="text-[#8E2A3B]">Blogger</span>
+                        <span className="text-[#c85a32]">Blogger</span>
                       )}
                     </div>
 
                     <h3
                       style={SANS_FONT}
-                      className="mt-1.5 text-[16px] font-bold text-[#14171A] leading-snug tracking-tight m-0"
+                      className="mt-1.5 text-base font-bold text-slate-900 leading-snug tracking-tight m-0"
                     >
                       <button
                         type="button"
                         onClick={() => openArticleReader(post)}
-                        className="text-left bg-transparent border-0 p-0 font-inherit text-inherit hover:text-[#22577A] transition-colors cursor-pointer"
+                        className="text-left bg-transparent border-0 p-0 font-inherit text-inherit hover:text-[#0e4b5d] transition-colors cursor-pointer"
                       >
                         {post.title}
                       </button>
                     </h3>
 
-                    <div className="mt-1.5 text-[11px] text-[#78716C] tabular-nums">
+                    <div className="mt-1.5 text-[11px] text-slate-400 tabular-nums">
                       {post.date} · {post.readTime}
                     </div>
 
-                    <p className="mt-2 text-[12.5px] leading-relaxed text-[#57534E] line-clamp-3 mb-3">
+                    <p className="mt-2.5 text-xs leading-relaxed text-slate-600 line-clamp-3 mb-4">
                       {post.excerpt}
                     </p>
 
-                    <div className="mt-auto pt-2 flex items-center justify-between gap-2 text-[11px]">
+                    <div className="mt-auto pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
                       <button
                         type="button"
                         onClick={() => openArticleReader(post)}
-                        className="font-semibold text-[#22577A] hover:underline bg-transparent border-0 p-0 cursor-pointer"
+                        className="font-semibold text-[#0e4b5d] hover:underline bg-transparent border-0 p-0 cursor-pointer"
                       >
                         Read Essay →
                       </button>
@@ -483,18 +487,18 @@ export default function Blogs() {
                         type="button"
                         onClick={() => handleSharePost(post)}
                         aria-label={`Share ${post.title}`}
-                        className="inline-flex items-center gap-1 text-[#6E675F] hover:text-[#181715] bg-transparent border-0 p-0 cursor-pointer"
+                        className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-900 bg-transparent border-0 p-0 cursor-pointer"
                       >
                         {copiedId === post.id ? (
                           <>
-                            <FiCheck className="text-emerald-700" />
-                            <span className="text-emerald-700 font-semibold">
+                            <FiCheck className="text-emerald-600" />
+                            <span className="text-emerald-600 font-semibold">
                               Copied
                             </span>
                           </>
                         ) : (
                           <>
-                            <FiShare2 className="text-[11px]" />
+                            <FiShare2 className="text-xs" />
                             <span>Share</span>
                           </>
                         )}
@@ -506,25 +510,24 @@ export default function Blogs() {
             </div>
           </section>
         ) : (
-          /* Editorial Front-Page Layout (Reference-Inspired 3-Col Hero + 4-Col Category Rows) */
-          <div className="space-y-12">
-            {/* TOP 3-COLUMN ASYMMETRIC SPLIT */}
+          <div className="space-y-14">
+            {/* TOP 3-COLUMN ASYMMETRIC LEAD LAYOUT */}
             <section
               aria-label="Featured Front Page Essays"
-              className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-0 lg:divide-x lg:divide-[#E4DDD0]"
+              className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start"
             >
-              {/* Left Column (~23%): 2 Stacked Secondary Features */}
-              <div className="lg:col-span-3 lg:pr-7 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-6 lg:gap-0 lg:divide-y lg:divide-[#E4DDD0] min-w-0">
+              {/* Left Column: 2 Stacked Secondary Features */}
+              <div className="lg:col-span-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-5 min-w-0">
                 {editorial.leftColumn.map((post, idx) => (
                   <article
                     key={post.id}
-                    className={idx > 0 ? "lg:pt-6" : "lg:pb-6"}
+                    className="rounded-3xl bg-white border border-slate-100 overflow-hidden shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)] hover:shadow-[0_12px_30px_-6px_rgba(14,75,93,0.12)] transition-all"
                   >
                     <button
                       type="button"
                       onClick={() => openArticleReader(post)}
                       aria-label={`Read essay: ${post.title}`}
-                      className="group w-full aspect-[16/10] bg-[#ECE6DB] overflow-hidden border-0 p-0 cursor-pointer block"
+                      className="group w-full aspect-[16/10] bg-[#f6f7f9] overflow-hidden border-0 p-0 cursor-pointer block"
                     >
                       <BlogImageWithFallback
                         src={post.coverImage}
@@ -535,28 +538,28 @@ export default function Blogs() {
                       />
                     </button>
 
-                    <div className="pt-3">
-                      <div className="flex flex-wrap items-center gap-2 text-[10.5px] font-bold uppercase tracking-[0.11em] text-[#22577A]">
+                    <div className="p-4">
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-[0.12em] text-teal-800">
                         <span>{post.category}</span>
                         {post.source === "blogger" && (
-                          <span className="text-[#8E2A3B]">Blogger</span>
+                          <span className="text-[#c85a32]">Blogger</span>
                         )}
                       </div>
 
                       <h2
                         style={SANS_FONT}
-                        className="mt-1 text-[16.5px] font-bold text-[#14171A] leading-snug tracking-tight m-0"
+                        className="mt-1 text-[15.5px] font-bold text-slate-900 leading-snug tracking-tight m-0"
                       >
                         <button
                           type="button"
                           onClick={() => openArticleReader(post)}
-                          className="text-left bg-transparent border-0 p-0 font-inherit text-inherit hover:text-[#22577A] transition-colors cursor-pointer"
+                          className="text-left bg-transparent border-0 p-0 font-inherit text-inherit hover:text-[#0e4b5d] transition-colors cursor-pointer"
                         >
                           {post.title}
                         </button>
                       </h2>
 
-                      <div className="mt-1.5 text-[11px] text-[#78716C] tabular-nums">
+                      <div className="mt-1.5 text-[11px] text-slate-400 tabular-nums">
                         {post.date} · {post.readTime}
                       </div>
                     </div>
@@ -564,15 +567,15 @@ export default function Blogs() {
                 ))}
               </div>
 
-              {/* Center Column (~52%): Dominant Lead Essay (Appears first on mobile!) */}
+              {/* Center Column: Dominant Featured Lead Card */}
               {editorial.centerLead && (
-                <div className="order-first lg:order-none lg:col-span-6 lg:px-8 min-w-0">
-                  <article className="flex flex-col items-center text-center">
+                <div className="order-first lg:order-none lg:col-span-6 min-w-0">
+                  <article className="rounded-3xl bg-white border border-slate-100 overflow-hidden shadow-[0_8px_30px_-8px_rgba(14,75,93,0.12)]">
                     <button
                       type="button"
                       onClick={() => openArticleReader(editorial.centerLead!)}
                       aria-label={`Open lead essay: ${editorial.centerLead.title}`}
-                      className="group w-full aspect-[16/10] max-h-[460px] bg-[#ECE6DB] overflow-hidden border-0 p-0 cursor-pointer block"
+                      className="group w-full aspect-[16/10] max-h-[420px] bg-[#f6f7f9] overflow-hidden border-0 p-0 cursor-pointer block"
                     >
                       <BlogImageWithFallback
                         src={editorial.centerLead.coverImage}
@@ -583,51 +586,51 @@ export default function Blogs() {
                       />
                     </button>
 
-                    <div className="pt-5 max-w-xl mx-auto">
-                      <div className="flex items-center justify-center gap-2 text-[11px] font-bold uppercase tracking-[0.15em] text-[#22577A]">
+                    <div className="p-6 sm:p-8 text-center">
+                      <div className="flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-teal-800">
                         <span>{editorial.centerLead.category}</span>
                         {editorial.centerLead.source === "blogger" && (
                           <>
                             <span aria-hidden="true">·</span>
-                            <span className="text-[#8E2A3B]">Blogger.com</span>
+                            <span className="text-[#c85a32]">Blogger</span>
                           </>
                         )}
                       </div>
 
                       <h2
                         style={SANS_FONT}
-                        className="mt-2 text-2xl sm:text-3xl lg:text-[2.1rem] font-extrabold text-[#14171A] leading-[1.14] tracking-tight m-0 text-balance"
+                        className="mt-2.5 text-2xl sm:text-3xl font-extrabold text-slate-900 leading-tight tracking-tight m-0 text-balance"
                       >
                         <button
                           type="button"
                           onClick={() =>
                             openArticleReader(editorial.centerLead!)
                           }
-                          className="bg-transparent border-0 p-0 font-inherit text-inherit hover:text-[#22577A] transition-colors cursor-pointer"
+                          className="bg-transparent border-0 p-0 font-inherit text-inherit hover:text-[#0e4b5d] transition-colors cursor-pointer"
                         >
                           {editorial.centerLead.title}
                         </button>
                       </h2>
 
-                      <p className="mt-3 text-[13.5px] sm:text-[14.5px] text-[#57534E] leading-relaxed m-0">
+                      <p className="mt-3 text-sm text-slate-600 leading-relaxed max-w-xl mx-auto mb-0">
                         {editorial.centerLead.excerpt}
                       </p>
 
-                      <div className="mt-3.5 text-[11.5px] text-[#78716C] tabular-nums">
+                      <div className="mt-4 text-xs text-slate-500 tabular-nums">
                         {editorial.centerLead.date} ·{" "}
-                        <strong className="font-semibold text-[#181715]">
+                        <strong className="font-semibold text-slate-900">
                           {editorial.centerLead.author}
                         </strong>{" "}
                         · {editorial.centerLead.readTime}
                       </div>
 
-                      <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+                      <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
                         <button
                           type="button"
                           onClick={() =>
                             openArticleReader(editorial.centerLead!)
                           }
-                          className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 bg-[#22577A] hover:bg-[#19435E] text-white text-xs font-semibold cursor-pointer border-0 transition-colors"
+                          className="min-h-[42px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs font-semibold cursor-pointer border-0 shadow-sm transition-colors"
                         >
                           <FiBookOpen className="text-xs" />
                           <span>Read Full Essay</span>
@@ -636,18 +639,18 @@ export default function Blogs() {
                         <button
                           type="button"
                           onClick={() => handleSharePost(editorial.centerLead!)}
-                          className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 border border-[#D8D0C2] bg-white hover:border-[#22577A] text-xs font-semibold text-[#181715] cursor-pointer transition-colors"
+                          className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:border-[#0e4b5d] text-xs font-semibold text-slate-900 cursor-pointer transition-colors"
                         >
                           {copiedId === editorial.centerLead.id ? (
                             <>
-                              <FiCheck className="text-emerald-700" />
-                              <span className="text-emerald-700">
+                              <FiCheck className="text-emerald-600" />
+                              <span className="text-emerald-600">
                                 Link Copied
                               </span>
                             </>
                           ) : (
                             <>
-                              <FiShare2 className="text-xs text-[#22577A]" />
+                              <FiShare2 className="text-xs text-[#0e4b5d]" />
                               <span>Share Essay</span>
                             </>
                           )}
@@ -658,7 +661,7 @@ export default function Blogs() {
                             href={editorial.centerLead.bloggerUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="min-h-[40px] inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-[#8E2A3B] hover:underline no-underline"
+                            className="min-h-[42px] inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-[#c85a32] hover:underline no-underline"
                           >
                             <span>Blogger</span>
                             <FiExternalLink className="text-[11px]" />
@@ -670,43 +673,43 @@ export default function Blogs() {
                 </div>
               )}
 
-              {/* Right Column (~25%): LATEST ESSAYS Thumbnail Rail */}
+              {/* Right Column: Latest Essays Rail */}
               <aside
                 aria-label="Latest Journal Essays"
-                className="lg:col-span-3 lg:pl-7 min-w-0"
+                className="lg:col-span-3 rounded-3xl bg-[#f6f7f9] p-5 min-w-0"
               >
-                <div className="pb-2 border-b border-[#181715]/80 flex items-center justify-between">
-                  <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#181715] m-0">
+                <div className="pb-3 border-b border-slate-200/80 flex items-center justify-between">
+                  <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-slate-900 m-0">
                     Latest Essays
                   </h2>
                   {bloggerCount > 0 && (
-                    <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#8E2A3B]">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#c85a32]">
                       +{bloggerCount} Blogger
                     </span>
                   )}
                 </div>
 
-                <div className="divide-y divide-[#E4DDD0]">
+                <div className="divide-y divide-slate-200/70">
                   {editorial.latestRail.map((post, idx) => (
                     <article key={`latest-${post.id}`} className="py-3.5">
                       <button
                         type="button"
                         onClick={() => openArticleReader(post)}
-                        className="group w-full flex items-start justify-between gap-3.5 text-left bg-transparent border-0 p-0 cursor-pointer"
+                        className="group w-full flex items-start justify-between gap-3 text-left bg-transparent border-0 p-0 cursor-pointer"
                       >
                         <div className="min-w-0 flex-1">
                           <h3
                             style={SANS_FONT}
-                            className="text-[13.5px] font-bold text-[#14171A] group-hover:text-[#22577A] leading-snug tracking-tight m-0 transition-colors"
+                            className="text-[13.5px] font-bold text-slate-900 group-hover:text-[#0e4b5d] leading-snug tracking-tight m-0 transition-colors"
                           >
                             {post.title}
                           </h3>
-                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#78716C] tabular-nums">
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 tabular-nums">
                             <span>{post.date}</span>
                             {post.source === "blogger" && (
                               <>
                                 <span aria-hidden="true">·</span>
-                                <span className="font-semibold text-[#8E2A3B]">
+                                <span className="font-semibold text-[#c85a32]">
                                   Blogger
                                 </span>
                               </>
@@ -714,7 +717,7 @@ export default function Blogs() {
                           </div>
                         </div>
 
-                        <div className="w-[78px] h-[56px] bg-[#ECE6DB] overflow-hidden shrink-0">
+                        <div className="w-[76px] h-[56px] rounded-xl bg-white overflow-hidden shrink-0">
                           <BlogImageWithFallback
                             src={post.coverImage}
                             alt={post.title}
@@ -729,17 +732,22 @@ export default function Blogs() {
               </aside>
             </section>
 
-            {/* LOWER CATEGORIZED 4-COLUMN EDITORIAL ROWS */}
+            {/* LOWER CATEGORIZED 4-COLUMN ROWS */}
             {editorial.categorySections.map((section, sIdx) => (
               <section
                 key={section.category}
                 aria-label={`${section.category} Essays`}
-                className="pt-8 border-t border-[#E4DDD0]"
+                className="pt-8 border-t border-slate-100"
               >
-                <div className="flex items-center justify-between pb-2.5 mb-6 border-b border-[#D8D0C2]">
-                  <h2 className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#181715] m-0">
-                    {section.category}
-                  </h2>
+                <div className="flex items-center justify-between pb-4 mb-6">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-teal-800 m-0">
+                      Topic Archive
+                    </p>
+                    <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight m-0 mt-0.5">
+                      {section.category}
+                    </h2>
+                  </div>
                   <button
                     type="button"
                     onClick={() => {
@@ -751,20 +759,23 @@ export default function Blogs() {
                       }
                       window.scrollTo({ top: 0, behavior: "smooth" });
                     }}
-                    className="text-[11.5px] font-semibold text-[#22577A] hover:underline bg-transparent border-0 p-0 cursor-pointer"
+                    className="text-xs font-semibold text-[#0e4b5d] hover:underline bg-transparent border-0 p-0 cursor-pointer whitespace-nowrap"
                   >
-                    View all »
+                    View all →
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-8">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
                   {section.posts.map((post, idx) => (
-                    <article key={post.id} className="flex flex-col">
+                    <article
+                      key={post.id}
+                      className="rounded-3xl bg-white border border-slate-100 overflow-hidden shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)] hover:shadow-[0_12px_30px_-6px_rgba(14,75,93,0.12)] transition-all flex flex-col"
+                    >
                       <button
                         type="button"
                         onClick={() => openArticleReader(post)}
                         aria-label={`Read essay: ${post.title}`}
-                        className="group w-full aspect-[16/10] bg-[#ECE6DB] overflow-hidden border-0 p-0 cursor-pointer block"
+                        className="group w-full aspect-[16/10] bg-[#f6f7f9] overflow-hidden border-0 p-0 cursor-pointer block"
                       >
                         <BlogImageWithFallback
                           src={post.coverImage}
@@ -774,45 +785,45 @@ export default function Blogs() {
                         />
                       </button>
 
-                      <div className="pt-3 flex-1 flex flex-col">
-                        <div className="flex flex-wrap items-center gap-2 text-[10.5px] font-bold uppercase tracking-[0.11em] text-[#22577A]">
+                      <div className="p-5 flex-1 flex flex-col">
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-[0.11em] text-teal-800">
                           <span>{post.category}</span>
                           {post.labels && post.labels[1] && (
-                            <span className="text-[#6E675F] font-semibold">
+                            <span className="text-slate-400 font-semibold">
                               {post.labels[1]}
                             </span>
                           )}
                           {post.source === "blogger" && (
-                            <span className="text-[#8E2A3B]">Blogger</span>
+                            <span className="text-[#c85a32]">Blogger</span>
                           )}
                         </div>
 
                         <h3
                           style={SANS_FONT}
-                          className="mt-1.5 text-[16px] font-bold text-[#14171A] leading-snug tracking-tight m-0"
+                          className="mt-1.5 text-base font-bold text-slate-900 leading-snug tracking-tight m-0"
                         >
                           <button
                             type="button"
                             onClick={() => openArticleReader(post)}
-                            className="text-left bg-transparent border-0 p-0 font-inherit text-inherit hover:text-[#22577A] transition-colors cursor-pointer"
+                            className="text-left bg-transparent border-0 p-0 font-inherit text-inherit hover:text-[#0e4b5d] transition-colors cursor-pointer"
                           >
                             {post.title}
                           </button>
                         </h3>
 
-                        <div className="mt-1.5 text-[11px] text-[#78716C] tabular-nums">
+                        <div className="mt-1.5 text-[11px] text-slate-400 tabular-nums">
                           {post.date}
                         </div>
 
-                        <p className="mt-2 text-[12.5px] leading-relaxed text-[#57534E] line-clamp-3 mb-3">
+                        <p className="mt-2 text-xs leading-relaxed text-slate-600 line-clamp-3 mb-4">
                           {post.excerpt}
                         </p>
 
-                        <div className="mt-auto pt-2 flex items-center justify-between text-[11px]">
+                        <div className="mt-auto pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
                           <button
                             type="button"
                             onClick={() => openArticleReader(post)}
-                            className="font-semibold text-[#22577A] hover:underline bg-transparent border-0 p-0 cursor-pointer"
+                            className="font-semibold text-[#0e4b5d] hover:underline bg-transparent border-0 p-0 cursor-pointer"
                           >
                             Read Essay →
                           </button>
@@ -820,18 +831,18 @@ export default function Blogs() {
                             type="button"
                             onClick={() => handleSharePost(post)}
                             aria-label={`Share ${post.title}`}
-                            className="inline-flex items-center gap-1 text-[#6E675F] hover:text-[#181715] bg-transparent border-0 p-0 cursor-pointer"
+                            className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-900 bg-transparent border-0 p-0 cursor-pointer"
                           >
                             {copiedId === post.id ? (
                               <>
-                                <FiCheck className="text-emerald-700" />
-                                <span className="text-emerald-700 font-semibold">
+                                <FiCheck className="text-emerald-600" />
+                                <span className="text-emerald-600 font-semibold">
                                   Copied
                                 </span>
                               </>
                             ) : (
                               <>
-                                <FiShare2 className="text-[11px]" />
+                                <FiShare2 className="text-xs" />
                                 <span>Share</span>
                               </>
                             )}
@@ -846,45 +857,48 @@ export default function Blogs() {
           </div>
         )}
 
-        {/* Quiet Editorial Bridge Strip (Blogger Publication + Quote CTA) */}
+        {/* Home-Style Dark Teal Editorial Callout Strip */}
         <section
-          aria-label="Journal & Blogger Publication Notes"
-          className="mt-14 pt-7 border-t border-[#E4DDD0] flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
+          aria-label="Journal & Consultation Callout"
+          className="mt-14 rounded-3xl bg-gradient-to-br from-[#0c3c4b] to-[#082a35] text-white p-6 sm:p-9 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 shadow-xl"
         >
           <div className="max-w-2xl">
-            <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#8E2A3B]">
+            <div className="text-xs font-bold uppercase tracking-[0.16em] text-teal-200">
               {bloggerConfig.blogUrl
                 ? `Connected Blogger Feed · ${bloggerConfig.blogTitle}`
-                : "Blogger.com Auto-Share Ready"}
+                : "Design & Specification Consulting"}
             </div>
             <h2
               style={SANS_FONT}
-              className="mt-1 text-xl font-extrabold tracking-tight text-[#14171A] m-0"
+              className="mt-1.5 text-xl sm:text-2xl font-extrabold tracking-tight text-white m-0"
             >
-              Publish on Blogger.com, Curate for the Home Showcase
+              From Editorial Inspiration to Precision Installation
             </h2>
-            <p className="text-xs sm:text-sm text-[#57534E] mt-1 mb-0">
-              Every article synced from Blogger.com appears here automatically and can be pinned to the landing page showcase from Admin. Looking for product releases or ISO audits? Visit our press wire.
+            <p className="text-xs sm:text-sm text-teal-100/80 mt-2 mb-0 leading-relaxed">
+              Explore our curated furniture shop or request custom glazing specifications tailored to your residence or commercial build.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
             <Link
-              to="/news"
-              className="min-h-[40px] inline-flex items-center px-4 py-2 border border-[#D8D0C2] bg-white hover:border-[#22577A] text-xs font-semibold text-[#181715] no-underline transition-colors"
+              to="/shop"
+              className="min-h-[44px] inline-flex items-center px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-semibold text-white no-underline transition-colors"
             >
-              Open Press Newsroom
+              Visit Furniture Shop
             </Link>
-            <RequestQuoteButton as="link" to="/request-quote" size="sm">
+            <Link
+              to="/request-quote"
+              className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#c85a32] hover:bg-[#b54c26] text-white text-xs font-semibold no-underline transition-colors"
+            >
               <span>Request Project Quote</span>
               <FiArrowRight className="text-xs" />
-            </RequestQuoteButton>
+            </Link>
           </div>
         </section>
       </main>
 
       <PageAdBannerSlideshow pageKey="blogs" />
 
-      {/* Monograph Essay Reader Modal */}
+      {/* Essay Reader Modal */}
       <Modal
         open={Boolean(activeArticle)}
         onCancel={closeArticleReader}
@@ -896,18 +910,18 @@ export default function Blogs() {
         title={
           activeArticle ? (
             <div className="pr-6">
-              <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-[0.12em] text-[#22577A]">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-teal-800">
                 <span>{activeArticle.category}</span>
                 {activeArticle.source === "blogger" && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="text-[#8E2A3B]">Blogger.com</span>
+                    <span className="text-[#c85a32]">Blogger.com</span>
                   </>
                 )}
               </div>
               <div
                 style={SANS_FONT}
-                className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#14171A] mt-1 leading-snug"
+                className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 mt-1 leading-snug"
               >
                 {activeArticle.title}
               </div>
@@ -917,7 +931,7 @@ export default function Blogs() {
       >
         {activeArticle && (
           <div className="space-y-5 pt-2">
-            <div className="overflow-hidden aspect-[16/9] bg-[#ECE6DB]">
+            <div className="rounded-2xl overflow-hidden aspect-[16/9] bg-[#f6f7f9]">
               <BlogImageWithFallback
                 src={activeArticle.coverImage}
                 alt={activeArticle.title}
@@ -926,58 +940,58 @@ export default function Blogs() {
               />
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 text-xs text-[#6E675F]">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 text-xs text-slate-500">
               <div className="flex flex-wrap items-center gap-3">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-[#181715]">
-                  <FiUser className="text-[#22577A]" />
+                <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
+                  <FiUser className="text-[#0e4b5d]" />
                   {activeArticle.author}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="inline-flex items-center gap-1 tabular-nums">
-                  <FiCalendar className="text-[#78716C]" />
+                  <FiCalendar className="text-slate-400" />
                   {activeArticle.date}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="inline-flex items-center gap-1 tabular-nums">
-                  <FiClock className="text-[#78716C]" />
+                  <FiClock className="text-slate-400" />
                   {activeArticle.readTime}
                 </span>
               </div>
 
               {activeArticle.labels && activeArticle.labels.length > 0 && (
-                <div className="text-[11px] font-medium text-[#78716C]">
+                <div className="text-[11px] font-medium text-slate-500">
                   {activeArticle.labels.slice(0, 3).join(" · ")}
                 </div>
               )}
             </div>
 
             <div
-              className="max-w-2xl mx-auto text-sm sm:text-[15.5px] text-[#292524] leading-[1.78] space-y-3.5 [&_h2]:text-xl [&_h2]:font-bold [&_h2]:text-[#181715] [&_h2]:mt-5 [&_h3]:text-base [&_h3]:font-bold [&_h3]:text-[#181715] [&_h3]:mt-4 [&_p]:m-0 [&>p:first-of-type]:first-letter:text-4xl [&>p:first-of-type]:first-letter:font-bold [&>p:first-of-type]:first-letter:float-left [&>p:first-of-type]:first-letter:mr-2.5 [&>p:first-of-type]:first-letter:leading-none [&_img]:max-w-full [&_a]:text-[#22577A] [&_a]:underline"
+              className="max-w-2xl mx-auto text-sm sm:text-[15.5px] text-slate-700 leading-[1.78] space-y-3.5 [&_h2]:text-xl [&_h2]:font-bold [&_h2]:text-slate-900 [&_h2]:mt-5 [&_h3]:text-base [&_h3]:font-bold [&_h3]:text-slate-900 [&_h3]:mt-4 [&_p]:m-0 [&>p:first-of-type]:first-letter:text-4xl [&>p:first-of-type]:first-letter:font-bold [&>p:first-of-type]:first-letter:text-[#0e4b5d] [&>p:first-of-type]:first-letter:float-left [&>p:first-of-type]:first-letter:mr-2.5 [&>p:first-of-type]:first-letter:leading-none [&_img]:max-w-full [&_img]:rounded-xl [&_a]:text-[#0e4b5d] [&_a]:underline"
               dangerouslySetInnerHTML={{
                 __html: sanitizeBlogHtml(activeArticle.contentHtml),
               }}
             />
 
-            <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
-              <div className="text-xs text-[#6E675F]">
+            <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs text-slate-500">
                 {activeArticle.source === "blogger"
                   ? "Synced & shared automatically from Blogger.com"
-                  : "Published in Innovista Architectural Journal"}
+                  : "Published in Living & Architectural Journal"}
               </div>
               <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => handleSharePost(activeArticle)}
-                  className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 border border-slate-300 bg-white hover:border-[#22577A] text-xs font-semibold text-[#181715] cursor-pointer"
+                  className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:border-[#0e4b5d] text-xs font-semibold text-slate-900 cursor-pointer transition-colors"
                 >
                   {copiedId === activeArticle.id ? (
                     <>
-                      <FiCheck className="text-emerald-700" />
+                      <FiCheck className="text-emerald-600" />
                       <span>Link Copied</span>
                     </>
                   ) : (
                     <>
-                      <FiShare2 className="text-xs" />
+                      <FiShare2 className="text-xs text-[#0e4b5d]" />
                       <span>Copy Share Link</span>
                     </>
                   )}
@@ -987,16 +1001,16 @@ export default function Blogs() {
                     href={activeArticle.bloggerUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 border border-slate-300 bg-white hover:border-[#22577A] text-xs font-semibold text-[#22577A] no-underline"
+                    className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:border-[#0e4b5d] text-xs font-semibold text-[#0e4b5d] no-underline"
                   >
-                    <span>Open on Blogger.com</span>
+                    <span>Open on Blogger</span>
                     <FiExternalLink className="text-xs" />
                   </a>
                 )}
                 <button
                   type="button"
                   onClick={closeArticleReader}
-                  className="min-h-[42px] px-4 py-2 bg-[#22577A] hover:bg-[#19435E] text-white text-xs font-semibold cursor-pointer border-0"
+                  className="min-h-[42px] px-5 py-2 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs font-semibold cursor-pointer border-0 transition-colors"
                 >
                   Close Essay
                 </button>

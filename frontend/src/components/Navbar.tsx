@@ -402,7 +402,7 @@ export default function Navbar() {
       >
         <nav className={styles.navbar} aria-label="Primary navigation">
           <NavLink to="/" className={styles.logoContainer} aria-label="Perry Matilda Home">
-            <BrandLogo className="h-11 sm:h-12 w-auto" />
+            <BrandLogo className="h-[52px] sm:h-[58px] w-auto" />
           </NavLink>
 
           {/* Enhanced Desktop & Tablet Menu Bar with Shared-Layout Spring Motion */}

@@ -65,7 +65,8 @@ import {
 } from "../db/advancedCommerceRepositories.ts";
 import { optionalAuth, requireAuth, requireAdminOrStaff, type AuthRequest } from "../middleware/auth.ts";
 import { listProducts } from "../db/repositories.ts";
-import { isOperatorRole } from "../../shared/roleHelpers.ts";
+import { isAdminPublisherRole, isOperatorRole } from "../../shared/roleHelpers.ts";
+import { queueAdApprovalSubmission } from "../services/adApprovalService.ts";
 
 export const v1CommerceRouter = express.Router();
 
@@ -407,8 +408,30 @@ v1CommerceRouter.get("/ads", async (req: Request, res: Response) => {
 
 v1CommerceRouter.post("/ads", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
+    if (!isAdminPublisherRole(req.user?.role)) {
+      const headline = String(req.body?.headline || req.body?.title || "New Advertisement");
+      const placement = String(req.body?.placement || "HOMEPAGE_BANNER").replace(/_/g, " ");
+      const submission = await queueAdApprovalSubmission({
+        type: "COMMERCE_AD_CREATE",
+        title: `New Storefront Banner: ${headline}`,
+        summary: `Placement: ${placement} · CTA: ${String(req.body?.ctaText || "Explore")}`,
+        payload: (req.body || {}) as Record<string, unknown>,
+        actor: req.user,
+      });
+      return res.status(202).json({
+        status: "PENDING_APPROVAL",
+        requiresApproval: true,
+        message: "Advertisement submitted for Administrator approval.",
+        submission,
+      });
+    }
     const ad = await createAd(req.body);
-    return res.status(201).json({ message: "Advertisement created", data: ad });
+    return res.status(201).json({
+      status: "PUBLISHED",
+      requiresApproval: false,
+      message: "Advertisement published live",
+      data: ad,
+    });
   } catch (err) {
     return res.status(500).json({ message: (err as Error).message });
   }
@@ -416,9 +439,37 @@ v1CommerceRouter.post("/ads", requireAdminOrStaff, async (req: AuthRequest, res:
 
 v1CommerceRouter.patch("/ads/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
-    const ad = await updateAd(String(req.params.id || ""), req.body);
+    const adId = String(req.params.id || "");
+    const existing = (await listAds()).find((item) => item.id === adId);
+    if (!existing) return res.status(404).json({ message: "Ad not found" });
+
+    if (!isAdminPublisherRole(req.user?.role)) {
+      const headline = String(req.body?.headline || existing.headline);
+      const submission = await queueAdApprovalSubmission({
+        type: "COMMERCE_AD_UPDATE",
+        targetId: adId,
+        title: `Update Banner: ${headline}`,
+        summary: `Update ${existing.placement.replace(/_/g, " ")} banner (${req.body?.isActive === false ? "Set Draft/Paused" : "Publish/Update"})`,
+        payload: { ...(req.body || {}), id: adId } as Record<string, unknown>,
+        actor: req.user,
+      });
+      return res.status(202).json({
+        status: "PENDING_APPROVAL",
+        requiresApproval: true,
+        message: "Advertisement update submitted for Administrator approval.",
+        submission,
+        data: existing,
+      });
+    }
+
+    const ad = await updateAd(adId, req.body);
     if (!ad) return res.status(404).json({ message: "Ad not found" });
-    return res.json({ message: "Ad updated", data: ad });
+    return res.json({
+      status: "PUBLISHED",
+      requiresApproval: false,
+      message: "Advertisement updated live",
+      data: ad,
+    });
   } catch (err) {
     return res.status(500).json({ message: (err as Error).message });
   }
@@ -426,9 +477,34 @@ v1CommerceRouter.patch("/ads/:id", requireAdminOrStaff, async (req: AuthRequest,
 
 v1CommerceRouter.delete("/ads/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
-    const ok = await deleteAd(String(req.params.id || ""));
+    const adId = String(req.params.id || "");
+    const existing = (await listAds()).find((item) => item.id === adId);
+    if (!existing) return res.status(404).json({ message: "Ad not found" });
+
+    if (!isAdminPublisherRole(req.user?.role)) {
+      const submission = await queueAdApprovalSubmission({
+        type: "COMMERCE_AD_DELETE",
+        targetId: adId,
+        title: `Remove Banner: ${existing.headline}`,
+        summary: `Request removal of ${existing.placement.replace(/_/g, " ")} advertisement (${existing.id})`,
+        payload: { id: adId },
+        actor: req.user,
+      });
+      return res.status(202).json({
+        status: "PENDING_APPROVAL",
+        requiresApproval: true,
+        message: "Advertisement deletion submitted for Administrator approval.",
+        submission,
+      });
+    }
+
+    const ok = await deleteAd(adId);
     if (!ok) return res.status(404).json({ message: "Ad not found" });
-    return res.json({ message: "Ad deleted" });
+    return res.json({
+      status: "PUBLISHED",
+      requiresApproval: false,
+      message: "Ad deleted live",
+    });
   } catch (err) {
     return res.status(500).json({ message: (err as Error).message });
   }
@@ -459,8 +535,29 @@ v1CommerceRouter.get("/popups", async (req: Request, res: Response) => {
 
 v1CommerceRouter.post("/popups", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
+    if (!isAdminPublisherRole(req.user?.role)) {
+      const title = String(req.body?.headline || req.body?.title || "New Interactive Popup");
+      const submission = await queueAdApprovalSubmission({
+        type: "COMMERCE_POPUP_CREATE",
+        title: `New Popup: ${title}`,
+        summary: `Location: ${String(req.body?.displayLocation || "Storefront")} · Trigger: ${String(req.body?.triggerTiming || "Delayed")}`,
+        payload: (req.body || {}) as Record<string, unknown>,
+        actor: req.user,
+      });
+      return res.status(202).json({
+        status: "PENDING_APPROVAL",
+        requiresApproval: true,
+        message: "Interactive popup submitted for Administrator approval.",
+        submission,
+      });
+    }
     const popup = await createPopup(req.body);
-    return res.status(201).json({ message: "Popup created with checkout suppression active", data: popup });
+    return res.status(201).json({
+      status: "PUBLISHED",
+      requiresApproval: false,
+      message: "Popup created live with checkout suppression active",
+      data: popup,
+    });
   } catch (err) {
     return res.status(500).json({ message: (err as Error).message });
   }
@@ -468,9 +565,37 @@ v1CommerceRouter.post("/popups", requireAdminOrStaff, async (req: AuthRequest, r
 
 v1CommerceRouter.patch("/popups/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
-    const popup = await updatePopup(String(req.params.id || ""), req.body);
+    const popupId = String(req.params.id || "");
+    const existing = (await listPopups(false)).find((item) => item.id === popupId);
+    if (!existing) return res.status(404).json({ message: "Popup not found" });
+
+    if (!isAdminPublisherRole(req.user?.role)) {
+      const title = String(req.body?.headline || existing.headline || existing.title);
+      const submission = await queueAdApprovalSubmission({
+        type: "COMMERCE_POPUP_UPDATE",
+        targetId: popupId,
+        title: `Update Popup: ${title}`,
+        summary: `Update interactive popup (${req.body?.isActive === false ? "Pause" : "Publish/Update"})`,
+        payload: { ...(req.body || {}), id: popupId } as Record<string, unknown>,
+        actor: req.user,
+      });
+      return res.status(202).json({
+        status: "PENDING_APPROVAL",
+        requiresApproval: true,
+        message: "Popup update submitted for Administrator approval.",
+        submission,
+        data: existing,
+      });
+    }
+
+    const popup = await updatePopup(popupId, req.body);
     if (!popup) return res.status(404).json({ message: "Popup not found" });
-    return res.json({ message: "Popup updated", data: popup });
+    return res.json({
+      status: "PUBLISHED",
+      requiresApproval: false,
+      message: "Popup updated live",
+      data: popup,
+    });
   } catch (err) {
     return res.status(500).json({ message: (err as Error).message });
   }
@@ -478,9 +603,34 @@ v1CommerceRouter.patch("/popups/:id", requireAdminOrStaff, async (req: AuthReque
 
 v1CommerceRouter.delete("/popups/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
-    const ok = await deletePopup(String(req.params.id || ""));
+    const popupId = String(req.params.id || "");
+    const existing = (await listPopups(false)).find((item) => item.id === popupId);
+    if (!existing) return res.status(404).json({ message: "Popup not found" });
+
+    if (!isAdminPublisherRole(req.user?.role)) {
+      const submission = await queueAdApprovalSubmission({
+        type: "COMMERCE_POPUP_DELETE",
+        targetId: popupId,
+        title: `Remove Popup: ${existing.title}`,
+        summary: `Request removal of interactive popup (${existing.id})`,
+        payload: { id: popupId },
+        actor: req.user,
+      });
+      return res.status(202).json({
+        status: "PENDING_APPROVAL",
+        requiresApproval: true,
+        message: "Popup deletion submitted for Administrator approval.",
+        submission,
+      });
+    }
+
+    const ok = await deletePopup(popupId);
     if (!ok) return res.status(404).json({ message: "Popup not found" });
-    return res.json({ message: "Popup deleted" });
+    return res.json({
+      status: "PUBLISHED",
+      requiresApproval: false,
+      message: "Popup deleted live",
+    });
   } catch (err) {
     return res.status(500).json({ message: (err as Error).message });
   }

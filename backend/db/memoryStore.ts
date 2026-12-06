@@ -29,6 +29,11 @@ import {
 } from "../../shared/productCatalogHelpers.ts";
 import { DEFAULT_PAGE_ADS_CMS } from "../../shared/pageAdsHelpers.ts";
 import {
+  DEFAULT_TOP_RIBBON_CMS,
+  normalizeTopRibbonCms,
+} from "../../shared/topRibbonHelpers.ts";
+import { DEFAULT_AD_APPROVAL_QUEUE } from "../../shared/adApprovalHelpers.ts";
+import {
   CONTACT_DEPARTMENTS,
   CONTACT_LOCATIONS,
   ENGINEERING_GUIDELINES,
@@ -648,7 +653,7 @@ function createInitialStore(): MemoryStoreState {
   const now = new Date();
   const store: MemoryStoreState = {
     initialized: true,
-    nextUserId: 4,
+    nextUserId: 5,
     nextChallengeId: 1,
     nextUserSessionId: 1,
     nextAuditLogId: 1,
@@ -961,6 +966,39 @@ function createInitialStore(): MemoryStoreState {
         company: "Innovista Fabriconix Studio",
         role: "catalogue_manager",
         passwordHash: hashPassword(process.env.CM_SEED_PASSWORD || "cm2026pass"),
+        avatarUrl: "/assets/about/director.jpg",
+        isVerified: true,
+        emailVerified: true,
+        accountStatus: "ACTIVE",
+        emailVerificationTokenHash: null,
+        emailVerificationCodeHash: null,
+        emailVerificationExpiresAt: null,
+        totpSecretEncrypted: null,
+        totpEnabled: false,
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+        lastLoginAt: null,
+        lastLoginIp: "",
+        isActive: true,
+        authProvider: "local",
+        lastPasswordChangedAt: null,
+        suspendedAt: null,
+        suspensionReason: "",
+        notes: "",
+        purchaseGoods: [],
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 4,
+        uid: (process.env.AD_SEED_UID || "ADV-001").trim(),
+        username: (process.env.AD_SEED_UID || "ADV-001").trim().toLowerCase(),
+        name: `Advertising Manager (${(process.env.AD_SEED_UID || "ADV-001").trim()})`,
+        email: "ads@innovistafabriconix.lk",
+        phone: "",
+        company: "Innovista Fabriconix Studio",
+        role: "advertising_manager",
+        passwordHash: hashPassword(process.env.AD_SEED_PASSWORD || "ads2026pass"),
         avatarUrl: "/assets/about/director.jpg",
         isVerified: true,
         emailVerified: true,
@@ -1356,6 +1394,11 @@ function createInitialStore(): MemoryStoreState {
   store.cmsDocs.set("page_hero_themes", DEFAULT_PAGE_HERO_THEMES as unknown as Record<string, unknown>);
   store.cmsDocs.set("category_hero_themes", {});
   store.cmsDocs.set("page_ads_cms", DEFAULT_PAGE_ADS_CMS as unknown as Record<string, unknown>);
+  store.cmsDocs.set(
+    "top_ribbon_cms",
+    normalizeTopRibbonCms(DEFAULT_TOP_RIBBON_CMS) as unknown as Record<string, unknown>
+  );
+  store.cmsDocs.set("ad_approval_queue", DEFAULT_AD_APPROVAL_QUEUE as unknown as Record<string, unknown>);
   store.cmsDocs.set("blogger_config", DEFAULT_BLOGGER_CONFIG as unknown as Record<string, unknown>);
   store.cmsDocs.set("site_settings", defaultSiteSettings as unknown as Record<string, unknown>);
   store.cmsDocs.set("chatbot_config", DEFAULT_CHATBOT_CONFIG as unknown as Record<string, unknown>);

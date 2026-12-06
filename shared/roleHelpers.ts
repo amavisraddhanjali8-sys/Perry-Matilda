@@ -3,19 +3,22 @@ export type UserRole =
   | "staff"
   | "product_manager"
   | "catalogue_manager"
+  | "advertising_manager"
   | "customer";
 
 export type OperatorRole =
   | "admin"
   | "staff"
   | "product_manager"
-  | "catalogue_manager";
+  | "catalogue_manager"
+  | "advertising_manager";
 
 export const OPERATOR_ROLES: readonly OperatorRole[] = [
   "admin",
   "staff",
   "product_manager",
   "catalogue_manager",
+  "advertising_manager",
 ];
 
 export const SLIDESHOW_MANAGER_ROLES: readonly OperatorRole[] = [
@@ -23,6 +26,7 @@ export const SLIDESHOW_MANAGER_ROLES: readonly OperatorRole[] = [
   "staff",
   "product_manager",
   "catalogue_manager",
+  "advertising_manager",
 ];
 
 export function normalizeUserRole(raw?: string | null): UserRole {
@@ -31,12 +35,16 @@ export function normalizeUserRole(raw?: string | null): UserRole {
     clean === "admin" ||
     clean === "staff" ||
     clean === "product_manager" ||
-    clean === "catalogue_manager"
+    clean === "catalogue_manager" ||
+    clean === "advertising_manager"
   ) {
     return clean;
   }
   if (clean === "catalog_manager") {
     return "catalogue_manager";
+  }
+  if (clean === "ad_manager" || clean === "ads_manager" || clean === "advertising") {
+    return "advertising_manager";
   }
   return "customer";
 }
@@ -47,8 +55,13 @@ export function isOperatorRole(raw?: string | null): raw is OperatorRole {
     normalized === "admin" ||
     normalized === "staff" ||
     normalized === "product_manager" ||
-    normalized === "catalogue_manager"
+    normalized === "catalogue_manager" ||
+    normalized === "advertising_manager"
   );
+}
+
+export function isAdminPublisherRole(raw?: string | null): boolean {
+  return normalizeUserRole(raw) === "admin";
 }
 
 export function isCatalogSlideshowManagerRole(raw?: string | null): boolean {
@@ -63,6 +76,8 @@ export function formatRoleLabel(raw?: string | null): string {
       return "Product Manager";
     case "catalogue_manager":
       return "Catalogue Manager";
+    case "advertising_manager":
+      return "Advertising Manager";
     case "staff":
       return "Showroom Staff";
     default:

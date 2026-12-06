@@ -14,6 +14,7 @@ import {
   FiTrendingUp,
 } from "react-icons/fi";
 import AdminPortalShell from "../../components/AdminPortalShell";
+import TopRibbonEditor from "../../components/TopRibbonEditor";
 import { authFetch } from "../../utils/adminPortalHelpers";
 import { Badge, Button, Card, DataTable, Modal } from "../../components/designSystem";
 import {
@@ -503,10 +504,12 @@ export default function AdminCommerce() {
 
         {/* TAB 5: ADS */}
         {activeTab === "ads" && (
-          <Card
-            title="Advertisement Management & Placement Engine (Phase 047)"
-            subtitle="Homepage banners, category ribbons, announcement bars, promotional sliders, and CTR telemetry"
-          >
+          <div className="space-y-6">
+            <TopRibbonEditor />
+            <Card
+              title="Advertisement Management & Placement Engine (Phase 047)"
+              subtitle="Homepage banners, category ribbons, announcement bars, promotional sliders, and CTR telemetry"
+            >
             <DataTable<AdRecord>
               data={ads}
               keyExtractor={(ad) => ad.id}
@@ -547,7 +550,8 @@ export default function AdminCommerce() {
                 },
               ]}
             />
-          </Card>
+            </Card>
+          </div>
         )}
 
         {/* TAB 6: POPUPS */}

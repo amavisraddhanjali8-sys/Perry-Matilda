@@ -4,10 +4,7 @@ import { FiArrowRight, FiCheckCircle, FiSend } from "react-icons/fi";
 import AxiosConfig from "../Context/AxiosConfig";
 import { useAuth } from "../Context/AuthContext";
 import { useSiteSettings } from "../Context/SiteSettingsContext";
-import {
-  buildFooterConsultationPayload,
-  validateFooterConsultation,
-} from "../../../shared/footerConsultationHelpers";
+import { validateFooterConsultation } from "../../../shared/footerConsultationHelpers";
 import {
   CONTACT_INTENT_OPTIONS,
   composeSplitFullName,
@@ -20,7 +17,6 @@ import { CONTACT_DEPARTMENTS } from "../../../shared/siteContentHelpers";
 import InteractiveContactShuffleCards from "./InteractiveContactShuffleCards";
 import RequestQuoteButton from "./RequestQuoteButton";
 import SiteVisitBookingCard from "./SiteVisitBookingCard";
-import TactileActionButton from "./TactileActionButton";
 
 const Contact3DCharacterStage = lazy(() => import("./Contact3DCharacterStage"));
 
@@ -119,13 +115,19 @@ export default function InteractiveContactSection({
     try {
       setSubmitting(true);
       setSubmitError("");
-      const basePayload = buildFooterConsultationPayload(formValues);
-      const res = await AxiosConfig.post("/order/createOrder", {
-        ...basePayload,
-        Inquiry_Type:
-          variant === "page" ? department : intentMeta.label,
+      const res = await AxiosConfig.post<{
+        data?: { inquiryCode?: string };
+      }>("/api/contact-inquiries", {
+        name: formValues.name.trim(),
+        email: formValues.email.trim(),
+        phone: formValues.phone.trim(),
+        department,
+        intent: intentMeta.label,
+        subject: formValues.subject,
+        message: formValues.message.trim(),
+        source: variant === "page" ? "contact_page" : "footer",
       });
-      const refCode = res.data?.data?.OrderID || "CON-SENT";
+      const refCode = res.data?.data?.inquiryCode || "CON-SENT";
       setSubmittedRef(refCode);
       setPhone("");
       setMessage("");
@@ -144,7 +146,7 @@ export default function InteractiveContactSection({
   const messageError = visibleError("message");
 
   const inputBaseClass =
-    "w-full min-h-[44px] px-4 py-3 rounded-xl border text-base sm:text-sm text-[#14171A] bg-[#FEF6F0] placeholder:text-[#8E8A87] focus:bg-white focus:outline-none transition-colors";
+    "w-full min-h-[44px] px-4 py-3 rounded-xl border text-base sm:text-sm text-slate-900 bg-[#f6f7f9] placeholder:text-slate-400 focus:bg-white focus:outline-none transition-colors";
 
   return (
     <MotionConfig reducedMotion="user">
@@ -152,19 +154,19 @@ export default function InteractiveContactSection({
         data-testid={`interactive-contact-${variant}`}
         className="w-full max-w-[1640px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-10 sm:py-16"
       >
-        {/* Centered Header Inspired Directly by Screenshot 1 */}
+        {/* Centered Header Matching Home Typography */}
         <div className="text-center max-w-2xl mx-auto mb-8 sm:mb-12">
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-teal-800 mb-2">
+            Direct Consultation Desk
+          </p>
           <h2
             style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
-            className="text-[30px] sm:text-[42px] font-extrabold tracking-tight leading-tight text-[#14171A] m-0"
+            className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight text-slate-900 m-0"
           >
-            Get In{" "}
-            <span className="bg-gradient-to-r from-[#F59E0B] via-[#EA580C] to-[#F97316] bg-clip-text text-transparent">
-              Touch
-            </span>
+            Get In <span className="text-[#c85a32]">Touch</span>
           </h2>
-          <p className="mt-2 text-sm sm:text-base text-[#5F6672] font-medium m-0">
-            Let&apos;s discuss your project
+          <p className="mt-2 text-sm sm:text-base text-slate-600 font-medium m-0">
+            Let&apos;s discuss your architectural or custom furnishing project.
           </p>
         </div>
 
@@ -191,13 +193,13 @@ export default function InteractiveContactSection({
 
           {/* Right Column: Elevated Floating White Card Matching Screenshot 1 */}
           <div className="lg:col-span-6">
-            <div className="rounded-[24px] sm:rounded-[28px] bg-white border border-slate-200/90 p-4 sm:p-8 shadow-[0_20px_54px_-22px_rgba(34,87,122,0.22)]">
+            <div className="rounded-3xl bg-white border border-slate-100 p-5 sm:p-8 shadow-[0_8px_30px_-8px_rgba(14,75,93,0.12)]">
               {/* Interactive Intent Toggling Bar */}
               <div className="mb-5">
                 <div
                   role="tablist"
                   aria-label="Inquiry mode"
-                  className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#F8FAFC] border border-slate-200/80"
+                  className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#f6f7f9] border border-slate-200/70"
                 >
                   {CONTACT_INTENT_OPTIONS.map((option) => {
                     const active = intent === option.id;
@@ -210,8 +212,8 @@ export default function InteractiveContactSection({
                         onClick={() => handleIntentToggle(option.id)}
                         className={`relative min-h-[44px] sm:min-h-0 py-2.5 sm:py-2 px-1 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold whitespace-nowrap cursor-pointer transition-all border-0 ${
                           active
-                            ? "bg-gradient-to-r from-[#22577A] to-[#3393B8] text-white shadow-xs"
-                            : "text-[#5F6672] hover:text-[#14171A] bg-transparent"
+                            ? "bg-[#0e4b5d] text-white shadow-xs"
+                            : "text-slate-600 hover:text-slate-900 bg-transparent"
                         }`}
                       >
                         <span className="relative z-10">{option.label}</span>
@@ -228,28 +230,28 @@ export default function InteractiveContactSection({
                   <div className="w-12 h-12 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto">
                     <FiCheckCircle className="text-2xl" />
                   </div>
-                  <h3 className="text-lg font-bold text-[#14171A] m-0">
+                  <h3 className="text-lg font-bold text-slate-900 m-0">
                     Message Received
                   </h3>
-                  <p className="text-xs sm:text-sm text-[#5F6672] m-0 max-w-md mx-auto">
+                  <p className="text-xs sm:text-sm text-slate-600 m-0 max-w-md mx-auto">
                     Reference{" "}
-                    <span className="font-bold text-[#22577A]">
+                    <span className="font-bold text-[#0e4b5d] tabular-nums">
                       {submittedRef}
                     </span>{" "}
                     has been routed to{" "}
-                    <span className="font-semibold text-[#14171A]">
+                    <span className="font-semibold text-slate-900">
                       {variant === "page" ? department : intentMeta.department}
                     </span>
                     .
                   </p>
                   <div className="pt-2">
-                    <TactileActionButton
-                      tone="amber"
-                      size="sm"
+                    <button
+                      type="button"
                       onClick={() => setSubmittedRef(null)}
+                      className="px-5 py-2.5 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs font-semibold border-0 cursor-pointer transition-colors"
                     >
                       Send Another Inquiry
-                    </TactileActionButton>
+                    </button>
                   </div>
                 </div>
               ) : (
@@ -279,14 +281,14 @@ export default function InteractiveContactSection({
                         }}
                         className={`${inputBaseClass} ${
                           firstNameError
-                            ? "border-[#e60000]"
-                            : "border-orange-100/80 focus:border-[#EA580C]"
+                            ? "border-red-500"
+                            : "border-slate-200 focus:border-[#0e4b5d]"
                         }`}
                       />
                       {firstNameError && (
                         <p
                           role="alert"
-                          className="text-[11px] text-[#e60000] mt-1 mb-0"
+                          className="text-[11px] text-red-600 mt-1 mb-0"
                         >
                           {firstNameError}
                         </p>
@@ -307,7 +309,7 @@ export default function InteractiveContactSection({
                         value={lastName}
                         placeholder="Last Name"
                         onChange={(e) => setLastName(e.target.value)}
-                        className={`${inputBaseClass} border-orange-100/80 focus:border-[#EA580C]`}
+                        className={`${inputBaseClass} border-slate-200 focus:border-[#0e4b5d]`}
                       />
                     </div>
                   </div>
@@ -332,14 +334,14 @@ export default function InteractiveContactSection({
                       }}
                       className={`${inputBaseClass} ${
                         emailError
-                          ? "border-[#e60000]"
-                          : "border-orange-100/80 focus:border-[#EA580C]"
+                          ? "border-red-500"
+                          : "border-slate-200 focus:border-[#0e4b5d]"
                       }`}
                     />
                     {emailError && (
                       <p
                         role="alert"
-                        className="text-[11px] text-[#e60000] mt-1 mb-0"
+                        className="text-[11px] text-red-600 mt-1 mb-0"
                       >
                         {emailError}
                       </p>
@@ -373,14 +375,14 @@ export default function InteractiveContactSection({
                         }}
                         className={`${inputBaseClass} ${
                           phoneError
-                            ? "border-[#e60000]"
-                            : "border-orange-100/80 focus:border-[#EA580C]"
+                            ? "border-red-500"
+                            : "border-slate-200 focus:border-[#0e4b5d]"
                         }`}
                       />
                       {phoneError && (
                         <p
                           role="alert"
-                          className="text-[11px] text-[#e60000] mt-1 mb-0"
+                          className="text-[11px] text-red-600 mt-1 mb-0"
                         >
                           {phoneError}
                         </p>
@@ -399,7 +401,7 @@ export default function InteractiveContactSection({
                           id={`${idPrefix}-department`}
                           value={department}
                           onChange={(e) => setDepartment(e.target.value)}
-                          className={`${inputBaseClass} border-orange-100/80 focus:border-[#EA580C]`}
+                          className={`${inputBaseClass} border-slate-200 focus:border-[#0e4b5d]`}
                         >
                           {CONTACT_DEPARTMENTS.map((d) => (
                             <option key={d.id} value={d.title}>
@@ -431,14 +433,14 @@ export default function InteractiveContactSection({
                       }}
                       className={`${inputBaseClass} resize-none ${
                         messageError
-                          ? "border-[#e60000]"
-                          : "border-orange-100/80 focus:border-[#EA580C]"
+                          ? "border-red-500"
+                          : "border-slate-200 focus:border-[#0e4b5d]"
                       }`}
                     />
                     {messageError && (
                       <p
                         role="alert"
-                        className="text-[11px] text-[#e60000] mt-1 mb-0"
+                        className="text-[11px] text-red-600 mt-1 mb-0"
                       >
                         {messageError}
                       </p>
@@ -448,23 +450,21 @@ export default function InteractiveContactSection({
                   {submitError && (
                     <p
                       role="alert"
-                      className="text-xs font-medium text-[#e60000] m-0"
+                      className="text-xs font-medium text-red-600 m-0"
                     >
                       {submitError}
                     </p>
                   )}
 
-                  {/* Full-width Tactile State-Driven Primary CTA Button */}
-                  <TactileActionButton
+                  {/* Full-width Primary CTA Button */}
+                  <button
                     type="submit"
-                    size="lg"
-                    fullWidth
-                    loading={submitting}
-                    loadingText="Sending..."
-                    icon={<FiSend className="text-sm" />}
+                    disabled={submitting}
+                    className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-sm font-semibold border-0 cursor-pointer shadow-sm transition-colors disabled:opacity-60"
                   >
-                    Send Message
-                  </TactileActionButton>
+                    <FiSend className="text-sm" />
+                    <span>{submitting ? "Sending..." : "Send Message"}</span>
+                  </button>
 
                   {/* Secondary Full RFQ Trigger */}
                   <div className="pt-2 flex items-center justify-end border-t border-slate-100">

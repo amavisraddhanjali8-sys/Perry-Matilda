@@ -156,9 +156,29 @@ import {
   normalizePageHeroThemes,
   type PageHeroThemesMap,
 } from "../shared/heroThemeHelpers.ts";
+import {
+  DEFAULT_TOP_RIBBON_CMS,
+  normalizeTopRibbonCms,
+  normalizeTopRibbonItem,
+  type TopRibbonCmsPayload,
+} from "../shared/topRibbonHelpers.ts";
+import { isAdminPublisherRole } from "../shared/roleHelpers.ts";
+import {
+  approveAdApprovalSubmission,
+  listAdApprovalSubmissions,
+  queueAdApprovalSubmission,
+  rejectAdApprovalSubmission,
+  withdrawAdApprovalSubmission,
+} from "./services/adApprovalService.ts";
 import { randomBytes, randomInt } from "node:crypto";
 import QRCode from "qrcode";
-import { optionalAuth, requireAdminOrStaff, requireAuth, type AuthRequest } from "./middleware/auth.ts";
+import {
+  optionalAuth,
+  requireAdminOnly,
+  requireAdminOrStaff,
+  requireAuth,
+  type AuthRequest,
+} from "./middleware/auth.ts";
 import { clearDatabaseOffline, createPool, isMemoryFallbackActive } from "./db/index.ts";
 import {
   findUserByEmail,
@@ -4970,8 +4990,31 @@ app.get("/ads/cms", async (req: Request, res: Response) => {
 app.put("/ads/cms", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   const current = await getCmsDoc<PageAdsCmsPayload>("page_ads_cms", DEFAULT_PAGE_ADS_CMS);
   const next = normalizePageAdsCms(req.body, current);
+  if (!isAdminPublisherRole(req.user?.role)) {
+    const submission = await queueAdApprovalSubmission({
+      type: "PAGE_ADS_UPDATE",
+      title: "Update All Page Advertisement Slideshows",
+      summary: "Submitted full page advertisement and banner configuration for Admin review.",
+      payload: next as unknown as Record<string, unknown>,
+      actor: req.user,
+    });
+    return res.status(202).json({
+      status: "PENDING_APPROVAL",
+      requiresApproval: true,
+      message: "Submitted for Administrator approval. Current live banners remain unchanged until approved.",
+      submission,
+      pages: current.pages,
+      data: current,
+    });
+  }
   await setCmsDoc("page_ads_cms", next as unknown as Record<string, unknown>);
-  return res.json({ message: "Page advertisements updated", pages: next.pages, data: next });
+  return res.json({
+    status: "PUBLISHED",
+    requiresApproval: false,
+    message: "Page advertisements published live",
+    pages: next.pages,
+    data: next,
+  });
 });
 
 app.put("/ads/cms/:pageKey", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
@@ -4985,6 +5028,26 @@ app.put("/ads/cms/:pageKey", requireAdminOrStaff, async (req: AuthRequest, res: 
     pageKey,
     current.pages[pageKey]
   );
+  if (!isAdminPublisherRole(req.user?.role)) {
+    const submission = await queueAdApprovalSubmission({
+      type: "PAGE_ADS_UPDATE",
+      targetKey: pageKey,
+      title: `Page Banners: ${nextPageConfig.label}`,
+      summary: `${nextPageConfig.enabled ? "Enabled" : "Disabled"} banner slideshow (${nextPageConfig.ads.length} slides, ${Math.round((nextPageConfig.slideshowSpeedMs || 4000) / 1000)}s interval)`,
+      payload: nextPageConfig as unknown as Record<string, unknown>,
+      actor: req.user,
+    });
+    return res.status(202).json({
+      status: "PENDING_APPROVAL",
+      requiresApproval: true,
+      message: `${nextPageConfig.label} changes submitted for Administrator approval.`,
+      submission,
+      page: current.pages[pageKey],
+      pages: current.pages,
+      data: current.pages[pageKey],
+      allPages: current,
+    });
+  }
   const nextCms: PageAdsCmsPayload = {
     pages: {
       ...current.pages,
@@ -4993,7 +5056,9 @@ app.put("/ads/cms/:pageKey", requireAdminOrStaff, async (req: AuthRequest, res: 
   };
   await setCmsDoc("page_ads_cms", nextCms as unknown as Record<string, unknown>);
   return res.json({
-    message: `${nextPageConfig.label} ads updated`,
+    status: "PUBLISHED",
+    requiresApproval: false,
+    message: `${nextPageConfig.label} ads published live`,
     page: nextPageConfig,
     pages: nextCms.pages,
     data: nextPageConfig,
@@ -5010,12 +5075,36 @@ app.post("/ads/cms/:pageKey/ads", requireAdminOrStaff, async (req: AuthRequest, 
   const pageConfig = current.pages[pageKey];
   const slide = normalizePageAdSlide(req.body || {}, pageConfig.ads.length);
   const nextPageConfig = { ...pageConfig, ads: [...pageConfig.ads, slide] };
+  if (!isAdminPublisherRole(req.user?.role)) {
+    const submission = await queueAdApprovalSubmission({
+      type: "PAGE_ADS_UPDATE",
+      targetKey: pageKey,
+      targetId: slide.id,
+      title: `New Banner on ${pageConfig.label}: ${slide.title}`,
+      summary: `Add slide "${slide.title}" to ${pageConfig.label} (${nextPageConfig.ads.length} total slides)`,
+      payload: nextPageConfig as unknown as Record<string, unknown>,
+      actor: req.user,
+    });
+    return res.status(202).json({
+      status: "PENDING_APPROVAL",
+      requiresApproval: true,
+      message: "New banner slide submitted for Administrator approval.",
+      submission,
+      slide,
+      page: pageConfig,
+      pages: current.pages,
+      data: pageConfig,
+      allPages: current,
+    });
+  }
   const nextCms: PageAdsCmsPayload = {
     pages: { ...current.pages, [pageKey]: nextPageConfig },
   };
   await setCmsDoc("page_ads_cms", nextCms as unknown as Record<string, unknown>);
   return res.status(201).json({
-    message: "Advertisement added",
+    status: "PUBLISHED",
+    requiresApproval: false,
+    message: "Advertisement published live",
     slide,
     page: nextPageConfig,
     pages: nextCms.pages,
@@ -5040,12 +5129,36 @@ app.put("/ads/cms/:pageKey/ads/:adId", requireAdminOrStaff, async (req: AuthRequ
   );
   const nextAds = pageConfig.ads.map((a, i) => (i === idx ? updatedSlide : a));
   const nextPageConfig = { ...pageConfig, ads: nextAds };
+  if (!isAdminPublisherRole(req.user?.role)) {
+    const submission = await queueAdApprovalSubmission({
+      type: "PAGE_ADS_UPDATE",
+      targetKey: pageKey,
+      targetId: updatedSlide.id,
+      title: `Edit Banner on ${pageConfig.label}: ${updatedSlide.title}`,
+      summary: `${updatedSlide.paused ? "Pause" : "Publish/Update"} slide "${updatedSlide.title}" on ${pageConfig.label}`,
+      payload: nextPageConfig as unknown as Record<string, unknown>,
+      actor: req.user,
+    });
+    return res.status(202).json({
+      status: "PENDING_APPROVAL",
+      requiresApproval: true,
+      message: "Banner update submitted for Administrator approval.",
+      submission,
+      slide: updatedSlide,
+      page: pageConfig,
+      pages: current.pages,
+      data: pageConfig,
+      allPages: current,
+    });
+  }
   const nextCms: PageAdsCmsPayload = {
     pages: { ...current.pages, [pageKey]: nextPageConfig },
   };
   await setCmsDoc("page_ads_cms", nextCms as unknown as Record<string, unknown>);
   return res.json({
-    message: "Advertisement updated",
+    status: "PUBLISHED",
+    requiresApproval: false,
+    message: "Advertisement updated live",
     slide: updatedSlide,
     page: nextPageConfig,
     pages: nextCms.pages,
@@ -5061,22 +5174,349 @@ app.delete("/ads/cms/:pageKey/ads/:adId", requireAdminOrStaff, async (req: AuthR
   }
   const current = await getCmsDoc<PageAdsCmsPayload>("page_ads_cms", DEFAULT_PAGE_ADS_CMS);
   const pageConfig = current.pages[pageKey];
+  const target = pageConfig.ads.find((a) => a.id === adId);
   const nextAds = pageConfig.ads.filter((a) => a.id !== adId);
   if (nextAds.length === pageConfig.ads.length) {
     return res.status(404).json({ message: "Advertisement not found" });
   }
   const nextPageConfig = { ...pageConfig, ads: nextAds };
+  if (!isAdminPublisherRole(req.user?.role)) {
+    const submission = await queueAdApprovalSubmission({
+      type: "PAGE_ADS_UPDATE",
+      targetKey: pageKey,
+      targetId: adId,
+      title: `Remove Banner on ${pageConfig.label}: ${target?.title || adId}`,
+      summary: `Request removal of banner "${target?.title || adId}" from ${pageConfig.label}`,
+      payload: nextPageConfig as unknown as Record<string, unknown>,
+      actor: req.user,
+    });
+    return res.status(202).json({
+      status: "PENDING_APPROVAL",
+      requiresApproval: true,
+      message: "Banner removal submitted for Administrator approval.",
+      submission,
+      page: pageConfig,
+      pages: current.pages,
+      data: pageConfig,
+      allPages: current,
+    });
+  }
   const nextCms: PageAdsCmsPayload = {
     pages: { ...current.pages, [pageKey]: nextPageConfig },
   };
   await setCmsDoc("page_ads_cms", nextCms as unknown as Record<string, unknown>);
   return res.json({
-    message: "Advertisement removed",
+    status: "PUBLISHED",
+    requiresApproval: false,
+    message: "Advertisement removed live",
     page: nextPageConfig,
     pages: nextCms.pages,
     data: nextPageConfig,
     allPages: nextCms,
   });
+});
+
+// ============================================================================
+// TOP NAVBAR PROMOTION & SERVICE RIBBON CMS ROUTES
+// ============================================================================
+app.get("/api/top-ribbon", async (_req: Request, res: Response) => {
+  try {
+    const raw = await getCmsDoc<TopRibbonCmsPayload>("top_ribbon_cms", DEFAULT_TOP_RIBBON_CMS);
+    const data = normalizeTopRibbonCms(raw, DEFAULT_TOP_RIBBON_CMS);
+    return res.json({ data, ...data });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.put("/api/top-ribbon", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const currentRaw = await getCmsDoc<TopRibbonCmsPayload>("top_ribbon_cms", DEFAULT_TOP_RIBBON_CMS);
+    const current = normalizeTopRibbonCms(currentRaw, DEFAULT_TOP_RIBBON_CMS);
+    const next = normalizeTopRibbonCms(
+      {
+        ...(req.body || {}),
+        updatedAt: new Date().toISOString(),
+        updatedBy: req.user?.email || req.user?.name || "operator",
+      },
+      current
+    );
+
+    if (!isAdminPublisherRole(req.user?.role)) {
+      const activeCount = next.items.filter((i) => i.isActive).length;
+      const submission = await queueAdApprovalSubmission({
+        type: "TOP_RIBBON_UPDATE",
+        title: "Top Navbar Promotion & Delivery Ribbon Update",
+        summary: `${next.enabled ? "Enabled" : "Disabled"} · Speed ${next.speedSeconds}s · ${activeCount}/${next.items.length} active announcements`,
+        payload: next as unknown as Record<string, unknown>,
+        actor: req.user,
+      });
+      return res.status(202).json({
+        status: "PENDING_APPROVAL",
+        requiresApproval: true,
+        message: "Top ribbon updates submitted for Administrator approval before going live.",
+        submission,
+        data: current,
+        ...current,
+      });
+    }
+
+    await setCmsDoc("top_ribbon_cms", next as unknown as Record<string, unknown>);
+    await createAuditLog({
+      eventId: `EVT-RIBBON-${Date.now()}`,
+      actorEmail: req.user?.email || "admin",
+      actorRole: req.user?.role || "admin",
+      action: "TOP_RIBBON_UPDATED",
+      category: "MARKETING",
+      status: "SUCCESS",
+      severity: "INFO",
+      details: `Published top navbar promotion ribbon (${next.items.filter((i) => i.isActive).length} active items, speed ${next.speedSeconds}s)`,
+    }).catch(() => null);
+    return res.json({
+      status: "PUBLISHED",
+      requiresApproval: false,
+      message: "Top navbar ribbon published live",
+      data: next,
+      ...next,
+    });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.post("/api/top-ribbon/items", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const currentRaw = await getCmsDoc<TopRibbonCmsPayload>("top_ribbon_cms", DEFAULT_TOP_RIBBON_CMS);
+    const current = normalizeTopRibbonCms(currentRaw, DEFAULT_TOP_RIBBON_CMS);
+    const item = normalizeTopRibbonItem(req.body || {}, current.items.length);
+    const next = normalizeTopRibbonCms(
+      {
+        ...current,
+        items: [...current.items, item],
+        updatedAt: new Date().toISOString(),
+        updatedBy: req.user?.email || req.user?.name || "operator",
+      },
+      current
+    );
+
+    if (!isAdminPublisherRole(req.user?.role)) {
+      const submission = await queueAdApprovalSubmission({
+        type: "TOP_RIBBON_UPDATE",
+        targetId: item.id,
+        title: `Add Ribbon Item: ${item.badge}`,
+        summary: `[${item.category}] ${item.message}`,
+        payload: next as unknown as Record<string, unknown>,
+        actor: req.user,
+      });
+      return res.status(202).json({
+        status: "PENDING_APPROVAL",
+        requiresApproval: true,
+        message: "Ribbon announcement submitted for Administrator approval.",
+        submission,
+        item,
+        data: current,
+      });
+    }
+
+    await setCmsDoc("top_ribbon_cms", next as unknown as Record<string, unknown>);
+    return res.status(201).json({
+      status: "PUBLISHED",
+      requiresApproval: false,
+      message: "Ribbon announcement published live",
+      item,
+      data: next,
+    });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.put("/api/top-ribbon/items/:itemId", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const { itemId } = req.params;
+    const currentRaw = await getCmsDoc<TopRibbonCmsPayload>("top_ribbon_cms", DEFAULT_TOP_RIBBON_CMS);
+    const current = normalizeTopRibbonCms(currentRaw, DEFAULT_TOP_RIBBON_CMS);
+    const idx = current.items.findIndex((i) => i.id === itemId);
+    if (idx === -1) {
+      return res.status(404).json({ message: "Ribbon item not found" });
+    }
+    const updatedItem = normalizeTopRibbonItem(
+      { ...current.items[idx], ...(req.body || {}), id: current.items[idx].id },
+      idx
+    );
+    const nextItems = current.items.map((item, i) => (i === idx ? updatedItem : item));
+    const next = normalizeTopRibbonCms(
+      {
+        ...current,
+        items: nextItems,
+        updatedAt: new Date().toISOString(),
+        updatedBy: req.user?.email || req.user?.name || "operator",
+      },
+      current
+    );
+
+    if (!isAdminPublisherRole(req.user?.role)) {
+      const submission = await queueAdApprovalSubmission({
+        type: "TOP_RIBBON_UPDATE",
+        targetId: updatedItem.id,
+        title: `Update Ribbon Item: ${updatedItem.badge}`,
+        summary: `[${updatedItem.category}] ${updatedItem.message}`,
+        payload: next as unknown as Record<string, unknown>,
+        actor: req.user,
+      });
+      return res.status(202).json({
+        status: "PENDING_APPROVAL",
+        requiresApproval: true,
+        message: "Ribbon item update submitted for Administrator approval.",
+        submission,
+        item: updatedItem,
+        data: current,
+      });
+    }
+
+    await setCmsDoc("top_ribbon_cms", next as unknown as Record<string, unknown>);
+    return res.json({
+      status: "PUBLISHED",
+      requiresApproval: false,
+      message: "Ribbon item published live",
+      item: updatedItem,
+      data: next,
+    });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.delete("/api/top-ribbon/items/:itemId", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const { itemId } = req.params;
+    const currentRaw = await getCmsDoc<TopRibbonCmsPayload>("top_ribbon_cms", DEFAULT_TOP_RIBBON_CMS);
+    const current = normalizeTopRibbonCms(currentRaw, DEFAULT_TOP_RIBBON_CMS);
+    const removed = current.items.find((i) => i.id === itemId);
+    const nextItems = current.items.filter((i) => i.id !== itemId);
+    if (nextItems.length === current.items.length) {
+      return res.status(404).json({ message: "Ribbon item not found" });
+    }
+    const next = normalizeTopRibbonCms(
+      {
+        ...current,
+        items: nextItems,
+        updatedAt: new Date().toISOString(),
+        updatedBy: req.user?.email || req.user?.name || "operator",
+      },
+      current
+    );
+
+    if (!isAdminPublisherRole(req.user?.role)) {
+      const submission = await queueAdApprovalSubmission({
+        type: "TOP_RIBBON_UPDATE",
+        targetId: itemId,
+        title: `Remove Ribbon Item: ${removed?.badge || itemId}`,
+        summary: `Request removal of "${removed?.message || itemId}" from top navbar ribbon`,
+        payload: next as unknown as Record<string, unknown>,
+        actor: req.user,
+      });
+      return res.status(202).json({
+        status: "PENDING_APPROVAL",
+        requiresApproval: true,
+        message: "Ribbon deletion submitted for Administrator approval.",
+        submission,
+        data: current,
+      });
+    }
+
+    await setCmsDoc("top_ribbon_cms", next as unknown as Record<string, unknown>);
+    return res.json({
+      status: "PUBLISHED",
+      requiresApproval: false,
+      message: "Ribbon item removed live",
+      data: next,
+    });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+// ============================================================================
+// ADVERTISEMENT, BANNER & TOP RIBBON APPROVAL WORKFLOW ROUTES
+// ============================================================================
+app.get("/api/ad-approvals", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const status = typeof req.query.status === "string" ? req.query.status : undefined;
+    const submitterEmail =
+      req.query.mine === "true" && req.user?.email ? req.user.email : undefined;
+    const items = await listAdApprovalSubmissions({ status, submitterEmail });
+    const pendingCount = items.filter((item) => item.status === "PENDING_APPROVAL").length;
+    return res.json({ data: items, pendingCount, total: items.length });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.post("/api/ad-approvals/:id/approve", requireAdminOnly, async (req: AuthRequest, res: Response) => {
+  try {
+    if (!req.user) {
+      return res.status(401).json({ message: "Administrator authentication required." });
+    }
+    const result = await approveAdApprovalSubmission({
+      id: String(req.params.id || ""),
+      reviewer: req.user,
+      comment: typeof req.body?.comment === "string" ? req.body.comment : undefined,
+    });
+    if (!result.ok) {
+      return res.status(result.statusCode || 400).json({ message: result.message });
+    }
+    return res.json({
+      message: result.message,
+      data: result.submission,
+      appliedData: result.appliedData,
+    });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.post("/api/ad-approvals/:id/reject", requireAdminOnly, async (req: AuthRequest, res: Response) => {
+  try {
+    if (!req.user) {
+      return res.status(401).json({ message: "Administrator authentication required." });
+    }
+    const result = await rejectAdApprovalSubmission({
+      id: String(req.params.id || ""),
+      reviewer: req.user,
+      comment: typeof req.body?.comment === "string" ? req.body.comment : undefined,
+    });
+    if (!result.ok) {
+      return res.status(result.statusCode || 400).json({ message: result.message });
+    }
+    return res.json({
+      message: result.message,
+      data: result.submission,
+    });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.delete("/api/ad-approvals/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    if (!req.user) {
+      return res.status(401).json({ message: "Authentication required." });
+    }
+    const result = await withdrawAdApprovalSubmission({
+      id: String(req.params.id || ""),
+      actor: req.user,
+    });
+    if (!result.ok) {
+      return res.status(result.statusCode || 400).json({ message: result.message });
+    }
+    return res.json({
+      message: result.message,
+      data: result.submission,
+    });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
 });
 
 // ============================================================================

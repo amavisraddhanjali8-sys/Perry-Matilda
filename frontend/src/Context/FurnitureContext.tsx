@@ -1,17 +1,30 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
+import AxiosConfig from "./AxiosConfig";
 import {
   type FurnitureProduct,
   type CartItem,
   FURNITURE_CATALOG,
 } from "../data/furnitureCatalog";
 import { FurnitureContext } from "./furnitureContextDef";
-import type { ProductCustomizationPayload } from "../../../shared/commercePlatformHelpers";
+import type { ProductCustomizationPayload, Promotion } from "../../../shared/commercePlatformHelpers";
+import {
+  normalizeDesignItem,
+  normalizeProductCategory,
+  type DesignItem,
+  type ProductCategory,
+} from "../../../shared/productCatalogHelpers";
 
 export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [products] = useState<FurnitureProduct[]>(FURNITURE_CATALOG);
+  const [designProducts, setDesignProducts] = useState<DesignItem[]>([]);
+  const [categories, setCategories] = useState<ProductCategory[]>([]);
+  const [promotions, setPromotions] = useState<Promotion[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState<boolean>(false);
+
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [selectedRoom, setSelectedRoom] = useState<string>("drawing");
   const [searchQuery, setSearchQuery] = useState<string>("");
+
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
       const saved = localStorage.getItem("furnish_cart");
@@ -38,17 +51,50 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   });
 
+  const [compareIds, setCompareIds] = useState<string[]>([]);
   const [active360Product, setActive360Product] = useState<FurnitureProduct | null>(null);
   const [activeCustomizerProduct, setActiveCustomizerProduct] = useState<FurnitureProduct | null>(null);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isWishlistOpen, setIsWishlistOpen] = useState(false);
   const [isMobileDeviceSimulated, setIsMobileDeviceSimulated] = useState(false);
 
+  const refreshCatalog = useCallback(async () => {
+    setCatalogLoading(true);
+    try {
+      const [prodRes, catRes, promoRes] = await Promise.allSettled([
+        AxiosConfig.get<{ data?: unknown[] }>("/api/products"),
+        AxiosConfig.get<{ data?: unknown[] }>("/products/categories"),
+        AxiosConfig.get<{ promotions?: Promotion[] }>("/api/v1/commerce/promotions?activeOnly=true"),
+      ]);
+
+      if (prodRes.status === "fulfilled" && Array.isArray(prodRes.value.data?.data)) {
+        setDesignProducts(
+          prodRes.value.data.data.map((raw, idx) => normalizeDesignItem(raw, idx))
+        );
+      }
+      if (catRes.status === "fulfilled" && Array.isArray(catRes.value.data?.data)) {
+        setCategories(
+          catRes.value.data.data.map((raw, idx) => normalizeProductCategory(raw, idx))
+        );
+      }
+      if (promoRes.status === "fulfilled" && Array.isArray(promoRes.value.data?.promotions)) {
+        setPromotions(promoRes.value.data.promotions);
+      }
+    } finally {
+      setCatalogLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshCatalog();
+  }, [refreshCatalog]);
+
   useEffect(() => {
     try {
       localStorage.setItem("furnish_cart", JSON.stringify(cart));
+      window.dispatchEvent(new Event("innovista-cart-updated"));
     } catch {
-      // ignore
+      // ignore storage errors
     }
   }, [cart]);
 
@@ -56,7 +102,7 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     try {
       localStorage.setItem("furnish_wishlist", JSON.stringify(wishlist));
     } catch {
-      // ignore
+      // ignore storage errors
     }
   }, [wishlist]);
 
@@ -76,7 +122,10 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       );
       if (existingIdx > -1) {
         const next = [...prev];
-        next[existingIdx].quantity += quantity;
+        next[existingIdx] = {
+          ...next[existingIdx],
+          quantity: next[existingIdx].quantity + quantity,
+        };
         return next;
       }
       return [
@@ -90,6 +139,22 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       ];
     });
     setIsCartOpen(true);
+  };
+
+  const addDesignToQuoteCart = (designId: string | number): boolean => {
+    try {
+      const raw = JSON.parse(localStorage.getItem("cart") || "[]");
+      const list = Array.isArray(raw) ? raw.map(String) : [];
+      const key = String(designId);
+      if (!list.includes(key)) {
+        list.push(key);
+        localStorage.setItem("cart", JSON.stringify(list));
+        window.dispatchEvent(new Event("innovista-cart-updated"));
+      }
+      return true;
+    } catch {
+      return false;
+    }
   };
 
   const removeFromCart = (productId: string, color: string) => {
@@ -115,13 +180,25 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const clearCart = () => setCart([]);
 
-  const toggleWishlist = (productId: string) => {
+  const toggleWishlist = (productId: string | number) => {
+    const key = String(productId);
     setWishlist((prev) =>
-      prev.includes(productId) ? prev.filter((id) => id !== productId) : [...prev, productId]
+      prev.includes(key) ? prev.filter((id) => id !== key) : [...prev, key]
     );
   };
 
-  const isInWishlist = (productId: string) => wishlist.includes(productId);
+  const isInWishlist = (productId: string | number) => wishlist.includes(String(productId));
+
+  const toggleCompare = (productId: string | number) => {
+    const key = String(productId);
+    setCompareIds((prev) => {
+      if (prev.includes(key)) return prev.filter((id) => id !== key);
+      if (prev.length >= 4) return [...prev.slice(1), key];
+      return [...prev, key];
+    });
+  };
+
+  const clearCompare = () => setCompareIds([]);
 
   const open360View = (product: FurnitureProduct) => {
     setActive360Product(product);
@@ -161,6 +238,11 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     <FurnitureContext.Provider
       value={{
         products,
+        designProducts,
+        categories,
+        promotions,
+        catalogLoading,
+        refreshCatalog,
         selectedCategory,
         setSelectedCategory,
         selectedRoom,
@@ -172,12 +254,16 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         cartCount,
         cartSubtotal,
         addToCart,
+        addDesignToQuoteCart,
         removeFromCart,
         updateCartQuantity,
         clearCart,
         wishlist,
         toggleWishlist,
         isInWishlist,
+        compareIds,
+        toggleCompare,
+        clearCompare,
         active360Product,
         open360View,
         close360View,

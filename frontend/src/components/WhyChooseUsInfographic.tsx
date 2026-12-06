@@ -35,28 +35,28 @@ const ACCENT_MAP: Record<
   { stroke: string; text: string; softBg: string; border: string }
 > = {
   navy: {
-    stroke: "#22577A",
-    text: "#22577A",
-    softBg: "#EEF5F9",
-    border: "#CBE0EC",
+    stroke: "#0e4b5d",
+    text: "#0e4b5d",
+    softBg: "#eef6f8",
+    border: "#cbe2e8",
   },
   blue: {
-    stroke: "#3393B8",
-    text: "#22577A",
-    softBg: "#EFF8FC",
-    border: "#BEE3F1",
+    stroke: "#0891b2",
+    text: "#0e4b5d",
+    softBg: "#ecfeff",
+    border: "#bae6fd",
   },
   cyan: {
-    stroke: "#5CB6D2",
-    text: "#1B6B8A",
-    softBg: "#F1FAFD",
-    border: "#C3E8F4",
+    stroke: "#14b8a6",
+    text: "#0f766e",
+    softBg: "#f0fdfa",
+    border: "#99f6e4",
   },
   red: {
-    stroke: "#E60000",
-    text: "#B91C1C",
-    softBg: "#FEF2F2",
-    border: "#FECACA",
+    stroke: "#c85a32",
+    text: "#9a3412",
+    softBg: "#fff6ee",
+    border: "#fed7aa",
   },
 };
 

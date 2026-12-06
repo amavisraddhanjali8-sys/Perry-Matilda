@@ -108,7 +108,9 @@ const ManageAllAdmins: React.FC<ManageAllAdminsProps> = ({
       render: (_, record) => {
         const normalizedRole = normalizeUserRole(record.role || "admin");
         const roleTagColor =
-          normalizedRole === "product_manager"
+          normalizedRole === "advertising_manager"
+            ? "magenta"
+            : normalizedRole === "product_manager"
             ? "cyan"
             : normalizedRole === "catalogue_manager"
             ? "purple"

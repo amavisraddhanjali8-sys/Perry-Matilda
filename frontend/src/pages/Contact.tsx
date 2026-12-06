@@ -89,28 +89,28 @@ export default function Contact() {
               return (
                 <div
                   key={dept.id}
-                  className="rounded-2xl border border-slate-200 bg-white p-5 flex flex-col justify-between gap-4 hover:border-[#3393B8]/60 hover:shadow-sm transition-all"
+                  className="rounded-3xl border border-slate-100 bg-[#f6f7f9] p-6 flex flex-col justify-between gap-4 hover:border-[#0e4b5d]/30 hover:bg-white hover:shadow-[0_12px_30px_-10px_rgba(14,75,93,0.12)] transition-all"
                 >
                   <div>
                     <h3
                       style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
-                      className="text-[16px] font-bold text-[#14171A] m-0"
+                      className="text-[16px] font-bold text-slate-900 m-0"
                     >
                       {dept.title}
                     </h3>
-                    <p className="mt-1 text-xs text-[#5F6672] m-0 leading-relaxed">
+                    <p className="mt-1 text-xs text-slate-600 m-0 leading-relaxed">
                       {dept.role}
                     </p>
 
                     <div className="mt-4 space-y-2 text-xs text-slate-700">
                       <div className="flex items-center gap-2">
-                        <span className="silent-ring-beacon relative inline-flex items-center justify-center w-6 h-6 rounded-lg bg-sky-50 text-[#3393B8] shrink-0">
+                        <span className="silent-ring-beacon relative inline-flex items-center justify-center w-6 h-6 rounded-lg bg-[#0e4b5d]/10 text-[#0e4b5d] shrink-0">
                           <FiPhone className="silent-ring-handset text-xs" />
                         </span>
                         <span className="font-semibold tabular-nums">{displayPhone}</span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <FiMail className="text-[#3393B8] shrink-0 ml-1" />
+                        <FiMail className="text-[#0e4b5d] shrink-0 ml-1" />
                         <span className="truncate">{displayEmail}</span>
                       </div>
                       <div className="flex items-center gap-2 text-slate-500">
@@ -120,7 +120,7 @@ export default function Contact() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2.5 pt-3 border-t border-slate-100">
+                  <div className="flex items-center gap-2.5 pt-3 border-t border-slate-200/70">
                     <CallDesk3DButton
                       phone={displayPhone}
                       departmentTitle={dept.title}
@@ -128,7 +128,7 @@ export default function Contact() {
                     />
                     <a
                       href={`mailto:${displayEmail}`}
-                      className="flex-1 min-h-[44px] inline-flex items-center justify-center text-center px-3 py-2 rounded-xl border border-slate-200 bg-white hover:border-[#22577A] hover:-translate-y-0.5 active:translate-y-[2px] shadow-[0_3px_0_#cbd5e1] active:shadow-[0_1px_0_#cbd5e1] text-xs font-bold !text-[#14171A] no-underline transition-all"
+                      className="flex-1 min-h-[44px] inline-flex items-center justify-center text-center px-3 py-2 rounded-xl border border-slate-200 bg-white hover:border-[#0e4b5d] hover:text-[#0e4b5d] text-xs font-bold !text-slate-900 no-underline transition-colors"
                     >
                       Email
                     </a>
@@ -141,7 +141,7 @@ export default function Contact() {
       </section>
 
       {/* Section 2: Physical Locations & Showrooms */}
-      <section className="w-full bg-[#F8FAFC] py-10 sm:py-12 border-y border-slate-200/80">
+      <section className="w-full bg-[#f6f7f9] py-12 sm:py-14 border-y border-slate-100">
         <div className="w-full max-w-[1640px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10">
           <AboutTaglineHeading
             kicker="Showrooms & Plant"
@@ -154,30 +154,30 @@ export default function Contact() {
             {CONTACT_LOCATIONS.map((loc) => (
               <div
                 key={loc.id}
-                className="rounded-2xl border border-slate-200 bg-white p-5 flex flex-col justify-between gap-4"
+                className="rounded-3xl border border-slate-100 bg-white p-6 flex flex-col justify-between gap-4 shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)] hover:shadow-[0_12px_30px_-8px_rgba(14,75,93,0.12)] transition-all"
               >
                 <div>
-                  <span className="inline-block px-2.5 py-1 rounded-lg bg-[#F8FAFC] border border-slate-200 text-[11px] font-semibold text-[#22577A]">
+                  <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-teal-800">
                     {loc.badge}
                   </span>
                   <h3
                     style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
-                    className="mt-2.5 text-[17px] font-bold text-[#14171A] m-0"
+                    className="mt-1.5 text-lg font-bold text-slate-900 m-0"
                   >
                     {loc.name}
                   </h3>
-                  <div className="mt-3 space-y-2 text-xs text-[#5F6672]">
+                  <div className="mt-3 space-y-2 text-xs text-slate-600">
                     <div className="flex items-start gap-2">
-                      <FiMapPin className="text-[#3393B8] shrink-0 mt-0.5" />
+                      <FiMapPin className="text-[#c85a32] shrink-0 mt-0.5" />
                       <span>{loc.address}</span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <FiClock className="text-[#3393B8] shrink-0" />
+                      <FiClock className="text-[#0e4b5d] shrink-0" />
                       <span>{loc.hours}</span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <FiPhone className="text-[#3393B8] shrink-0" />
-                      <span className="font-semibold text-[#14171A]">
+                      <FiPhone className="text-[#0e4b5d] shrink-0" />
+                      <span className="font-semibold text-slate-900 tabular-nums">
                         {loc.phone}
                       </span>
                     </div>
@@ -189,7 +189,7 @@ export default function Contact() {
                     href={loc.mapUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:border-[#22577A] text-xs font-semibold !text-[#14171A] no-underline"
+                    className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:border-[#0e4b5d] text-xs font-semibold !text-slate-900 no-underline transition-colors"
                   >
                     <span>Directions</span>
                     <FiExternalLink className="text-xs" />
@@ -197,7 +197,7 @@ export default function Contact() {
                   <button
                     type="button"
                     onClick={() => setQuoteModalOpen(true)}
-                    className="flex-1 min-h-[42px] px-3 py-2 rounded-xl bg-gradient-to-r from-[#22577A] via-[#3393B8] to-[#5CB6D2] hover:brightness-105 !text-white text-xs font-semibold cursor-pointer"
+                    className="flex-1 min-h-[42px] px-3 py-2 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] border-0 !text-white text-xs font-semibold cursor-pointer transition-colors"
                   >
                     Book Visit
                   </button>
@@ -208,8 +208,8 @@ export default function Contact() {
         </div>
       </section>
 
-      {/* Section 3: Interactive 3D Get In Touch, Shuffle Desks & Form */}
-      <section className="w-full bg-[#F8FAFC]">
+      {/* Section 3: Interactive Get In Touch & Site Visit Scheduler */}
+      <section className="w-full bg-white">
         <InteractiveContactSection variant="page" idPrefix="contact-page" />
       </section>
     </div>

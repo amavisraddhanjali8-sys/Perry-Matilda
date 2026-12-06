@@ -28,6 +28,7 @@ import {
 import AxiosConfig from "../../Context/AxiosConfig";
 import AdminPortalShell from "../../components/AdminPortalShell";
 import PageAdBannerSlideshow from "../../components/PageAdBannerSlideshow";
+import TopRibbonEditor from "../../components/TopRibbonEditor";
 import {
   AD_ASSET_PRESETS,
   AD_PAGE_DEFINITIONS,
@@ -50,6 +51,12 @@ import {
 export default function PageAdsAdmin() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialPageParam = searchParams.get("page");
+  const initialModeParam = searchParams.get("mode");
+  const [adsMode, setAdsMode] = useState<"ribbon" | "popups">(() =>
+    initialModeParam === "popups" || isValidAdPageKey(initialPageParam)
+      ? "popups"
+      : "ribbon"
+  );
   const [activePageKey, setActivePageKey] = useState<AdPageKey>(() =>
     isValidAdPageKey(initialPageParam) ? initialPageParam : "products"
   );
@@ -527,29 +534,70 @@ export default function PageAdsAdmin() {
 
   return (
     <AdminPortalShell
-      sectionTitle="Ads"
+      sectionTitle="Ads & Promotions"
       stats={[
         { label: "Total", value: totalPublishedAds },
         { label: "Pages", value: enabledPageCount, tone: "navy" },
         { label: "Active", value: activePageAdCount, tone: "green" },
         { label: "Paused", value: pausedPageAdCount },
       ]}
-      actions={[
-        {
-          label: "Save",
-          icon: <SaveOutlined />,
-          loading: saving,
-          onClick: handleSaveActivePage,
-        },
-      ]}
-      primaryAction={{
-        label: "Add",
-        icon: <PlusOutlined />,
-        onClick: openAddAdModal,
-      }}
+      actions={
+        adsMode === "popups"
+          ? [
+              {
+                label: "Save",
+                icon: <SaveOutlined />,
+                loading: saving,
+                onClick: handleSaveActivePage,
+              },
+            ]
+          : []
+      }
+      primaryAction={
+        adsMode === "popups"
+          ? {
+              label: "Add",
+              icon: <PlusOutlined />,
+              onClick: openAddAdModal,
+            }
+          : undefined
+      }
     >
       {msgContextHolder}
-      {loading ? (
+      <div className="mb-5 flex flex-wrap items-center gap-2 bg-white rounded-xl border border-slate-200 p-2">
+        <button
+          type="button"
+          onClick={() => {
+            setAdsMode("ribbon");
+            setSearchParams({ mode: "ribbon" });
+          }}
+          className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+            adsMode === "ribbon"
+              ? "bg-[#0e4b5d] text-white shadow-xs"
+              : "text-slate-700 hover:bg-slate-100"
+          }`}
+        >
+          Top Navbar Ribbon (Promotions & Free Delivery)
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setAdsMode("popups");
+            setSearchParams({ mode: "popups", page: activePageKey });
+          }}
+          className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+            adsMode === "popups"
+              ? "bg-[#0e4b5d] text-white shadow-xs"
+              : "text-slate-700 hover:bg-slate-100"
+          }`}
+        >
+          Page Popup & Banner Slideshows ({totalPublishedAds})
+        </button>
+      </div>
+
+      {adsMode === "ribbon" ? (
+        <TopRibbonEditor />
+      ) : loading ? (
         <div className="flex items-center justify-center py-20">
           <Spin size="large" />
         </div>

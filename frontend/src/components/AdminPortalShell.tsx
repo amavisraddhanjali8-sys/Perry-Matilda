@@ -264,7 +264,7 @@ export default function AdminPortalShell({
           {/* 2-Tier Admin Portal Header: Top Logo/Utility Bar + Dedicated Nav Bar */}
           <header className="sticky top-0 z-40 bg-white border-b border-slate-200">
             {/* Tier 1: Company Logo (Left Corner) + Utility Controls (Right) */}
-            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-3">
+            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-[68px] flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 shrink-0 min-w-0">
                 <button
                   type="button"
@@ -280,7 +280,7 @@ export default function AdminPortalShell({
                   aria-label="Admin Overview"
                   className="flex items-center no-underline shrink-0"
                 >
-                  <BrandLogo className="h-10 sm:h-11 w-auto block" />
+                  <BrandLogo className="h-12 sm:h-[54px] w-auto block" />
                 </Link>
               </div>
 

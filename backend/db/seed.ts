@@ -1,4 +1,4 @@
-import { count } from "drizzle-orm";
+import { count, sql } from "drizzle-orm";
 import { db } from "./index.ts";
 import {
   adminSecretConfigs,
@@ -58,6 +58,11 @@ import {
 } from "../../shared/productCatalogHelpers.ts";
 import { DEFAULT_PAGE_ADS_CMS } from "../../shared/pageAdsHelpers.ts";
 import {
+  DEFAULT_TOP_RIBBON_CMS,
+  normalizeTopRibbonCms,
+} from "../../shared/topRibbonHelpers.ts";
+import { DEFAULT_AD_APPROVAL_QUEUE } from "../../shared/adApprovalHelpers.ts";
+import {
   RELATED_PORTALS,
   NEWS_ARTICLES,
   RESOURCE_ATTACHMENTS,
@@ -101,11 +106,22 @@ async function runSeed(): Promise<void> {
   const seedAdminUid = (process.env.ADMIN_SEED_UID || "EMP-001").trim();
   const seedAdminPassword = process.env.ADMIN_SEED_PASSWORD || "admin29";
 
-  // Ensure primary administrator, product manager, and catalogue manager accounts exist
+  // Ensure primary administrator, product manager, catalogue manager, and advertising manager accounts exist
   const seedPmUid = (process.env.PM_SEED_UID || "PM-001").trim();
   const seedPmPassword = process.env.PM_SEED_PASSWORD || "pm2026pass";
   const seedCmUid = (process.env.CM_SEED_UID || "CM-001").trim();
   const seedCmPassword = process.env.CM_SEED_PASSWORD || "cm2026pass";
+  const seedAdUid = (process.env.AD_SEED_UID || "ADV-001").trim();
+  const seedAdPassword = process.env.AD_SEED_PASSWORD || "ads2026pass";
+
+  try {
+    await db.execute(sql`ALTER TABLE users DROP CONSTRAINT IF EXISTS chk_users_role`);
+    await db.execute(
+      sql`ALTER TABLE users ADD CONSTRAINT chk_users_role CHECK (role IN ('admin', 'staff', 'product_manager', 'catalogue_manager', 'advertising_manager', 'customer'))`
+    );
+  } catch {
+    // Non-fatal if database doesn't need constraint migration
+  }
 
   await db
     .insert(users)
@@ -151,6 +167,22 @@ async function runSeed(): Promise<void> {
         company: "Innovista Fabriconix Studio",
         role: "catalogue_manager",
         passwordHash: hashPassword(seedCmPassword),
+        avatarUrl: "/assets/about/director.jpg",
+        isVerified: true,
+        emailVerified: true,
+        accountStatus: "ACTIVE",
+        totpEnabled: false,
+        isActive: true,
+      },
+      {
+        uid: seedAdUid,
+        username: seedAdUid.toLowerCase(),
+        name: `Advertising Manager (${seedAdUid})`,
+        email: "ads@innovistafabriconix.lk",
+        phone: "",
+        company: "Innovista Fabriconix Studio",
+        role: "advertising_manager",
+        passwordHash: hashPassword(seedAdPassword),
         avatarUrl: "/assets/about/director.jpg",
         isVerified: true,
         emailVerified: true,
@@ -665,6 +697,14 @@ async function runSeed(): Promise<void> {
         departments: CONTACT_DEPARTMENTS,
         locations: CONTACT_LOCATIONS,
       },
+    },
+    {
+      key: "top_ribbon_cms",
+      payload: normalizeTopRibbonCms(DEFAULT_TOP_RIBBON_CMS) as unknown as Record<string, unknown>,
+    },
+    {
+      key: "ad_approval_queue",
+      payload: DEFAULT_AD_APPROVAL_QUEUE as unknown as Record<string, unknown>,
     },
   ];
 

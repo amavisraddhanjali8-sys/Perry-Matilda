@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { App as AntdApp, Modal } from "antd";
 import {
@@ -10,7 +17,6 @@ import {
 import axios from "axios";
 import { useAuth } from "../Context/AuthContext";
 import PageMetadata from "../components/PageMetadata";
-import loginCharacters from "../assets/images/login_dashboard_characters_1794509717439.jpg";
 import { signInWithPopup } from "firebase/auth";
 import { auth, googleAuthProvider } from "../lib/firebase";
 import GoogleSignInButton from "../components/GoogleSignInButton";
@@ -47,6 +53,29 @@ export default function ProfileLogin() {
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [botTilt, setBotTilt] = useState({ x: 0, y: 0 });
+  const [botImgError, setBotImgError] = useState(false);
+
+  const handleStagePointerMove = useCallback((e: ReactMouseEvent<HTMLElement>) => {
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const relX = (e.clientX - rect.left) / rect.width - 0.5;
+    const relY = (e.clientY - rect.top) / rect.height - 0.5;
+    setBotTilt({
+      x: Number((-relY * 8).toFixed(2)),
+      y: Number((relX * 8).toFixed(2)),
+    });
+  }, []);
+
+  const handleStagePointerLeave = useCallback(() => {
+    setBotTilt({ x: 0, y: 0 });
+  }, []);
 
   useEffect(() => {
     setMode(getAuthModeFromSearch(location.search));
@@ -588,28 +617,61 @@ export default function ProfileLogin() {
   };
 
   return (
-    <div className="flex-1 w-full bg-[#F2F4F7] flex items-center justify-center px-4 py-4 pb-24 sm:px-6 sm:py-6 md:pb-8 lg:px-8">
+    <div className="relative flex-1 w-full bg-[#eef3f8] flex items-center justify-center px-4 py-6 pb-24 sm:px-6 sm:py-10 md:pb-12 lg:px-8 overflow-hidden">
+      {/* Subtle architectural depth highlights */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-24 -left-24 w-[420px] h-[420px] rounded-full bg-[radial-gradient(circle,rgba(0,82,255,0.09)_0%,transparent_70%)]"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -bottom-28 -right-20 w-[460px] h-[460px] rounded-full bg-[radial-gradient(circle,rgba(14,75,93,0.10)_0%,transparent_70%)]"
+      />
+
       <PageMetadata
         title={mode === "login" ? "Client & Admin Login" : "Create Client Account"}
         description="Sign in to manage Innovista Fabriconix architectural fabrication orders, milestones, and specifications."
         canonicalPath="/profile-login"
         noIndex
       />
-      {/* Main Split Card */}
-      <div className="w-full max-w-[980px] bg-white rounded-[32px] p-3.5 sm:p-5 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.10)] border border-slate-100/90 grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-stretch">
-        {/* Left Orange Brand Panel */}
+
+      {/* Main 3D Elevated Split Card */}
+      <div className="relative z-10 w-full max-w-[1060px] bg-white/95 backdrop-blur-xl rounded-[34px] p-3.5 sm:p-5 shadow-[0_32px_84px_-24px_rgba(8,42,53,0.22),0_12px_30px_-14px_rgba(0,82,255,0.12),inset_0_1px_0_rgba(255,255,255,1)] border border-slate-200/80 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-stretch">
+        {/* Left 3D Spatial Mascot Stage */}
         <section
-          aria-label="Innovista Dashboard Highlight"
-          className="lg:col-span-6 relative overflow-hidden rounded-[24px] bg-gradient-to-b from-[#FF7621] via-[#FF6816] to-[#FF6612] text-white px-6 py-5 sm:px-8 sm:pt-8 sm:pb-6 lg:px-9 lg:pt-8 lg:pb-0 flex flex-col justify-between"
+          aria-label="Innovista Smart Portal Showcase"
+          onMouseMove={handleStagePointerMove}
+          onMouseLeave={handleStagePointerLeave}
+          className="lg:col-span-6 relative overflow-hidden rounded-[26px] bg-gradient-to-b from-[#eff2f7] via-[#edf2fb] to-[#e2ebf8] border border-white shadow-[inset_0_2px_18px_rgba(255,255,255,0.95),0_12px_30px_-16px_rgba(11,79,140,0.18)] px-6 py-6 sm:px-8 sm:pt-8 sm:pb-6 flex flex-col justify-between"
         >
+          {/* Sculpted 3D Architectural Grid & Orbital Rings */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 opacity-45"
+            style={{
+              backgroundImage:
+                "radial-gradient(rgba(14, 75, 93, 0.12) 1px, transparent 1px)",
+              backgroundSize: "22px 22px",
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute left-1/2 bottom-10 -translate-x-1/2 w-[310px] h-[310px] rounded-full border border-[#0052FF]/10 bg-[radial-gradient(circle,rgba(255,255,255,0.85)_0%,rgba(255,255,255,0)_72%)]"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute left-1/2 bottom-4 -translate-x-1/2 w-[380px] h-[380px] rounded-full border border-[#0e4b5d]/8"
+          />
+
+          {/* Top Editorial Headline */}
           <div className="relative z-10">
-            <h2 className="text-[24px] sm:text-[32px] lg:text-[36px] font-bold leading-[1.15] tracking-tight text-white">
-              Simplify
-              <br />
-              management with
-              <br />
-              <span className="relative inline-block pb-2.5">
-                our dashboard.
+            <h2
+              className="text-[26px] sm:text-[32px] lg:text-[36px] font-extrabold leading-[1.12] tracking-tight text-[#082a35]"
+              style={{ textWrap: "balance" }}
+            >
+              Simplify portal access with{" "}
+              <span className="relative inline-block pb-2 text-[#0b4f8c]">
+                smart security.
                 <svg
                   aria-hidden="true"
                   viewBox="0 0 260 18"
@@ -619,54 +681,116 @@ export default function ProfileLogin() {
                 >
                   <path
                     d="M3 13.5C72 3.5 184 2.5 257 11.5"
-                    stroke="rgba(255, 255, 255, 0.92)"
-                    strokeWidth="3.2"
+                    stroke="#0052FF"
+                    strokeWidth="3.5"
                     strokeLinecap="round"
                   />
                 </svg>
               </span>
             </h2>
-            <p className="mt-2.5 sm:mt-3.5 text-[13px] sm:text-[13.5px] leading-relaxed text-white/90 max-w-[330px] font-normal">
-              Protected client &amp; administrator portal with real-time account status detection,
-              robot verification, and administrator 2FA.
+            <p className="mt-3 text-[13.5px] sm:text-[14px] leading-relaxed text-slate-600 max-w-[380px]">
+              Protected client and administrator portal with real-time account recognition, robot
+              verification, and 2FA protection.
             </p>
           </div>
 
-          <div className="hidden lg:flex relative z-10 mt-2 -mx-6 justify-center items-end overflow-hidden">
-            <img
-              src={loginCharacters}
-              alt="Team members collaborating with a dashboard"
-              referrerPolicy="no-referrer"
+          {/* Interactive 3D Blue Bot Centerpiece */}
+          <div className="relative z-10 my-4 sm:my-5 flex flex-col items-center justify-center">
+            <div
+              className="relative flex flex-col items-center justify-center transition-transform duration-300 ease-out will-change-transform"
               style={{
-                maskImage:
-                  "linear-gradient(to bottom, transparent 0%, black 22%, black 100%), linear-gradient(to right, transparent 0%, black 14%, black 86%, transparent 100%)",
-                WebkitMaskImage:
-                  "linear-gradient(to bottom, transparent 0%, black 22%, black 100%), linear-gradient(to right, transparent 0%, black 14%, black 86%, transparent 100%)",
-                maskComposite: "intersect",
-                WebkitMaskComposite: "source-in",
+                transform: `perspective(1000px) rotateX(${botTilt.x}deg) rotateY(${botTilt.y}deg)`,
               }}
-              className="w-full max-w-[390px] max-h-[295px] object-cover object-top select-none pointer-events-none block"
-            />
+            >
+              {!botImgError ? (
+                <img
+                  src="/assets/aistudio/WhatsApp_Image_2026-12-06_at_10.27.14_PM_c77b5905.jpeg"
+                  alt="3D smart assistant bot holding a laptop"
+                  referrerPolicy="no-referrer"
+                  onError={() => setBotImgError(true)}
+                  style={{
+                    maskImage:
+                      "radial-gradient(ellipse 84% 84% at 50% 48%, black 66%, transparent 100%)",
+                    WebkitMaskImage:
+                      "radial-gradient(ellipse 84% 84% at 50% 48%, black 66%, transparent 100%)",
+                  }}
+                  className="w-[220px] sm:w-[270px] lg:w-[320px] h-auto object-contain select-none pointer-events-none block drop-shadow-[0_22px_28px_rgba(0,60,160,0.16)]"
+                />
+              ) : (
+                <div className="w-[240px] h-[240px] rounded-3xl bg-gradient-to-br from-[#0052FF] to-[#0e4b5d] flex items-center justify-center text-white font-bold text-lg shadow-xl">
+                  Perry Matilda Portal
+                </div>
+              )}
+
+              {/* Realistic 3D Soft Pedestal Shadow */}
+              <div
+                aria-hidden="true"
+                className="-mt-3 w-40 sm:w-48 h-4 rounded-full bg-slate-900/15 blur-md"
+              />
+            </div>
+          </div>
+
+          {/* Quiet Unboxed Security Footnote */}
+          <div className="relative z-10 pt-2 border-t border-slate-900/8 flex flex-wrap items-center justify-between gap-2 text-[12px] font-medium text-slate-500">
+            <span>Encrypted Sessions</span>
+            <span aria-hidden="true">·</span>
+            <span>Robot Defense</span>
+            <span aria-hidden="true">·</span>
+            <span>2FA Ready</span>
           </div>
         </section>
 
-        {/* Right Pure White Form Column */}
+        {/* Right Clean 3D Auth Form Column */}
         <section
           aria-label={mode === "login" ? "Account Login" : "Create Client Account"}
           className="lg:col-span-6 flex flex-col justify-center px-3 py-3 sm:px-7 sm:py-5"
         >
-          <div className="w-full max-w-[380px] mx-auto">
+          <div className="w-full max-w-[390px] mx-auto">
             {/* Brand Lockup */}
             <div className="flex items-center justify-center">
               <BrandLogo className="h-14 sm:h-16 w-auto" />
             </div>
 
+            {/* Segmented Mode Selector */}
+            <div
+              role="tablist"
+              aria-label="Authentication mode"
+              className="mt-4 mb-4 p-1 rounded-xl bg-[#f1f5f9] border border-slate-200/80 grid grid-cols-2 gap-1 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)]"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "login"}
+                onClick={() => switchMode("login")}
+                className={`min-h-[38px] rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                  mode === "login"
+                    ? "bg-white text-[#082a35] shadow-sm border border-slate-200/60"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "signup"}
+                onClick={() => switchMode("signup")}
+                className={`min-h-[38px] rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                  mode === "signup"
+                    ? "bg-white text-[#082a35] shadow-sm border border-slate-200/60"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                Create Account
+              </button>
+            </div>
+
             {/* Title & Subtitle */}
-            <div className="text-center mt-3.5 mb-4">
-              <h1 className="text-[26px] sm:text-[28px] font-bold tracking-tight text-neutral-900 leading-tight">
+            <div className="text-center mb-4">
+              <h1 className="text-[26px] sm:text-[28px] font-bold tracking-tight text-[#082a35] leading-tight">
                 {mode === "login" ? "Welcome Back" : "Create Account"}
               </h1>
-              <p className="text-[13px] text-neutral-500 mt-1">
+              <p className="text-[13px] text-slate-500 mt-1">
                 {mode === "login"
                   ? "Sign in with your email, username, or user ID"
                   : "Create your client workspace and browse immediately"}
@@ -676,7 +800,7 @@ export default function ProfileLogin() {
             {redirectAction && (
               <div
                 data-testid="auth-gate-notice"
-                className="mb-3.5 rounded-xl bg-sky-50 border border-sky-200 px-3.5 py-2.5 text-xs font-medium text-[#22577A]"
+                className="mb-3.5 rounded-xl bg-sky-50 border border-sky-200 px-3.5 py-2.5 text-xs font-medium text-[#0e4b5d]"
               >
                 {redirectAction === "cart"
                   ? "Sign up for a customer account (or login) to save systems and place fabrication orders."
@@ -685,14 +809,14 @@ export default function ProfileLogin() {
             )}
 
             {user && (
-              <div className="mb-3.5 rounded-xl bg-orange-50/80 border border-orange-100 px-3.5 py-2.5 flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-neutral-700 truncate">
-                  Signed in as <strong className="text-neutral-900">{user.name}</strong>
+              <div className="mb-3.5 rounded-xl bg-sky-50/80 border border-sky-200/80 px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-slate-700 truncate">
+                  Signed in as <strong className="text-slate-900">{user.name}</strong>
                 </span>
                 <button
                   type="button"
                   onClick={() => navigate(parsePostAuthRedirect(location.search, user.role))}
-                  className="text-xs font-semibold text-[#E55309] hover:text-[#c74404] whitespace-nowrap shrink-0 cursor-pointer"
+                  className="text-xs font-semibold text-[#0b4f8c] hover:text-[#083c6b] whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Open Portal →
                 </button>
@@ -735,14 +859,14 @@ export default function ProfileLogin() {
                               }
                             }}
                             placeholder="Email address, username, or user ID"
-                            className="w-full h-11 rounded-xl bg-[#F4F5F7] pl-4 pr-20 text-[13.5px] text-neutral-900 placeholder:text-neutral-400 border border-transparent focus:border-[#FF6B1E]/45 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#FF6B1E]/15 transition-all"
+                            className="w-full h-11 rounded-xl bg-[#f4f7fb] pl-4 pr-20 text-[13.5px] text-slate-900 placeholder:text-slate-400 border border-slate-200/75 shadow-[inset_0_2px_4px_rgba(15,23,42,0.03)] focus:border-[#0052FF]/55 focus:bg-white focus:outline-none focus:ring-3 focus:ring-[#0052FF]/12 transition-all"
                           />
                           <button
                             type="button"
                             data-testid="check-account-status-btn"
                             onClick={() => void checkAccountStatus(identifier)}
                             disabled={!identifier.trim() || checkingStatus}
-                            className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[34px] px-3 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-[#22577A] hover:border-[#22577A] cursor-pointer disabled:opacity-40"
+                            className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[34px] px-3 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-[#0e4b5d] hover:border-[#0e4b5d] shadow-xs cursor-pointer disabled:opacity-40"
                           >
                             {checkingStatus ? "..." : "Status"}
                           </button>
@@ -771,13 +895,13 @@ export default function ProfileLogin() {
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             placeholder="Password"
-                            className="w-full h-11 rounded-xl bg-[#F4F5F7] pl-4 pr-11 text-[13.5px] text-neutral-900 placeholder:text-neutral-400 border border-transparent focus:border-[#FF6B1E]/45 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#FF6B1E]/15 transition-all"
+                            className="w-full h-11 rounded-xl bg-[#f4f7fb] pl-4 pr-11 text-[13.5px] text-slate-900 placeholder:text-slate-400 border border-slate-200/75 shadow-[inset_0_2px_4px_rgba(15,23,42,0.03)] focus:border-[#0052FF]/55 focus:bg-white focus:outline-none focus:ring-3 focus:ring-[#0052FF]/12 transition-all"
                           />
                           <button
                             type="button"
                             onClick={() => setShowPassword((prev) => !prev)}
                             aria-label={showPassword ? "Hide password" : "Show password"}
-                            className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[40px] min-h-[40px] flex items-center justify-center text-neutral-400 hover:text-neutral-600 cursor-pointer transition-colors"
+                            className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer transition-colors"
                           >
                             {showPassword ? <EyeOutlined /> : <EyeInvisibleOutlined />}
                           </button>
@@ -791,7 +915,7 @@ export default function ProfileLogin() {
                             setResetEmail(identifier.includes("@") ? identifier : "");
                             setResetOpen(true);
                           }}
-                          className="text-[12px] font-medium text-neutral-500 hover:text-[#E55309] transition-colors cursor-pointer"
+                          className="text-[12px] font-medium text-slate-500 hover:text-[#0b4f8c] transition-colors cursor-pointer"
                         >
                           Forgot password?
                         </button>
@@ -801,7 +925,7 @@ export default function ProfileLogin() {
                         type="submit"
                         disabled={loading}
                         data-testid="login-submit-btn"
-                        className="w-full h-11 rounded-xl bg-[#FF6B1E] hover:bg-[#F25D10] active:scale-[0.99] text-white font-semibold text-sm shadow-md shadow-[#FF6B1E]/25 transition-all cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+                        className="w-full h-11 rounded-xl bg-gradient-to-b from-[#0e5ea8] via-[#0b4f8c] to-[#083c6b] hover:from-[#126bc0] hover:to-[#0a467c] active:translate-y-[2px] text-white font-semibold text-sm shadow-[0_5px_0_#052849,0_14px_24px_-6px_rgba(11,79,140,0.42)] active:shadow-[0_2px_0_#052849] transition-all cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
                       >
                         {loading && <LoadingOutlined />}
                         <span>Login</span>
@@ -810,11 +934,11 @@ export default function ProfileLogin() {
 
                     {/* Divider */}
                     <div className="relative my-4 flex items-center justify-center">
-                      <div className="w-full border-t border-neutral-200" />
-                      <span className="bg-white px-3 text-[12px] text-neutral-400 whitespace-nowrap shrink-0">
+                      <div className="w-full border-t border-slate-200" />
+                      <span className="bg-white px-3 text-[12px] text-slate-400 whitespace-nowrap shrink-0">
                         Or Continue with
                       </span>
-                      <div className="w-full border-t border-neutral-200" />
+                      <div className="w-full border-t border-slate-200" />
                     </div>
 
                     <GoogleSignInButton
@@ -851,7 +975,7 @@ export default function ProfileLogin() {
                         type="submit"
                         disabled={loading}
                         data-testid="login-robot-submit-btn"
-                        className="flex-1 min-h-[44px] rounded-xl bg-[#FF6B1E] hover:bg-[#F25D10] text-white font-semibold text-sm shadow-md shadow-[#FF6B1E]/25 transition-all cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
+                        className="flex-1 min-h-[44px] rounded-xl bg-gradient-to-b from-[#0e5ea8] to-[#083c6b] hover:from-[#126bc0] hover:to-[#0a467c] text-white font-semibold text-sm shadow-[0_4px_0_#052849,0_12px_20px_-6px_rgba(11,79,140,0.4)] active:translate-y-[2px] transition-all cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
                       >
                         {loading && <LoadingOutlined />}
                         <span>Verify &amp; Continue</span>
@@ -871,7 +995,7 @@ export default function ProfileLogin() {
                     loading={loading}
                     onBack={resetLoginFlow}
                     onSubmit={handleCustomerTotpSubmit}
-                    accentHex="#FF6B1E"
+                    accentHex="#0b4f8c"
                   />
                 )}
 
@@ -883,17 +1007,17 @@ export default function ProfileLogin() {
                     loading={loading}
                     onBack={resetLoginFlow}
                     onSubmit={handleAdminSecretSubmit}
-                    accentHex="#22577A"
+                    accentHex="#0e4b5d"
                   />
                 )}
 
-                <p className="mt-4 text-center text-[12.5px] text-neutral-500">
+                <p className="mt-4 text-center text-[12.5px] text-slate-500">
                   Don&apos;t have an account?{" "}
                   <button
                     type="button"
                     data-testid="switch-to-signup-btn"
                     onClick={() => switchMode("signup")}
-                    className="font-semibold text-[#E55309] hover:text-[#c74404] hover:underline cursor-pointer"
+                    className="font-semibold text-[#0b4f8c] hover:text-[#083c6b] hover:underline cursor-pointer"
                   >
                     Signup
                   </button>
@@ -916,7 +1040,7 @@ export default function ProfileLogin() {
                           setSignupFields((prev) => ({ ...prev, name: e.target.value }))
                         }
                         placeholder="Full name *"
-                        className="w-full h-11 rounded-xl bg-[#F4F5F7] px-3.5 text-base sm:text-[13px] text-neutral-900 placeholder:text-neutral-400 border border-transparent focus:border-[#FF6B1E]/45 focus:bg-white focus:outline-none"
+                        className="w-full h-11 rounded-xl bg-[#f4f7fb] px-3.5 text-base sm:text-[13px] text-slate-900 placeholder:text-slate-400 border border-slate-200/75 focus:border-[#0052FF]/55 focus:bg-white focus:outline-none focus:ring-3 focus:ring-[#0052FF]/12"
                       />
                       {signupErrors.name && (
                         <p className="text-[11px] text-red-600 mt-0.5 pl-1">{signupErrors.name}</p>
@@ -936,7 +1060,7 @@ export default function ProfileLogin() {
                           setSignupFields((prev) => ({ ...prev, username: e.target.value }))
                         }
                         placeholder="Username (optional)"
-                        className="w-full h-11 rounded-xl bg-[#F4F5F7] px-3.5 text-base sm:text-[13px] text-neutral-900 placeholder:text-neutral-400 border border-transparent focus:border-[#FF6B1E]/45 focus:bg-white focus:outline-none"
+                        className="w-full h-11 rounded-xl bg-[#f4f7fb] px-3.5 text-base sm:text-[13px] text-slate-900 placeholder:text-slate-400 border border-slate-200/75 focus:border-[#0052FF]/55 focus:bg-white focus:outline-none focus:ring-3 focus:ring-[#0052FF]/12"
                       />
                       {signupErrors.username && (
                         <p className="text-[11px] text-red-600 mt-0.5 pl-1">{signupErrors.username}</p>
@@ -958,7 +1082,7 @@ export default function ProfileLogin() {
                           setSignupFields((prev) => ({ ...prev, email: e.target.value }))
                         }
                         placeholder="Email address *"
-                        className="w-full h-11 rounded-xl bg-[#F4F5F7] px-3.5 text-base sm:text-[13px] text-neutral-900 placeholder:text-neutral-400 border border-transparent focus:border-[#FF6B1E]/45 focus:bg-white focus:outline-none"
+                        className="w-full h-11 rounded-xl bg-[#f4f7fb] px-3.5 text-base sm:text-[13px] text-slate-900 placeholder:text-slate-400 border border-slate-200/75 focus:border-[#0052FF]/55 focus:bg-white focus:outline-none focus:ring-3 focus:ring-[#0052FF]/12"
                       />
                       {signupErrors.email && (
                         <p className="text-[11px] text-red-600 mt-0.5 pl-1">{signupErrors.email}</p>
@@ -978,7 +1102,7 @@ export default function ProfileLogin() {
                           setSignupFields((prev) => ({ ...prev, phone: e.target.value }))
                         }
                         placeholder="Phone number *"
-                        className="w-full h-11 rounded-xl bg-[#F4F5F7] px-3.5 text-base sm:text-[13px] text-neutral-900 placeholder:text-neutral-400 border border-transparent focus:border-[#FF6B1E]/45 focus:bg-white focus:outline-none"
+                        className="w-full h-11 rounded-xl bg-[#f4f7fb] px-3.5 text-base sm:text-[13px] text-slate-900 placeholder:text-slate-400 border border-slate-200/75 focus:border-[#0052FF]/55 focus:bg-white focus:outline-none focus:ring-3 focus:ring-[#0052FF]/12"
                       />
                       {signupErrors.phone && (
                         <p className="text-[11px] text-red-600 mt-0.5 pl-1">{signupErrors.phone}</p>
@@ -999,7 +1123,7 @@ export default function ProfileLogin() {
                         setSignupFields((prev) => ({ ...prev, company: e.target.value }))
                       }
                       placeholder="Company / Organization *"
-                      className="w-full h-11 rounded-xl bg-[#F4F5F7] px-3.5 text-base sm:text-[13px] text-neutral-900 placeholder:text-neutral-400 border border-transparent focus:border-[#FF6B1E]/45 focus:bg-white focus:outline-none"
+                      className="w-full h-11 rounded-xl bg-[#f4f7fb] px-3.5 text-base sm:text-[13px] text-slate-900 placeholder:text-slate-400 border border-slate-200/75 focus:border-[#0052FF]/55 focus:bg-white focus:outline-none focus:ring-3 focus:ring-[#0052FF]/12"
                     />
                     {signupErrors.company && (
                       <p className="text-[11px] text-red-600 mt-0.5 pl-1">{signupErrors.company}</p>
@@ -1020,13 +1144,13 @@ export default function ProfileLogin() {
                           setSignupFields((prev) => ({ ...prev, password: e.target.value }))
                         }
                         placeholder="Password (min 8 chars, letters + numbers) *"
-                        className="w-full h-11 rounded-xl bg-[#F4F5F7] pl-3.5 pr-11 text-base sm:text-[13px] text-neutral-900 placeholder:text-neutral-400 border border-transparent focus:border-[#FF6B1E]/45 focus:bg-white focus:outline-none"
+                        className="w-full h-11 rounded-xl bg-[#f4f7fb] pl-3.5 pr-11 text-base sm:text-[13px] text-slate-900 placeholder:text-slate-400 border border-slate-200/75 focus:border-[#0052FF]/55 focus:bg-white focus:outline-none focus:ring-3 focus:ring-[#0052FF]/12"
                       />
                       <button
                         type="button"
                         onClick={() => setShowPassword((prev) => !prev)}
                         aria-label={showPassword ? "Hide password" : "Show password"}
-                        className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[40px] min-h-[40px] flex items-center justify-center text-neutral-400 hover:text-neutral-600 cursor-pointer"
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer"
                       >
                         {showPassword ? <EyeOutlined /> : <EyeInvisibleOutlined />}
                       </button>
@@ -1042,20 +1166,20 @@ export default function ProfileLogin() {
                     type="submit"
                     disabled={loading}
                     data-testid="signup-submit-btn"
-                    className="w-full h-11 rounded-xl bg-[#FF6B1E] hover:bg-[#F25D10] active:scale-[0.99] text-white font-semibold text-sm shadow-md shadow-[#FF6B1E]/25 transition-all cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2 whitespace-nowrap shrink-0 mt-1"
+                    className="w-full h-11 rounded-xl bg-gradient-to-b from-[#0e5ea8] via-[#0b4f8c] to-[#083c6b] hover:from-[#126bc0] hover:to-[#0a467c] active:translate-y-[2px] text-white font-semibold text-sm shadow-[0_5px_0_#052849,0_14px_24px_-6px_rgba(11,79,140,0.42)] active:shadow-[0_2px_0_#052849] transition-all cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2 whitespace-nowrap shrink-0 mt-1"
                   >
                     {loading && <LoadingOutlined />}
                     <span>Create Account</span>
                   </button>
                 </form>
 
-                <p className="mt-4 text-center text-[12.5px] text-neutral-500">
+                <p className="mt-4 text-center text-[12.5px] text-slate-500">
                   Already have an account?{" "}
                   <button
                     type="button"
                     data-testid="switch-to-login-btn"
                     onClick={() => switchMode("login")}
-                    className="font-semibold text-[#E55309] hover:text-[#c74404] hover:underline cursor-pointer"
+                    className="font-semibold text-[#0b4f8c] hover:text-[#083c6b] hover:underline cursor-pointer"
                   >
                     Login
                   </button>
@@ -1077,7 +1201,7 @@ export default function ProfileLogin() {
         centered
         width="min(480px, calc(100vw - 24px))"
         title={
-          <span className="text-base font-bold text-neutral-900 flex items-center gap-2">
+          <span className="text-base font-bold text-slate-900 flex items-center gap-2">
             <CheckCircleOutlined className="text-emerald-600" />
             <span>Account Active — Verify Your Email</span>
           </span>
@@ -1111,7 +1235,7 @@ export default function ProfileLogin() {
               value={verifyCode}
               onChange={(e) => setVerifyCode(e.target.value.replace(/\D/g, ""))}
               placeholder="Enter 6-digit code"
-              className="w-full h-11 rounded-xl bg-slate-50 border border-slate-200 px-4 font-mono text-base font-bold tracking-widest text-slate-900 focus:outline-none focus:border-[#22577A]"
+              className="w-full h-11 rounded-xl bg-slate-50 border border-slate-200 px-4 font-mono text-base font-bold tracking-widest text-slate-900 focus:outline-none focus:border-[#0b4f8c]"
             />
           </div>
 
@@ -1123,7 +1247,7 @@ export default function ProfileLogin() {
                 setVerifyModalOpen(false);
                 navigate(signedUpRedirect);
               }}
-              className="min-h-[44px] sm:min-h-[40px] px-4 rounded-xl border border-neutral-200 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 cursor-pointer"
+              className="min-h-[44px] sm:min-h-[40px] px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
               Verify Later &amp; Browse Site
             </button>
@@ -1131,7 +1255,7 @@ export default function ProfileLogin() {
               type="submit"
               disabled={verifyingEmail}
               data-testid="confirm-signup-email-btn"
-              className="min-h-[44px] sm:min-h-[40px] px-5 rounded-xl bg-[#22577A] hover:bg-[#19435E] text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
+              className="min-h-[44px] sm:min-h-[40px] px-5 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
             >
               {verifyingEmail ? "Verifying..." : "Verify Email Now"}
             </button>
@@ -1150,12 +1274,12 @@ export default function ProfileLogin() {
         footer={null}
         centered
         width="min(460px, calc(100vw - 24px))"
-        title={<span className="text-base font-bold text-neutral-900">Reset Password</span>}
+        title={<span className="text-base font-bold text-slate-900">Reset Password</span>}
       >
         <form onSubmit={handlePasswordReset} className="space-y-4 pt-2">
           {resetStep === "request" ? (
             <>
-              <p className="text-xs text-neutral-500">
+              <p className="text-xs text-slate-500">
                 Enter your registered email address and we will issue a password recovery token.
               </p>
               <div>
@@ -1168,21 +1292,21 @@ export default function ProfileLogin() {
                   value={resetEmail}
                   onChange={(e) => setResetEmail(e.target.value)}
                   placeholder="name@company.com"
-                  className="w-full h-11 rounded-xl bg-[#F4F5F7] px-3.5 text-sm text-neutral-900 placeholder:text-neutral-400 border border-transparent focus:border-[#FF6B1E]/45 focus:bg-white focus:outline-none"
+                  className="w-full h-11 rounded-xl bg-[#f4f7fb] px-3.5 text-sm text-slate-900 placeholder:text-slate-400 border border-slate-200/75 focus:border-[#0052FF]/55 focus:bg-white focus:outline-none"
                 />
               </div>
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setResetOpen(false)}
-                  className="h-10 px-4 rounded-xl border border-neutral-200 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 cursor-pointer"
+                  className="h-10 px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={resetSending}
-                  className="h-10 px-5 rounded-xl bg-[#FF6B1E] hover:bg-[#F25D10] text-xs font-semibold text-white cursor-pointer disabled:opacity-60 flex items-center gap-1.5"
+                  className="h-10 px-5 rounded-xl bg-[#0b4f8c] hover:bg-[#083c6b] text-xs font-semibold text-white cursor-pointer disabled:opacity-60 flex items-center gap-1.5"
                 >
                   {resetSending && <LoadingOutlined />}
                   <span>Send Recovery Token</span>
@@ -1197,7 +1321,7 @@ export default function ProfileLogin() {
                 </div>
               )}
               <div>
-                <label htmlFor="reset-token" className="block text-xs font-semibold text-neutral-700 mb-1">
+                <label htmlFor="reset-token" className="block text-xs font-semibold text-slate-700 mb-1">
                   Recovery Token
                 </label>
                 <input
@@ -1206,11 +1330,11 @@ export default function ProfileLogin() {
                   value={resetToken}
                   onChange={(e) => setResetToken(e.target.value)}
                   placeholder="Paste recovery token"
-                  className="w-full h-11 rounded-xl bg-[#F4F5F7] px-3.5 text-xs font-mono text-neutral-900 border border-transparent focus:border-[#FF6B1E]/45 focus:bg-white focus:outline-none"
+                  className="w-full h-11 rounded-xl bg-[#f4f7fb] px-3.5 text-xs font-mono text-slate-900 border border-slate-200/75 focus:border-[#0052FF]/55 focus:bg-white focus:outline-none"
                 />
               </div>
               <div>
-                <label htmlFor="reset-new-password" className="block text-xs font-semibold text-neutral-700 mb-1">
+                <label htmlFor="reset-new-password" className="block text-xs font-semibold text-slate-700 mb-1">
                   New Password
                 </label>
                 <input
@@ -1219,11 +1343,11 @@ export default function ProfileLogin() {
                   value={resetNewPassword}
                   onChange={(e) => setResetNewPassword(e.target.value)}
                   placeholder="Min 8 chars with letters & numbers"
-                  className="w-full h-11 rounded-xl bg-[#F4F5F7] px-3.5 text-sm text-neutral-900 border border-transparent focus:border-[#FF6B1E]/45 focus:bg-white focus:outline-none"
+                  className="w-full h-11 rounded-xl bg-[#f4f7fb] px-3.5 text-sm text-slate-900 border border-slate-200/75 focus:border-[#0052FF]/55 focus:bg-white focus:outline-none"
                 />
               </div>
               <div>
-                <label htmlFor="reset-confirm-password" className="block text-xs font-semibold text-neutral-700 mb-1">
+                <label htmlFor="reset-confirm-password" className="block text-xs font-semibold text-slate-700 mb-1">
                   Confirm New Password
                 </label>
                 <input
@@ -1232,21 +1356,21 @@ export default function ProfileLogin() {
                   value={resetConfirmPassword}
                   onChange={(e) => setResetConfirmPassword(e.target.value)}
                   placeholder="Re-enter new password"
-                  className="w-full h-11 rounded-xl bg-[#F4F5F7] px-3.5 text-sm text-neutral-900 border border-transparent focus:border-[#FF6B1E]/45 focus:bg-white focus:outline-none"
+                  className="w-full h-11 rounded-xl bg-[#f4f7fb] px-3.5 text-sm text-slate-900 border border-slate-200/75 focus:border-[#0052FF]/55 focus:bg-white focus:outline-none"
                 />
               </div>
               <div className="flex justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => setResetStep("request")}
-                  className="h-10 px-4 rounded-xl border border-neutral-200 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 cursor-pointer"
+                  className="h-10 px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
                   Back
                 </button>
                 <button
                   type="submit"
                   disabled={resetSending}
-                  className="h-10 px-5 rounded-xl bg-[#FF6B1E] hover:bg-[#F25D10] text-xs font-semibold text-white cursor-pointer disabled:opacity-60 flex items-center gap-1.5"
+                  className="h-10 px-5 rounded-xl bg-[#0b4f8c] hover:bg-[#083c6b] text-xs font-semibold text-white cursor-pointer disabled:opacity-60 flex items-center gap-1.5"
                 >
                   {resetSending && <LoadingOutlined />}
                   <span>Update Password</span>

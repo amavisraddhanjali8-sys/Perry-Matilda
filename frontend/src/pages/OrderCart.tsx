@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { App as AntdApp, Empty, Form, Input, Modal, Select, Tag } from "antd";
+import { Link } from "react-router-dom";
+import { App as AntdApp, Empty, Form, Input, Modal, Select } from "antd";
 import {
   FiArrowRight,
   FiCheckCircle,
   FiClock,
   FiCreditCard,
   FiDollarSign,
+  FiHeart,
   FiMinus,
   FiPercent,
   FiPlus,
@@ -18,8 +19,8 @@ import {
 } from "react-icons/fi";
 import AxiosConfig from "../Context/AxiosConfig";
 import { useAuth } from "../Context/AuthContext";
+import { useFurniture } from "../Context/useFurniture";
 import PageMetadata from "../components/PageMetadata";
-import { buildSignupRedirectUrl } from "../utils/authHelpers";
 import { formatCurrencyLkr } from "../utils/adminPortalHelpers";
 import type { Coupon, Promotion } from "../../../shared/commercePlatformHelpers";
 
@@ -45,7 +46,9 @@ interface SavedCartEntry {
   id: string;
   name: string;
   savedAt: string;
+  fromServer?: boolean;
   items: { id: number; config: ItemConfig }[];
+  furnishItemsCount?: number;
 }
 
 const GLAZING_OPTIONS = [
@@ -72,26 +75,36 @@ const DELIVERY_ZONES = [
 
 function OrderCart() {
   const { message } = AntdApp.useApp();
-  const navigate = useNavigate();
   const { isLoggedIn, user } = useAuth();
+  const {
+    cart: furnishCart,
+    cartSubtotal: furnishSubtotal,
+    updateCartQuantity,
+    removeFromCart: removeFurnishFromCart,
+    clearCart: clearFurnishCart,
+    wishlist,
+    setIsWishlistOpen,
+    promotions: contextPromotions,
+  } = useFurniture();
 
-  // Cart state
+  // Architectural quotation cart state
   const [cartIds, setCartIds] = useState<number[]>([]);
   const [cartConfigs, setCartConfigs] = useState<Record<number, ItemConfig>>({});
   const [cardDetails, setCardDetails] = useState<DesignDetails[]>([]);
 
-  // Checkout dialog & financial state
+  // Modals & submission state
   const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
+  const [isFurnishCheckoutOpen, setIsFurnishCheckoutOpen] = useState(false);
   const [isOfferModalOpen, setIsOfferModalOpen] = useState(false);
   const [isSavedCartsModalOpen, setIsSavedCartsModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  // Selected item for offer
+  // Negotiated offer modal state
   const [activeOfferItem, setActiveOfferItem] = useState<DesignDetails | null>(null);
   const [offerPriceInput, setOfferPriceInput] = useState<string>("");
   const [offerNotesInput, setOfferNotesInput] = useState<string>("");
 
-  // Saved carts in storage
+  // Saved carts (merged server + local)
   const [savedCarts, setSavedCarts] = useState<SavedCartEntry[]>([]);
 
   // Checkout inputs
@@ -101,16 +114,30 @@ function OrderCart() {
   const [bankReference, setBankReference] = useState("");
   const [termsAccepted, setTermsAccepted] = useState(false);
 
+  // Furnish Express Checkout state
+  const [furnishCustomerName, setFurnishCustomerName] = useState(user?.name || "");
+  const [furnishCustomerEmail, setFurnishCustomerEmail] = useState(user?.email || "");
+  const [furnishCustomerPhone, setFurnishCustomerPhone] = useState(user?.phone || "");
+  const [furnishAddress, setFurnishAddress] = useState("");
+  const [furnishPaymentPlan, setFurnishPaymentPlan] = useState<"full" | "deposit_50" | "deposit_30">("full");
+  const [furnishWhiteGlove, setFurnishWhiteGlove] = useState(true);
+  const [confirmedFurnishOrder, setConfirmedFurnishOrder] = useState<string | null>(null);
+  const [confirmedArchOrder, setConfirmedArchOrder] = useState<string | null>(null);
+
   // Coupons & Promotions
   const [couponCode, setCouponCode] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
   const [couponLoading, setCouponLoading] = useState(false);
   const [activePromotions, setActivePromotions] = useState<Promotion[]>([]);
 
-  // Form for checkout
   const [form] = Form.useForm();
 
-  // Suppress popups on checkout pages (Phase 048 compliance)
+  useEffect(() => {
+    if (user?.name && !furnishCustomerName) setFurnishCustomerName(user.name);
+    if (user?.email && !furnishCustomerEmail) setFurnishCustomerEmail(user.email);
+    if (user?.phone && !furnishCustomerPhone) setFurnishCustomerPhone(user.phone);
+  }, [user, furnishCustomerName, furnishCustomerEmail, furnishCustomerPhone]);
+
   useEffect(() => {
     sessionStorage.setItem("innovista_in_checkout", "true");
     return () => {
@@ -118,29 +145,67 @@ function OrderCart() {
     };
   }, []);
 
-  // Auth gate check
-  useEffect(() => {
-    if (!isLoggedIn && !sessionStorage.getItem("accessToken")) {
-      navigate(buildSignupRedirectUrl("/OrderCart", "cart"), { replace: true });
-    }
-  }, [isLoggedIn, navigate]);
-
-  // Load saved carts
-  const loadSavedCarts = useCallback(() => {
+  const loadSavedCarts = useCallback(async () => {
+    let localEntries: SavedCartEntry[] = [];
     try {
       const data = JSON.parse(localStorage.getItem("innovista_saved_carts") || "[]");
-      setSavedCarts(Array.isArray(data) ? data : []);
+      localEntries = Array.isArray(data) ? data : [];
     } catch {
-      setSavedCarts([]);
+      localEntries = [];
     }
-  }, []);
 
-  // Load cart configs
+    if (isLoggedIn) {
+      try {
+        const res = await AxiosConfig.get<{
+          data?: Array<{
+            id: string;
+            title?: string;
+            createdAt?: string;
+            updatedAt?: string;
+            items?: Array<{ productId: string; quantity: number; customizationSpecs?: Record<string, unknown> }>;
+          }>;
+        }>("/api/v1/commerce/cart/saved");
+        const serverRows = Array.isArray(res.data?.data) ? res.data.data : [];
+        const mappedServer: SavedCartEntry[] = serverRows.map((row) => ({
+          id: row.id,
+          name: row.title || `Saved Cart (${row.id.slice(-4)})`,
+          savedAt: row.updatedAt || row.createdAt || new Date().toISOString(),
+          fromServer: true,
+          items: (row.items || [])
+            .map((it) => ({
+              id: Number(it.productId),
+              config: {
+                itemType: "regular" as ItemType,
+                quantity: Number(it.quantity || 1),
+                glazing: String(it.customizationSpecs?.glazing || "standard_clear"),
+                finish: String(it.customizationSpecs?.finish || "matte_black"),
+              },
+            }))
+            .filter((it) => Number.isFinite(it.id) && it.id > 0),
+          furnishItemsCount: (row.items || []).filter((it) => isNaN(Number(it.productId))).length,
+        }));
+        const merged = [
+          ...mappedServer,
+          ...localEntries.filter((le) => !mappedServer.some((se) => se.id === le.id)),
+        ];
+        setSavedCarts(merged);
+        return;
+      } catch {
+        // fallback to local entries
+      }
+    }
+    setSavedCarts(localEntries);
+  }, [isLoggedIn]);
+
   const loadCart = useCallback(() => {
     try {
       const stored = JSON.parse(localStorage.getItem("cart") || "[]");
       const ids: number[] = Array.isArray(stored)
-        ? stored.map((item) => (typeof item === "object" && item !== null ? Number(item.id) : Number(item))).filter((n) => !isNaN(n) && n > 0)
+        ? stored
+            .map((item) =>
+              typeof item === "object" && item !== null ? Number(item.id) : Number(item)
+            )
+            .filter((n) => !isNaN(n) && n > 0)
         : [];
       setCartIds(ids);
 
@@ -161,7 +226,6 @@ function OrderCart() {
     }
   }, []);
 
-  // Sync state to localStorage
   const persistCart = (ids: number[], configs: Record<number, ItemConfig>) => {
     localStorage.setItem("cart", JSON.stringify(ids));
     localStorage.setItem("innovista_cart_configs", JSON.stringify(configs));
@@ -171,6 +235,9 @@ function OrderCart() {
   };
 
   const fetchPromotions = useCallback(async () => {
+    if (contextPromotions.length > 0) {
+      setActivePromotions(contextPromotions);
+    }
     try {
       const res = await AxiosConfig.get("/api/v1/commerce/promotions?activeOnly=true");
       const rawPromos = Array.isArray(res.data?.promotions)
@@ -179,40 +246,12 @@ function OrderCart() {
         ? res.data.data
         : [];
       if (rawPromos.length > 0) {
-        setActivePromotions(
-          rawPromos.map((p: Record<string, unknown>) => ({
-            id: String(p.id || ""),
-            name: String(p.name || p.title || "Seasonal Offer"),
-            description: String(p.description || ""),
-            promotionType: String(p.promotionType || p.promoType || "SEASONAL"),
-            discountValue: Number(p.discountValue ?? p.discountPercent ?? 0),
-            discountPercent: Number(p.discountPercent ?? p.discountValue ?? 0),
-            minOrderAmount:
-              p.minOrderAmount !== undefined
-                ? Number(p.minOrderAmount)
-                : p.minPurchaseAmount !== undefined
-                ? Number(p.minPurchaseAmount)
-                : undefined,
-            priority: p.priority !== undefined ? Number(p.priority) : 1,
-            isActive:
-              p.isActive !== undefined
-                ? Boolean(p.isActive)
-                : p.active !== undefined
-                ? Boolean(p.active)
-                : true,
-            active:
-              p.active !== undefined
-                ? Boolean(p.active)
-                : p.isActive !== undefined
-                ? Boolean(p.isActive)
-                : true,
-          }))
-        );
+        setActivePromotions(rawPromos);
       }
     } catch {
-      // Fallback
+      // keep existing promotions
     }
-  }, []);
+  }, [contextPromotions]);
 
   useEffect(() => {
     loadCart();
@@ -241,26 +280,33 @@ function OrderCart() {
     }
   }, [cartIds, fetchCardDetails]);
 
-  // Adjust item quantity
   const updateQuantity = (id: number, delta: number) => {
     const current = cartConfigs[id]?.quantity || 1;
     const next = Math.max(1, current + delta);
     const updated = {
       ...cartConfigs,
       [id]: {
-        ...(cartConfigs[id] || { itemType: "regular", glazing: "standard_clear", finish: "matte_black" }),
+        ...(cartConfigs[id] || {
+          itemType: "regular",
+          glazing: "standard_clear",
+          finish: "matte_black",
+        }),
         quantity: next,
       },
     };
     persistCart(cartIds, updated);
   };
 
-  // Adjust item type / substitution
   const updateItemConfig = (id: number, patch: Partial<ItemConfig>) => {
     const updated = {
       ...cartConfigs,
       [id]: {
-        ...(cartConfigs[id] || { itemType: "regular", quantity: 1, glazing: "standard_clear", finish: "matte_black" }),
+        ...(cartConfigs[id] || {
+          itemType: "regular",
+          quantity: 1,
+          glazing: "standard_clear",
+          finish: "matte_black",
+        }),
         ...patch,
       },
     };
@@ -268,7 +314,6 @@ function OrderCart() {
     message.success("Specification updated");
   };
 
-  // Remove item
   const removeDesign = (id: number) => {
     const nextIds = cartIds.filter((item) => item !== id);
     const nextConfigs = { ...cartConfigs };
@@ -277,27 +322,63 @@ function OrderCart() {
     message.success("Item removed from quotation cart");
   };
 
-  // Clear cart
   const clearCart = () => {
     persistCart([], {});
-    message.info("Quotation cart cleared");
+    message.info("Architectural quotation cart cleared");
   };
 
-  // Save cart for later
-  const saveCartForLater = () => {
-    if (!cartIds.length) {
-      message.warning("Cart is empty");
+  const saveCartForLater = async () => {
+    if (!cartIds.length && !furnishCart.length) {
+      message.warning("Your cart is currently empty");
       return;
     }
-    const cartName = `Cart #${Date.now().toString().slice(-4)} (${new Date().toLocaleDateString()})`;
+    const cartName = `Saved Bag #${Date.now().toString().slice(-4)} (${new Date().toLocaleDateString()})`;
+
+    if (isLoggedIn) {
+      try {
+        const itemsPayload = [
+          ...cartIds.map((id) => ({
+            productId: String(id),
+            productName:
+              cardDetails.find((d) => d.DesignID === id)?.Design_Name || `Design #${id}`,
+            quantity: cartConfigs[id]?.quantity || 1,
+            unitPrice: cardDetails.find((d) => d.DesignID === id)?.price || 125000,
+            customizationSpecs: cartConfigs[id] || {},
+          })),
+          ...furnishCart.map((fc) => ({
+            productId: fc.product.id,
+            productName: fc.product.name,
+            quantity: fc.quantity,
+            unitPrice: fc.product.price + (fc.customization?.totalCustomizationDelta || 0),
+            customizationSpecs: { selectedColor: fc.selectedColor, ...fc.customization },
+          })),
+        ];
+        await AxiosConfig.post("/api/v1/commerce/cart/save", {
+          title: cartName,
+          items: itemsPayload,
+        });
+        await loadSavedCarts();
+        message.success(`Saved to your account as "${cartName}"`);
+        return;
+      } catch {
+        // fallback to localStorage
+      }
+    }
+
     const entry: SavedCartEntry = {
       id: `cart_${Date.now()}`,
       name: cartName,
       savedAt: new Date().toISOString(),
       items: cartIds.map((id) => ({
         id,
-        config: cartConfigs[id] || { itemType: "regular", quantity: 1, glazing: "standard_clear", finish: "matte_black" },
+        config: cartConfigs[id] || {
+          itemType: "regular",
+          quantity: 1,
+          glazing: "standard_clear",
+          finish: "matte_black",
+        },
       })),
+      furnishItemsCount: furnishCart.length,
     };
     const nextList = [entry, ...savedCarts.slice(0, 9)];
     localStorage.setItem("innovista_saved_carts", JSON.stringify(nextList));
@@ -305,8 +386,13 @@ function OrderCart() {
     message.success(`Saved as "${cartName}"`);
   };
 
-  // Restore saved cart
   const restoreSavedCart = (entry: SavedCartEntry, merge: boolean) => {
+    if (!entry.items.length) {
+      message.info("This saved snapshot contains no architectural system IDs.");
+      setIsSavedCartsModalOpen(false);
+      return;
+    }
+
     let nextIds: number[];
     let nextConfigs: Record<number, ItemConfig>;
 
@@ -335,19 +421,37 @@ function OrderCart() {
     setIsSavedCartsModalOpen(false);
   };
 
-  // Delete saved cart
-  const deleteSavedCart = (id: string) => {
-    const nextList = savedCarts.filter((c) => c.id !== id);
-    localStorage.setItem("innovista_saved_carts", JSON.stringify(nextList));
+  const deleteSavedCart = async (entry: SavedCartEntry) => {
+    if (entry.fromServer && isLoggedIn) {
+      try {
+        await AxiosConfig.delete(`/api/v1/commerce/cart/saved/${entry.id}`);
+      } catch {
+        // continue to local cleanup
+      }
+    }
+    const nextList = savedCarts.filter((c) => c.id !== entry.id);
+    localStorage.setItem(
+      "innovista_saved_carts",
+      JSON.stringify(nextList.filter((e) => !e.fromServer))
+    );
     setSavedCarts(nextList);
     message.info("Saved cart removed");
   };
 
-  // Calculate pricing
-  const { subtotal, estimatedDeliveryFee, promotionalDiscount, totalPayable, depositAmount, balanceAmount } = useMemo(() => {
+  const {
+    subtotal,
+    estimatedDeliveryFee,
+    promotionalDiscount,
+    totalPayable,
+    depositAmount,
+    balanceAmount,
+  } = useMemo(() => {
     let sub = 0;
     cardDetails.forEach((design) => {
-      const cfg = cartConfigs[design.DesignID] || { quantity: 1, glazing: "standard_clear" };
+      const cfg = cartConfigs[design.DesignID] || {
+        quantity: 1,
+        glazing: "standard_clear",
+      };
       const basePrice = design.price || 125000;
       const glazingOpt = GLAZING_OPTIONS.find((g) => g.value === cfg.glazing);
       const mult = glazingOpt ? glazingOpt.priceMultiplier : 1.0;
@@ -357,13 +461,18 @@ function OrderCart() {
     const zone = DELIVERY_ZONES.find((z) => z.value === deliveryZone);
     let delFee = zone ? zone.fee : 0;
 
-    // Check free delivery promotion
-    const hasFreeDeliveryPromo = activePromotions.some((p) => p.promotionType === "free_delivery" && (!p.minOrderAmount || sub >= p.minOrderAmount));
-    if (hasFreeDeliveryPromo || (appliedCoupon && appliedCoupon.discountType === "free_delivery")) {
+    const hasFreeDeliveryPromo = activePromotions.some(
+      (p) =>
+        p.promotionType === "free_delivery" &&
+        (!p.minOrderAmount || sub >= p.minOrderAmount)
+    );
+    if (
+      hasFreeDeliveryPromo ||
+      (appliedCoupon && appliedCoupon.discountType === "free_delivery")
+    ) {
       delFee = 0;
     }
 
-    // Coupon discount
     let promoDisc = 0;
     if (appliedCoupon) {
       if (appliedCoupon.discountType === "percentage") {
@@ -374,7 +483,7 @@ function OrderCart() {
     }
 
     const total = Math.max(0, sub + delFee - promoDisc);
-    const deposit = Math.round(total * 0.3); // 30% advance deposit for made-to-order architectural systems
+    const deposit = Math.round(total * 0.3);
     const balance = total - deposit;
 
     return {
@@ -387,7 +496,20 @@ function OrderCart() {
     };
   }, [cardDetails, cartConfigs, deliveryZone, activePromotions, appliedCoupon]);
 
-  // Apply Coupon
+  const furnishDiscountUsd = useMemo(() => {
+    if (!appliedCoupon || furnishSubtotal <= 0) return 0;
+    if (appliedCoupon.discountType === "percentage") {
+      return Math.round(furnishSubtotal * (appliedCoupon.discountValue / 100));
+    }
+    if (appliedCoupon.discountType === "fixed") {
+      return Math.min(furnishSubtotal, appliedCoupon.discountValue);
+    }
+    return 0;
+  }, [appliedCoupon, furnishSubtotal]);
+
+  const furnishDeliveryUsd = furnishWhiteGlove && furnishSubtotal > 0 ? 79 : 0;
+  const furnishTotalUsd = Math.max(0, furnishSubtotal - furnishDiscountUsd + furnishDeliveryUsd);
+
   const handleApplyCoupon = async () => {
     if (!couponCode.trim()) {
       message.warning("Please enter a promotional coupon code");
@@ -397,32 +519,32 @@ function OrderCart() {
     try {
       const res = await AxiosConfig.post("/api/v1/commerce/coupons/validate", {
         code: couponCode.trim(),
-        orderAmount: subtotal,
+        orderAmount: subtotal > 0 ? subtotal : furnishSubtotal,
         customerId: user?.id || "guest",
       });
       if (res.data?.success && res.data.coupon) {
         setAppliedCoupon(res.data.coupon);
-        message.success(`Coupon "${res.data.coupon.code}" applied: ${res.data.coupon.description}`);
+        message.success(
+          `Coupon "${res.data.coupon.code}" applied: ${res.data.coupon.description}`
+        );
       } else {
         message.error(res.data?.error || "Invalid or expired coupon");
       }
     } catch {
-      message.error("Unable to validate coupon code at this time");
+      message.error("Unable to validate coupon code right now");
     } finally {
       setCouponLoading(false);
     }
   };
 
-  // Open Negotiate Offer Modal
   const openOfferDialog = (item: DesignDetails) => {
     setActiveOfferItem(item);
     const currentPrice = item.price || 125000;
-    setOfferPriceInput(String(Math.round(currentPrice * 0.9))); // Suggest 10% lower as default
+    setOfferPriceInput(String(Math.round(currentPrice * 0.9)));
     setOfferNotesInput("");
     setIsOfferModalOpen(true);
   };
 
-  // Submit Negotiated Offer (Phase 045)
   const submitNegotiatedOffer = async () => {
     if (!activeOfferItem) return;
     const proposed = Number(offerPriceInput);
@@ -446,9 +568,13 @@ function OrderCart() {
       if (res.data?.success) {
         const offer = res.data.offer;
         if (offer.status === "counter_offered") {
-          message.info(`Instant Counter-Offer generated: ${formatCurrencyLkr(offer.counterPrice)} (Margin floor preserved)`);
+          message.info(
+            `Counter-Offer generated: ${formatCurrencyLkr(offer.counterPrice)}`
+          );
         } else {
-          message.success("Negotiated offer submitted for executive approval! Expiry in 48 hours.");
+          message.success(
+            "Negotiated offer submitted for architectural review! Expiry in 48 hours."
+          );
         }
         setIsOfferModalOpen(false);
       } else {
@@ -461,24 +587,22 @@ function OrderCart() {
     }
   };
 
-  // Open Checkout Dialog
   const openCheckoutDialog = () => {
     if (!cardDetails.length) {
-      message.warning("Your quotation cart is empty!");
+      message.warning("Your architectural quotation list is empty");
       return;
     }
     form.setFieldsValue({
       name: user?.name || "",
       email: user?.email || "",
-      phone: "+94 77 000 0000",
-      company: "Innovista Architectural Partner",
+      phone: user?.phone || "+94 77 000 0000",
+      company: "",
       projectAddress: "Colombo 07, Sri Lanka",
     });
     setTermsAccepted(false);
     setIsCheckoutModalOpen(true);
   };
 
-  // Submit Final Order (Phases 042 & 051 - 058)
   const submitOrder = async (values: {
     name: string;
     email: string;
@@ -487,12 +611,16 @@ function OrderCart() {
     projectAddress?: string;
   }) => {
     if (!termsAccepted) {
-      message.error("You must accept the architectural terms & fabrication tolerance specifications to proceed.");
+      message.error(
+        "Please accept the architectural terms & fabrication tolerances to proceed."
+      );
       return;
     }
 
     if (paymentMethod === "bank_transfer" && !bankReference.trim()) {
-      message.warning("Please provide a bank wire transfer reference number for verification.");
+      message.warning(
+        "Please provide a bank wire transfer reference number for verification."
+      );
       return;
     }
 
@@ -500,7 +628,12 @@ function OrderCart() {
       setSubmitting(true);
 
       const itemsPayload = cardDetails.map((item) => {
-        const cfg = cartConfigs[item.DesignID] || { quantity: 1, itemType: "regular", glazing: "standard_clear", finish: "matte_black" };
+        const cfg = cartConfigs[item.DesignID] || {
+          quantity: 1,
+          itemType: "regular",
+          glazing: "standard_clear",
+          finish: "matte_black",
+        };
         const glazingOpt = GLAZING_OPTIONS.find((g) => g.value === cfg.glazing);
         const mult = glazingOpt ? glazingOpt.priceMultiplier : 1.0;
         const unitPrice = Math.round((item.price || 125000) * mult);
@@ -534,38 +667,46 @@ function OrderCart() {
         discountAmount: promotionalDiscount,
         totalAmount: totalPayable,
         depositRequired: paymentMode === "deposit_30" ? depositAmount : 0,
-        paymentTerms: paymentMode === "deposit_30" ? "deposit_30_percent" : paymentMode === "trade_credit" ? "trade_credit_net30" : "full_advance",
+        paymentTerms:
+          paymentMode === "deposit_30"
+            ? "deposit_30_percent"
+            : paymentMode === "trade_credit"
+            ? "trade_credit_net30"
+            : "full_advance",
         paymentMethod,
         appliedCouponCode: appliedCoupon?.code,
         termsAccepted: true,
-        bankTransferReference: paymentMethod === "bank_transfer" ? bankReference : undefined,
+        bankTransferReference:
+          paymentMethod === "bank_transfer" ? bankReference : undefined,
       };
 
-      // Call v1 commerce orders
       const res = await AxiosConfig.post("/api/v1/commerce/orders", orderPayload);
 
       if (res.data?.success) {
         const createdOrder = res.data.order;
+        setConfirmedArchOrder(createdOrder.orderNumber);
         message.success(`Order #${createdOrder.orderNumber} successfully registered!`);
 
-        // If bank transfer was used, also register bank transfer slip record
-        if (paymentMethod === "bank_transfer" && bankReference.trim()) {
-          try {
-            await AxiosConfig.post("/api/v1/commerce/bank-transfers", {
-              orderId: createdOrder.id,
-              orderNumber: createdOrder.orderNumber,
-              customerName: values.name,
-              bankName: "Commercial Bank of Ceylon (Corporate Account)",
-              referenceNumber: bankReference.trim(),
-              amountTransferred: paymentMode === "deposit_30" ? depositAmount : totalPayable,
-              evidenceUrl: "https://innovista-audit.s3.amazonaws.com/wire-slips/receipt-temp.pdf",
-            });
-          } catch {
-            // Ignore minor background slip failure
-          }
+        if (appliedCoupon?.code) {
+          AxiosConfig.post(`/api/v1/commerce/coupons/${appliedCoupon.code}/redeem`, {
+            orderNumber: createdOrder.orderNumber,
+            discountAmount: promotionalDiscount,
+          }).catch(() => {});
         }
 
-        // Clear active cart
+        if (paymentMethod === "bank_transfer" && bankReference.trim()) {
+          AxiosConfig.post("/api/v1/commerce/bank-transfers", {
+            orderId: createdOrder.id,
+            orderNumber: createdOrder.orderNumber,
+            customerName: values.name,
+            bankName: "Commercial Bank of Ceylon",
+            referenceNumber: bankReference.trim(),
+            amountTransferred:
+              paymentMode === "deposit_30" ? depositAmount : totalPayable,
+            evidenceUrl: `/uploads/bank_slips/${createdOrder.orderNumber}.pdf`,
+          }).catch(() => {});
+        }
+
         persistCart([], {});
         setIsCheckoutModalOpen(false);
         form.resetFields();
@@ -579,429 +720,833 @@ function OrderCart() {
     }
   };
 
+  const submitFurnishOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!furnishCustomerName.trim() || !furnishCustomerEmail.trim()) {
+      message.warning("Please provide your name and email for delivery confirmation.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const payload = {
+        customerName: furnishCustomerName.trim(),
+        customerEmail: furnishCustomerEmail.trim(),
+        customerPhone: furnishCustomerPhone.trim(),
+        shippingAddress: furnishAddress.trim() || "Standard Showroom Delivery",
+        paymentMethod: "card",
+        paymentPlan: furnishPaymentPlan,
+        whiteGloveDelivery: furnishWhiteGlove,
+        couponCode: appliedCoupon?.code || undefined,
+        items: furnishCart.map((item) => ({
+          productId: item.product.id,
+          name: item.product.name,
+          quantity: item.quantity,
+          selectedColor: item.selectedColor,
+          unitPrice:
+            item.product.price +
+            (item.customization?.totalCustomizationDelta || 0),
+          customization: item.customization,
+        })),
+      };
+
+      const res = await AxiosConfig.post<{
+        data?: { OrderID?: string };
+      }>("/api/commerce/checkout", payload);
+
+      const orderId = res.data?.data?.OrderID || `FRN-${Date.now().toString().slice(-6)}`;
+
+      if (appliedCoupon?.code) {
+        AxiosConfig.post(`/api/v1/commerce/coupons/${appliedCoupon.code}/redeem`, {
+          orderNumber: orderId,
+          discountAmount: furnishDiscountUsd,
+        }).catch(() => {});
+      }
+
+      setConfirmedFurnishOrder(orderId);
+      clearFurnishCart();
+      setIsFurnishCheckoutOpen(false);
+      message.success(`Showroom order ${orderId} confirmed!`);
+    } catch {
+      message.error("Unable to complete showroom checkout. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const isEmptyAll = cardDetails.length === 0 && furnishCart.length === 0;
+
   return (
-    <div className="min-h-[75vh] w-full bg-[#F8FAFC] text-[#14171A] pb-24 md:pb-12">
+    <div
+      style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
+      className="min-h-[75vh] w-full bg-white text-slate-900 pb-24 md:pb-14"
+    >
       <PageMetadata
-        title="Quotation Cart & Architectural Checkout"
-        description="Review shortlisted architectural aluminium systems, customize glazing and finish specifications, apply promotions, and submit commercial orders."
+        title="Shopping Bag & Architectural Quotation Cart"
+        description="Review curated furnishings and architectural aluminium systems, apply seasonal promo codes, save snapshots, and complete checkout."
         canonicalPath="/ordercart"
         noIndex
       />
 
-      <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-10 space-y-6">
-        {/* Top Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-5">
+      {/* Top Header Strip */}
+      <header className="w-full border-b border-slate-100 bg-[#f6f7f9]">
+        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-8 sm:py-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#3393B8]">
-                Commercial Checkout Engine
-              </span>
-              <Tag color="cyan" className="font-semibold text-[10px]">
-                Phases 041–060
-              </Tag>
-            </div>
-            <h1
-              style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
-              className="mt-1 text-2xl sm:text-3xl font-extrabold text-[#14171A] tracking-tight m-0"
-            >
-              Architectural Quotation Cart
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-teal-800 m-0">
+              Showroom Bag &amp; Trade Checkout
+            </p>
+            <h1 className="mt-1.5 text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight m-0">
+              Your Shopping &amp; Quotation Cart
             </h1>
-            <p className="mt-1 text-xs sm:text-sm text-[#5F6672] m-0">
-              Configure system specifications, review multi-tier payment plans, and submit corporate fabrication orders.
+            <p className="mt-1.5 text-sm text-slate-600 m-0">
+              Review curated showroom pieces, fine-tune custom specifications, and apply active promotions.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
-              onClick={() => setIsSavedCartsModalOpen(true)}
-              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:border-[#22577A] text-xs font-semibold text-slate-700 cursor-pointer transition-colors"
+              onClick={() => setIsWishlistOpen(true)}
+              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:border-[#0e4b5d] text-xs font-semibold text-slate-800 cursor-pointer transition-colors"
             >
-              <FiSave className="text-slate-500" />
+              <FiHeart className="text-[#c85a32]" />
+              <span>Wishlist ({wishlist.length})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsSavedCartsModalOpen(true)}
+              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:border-[#0e4b5d] text-xs font-semibold text-slate-800 cursor-pointer transition-colors"
+            >
+              <FiSave className="text-[#0e4b5d]" />
               <span>Saved Carts ({savedCarts.length})</span>
             </button>
 
-            {cardDetails.length > 0 && (
-              <>
-                <button
-                  type="button"
-                  onClick={saveCartForLater}
-                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer transition-colors"
-                  title="Save current cart snapshot"
-                >
-                  <FiSave />
-                  <span className="hidden sm:inline">Save Current</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={clearCart}
-                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-red-200 bg-red-50/50 hover:bg-red-100 text-xs font-semibold text-[#e60000] cursor-pointer transition-colors"
-                  title="Clear all cart selections"
-                >
-                  <FiTrash2 />
-                  <span className="hidden sm:inline">Clear</span>
-                </button>
-              </>
+            {!isEmptyAll && (
+              <button
+                type="button"
+                onClick={saveCartForLater}
+                className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:border-[#0e4b5d] text-xs font-semibold text-slate-800 cursor-pointer transition-colors"
+              >
+                <FiSave />
+                <span>Save Snapshot</span>
+              </button>
             )}
 
             <Link
-              to="/products"
-              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:border-[#22577A] text-xs font-semibold text-slate-700 no-underline transition-colors"
+              to="/shop"
+              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs font-semibold no-underline transition-colors"
             >
               <FiShoppingBag />
-              <span>Browse Catalog</span>
+              <span>Continue Shopping</span>
             </Link>
-
-            {cardDetails.length > 0 && (
-              <button
-                type="button"
-                onClick={openCheckoutDialog}
-                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#22577A] via-[#3393B8] to-[#5CB6D2] hover:brightness-105 text-white text-xs sm:text-sm font-bold border-0 cursor-pointer shadow-sm transition-all"
-              >
-                <span>Proceed to Checkout ({cardDetails.length})</span>
-                <FiArrowRight />
-              </button>
-            )}
           </div>
         </div>
+      </header>
 
-        {/* Promotions Notification Banner */}
-        {activePromotions.length > 0 && (
-          <div className="rounded-xl border border-sky-200 bg-gradient-to-r from-sky-50 to-indigo-50 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs text-sky-950">
-            <div className="flex items-center gap-2">
-              <FiPercent className="text-sky-600 text-base flex-shrink-0" />
+      <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-8 space-y-6">
+        {/* Order Confirmation Banner(s) */}
+        {(confirmedFurnishOrder || confirmedArchOrder) && (
+          <div className="rounded-3xl bg-gradient-to-br from-[#0c3c4b] to-[#082a35] text-white p-6 flex flex-wrap items-center justify-between gap-4 shadow-lg">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-white/15 flex items-center justify-center text-teal-200 shrink-0">
+                <FiCheckCircle className="text-xl" />
+              </div>
               <div>
-                <span className="font-bold">Active Promotion: </span>
-                <span>{activePromotions[0].name} — {activePromotions[0].description}</span>
+                <div className="text-xs font-bold uppercase tracking-wider text-teal-200">
+                  Order Confirmed
+                </div>
+                <div className="text-base font-bold text-white mt-0.5 tabular-nums">
+                  Reference: {confirmedFurnishOrder || confirmedArchOrder}
+                </div>
               </div>
             </div>
-            <div className="flex items-center gap-2">
-              <Tag color="blue" className="font-mono font-bold text-[11px] m-0">
-                PROMO PRIORITY {activePromotions[0].priority ?? 1}
-              </Tag>
-            </div>
+            <Link
+              to="/shop"
+              className="px-5 py-2.5 rounded-xl bg-white text-[#0e4b5d] text-xs font-bold no-underline hover:bg-teal-50 transition-colors"
+            >
+              Browse More Pieces
+            </Link>
           </div>
         )}
 
-        {cardDetails.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-10 sm:p-14 text-center space-y-4">
-            <Empty description="No architectural items in your quotation cart yet" />
-            <div className="pt-2">
+        {/* Active Promotions Banner */}
+        {activePromotions.length > 0 && (
+          <div className="rounded-2xl border border-teal-800/15 bg-[#fff6ee] px-5 py-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-900">
+            <div className="flex items-center gap-2.5">
+              <FiPercent className="text-[#c85a32] text-base shrink-0" />
+              <div>
+                <span className="font-bold text-slate-900">
+                  {activePromotions[0].name}:{" "}
+                </span>
+                <span className="text-slate-700">{activePromotions[0].description}</span>
+              </div>
+            </div>
+            <span className="text-xs font-bold text-[#c85a32]">
+              Use code FURNISH30
+            </span>
+          </div>
+        )}
+
+        {isEmptyAll ? (
+          <div className="rounded-3xl border border-slate-100 bg-[#f6f7f9] p-12 sm:p-16 text-center space-y-5">
+            <Empty description="Your shopping bag and quotation cart are empty" />
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <Link
+                to="/shop"
+                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs sm:text-sm font-semibold no-underline transition-colors"
+              >
+                <span>Shop Curated Furnishings</span>
+                <FiArrowRight />
+              </Link>
               <Link
                 to="/products"
-                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#22577A] text-white text-xs sm:text-sm font-semibold no-underline"
+                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl border border-slate-200 bg-white hover:border-[#0e4b5d] text-slate-900 text-xs sm:text-sm font-semibold no-underline transition-colors"
               >
                 <span>Explore Architectural Systems</span>
-                <FiArrowRight />
               </Link>
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Left 2 cols: Cart Item Cards */}
-            <div className="lg:col-span-2 space-y-4">
-              {cardDetails.map((design) => {
-                const cfg = cartConfigs[design.DesignID] || {
-                  itemType: "regular",
-                  quantity: 1,
-                  glazing: "standard_clear",
-                  finish: "matte_black",
-                };
-                const basePrice = design.price || 125000;
-                const glazingOpt = GLAZING_OPTIONS.find((g) => g.value === cfg.glazing);
-                const mult = glazingOpt ? glazingOpt.priceMultiplier : 1.0;
-                const unitPrice = Math.round(basePrice * mult);
-                const lineTotal = unitPrice * cfg.quantity;
-
-                return (
-                  <article
-                    key={design.DesignID}
-                    className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 flex flex-col md:flex-row gap-5 shadow-[0_8px_24px_-18px_rgba(15,23,42,0.18)]"
-                  >
-                    {/* Item Image */}
-                    <div className="w-full md:w-44 aspect-[4/3] rounded-xl bg-slate-100 overflow-hidden flex-shrink-0">
-                      <img
-                        src={design.Design_Image?.[0] || "/assets/products/door.jpg"}
-                        alt={design.Design_Name}
-                        className="w-full h-full object-cover block"
-                      />
+          <div className="space-y-10">
+            {/* SECTION A: CURATED SHOWROOM FURNISHINGS BAG */}
+            {furnishCart.length > 0 && (
+              <section aria-label="Showroom Furnishings Bag" className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div className="lg:col-span-2 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-[0.16em] text-teal-800 m-0">
+                        Showroom Bag
+                      </p>
+                      <h2 className="text-xl font-extrabold text-slate-900 m-0 mt-0.5">
+                        Curated Furnishings ({furnishCart.reduce((a, b) => a + b.quantity, 0)} items)
+                      </h2>
                     </div>
-
-                    {/* Item Info & Customizers */}
-                    <div className="flex-1 flex flex-col justify-between gap-3">
-                      <div>
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-[#3393B8]">
-                              ID: #{design.DesignID} • {cfg.itemType.toUpperCase().replace("_", " ")}
-                            </span>
-                            <h2 className="text-base font-bold text-[#14171A] leading-snug m-0">
-                              {design.Design_Name}
-                            </h2>
-                          </div>
-                          <div className="text-right">
-                            <div className="text-base font-extrabold text-[#22577A] tabular-nums">
-                              {formatCurrencyLkr(lineTotal)}
-                            </div>
-                            <div className="text-[11px] text-slate-400">
-                              {formatCurrencyLkr(unitPrice)} × {cfg.quantity}
-                            </div>
-                          </div>
-                        </div>
-
-                        <p className="mt-1.5 text-xs text-[#5F6672] line-clamp-2 leading-relaxed m-0">
-                          {design.Design_Description}
-                        </p>
-                      </div>
-
-                      {/* Customization Options (Phase 041 & 042) */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-100 text-xs">
-                        <div>
-                          <label className="text-[11px] font-semibold text-slate-500 block mb-1">
-                            Glazing Specification:
-                          </label>
-                          <select
-                            value={cfg.glazing}
-                            onChange={(e) => updateItemConfig(design.DesignID, { glazing: e.target.value })}
-                            className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-700 font-medium"
-                          >
-                            {GLAZING_OPTIONS.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="text-[11px] font-semibold text-slate-500 block mb-1">
-                            Aluminium Finish Profile:
-                          </label>
-                          <select
-                            value={cfg.finish}
-                            onChange={(e) => updateItemConfig(design.DesignID, { finish: e.target.value })}
-                            className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-700 font-medium"
-                          >
-                            {FINISH_OPTIONS.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-
-                      {/* Controls Footer */}
-                      <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
-                        {/* Quantity Controls */}
-                        <div className="flex items-center gap-1.5 bg-slate-100 rounded-lg p-1">
-                          <button
-                            type="button"
-                            onClick={() => updateQuantity(design.DesignID, -1)}
-                            className="w-7 h-7 flex items-center justify-center rounded bg-white hover:bg-slate-200 border-0 cursor-pointer text-slate-700 text-xs"
-                            title="Decrease quantity"
-                          >
-                            <FiMinus />
-                          </button>
-                          <span className="w-8 text-center font-bold text-xs tabular-nums text-slate-800">
-                            {cfg.quantity}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => updateQuantity(design.DesignID, 1)}
-                            className="w-7 h-7 flex items-center justify-center rounded bg-white hover:bg-slate-200 border-0 cursor-pointer text-slate-700 text-xs"
-                            title="Increase quantity"
-                          >
-                            <FiPlus />
-                          </button>
-                        </div>
-
-                        {/* Action buttons */}
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => openOfferDialog(design)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-[11px] font-semibold text-amber-900 cursor-pointer transition-colors"
-                            title="Make a negotiated price offer for this item"
-                          >
-                            <FiDollarSign />
-                            <span>Make an Offer</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => removeDesign(design.DesignID)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-[11px] font-semibold text-red-700 cursor-pointer transition-colors"
-                          >
-                            <FiTrash2 />
-                            <span>Remove</span>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-
-            {/* Right col: Order Summary & Coupon Engine */}
-            <div className="space-y-5">
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_8px_24px_-18px_rgba(15,23,42,0.18)] space-y-4">
-                <h3 className="text-base font-extrabold text-[#14171A] m-0 border-b border-slate-100 pb-3">
-                  Quotation Financial Summary
-                </h3>
-
-                {/* Subtotal details */}
-                <div className="space-y-2.5 text-xs">
-                  <div className="flex justify-between text-slate-600">
-                    <span>Systems Base Subtotal:</span>
-                    <span className="font-semibold text-slate-900 tabular-nums">
-                      {formatCurrencyLkr(subtotal)}
-                    </span>
-                  </div>
-
-                  <div className="flex justify-between text-slate-600">
-                    <span>Delivery & Rigging:</span>
-                    <span className="font-semibold text-slate-900 tabular-nums">
-                      {estimatedDeliveryFee === 0 ? "FREE" : formatCurrencyLkr(estimatedDeliveryFee)}
-                    </span>
-                  </div>
-
-                  {promotionalDiscount > 0 && (
-                    <div className="flex justify-between text-emerald-600 font-medium">
-                      <span>Coupon Discount:</span>
-                      <span className="tabular-nums">
-                        - {formatCurrencyLkr(promotionalDiscount)}
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="border-t border-slate-200 pt-3 flex justify-between items-baseline">
-                    <span className="text-sm font-bold text-slate-900">Total Contract Value:</span>
-                    <span className="text-lg font-extrabold text-[#22577A] tabular-nums">
-                      {formatCurrencyLkr(totalPayable)}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Advance 30% Deposit breakdown */}
-                <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3 space-y-1.5 text-xs text-sky-950">
-                  <div className="flex justify-between font-bold">
-                    <span>Required Advance (30%):</span>
-                    <span className="text-[#22577A] tabular-nums font-extrabold">
-                      {formatCurrencyLkr(depositAmount)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-[11px] text-sky-800">
-                    <span>Remaining Balance upon Site Handover:</span>
-                    <span className="tabular-nums">{formatCurrencyLkr(balanceAmount)}</span>
-                  </div>
-                  <p className="text-[10px] text-sky-700 m-0 pt-1 leading-snug">
-                    * Advance secures extruded profile allocation, tempered glass fabrication, and factory scheduling.
-                  </p>
-                </div>
-
-                {/* Coupon Input Box (Phase 044) */}
-                <div className="pt-2 border-t border-slate-100 space-y-2">
-                  <label className="text-xs font-semibold text-slate-700 block">
-                    Have a Promotional Coupon?
-                  </label>
-                  <div className="flex gap-2">
-                    <Input
-                      placeholder="e.g. INNOFIRST15"
-                      value={couponCode}
-                      onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-                      prefix={<FiTag className="text-slate-400" />}
-                      className="font-mono text-xs uppercase"
-                    />
                     <button
                       type="button"
-                      onClick={handleApplyCoupon}
-                      disabled={couponLoading}
-                      className="px-3 py-1.5 rounded-lg bg-[#22577A] text-white text-xs font-semibold border-0 cursor-pointer hover:bg-[#3393B8] disabled:opacity-50"
+                      onClick={() => {
+                        clearFurnishCart();
+                        message.info("Showroom bag cleared");
+                      }}
+                      className="text-xs font-semibold text-red-600 hover:underline bg-transparent border-0 cursor-pointer"
                     >
-                      {couponLoading ? "Checking..." : "Apply"}
+                      Clear Bag
                     </button>
                   </div>
-                  {appliedCoupon && (
-                    <div className="flex items-center justify-between text-xs text-emerald-700 bg-emerald-50 px-2 py-1 rounded border border-emerald-200">
-                      <span>✓ {appliedCoupon.code} applied ({appliedCoupon.description})</span>
-                      <button
-                        type="button"
-                        onClick={() => setAppliedCoupon(null)}
-                        className="text-red-500 hover:text-red-700 border-0 bg-transparent cursor-pointer font-bold"
+
+                  {furnishCart.map((item) => {
+                    const customDelta = item.customization?.totalCustomizationDelta || 0;
+                    const unitUsd = item.product.price + customDelta;
+                    const lineUsd = unitUsd * item.quantity;
+                    return (
+                      <article
+                        key={`${item.product.id}-${item.selectedColor}`}
+                        className="rounded-3xl border border-slate-100 bg-white p-5 flex flex-col sm:flex-row gap-5 shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)]"
                       >
-                        ✕
-                      </button>
-                    </div>
-                  )}
+                        <Link
+                          to={`/product/${item.product.id}`}
+                          className="w-full sm:w-40 aspect-square rounded-2xl bg-[#f6f7f9] overflow-hidden shrink-0 block"
+                        >
+                          <img
+                            src={item.product.image}
+                            alt={item.product.name}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover block"
+                          />
+                        </Link>
+
+                        <div className="flex-1 flex flex-col justify-between gap-3">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                              <span className="text-[11px] font-bold uppercase tracking-wider text-teal-800">
+                                {item.product.category} · {item.selectedColor}
+                              </span>
+                              <h3 className="text-lg font-bold text-slate-900 m-0 mt-0.5">
+                                <Link
+                                  to={`/product/${item.product.id}`}
+                                  className="text-slate-900 hover:text-[#0e4b5d] no-underline"
+                                >
+                                  {item.product.name}
+                                </Link>
+                              </h3>
+                              <p className="text-xs text-slate-500 m-0 mt-1">
+                                Designed by {item.product.designer}
+                              </p>
+                              {item.customization && (
+                                <p className="text-[11px] text-[#0e4b5d] font-medium m-0 mt-1">
+                                  Custom Finish &amp; Sizing Applied (+${customDelta})
+                                </p>
+                              )}
+                            </div>
+
+                            <div className="text-right">
+                              <div className="text-lg font-extrabold text-[#0e4b5d] tabular-nums">
+                                ${lineUsd.toLocaleString()}
+                              </div>
+                              <div className="text-xs text-slate-400 tabular-nums">
+                                ${unitUsd.toLocaleString()} × {item.quantity}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
+                            <div className="flex items-center gap-1.5 bg-[#f6f7f9] rounded-xl p-1">
+                              <button
+                                type="button"
+                                aria-label="Decrease quantity"
+                                onClick={() =>
+                                  updateCartQuantity(
+                                    item.product.id,
+                                    item.selectedColor,
+                                    item.quantity - 1
+                                  )
+                                }
+                                className="w-8 h-8 flex items-center justify-center rounded-lg bg-white hover:bg-slate-100 border-0 cursor-pointer text-slate-700 text-xs"
+                              >
+                                <FiMinus />
+                              </button>
+                              <span className="w-8 text-center font-bold text-xs tabular-nums text-slate-900">
+                                {item.quantity}
+                              </span>
+                              <button
+                                type="button"
+                                aria-label="Increase quantity"
+                                onClick={() =>
+                                  updateCartQuantity(
+                                    item.product.id,
+                                    item.selectedColor,
+                                    item.quantity + 1
+                                  )
+                                }
+                                className="w-8 h-8 flex items-center justify-center rounded-lg bg-white hover:bg-slate-100 border-0 cursor-pointer text-slate-700 text-xs"
+                              >
+                                <FiPlus />
+                              </button>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                removeFurnishFromCart(item.product.id, item.selectedColor)
+                              }
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-red-200 bg-red-50/70 hover:bg-red-100 text-xs font-semibold text-red-700 cursor-pointer transition-colors"
+                            >
+                              <FiTrash2 />
+                              <span>Remove</span>
+                            </button>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
                 </div>
 
-                {/* Checkout Trigger */}
-                <button
-                  type="button"
-                  onClick={openCheckoutDialog}
-                  className="w-full min-h-[46px] rounded-xl bg-gradient-to-r from-[#22577A] via-[#3393B8] to-[#5CB6D2] hover:brightness-105 text-white text-sm font-bold border-0 cursor-pointer shadow-sm transition-all flex items-center justify-center gap-2"
-                >
-                  <span>Proceed to Commercial Checkout</span>
-                  <FiArrowRight />
-                </button>
+                {/* Showroom Summary Card */}
+                <div className="space-y-4">
+                  <div className="rounded-3xl border border-slate-100 bg-[#f6f7f9] p-6 space-y-4">
+                    <h3 className="text-base font-extrabold text-slate-900 m-0 border-b border-slate-200/80 pb-3">
+                      Showroom Order Summary
+                    </h3>
 
-                {/* Trust Badges */}
-                <div className="pt-2 flex items-center justify-around text-[10px] text-slate-500 border-t border-slate-100">
-                  <span className="flex items-center gap-1">
-                    <FiShield className="text-[#3393B8]" /> ISO 9001 Certified
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <FiCheckCircle className="text-[#3393B8]" /> 10-Yr Warranty
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <FiClock className="text-[#3393B8]" /> 14-Day Delivery
-                  </span>
-                </div>
-              </div>
+                    <div className="space-y-2.5 text-xs">
+                      <div className="flex justify-between text-slate-600">
+                        <span>Pieces Subtotal:</span>
+                        <span className="font-bold text-slate-900 tabular-nums">
+                          ${furnishSubtotal.toLocaleString()}
+                        </span>
+                      </div>
+                      <label className="flex items-center justify-between gap-2 text-slate-700 cursor-pointer">
+                        <span className="inline-flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={furnishWhiteGlove}
+                            onChange={(e) => setFurnishWhiteGlove(e.target.checked)}
+                            className="rounded border-slate-300 text-[#0e4b5d]"
+                          />
+                          <span>White-Glove Room Assembly:</span>
+                        </span>
+                        <span className="font-bold text-slate-900 tabular-nums">
+                          {furnishWhiteGlove ? "$79" : "FREE"}
+                        </span>
+                      </label>
+                      {furnishDiscountUsd > 0 && (
+                        <div className="flex justify-between text-emerald-700 font-semibold">
+                          <span>Coupon Discount:</span>
+                          <span className="tabular-nums">
+                            - ${furnishDiscountUsd.toLocaleString()}
+                          </span>
+                        </div>
+                      )}
+                      <div className="border-t border-slate-200/80 pt-3 flex justify-between items-baseline">
+                        <span className="text-sm font-bold text-slate-900">
+                          Showroom Total:
+                        </span>
+                        <span className="text-xl font-extrabold text-[#0e4b5d] tabular-nums">
+                          ${furnishTotalUsd.toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
 
-              {/* Installment preview banner (Phase 056) */}
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 text-xs space-y-2">
-                <div className="flex items-center gap-2 font-bold text-slate-800">
-                  <FiCreditCard className="text-[#22577A]" />
-                  <span>0% Easy Payment Plans</span>
+                    {/* Coupon Bar */}
+                    <div className="pt-2 border-t border-slate-200/80 space-y-2">
+                      <label className="text-xs font-semibold text-slate-700 block">
+                        Promo Code (try FURNISH30)
+                      </label>
+                      <div className="flex gap-2">
+                        <Input
+                          placeholder="e.g. FURNISH30"
+                          value={couponCode}
+                          onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                          prefix={<FiTag className="text-slate-400" />}
+                          className="font-mono text-xs uppercase rounded-xl"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleApplyCoupon}
+                          disabled={couponLoading}
+                          className="px-4 py-1.5 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs font-semibold border-0 cursor-pointer disabled:opacity-50"
+                        >
+                          {couponLoading ? "..." : "Apply"}
+                        </button>
+                      </div>
+                      {appliedCoupon && (
+                        <div className="flex items-center justify-between text-xs text-emerald-700 bg-emerald-50 px-2.5 py-1.5 rounded-xl border border-emerald-200">
+                          <span>✓ {appliedCoupon.code} applied</span>
+                          <button
+                            type="button"
+                            onClick={() => setAppliedCoupon(null)}
+                            className="text-red-500 hover:text-red-700 border-0 bg-transparent cursor-pointer font-bold"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setIsFurnishCheckoutOpen(true)}
+                      className="w-full min-h-[48px] rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-sm font-semibold border-0 cursor-pointer shadow-sm transition-colors flex items-center justify-center gap-2"
+                    >
+                      <span>Checkout Showroom Pieces</span>
+                      <FiArrowRight />
+                    </button>
+                  </div>
                 </div>
-                <p className="text-[11px] text-slate-500 m-0">
-                  Spread your payments across 3, 6, or 12 months with Commercial Bank, Sampath Bank, or Koko BNPL.
-                </p>
-                <div className="grid grid-cols-3 gap-2 pt-1 text-center">
-                  <div className="bg-slate-50 p-2 rounded-lg border border-slate-100">
-                    <div className="text-[10px] text-slate-400">3 Months</div>
-                    <div className="text-xs font-bold text-slate-800 tabular-nums">
-                      {formatCurrencyLkr(Math.round(totalPayable / 3))}/mo
+              </section>
+            )}
+
+            {/* SECTION B: ARCHITECTURAL QUOTATION & FABRICATION CART */}
+            {cardDetails.length > 0 && (
+              <section
+                aria-label="Architectural Systems Quotation Cart"
+                className={`grid grid-cols-1 lg:grid-cols-3 gap-6 ${
+                  furnishCart.length > 0 ? "pt-8 border-t border-slate-100" : ""
+                }`}
+              >
+                {/* Left 2 cols: Architectural Item Cards */}
+                <div className="lg:col-span-2 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-[0.16em] text-teal-800 m-0">
+                        Made-to-Order Fabrication
+                      </p>
+                      <h2 className="text-xl font-extrabold text-slate-900 m-0 mt-0.5">
+                        Architectural Systems ({cardDetails.length})
+                      </h2>
                     </div>
+                    <button
+                      type="button"
+                      onClick={clearCart}
+                      className="text-xs font-semibold text-red-600 hover:underline bg-transparent border-0 cursor-pointer"
+                    >
+                      Clear Quote List
+                    </button>
                   </div>
-                  <div className="bg-slate-50 p-2 rounded-lg border border-slate-100">
-                    <div className="text-[10px] text-slate-400">6 Months</div>
-                    <div className="text-xs font-bold text-slate-800 tabular-nums">
-                      {formatCurrencyLkr(Math.round(totalPayable / 6))}/mo
+
+                  {cardDetails.map((design) => {
+                    const cfg = cartConfigs[design.DesignID] || {
+                      itemType: "regular",
+                      quantity: 1,
+                      glazing: "standard_clear",
+                      finish: "matte_black",
+                    };
+                    const basePrice = design.price || 125000;
+                    const glazingOpt = GLAZING_OPTIONS.find((g) => g.value === cfg.glazing);
+                    const mult = glazingOpt ? glazingOpt.priceMultiplier : 1.0;
+                    const unitPrice = Math.round(basePrice * mult);
+                    const lineTotal = unitPrice * cfg.quantity;
+
+                    return (
+                      <article
+                        key={design.DesignID}
+                        className="rounded-3xl border border-slate-100 bg-white p-5 flex flex-col md:flex-row gap-5 shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)]"
+                      >
+                        <Link
+                          to={`/product/${design.DesignID}`}
+                          className="w-full md:w-44 aspect-[4/3] rounded-2xl bg-[#f6f7f9] overflow-hidden shrink-0 block"
+                        >
+                          <img
+                            src={design.Design_Image?.[0] || "/assets/products/door.jpg"}
+                            alt={design.Design_Name}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover block"
+                          />
+                        </Link>
+
+                        <div className="flex-1 flex flex-col justify-between gap-3">
+                          <div>
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div>
+                                <span className="text-[11px] font-bold uppercase tracking-wider text-teal-800">
+                                  ID: #{design.DesignID} · {cfg.itemType.replace("_", " ")}
+                                </span>
+                                <h3 className="text-base font-bold text-slate-900 leading-snug m-0 mt-0.5">
+                                  <Link
+                                    to={`/product/${design.DesignID}`}
+                                    className="text-slate-900 hover:text-[#0e4b5d] no-underline"
+                                  >
+                                    {design.Design_Name}
+                                  </Link>
+                                </h3>
+                              </div>
+                              <div className="text-right">
+                                <div className="text-base font-extrabold text-[#0e4b5d] tabular-nums">
+                                  {formatCurrencyLkr(lineTotal)}
+                                </div>
+                                <div className="text-[11px] text-slate-400 tabular-nums">
+                                  {formatCurrencyLkr(unitPrice)} × {cfg.quantity}
+                                </div>
+                              </div>
+                            </div>
+
+                            <p className="mt-1.5 text-xs text-slate-600 line-clamp-2 leading-relaxed m-0">
+                              {design.Design_Description}
+                            </p>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-100 text-xs">
+                            <div>
+                              <label className="text-[11px] font-semibold text-slate-500 block mb-1">
+                                Glazing Specification:
+                              </label>
+                              <select
+                                value={cfg.glazing}
+                                onChange={(e) =>
+                                  updateItemConfig(design.DesignID, { glazing: e.target.value })
+                                }
+                                className="w-full rounded-xl border border-slate-200 bg-[#f6f7f9] px-2.5 py-1.5 text-xs text-slate-800 font-medium"
+                              >
+                                {GLAZING_OPTIONS.map((opt) => (
+                                  <option key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+
+                            <div>
+                              <label className="text-[11px] font-semibold text-slate-500 block mb-1">
+                                Aluminium Finish Profile:
+                              </label>
+                              <select
+                                value={cfg.finish}
+                                onChange={(e) =>
+                                  updateItemConfig(design.DesignID, { finish: e.target.value })
+                                }
+                                className="w-full rounded-xl border border-slate-200 bg-[#f6f7f9] px-2.5 py-1.5 text-xs text-slate-800 font-medium"
+                              >
+                                {FINISH_OPTIONS.map((opt) => (
+                                  <option key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
+                            <div className="flex items-center gap-1.5 bg-[#f6f7f9] rounded-xl p-1">
+                              <button
+                                type="button"
+                                onClick={() => updateQuantity(design.DesignID, -1)}
+                                className="w-8 h-8 flex items-center justify-center rounded-lg bg-white hover:bg-slate-100 border-0 cursor-pointer text-slate-700 text-xs"
+                                title="Decrease quantity"
+                              >
+                                <FiMinus />
+                              </button>
+                              <span className="w-8 text-center font-bold text-xs tabular-nums text-slate-900">
+                                {cfg.quantity}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => updateQuantity(design.DesignID, 1)}
+                                className="w-8 h-8 flex items-center justify-center rounded-lg bg-white hover:bg-slate-100 border-0 cursor-pointer text-slate-700 text-xs"
+                                title="Increase quantity"
+                              >
+                                <FiPlus />
+                              </button>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => openOfferDialog(design)}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-[#c85a32]/30 bg-[#fff6ee] hover:bg-orange-100/70 text-xs font-semibold text-[#c85a32] cursor-pointer transition-colors"
+                              >
+                                <FiDollarSign />
+                                <span>Make an Offer</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => removeDesign(design.DesignID)}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-xs font-semibold text-red-700 cursor-pointer transition-colors"
+                              >
+                                <FiTrash2 />
+                                <span>Remove</span>
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+
+                {/* Right col: Architectural Summary */}
+                <div className="space-y-5">
+                  <div className="rounded-3xl border border-slate-100 bg-[#f6f7f9] p-6 space-y-4">
+                    <h3 className="text-base font-extrabold text-slate-900 m-0 border-b border-slate-200/80 pb-3">
+                      Quotation Financial Summary
+                    </h3>
+
+                    <div className="space-y-2.5 text-xs">
+                      <div className="flex justify-between text-slate-600">
+                        <span>Systems Base Subtotal:</span>
+                        <span className="font-semibold text-slate-900 tabular-nums">
+                          {formatCurrencyLkr(subtotal)}
+                        </span>
+                      </div>
+
+                      <div className="flex justify-between text-slate-600">
+                        <span>Delivery &amp; Rigging:</span>
+                        <span className="font-semibold text-slate-900 tabular-nums">
+                          {estimatedDeliveryFee === 0
+                            ? "FREE"
+                            : formatCurrencyLkr(estimatedDeliveryFee)}
+                        </span>
+                      </div>
+
+                      {promotionalDiscount > 0 && (
+                        <div className="flex justify-between text-emerald-700 font-semibold">
+                          <span>Coupon Discount:</span>
+                          <span className="tabular-nums">
+                            - {formatCurrencyLkr(promotionalDiscount)}
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="border-t border-slate-200/80 pt-3 flex justify-between items-baseline">
+                        <span className="text-sm font-bold text-slate-900">
+                          Total Contract Value:
+                        </span>
+                        <span className="text-lg font-extrabold text-[#0e4b5d] tabular-nums">
+                          {formatCurrencyLkr(totalPayable)}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                  <div className="bg-slate-50 p-2 rounded-lg border border-slate-100">
-                    <div className="text-[10px] text-slate-400">12 Months</div>
-                    <div className="text-xs font-bold text-[#22577A] tabular-nums">
-                      {formatCurrencyLkr(Math.round(totalPayable / 12))}/mo
+
+                    <div className="rounded-2xl bg-gradient-to-br from-[#0c3c4b] to-[#082a35] text-white p-4 space-y-1.5 text-xs">
+                      <div className="flex justify-between font-bold">
+                        <span>Required Advance (30%):</span>
+                        <span className="text-teal-200 tabular-nums font-extrabold">
+                          {formatCurrencyLkr(depositAmount)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-[11px] text-teal-100/80">
+                        <span>Remaining Balance upon Handover:</span>
+                        <span className="tabular-nums">
+                          {formatCurrencyLkr(balanceAmount)}
+                        </span>
+                      </div>
+                    </div>
+
+                    {furnishCart.length === 0 && (
+                      <div className="pt-2 border-t border-slate-200/80 space-y-2">
+                        <label className="text-xs font-semibold text-slate-700 block">
+                          Have a Promotional Coupon?
+                        </label>
+                        <div className="flex gap-2">
+                          <Input
+                            placeholder="e.g. FURNISH30"
+                            value={couponCode}
+                            onChange={(e) =>
+                              setCouponCode(e.target.value.toUpperCase())
+                            }
+                            prefix={<FiTag className="text-slate-400" />}
+                            className="font-mono text-xs uppercase rounded-xl"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleApplyCoupon}
+                            disabled={couponLoading}
+                            className="px-4 py-1.5 rounded-xl bg-[#0e4b5d] text-white text-xs font-semibold border-0 cursor-pointer hover:bg-[#09323e] disabled:opacity-50"
+                          >
+                            {couponLoading ? "..." : "Apply"}
+                          </button>
+                        </div>
+                        {appliedCoupon && (
+                          <div className="flex items-center justify-between text-xs text-emerald-700 bg-emerald-50 px-2.5 py-1.5 rounded-xl border border-emerald-200">
+                            <span>✓ {appliedCoupon.code} applied</span>
+                            <button
+                              type="button"
+                              onClick={() => setAppliedCoupon(null)}
+                              className="text-red-500 hover:text-red-700 border-0 bg-transparent cursor-pointer font-bold"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={openCheckoutDialog}
+                      className="w-full min-h-[48px] rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-sm font-semibold border-0 cursor-pointer shadow-sm transition-colors flex items-center justify-center gap-2"
+                    >
+                      <span>Proceed to Commercial Checkout</span>
+                      <FiArrowRight />
+                    </button>
+
+                    <div className="pt-2 flex items-center justify-around text-[11px] text-slate-500 border-t border-slate-200/70">
+                      <span className="flex items-center gap-1">
+                        <FiShield className="text-[#0e4b5d]" /> ISO 9001
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <FiCheckCircle className="text-[#0e4b5d]" /> 10-Yr Warranty
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <FiClock className="text-[#0e4b5d]" /> 14-Day Lead
+                      </span>
                     </div>
                   </div>
                 </div>
-              </div>
-            </div>
+              </section>
+            )}
           </div>
         )}
       </div>
 
-      {/* Checkout Modal (Phases 042 & 051 - 058) */}
+      {/* Showroom Express Checkout Modal */}
       <Modal
         title={
-          <div className="flex items-center gap-2">
-            <FiShield className="text-[#22577A]" />
-            <span>Commercial Checkout & Fabrication Order</span>
+          <div className="flex items-center gap-2 font-bold text-slate-900">
+            <FiShoppingBag className="text-[#0e4b5d]" />
+            <span>Showroom Bag Checkout (${furnishTotalUsd.toLocaleString()})</span>
+          </div>
+        }
+        open={isFurnishCheckoutOpen}
+        onCancel={() => setIsFurnishCheckoutOpen(false)}
+        footer={null}
+        centered
+        width="min(560px, calc(100vw - 24px))"
+      >
+        <form onSubmit={submitFurnishOrder} className="space-y-4 pt-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Full Name *
+              </label>
+              <input
+                type="text"
+                required
+                value={furnishCustomerName}
+                onChange={(e) => setFurnishCustomerName(e.target.value)}
+                placeholder="Your Full Name"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#f6f7f9] border border-slate-200 focus:border-[#0e4b5d] focus:bg-white focus:outline-none text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Email Address *
+              </label>
+              <input
+                type="email"
+                required
+                value={furnishCustomerEmail}
+                onChange={(e) => setFurnishCustomerEmail(e.target.value)}
+                placeholder="you@example.com"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#f6f7f9] border border-slate-200 focus:border-[#0e4b5d] focus:bg-white focus:outline-none text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Phone Number
+              </label>
+              <input
+                type="tel"
+                value={furnishCustomerPhone}
+                onChange={(e) => setFurnishCustomerPhone(e.target.value)}
+                placeholder="+94 77 000 0000"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#f6f7f9] border border-slate-200 focus:border-[#0e4b5d] focus:bg-white focus:outline-none text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Payment Plan
+              </label>
+              <select
+                value={furnishPaymentPlan}
+                onChange={(e) =>
+                  setFurnishPaymentPlan(
+                    e.target.value as "full" | "deposit_50" | "deposit_30"
+                  )
+                }
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#f6f7f9] border border-slate-200 focus:border-[#0e4b5d] focus:bg-white focus:outline-none text-sm"
+              >
+                <option value="full">100% Full Payment</option>
+                <option value="deposit_50">50% Production Deposit</option>
+                <option value="deposit_30">30% Reserve Deposit</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Delivery Address *
+            </label>
+            <input
+              type="text"
+              required
+              value={furnishAddress}
+              onChange={(e) => setFurnishAddress(e.target.value)}
+              placeholder="Street address, city"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#f6f7f9] border border-slate-200 focus:border-[#0e4b5d] focus:bg-white focus:outline-none text-sm"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full min-h-[48px] rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-sm font-semibold border-0 cursor-pointer transition-colors disabled:opacity-60"
+          >
+            {submitting
+              ? "Confirming Order..."
+              : `Confirm Showroom Order ($${furnishTotalUsd.toLocaleString()})`}
+          </button>
+        </form>
+      </Modal>
+
+      {/* Architectural Commercial Checkout Modal */}
+      <Modal
+        title={
+          <div className="flex items-center gap-2 font-bold text-slate-900">
+            <FiShield className="text-[#0e4b5d]" />
+            <span>Commercial Checkout &amp; Fabrication Order</span>
           </div>
         }
         open={isCheckoutModalOpen}
@@ -1030,7 +1575,7 @@ function OrderCart() {
               ]}
               className="m-0"
             >
-              <Input placeholder="client@innovista-architects.lk" />
+              <Input placeholder="client@studio.lk" />
             </Form.Item>
           </div>
 
@@ -1044,7 +1589,7 @@ function OrderCart() {
               <Input placeholder="+94 77 123 4567" />
             </Form.Item>
 
-            <Form.Item label="Company / Architectural Studio (Optional)" name="company" className="m-0">
+            <Form.Item label="Company / Studio (Optional)" name="company" className="m-0">
               <Input placeholder="e.g. Design Atelier Colombo" />
             </Form.Item>
           </div>
@@ -1058,7 +1603,6 @@ function OrderCart() {
             <Input placeholder="Lot 45, Horton Place, Colombo 07" />
           </Form.Item>
 
-          {/* Delivery Zone selection */}
           <div className="space-y-1">
             <label className="text-xs font-semibold text-slate-700 block">
               Logistics Delivery Zone:
@@ -1074,10 +1618,9 @@ function OrderCart() {
             />
           </div>
 
-          {/* Payment Terms & Advance System (Phase 055) */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+          <div className="rounded-2xl border border-slate-200 bg-[#f6f7f9] p-4 space-y-3">
             <label className="text-xs font-bold text-slate-800 block">
-              Payment Terms & Deposit Structure:
+              Payment Terms &amp; Deposit Structure:
             </label>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -1086,16 +1629,13 @@ function OrderCart() {
                 onClick={() => setPaymentMode("deposit_30")}
                 className={`p-3 rounded-xl border text-left cursor-pointer transition-all ${
                   paymentMode === "deposit_30"
-                    ? "border-[#22577A] bg-sky-50/80 shadow-xs"
-                    : "border-slate-200 bg-white"
+                    ? "border-[#0e4b5d] bg-white shadow-xs"
+                    : "border-slate-200 bg-white/70"
                 }`}
               >
                 <div className="text-xs font-bold text-slate-900">30% Advance Deposit</div>
-                <div className="text-[11px] text-sky-800 font-extrabold mt-1">
+                <div className="text-[11px] text-[#0e4b5d] font-extrabold mt-1 tabular-nums">
                   {formatCurrencyLkr(depositAmount)} Due Now
-                </div>
-                <div className="text-[10px] text-slate-500 mt-0.5">
-                  Remaining 70% upon site delivery
                 </div>
               </button>
 
@@ -1104,16 +1644,13 @@ function OrderCart() {
                 onClick={() => setPaymentMode("full")}
                 className={`p-3 rounded-xl border text-left cursor-pointer transition-all ${
                   paymentMode === "full"
-                    ? "border-[#22577A] bg-sky-50/80 shadow-xs"
-                    : "border-slate-200 bg-white"
+                    ? "border-[#0e4b5d] bg-white shadow-xs"
+                    : "border-slate-200 bg-white/70"
                 }`}
               >
                 <div className="text-xs font-bold text-slate-900">100% Full Payment</div>
-                <div className="text-[11px] text-[#22577A] font-extrabold mt-1">
+                <div className="text-[11px] text-[#0e4b5d] font-extrabold mt-1 tabular-nums">
                   {formatCurrencyLkr(totalPayable)}
-                </div>
-                <div className="text-[10px] text-slate-500 mt-0.5">
-                  Fastest dispatch & expedited fabrication
                 </div>
               </button>
 
@@ -1122,93 +1659,72 @@ function OrderCart() {
                 onClick={() => setPaymentMode("trade_credit")}
                 className={`p-3 rounded-xl border text-left cursor-pointer transition-all ${
                   paymentMode === "trade_credit"
-                    ? "border-[#22577A] bg-sky-50/80 shadow-xs"
-                    : "border-slate-200 bg-white"
+                    ? "border-[#0e4b5d] bg-white shadow-xs"
+                    : "border-slate-200 bg-white/70"
                 }`}
               >
-                <div className="text-xs font-bold text-slate-900">Corporate Trade Credit</div>
-                <div className="text-[11px] text-indigo-800 font-extrabold mt-1">
+                <div className="text-xs font-bold text-slate-900">Trade Credit</div>
+                <div className="text-[11px] text-teal-800 font-extrabold mt-1">
                   Net-30 Invoice
-                </div>
-                <div className="text-[10px] text-slate-500 mt-0.5">
-                  Subject to credit appraisal
                 </div>
               </button>
             </div>
 
-            {/* Payment Method Selector */}
             <div className="pt-2 border-t border-slate-200 space-y-2">
-              <label className="text-xs font-semibold text-slate-700 block">
-                Payment Provider / Channel:
-              </label>
-
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                 <button
                   type="button"
                   onClick={() => setPaymentMethod("bank_transfer")}
-                  className={`p-2.5 rounded-lg border text-left flex items-center gap-2 cursor-pointer ${
+                  className={`p-2.5 rounded-xl border text-left flex items-center gap-2 cursor-pointer ${
                     paymentMethod === "bank_transfer"
-                      ? "border-[#22577A] bg-white font-bold"
-                      : "border-slate-200 bg-slate-50 text-slate-600"
+                      ? "border-[#0e4b5d] bg-white font-bold"
+                      : "border-slate-200 bg-white/70 text-slate-600"
                   }`}
                 >
                   <FiDollarSign className="text-emerald-600" />
-                  <span>Direct Bank Wire Transfer (Audit Verified)</span>
+                  <span>Direct Bank Wire Transfer</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setPaymentMethod("card")}
-                  className={`p-2.5 rounded-lg border text-left flex items-center gap-2 cursor-pointer ${
+                  className={`p-2.5 rounded-xl border text-left flex items-center gap-2 cursor-pointer ${
                     paymentMethod === "card"
-                      ? "border-[#22577A] bg-white font-bold"
-                      : "border-slate-200 bg-slate-50 text-slate-600"
+                      ? "border-[#0e4b5d] bg-white font-bold"
+                      : "border-slate-200 bg-white/70 text-slate-600"
                   }`}
                 >
-                  <FiCreditCard className="text-sky-600" />
-                  <span>IPG Online Gateway (Visa/Mastercard)</span>
+                  <FiCreditCard className="text-[#0e4b5d]" />
+                  <span>Online Card Payment</span>
                 </button>
               </div>
 
-              {/* Bank Details & Reference Box */}
               {paymentMethod === "bank_transfer" && (
-                <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50/70 p-3 space-y-2 text-xs">
+                <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50/70 p-3 space-y-2 text-xs">
                   <div className="font-semibold text-amber-900">
-                    Bank Account Details for Wire Deposit:
+                    Bank Wire Account: Commercial Bank · A/C 1000 8421 9904
                   </div>
-                  <div className="text-[11px] text-amber-800 space-y-0.5 font-mono">
-                    <div>Bank: Commercial Bank of Ceylon PLC</div>
-                    <div>Account Name: Innovista Aluminium Systems Ltd</div>
-                    <div>Account No: 1000 8421 9904</div>
-                    <div>Branch: Colombo Super Branch (Branch Code 014)</div>
-                  </div>
-                  <div className="pt-1">
-                    <label className="text-[11px] font-semibold text-amber-950 block mb-1">
-                      Bank Wire Slip / Reference Transaction ID:
-                    </label>
-                    <Input
-                      placeholder="e.g. TXN-CEYLON-98421"
-                      value={bankReference}
-                      onChange={(e) => setBankReference(e.target.value)}
-                      className="text-xs font-mono"
-                    />
-                  </div>
+                  <Input
+                    placeholder="Wire Slip / Reference Transaction ID (e.g. TXN-98421)"
+                    value={bankReference}
+                    onChange={(e) => setBankReference(e.target.value)}
+                    className="text-xs font-mono"
+                  />
                 </div>
               )}
             </div>
           </div>
 
-          {/* Terms & Conditions Checkbox (Mandatory for Phase 042 checkout validation) */}
-          <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
+          <div className="rounded-xl border border-slate-200 bg-white p-3">
             <label className="flex items-start gap-2.5 cursor-pointer text-xs text-slate-700 select-none">
               <input
                 type="checkbox"
                 checked={termsAccepted}
                 onChange={(e) => setTermsAccepted(e.target.checked)}
-                className="mt-0.5 rounded border-slate-300 text-[#22577A] focus:ring-sky-500"
+                className="mt-0.5 rounded border-slate-300 text-[#0e4b5d]"
               />
               <span>
-                I agree to the <strong>Commercial Fabrication Terms</strong>, dimensional tolerance specifications (±1.5mm), standard 14-day production timeline, and 10-year architectural powdercoat warranty conditions.
+                I agree to the <strong>Commercial Fabrication Terms</strong>, dimensional tolerances (±1.5mm), and 10-year architectural warranty conditions.
               </span>
             </label>
           </div>
@@ -1216,16 +1732,22 @@ function OrderCart() {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full min-h-[46px] rounded-xl bg-gradient-to-r from-[#22577A] via-[#3393B8] to-[#5CB6D2] text-white text-sm font-bold border-0 cursor-pointer disabled:opacity-60 shadow-sm transition-all"
+            className="w-full min-h-[46px] rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-sm font-semibold border-0 cursor-pointer disabled:opacity-60 shadow-sm transition-colors"
           >
-            {submitting ? "Validating & Confirming Order..." : `Confirm Order (${paymentMode === "deposit_30" ? formatCurrencyLkr(depositAmount) : formatCurrencyLkr(totalPayable)})`}
+            {submitting
+              ? "Confirming Order..."
+              : `Confirm Order (${
+                  paymentMode === "deposit_30"
+                    ? formatCurrencyLkr(depositAmount)
+                    : formatCurrencyLkr(totalPayable)
+                })`}
           </button>
         </Form>
       </Modal>
 
-      {/* Saved Carts Modal (Phase 041) */}
+      {/* Saved Carts Modal */}
       <Modal
-        title="Saved Quotation Carts"
+        title="Saved Carts & Snapshots"
         open={isSavedCartsModalOpen}
         onCancel={() => setIsSavedCartsModalOpen(false)}
         footer={null}
@@ -1234,39 +1756,43 @@ function OrderCart() {
       >
         <div className="py-2 space-y-3">
           {savedCarts.length === 0 ? (
-            <Empty description="No saved carts yet. Click 'Save Current' on any active cart to store." />
+            <Empty description="No saved snapshots yet. Click 'Save Snapshot' to store your active selections." />
           ) : (
             <div className="space-y-3 max-h-[60vh] overflow-y-auto pr-1">
               {savedCarts.map((entry) => (
                 <div
                   key={entry.id}
-                  className="rounded-xl border border-slate-200 bg-white p-3.5 flex items-center justify-between gap-3 text-xs shadow-xs"
+                  className="rounded-2xl border border-slate-200 bg-white p-4 flex items-center justify-between gap-3 text-xs"
                 >
                   <div>
-                    <div className="font-bold text-slate-800">{entry.name}</div>
-                    <div className="text-[11px] text-slate-500">
-                      {entry.items.length} item(s) • Saved {new Date(entry.savedAt).toLocaleDateString()}
+                    <div className="font-bold text-slate-900">{entry.name}</div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">
+                      {entry.items.length} architectural system(s)
+                      {entry.furnishItemsCount
+                        ? ` · ${entry.furnishItemsCount} showroom piece(s)`
+                        : ""}{" "}
+                      · Saved {new Date(entry.savedAt).toLocaleDateString()}
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => restoreSavedCart(entry, false)}
-                      className="px-2.5 py-1.5 rounded-lg bg-[#22577A] text-white text-xs font-semibold border-0 cursor-pointer hover:bg-[#3393B8]"
+                      className="px-3 py-1.5 rounded-xl bg-[#0e4b5d] text-white text-xs font-semibold border-0 cursor-pointer hover:bg-[#09323e]"
                     >
                       Restore
                     </button>
                     <button
                       type="button"
                       onClick={() => restoreSavedCart(entry, true)}
-                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer hover:bg-slate-100"
+                      className="px-3 py-1.5 rounded-xl border border-slate-200 bg-[#f6f7f9] text-slate-700 text-xs font-semibold cursor-pointer hover:bg-slate-200"
                     >
                       Merge
                     </button>
                     <button
                       type="button"
-                      onClick={() => deleteSavedCart(entry.id)}
-                      className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 border-0 cursor-pointer"
+                      onClick={() => deleteSavedCart(entry)}
+                      className="p-2 rounded-xl text-red-500 hover:bg-red-50 border-0 cursor-pointer"
                       title="Delete saved cart"
                     >
                       <FiTrash2 />
@@ -1279,7 +1805,7 @@ function OrderCart() {
         </div>
       </Modal>
 
-      {/* Negotiate Product Offer Modal (Phase 045) */}
+      {/* Negotiate Product Offer Modal */}
       <Modal
         title="Negotiate Product Offer"
         open={isOfferModalOpen}
@@ -1290,15 +1816,15 @@ function OrderCart() {
       >
         {activeOfferItem && (
           <div className="pt-2 space-y-4 text-xs">
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 flex items-center gap-3">
+            <div className="rounded-2xl border border-slate-200 bg-[#f6f7f9] p-3 flex items-center gap-3">
               <img
                 src={activeOfferItem.Design_Image?.[0] || "/assets/products/door.jpg"}
                 alt={activeOfferItem.Design_Name}
-                className="w-14 h-14 rounded-lg object-cover"
+                className="w-14 h-14 rounded-xl object-cover"
               />
               <div>
-                <div className="font-bold text-slate-800">{activeOfferItem.Design_Name}</div>
-                <div className="text-slate-500">
+                <div className="font-bold text-slate-900">{activeOfferItem.Design_Name}</div>
+                <div className="text-slate-500 tabular-nums">
                   Standard List Price: {formatCurrencyLkr(activeOfferItem.price || 125000)}
                 </div>
               </div>
@@ -1315,9 +1841,6 @@ function OrderCart() {
                 placeholder="Enter proposed price"
                 className="text-sm font-semibold"
               />
-              <span className="text-[10px] text-slate-400">
-                * Note: Margin limit rules evaluate offers automatically. Exceeding floor limits triggers real-time counter-offers.
-              </span>
             </div>
 
             <div className="space-y-1">
@@ -1328,7 +1851,7 @@ function OrderCart() {
                 rows={3}
                 value={offerNotesInput}
                 onChange={(e) => setOfferNotesInput(e.target.value)}
-                placeholder="e.g. Multi-story hotel development with 24 identical units..."
+                placeholder="e.g. Multi-unit residential development..."
               />
             </div>
 
@@ -1344,9 +1867,9 @@ function OrderCart() {
                 type="button"
                 onClick={submitNegotiatedOffer}
                 disabled={submitting}
-                className="px-4 py-2 rounded-xl bg-[#22577A] text-white text-xs font-bold border-0 cursor-pointer hover:bg-[#3393B8] disabled:opacity-50"
+                className="px-5 py-2 rounded-xl bg-[#0e4b5d] text-white text-xs font-semibold border-0 cursor-pointer hover:bg-[#09323e] disabled:opacity-50"
               >
-                {submitting ? "Submitting Offer..." : "Submit Offer for Review"}
+                {submitting ? "Submitting..." : "Submit Offer"}
               </button>
             </div>
           </div>

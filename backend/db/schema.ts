@@ -27,7 +27,7 @@ export const users = pgTable(
     email: text("email").notNull().unique(),
     phone: text("phone").default(""),
     company: text("company").default(""),
-    role: text("role").notNull().default("customer"), // 'admin' | 'staff' | 'product_manager' | 'catalogue_manager' | 'customer'
+    role: text("role").notNull().default("customer"), // 'admin' | 'staff' | 'product_manager' | 'catalogue_manager' | 'advertising_manager' | 'customer'
     passwordHash: text("password_hash"),
     avatarUrl: text("avatar_url").default(""),
     isVerified: boolean("is_verified").notNull().default(false), // Admin verification state
@@ -67,7 +67,7 @@ export const users = pgTable(
     index("idx_users_created_at").on(table.createdAt),
     check(
       "chk_users_role",
-      sql`${table.role} IN ('admin', 'staff', 'product_manager', 'catalogue_manager', 'customer')`
+      sql`${table.role} IN ('admin', 'staff', 'product_manager', 'catalogue_manager', 'advertising_manager', 'customer')`
     ),
     check("chk_users_account_status", sql`${table.accountStatus} IN ('ACTIVE', 'SUSPENDED')`),
     check("chk_users_failed_attempts", sql`${table.failedLoginAttempts} >= 0`),

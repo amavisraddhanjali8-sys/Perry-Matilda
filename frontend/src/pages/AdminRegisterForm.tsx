@@ -147,6 +147,7 @@ const AdminRegisterForm: React.FC<AdminRegisterFormProps> = ({ onSuccess }) => {
           <Select
             options={[
               { label: "Administrator (Full Access)", value: "admin" },
+              { label: "Advertising Manager (Top Ribbon, Page Ads & Campaigns)", value: "advertising_manager" },
               { label: "Product Manager (Hero, Colours & Catalogue)", value: "product_manager" },
               { label: "Catalogue Manager (Hero, Hotspots & Categories)", value: "catalogue_manager" },
               { label: "Showroom Staff (Operations & Leads)", value: "staff" },
