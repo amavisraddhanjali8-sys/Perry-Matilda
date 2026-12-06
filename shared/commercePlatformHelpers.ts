@@ -1369,6 +1369,7 @@ export interface AuctionItemRecord {
     asIsClause: string;
     depositRequiredOnWinPercent: number;
   };
+  reviewNotes?: string;
   bidHistory: AuctionBidRecord[];
 }
 

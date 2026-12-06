@@ -6,14 +6,9 @@ import {
   FiCreditCard,
   FiLayers,
   FiClock,
-  FiCheckCircle,
-  FiXCircle,
   FiRefreshCw,
-  FiSend,
   FiAlertTriangle,
-  FiDownload,
   FiArchive,
-  FiEye,
   FiActivity,
 } from "react-icons/fi";
 import AdminPortalShell from "../../components/AdminPortalShell";
@@ -26,7 +21,6 @@ import {
   type RefundRequestRecord,
   type FinancialLedgerEntry,
   type FinancialReconciliationSummary,
-  type InstallmentOption,
   computeInstallmentPlans,
   DEFAULT_BANK_TRANSFERS,
   DEFAULT_INVOICES,
@@ -297,7 +291,7 @@ export default function AdminFinancialControls() {
             return (
               <button
                 key={tab.key}
-                onClick={() => setActiveTab(tab.key as any)}
+                onClick={() => setActiveTab(tab.key as typeof activeTab)}
                 className={`flex items-center gap-1.5 px-3 py-2 rounded-lg font-medium whitespace-nowrap transition-colors ${
                   active
                     ? "bg-slate-900 text-white shadow-sm"
@@ -438,7 +432,7 @@ export default function AdminFinancialControls() {
                     <label className="block font-semibold text-slate-700 mb-1">Gateway Provider</label>
                     <select
                       value={simProvider}
-                      onChange={(e) => setSimProvider(e.target.value as any)}
+                      onChange={(e) => setSimProvider(e.target.value as typeof simProvider)}
                       className="w-full p-2 rounded-lg border border-slate-200 bg-white"
                     >
                       <option value="COMMERCIAL_BANK_IPG">Commercial Bank IPG</option>
@@ -599,6 +593,19 @@ export default function AdminFinancialControls() {
             subtitle="Proforma invoices, commercial invoices, advance receipts, balance invoices, and credit notes with immutable versions"
             action={
               <div className="flex items-center gap-2">
+                <select
+                  value={invoiceType}
+                  onChange={(e) => setInvoiceType(e.target.value as InvoiceRecord["invoiceType"])}
+                  className="text-xs p-1.5 rounded-lg border border-slate-200 bg-white"
+                >
+                  <option value="PROFORMA">Proforma Invoice</option>
+                  <option value="COMMERCIAL">Commercial Invoice</option>
+                  <option value="ADVANCE_RECEIPT">Advance Receipt</option>
+                  <option value="PAYMENT_RECEIPT">Payment Receipt</option>
+                  <option value="BALANCE_INVOICE">Balance Invoice</option>
+                  <option value="SERVICE_INVOICE">Service Invoice</option>
+                  <option value="CREDIT_NOTE">Credit Note</option>
+                </select>
                 <input
                   type="text"
                   placeholder="Order ID (e.g. 101)"

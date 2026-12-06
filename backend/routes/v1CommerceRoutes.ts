@@ -4,7 +4,6 @@ import {
   mergeGuestCartIntoUserCart,
   computeInstallmentPlans,
   buildOrderMilestoneSchedule,
-  type CartItem,
 } from "../../shared/commercePlatformHelpers.ts";
 import {
   listSavedCarts,
@@ -189,6 +188,22 @@ v1CommerceRouter.patch("/coupons/:code", requireAdminOrStaff, async (req: AuthRe
     const updated = await updateCoupon(req.params.code, req.body);
     if (!updated) return res.status(404).json({ message: "Coupon not found" });
     return res.json({ message: "Coupon updated", data: updated });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+v1CommerceRouter.post("/coupons/:code/redeem", async (req: Request, res: Response) => {
+  try {
+    const { userId, orderNumber, discountAmount } = req.body;
+    const ok = await recordCouponRedemption(
+      req.params.code,
+      userId ? Number(userId) : 1,
+      orderNumber || `ORD-${Date.now()}`,
+      Number(discountAmount || 0)
+    );
+    if (!ok) return res.status(400).json({ message: "Coupon cannot be redeemed (limit reached or expired)" });
+    return res.json({ message: "Coupon redeemed successfully", data: ok });
   } catch (err) {
     return res.status(500).json({ message: (err as Error).message });
   }

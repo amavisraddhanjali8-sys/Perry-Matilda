@@ -1,6 +1,7 @@
 import { getMemoryStore } from "./memoryStore.ts";
 import {
   type CartItem,
+  type BusinessTier,
   type SavedCartRecord,
   type PromotionRecord,
   type CouponRecord,
@@ -25,7 +26,6 @@ import {
   type PaymentGatewayProvider,
   evaluateProductOffer,
   placeAuctionBid,
-  validateAndApplyCoupon,
   computeFinancialReconciliation,
 } from "../../shared/commercePlatformHelpers.ts";
 import { createAuditLog } from "./repositories.ts";
@@ -324,6 +324,9 @@ export async function reviewAuctionWinnerAction(
   const auction = store.auctions.find((a) => a.id === auctionId || a.auctionCode === auctionId);
   if (!auction) return null;
   auction.status = approved ? "WINNER_APPROVED" : "CLOSED";
+  if (notes) {
+    auction.reviewNotes = notes;
+  }
   return auction;
 }
 
@@ -549,9 +552,9 @@ export async function createEnterpriseOrder(input: {
   customerName: string;
   customerEmail: string;
   customerPhone: string;
-  customerBusinessTier?: any;
-  items: any[];
-  financials: any;
+  customerBusinessTier?: BusinessTier;
+  items: CartItem[];
+  financials: EnterpriseOrderRecord["financials"];
   paymentMethod: string;
   shippingAddress: Record<string, string>;
   notes?: string;
@@ -619,6 +622,17 @@ export async function createEnterpriseOrder(input: {
         actor: input.customerName,
         timestamp: now.toISOString(),
       },
+      ...(isDepositPlan
+        ? [
+            {
+              eventId: `evt-${Date.now()}-deposit`,
+              status: initialStatus,
+              description: `Advance Deposit Schedule: ${input.financials.depositPercent}% ($${input.financials.depositRequired}) upfront, balance $${input.financials.balanceRemaining} due upon delivery readiness.`,
+              actor: "billing_engine",
+              timestamp: now.toISOString(),
+            },
+          ]
+        : []),
     ],
     createdAt: now.toISOString(),
     updatedAt: now.toISOString(),

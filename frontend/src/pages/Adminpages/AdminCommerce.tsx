@@ -5,16 +5,12 @@ import {
   FiTag,
   FiPercent,
   FiDollarSign,
-  FiLayers,
   FiTv,
   FiMessageSquare,
   FiCompass,
   FiBookOpen,
   FiRefreshCw,
   FiPlus,
-  FiCheck,
-  FiX,
-  FiShield,
   FiTrendingUp,
 } from "react-icons/fi";
 import AdminPortalShell from "../../components/AdminPortalShell";
@@ -237,7 +233,7 @@ export default function AdminCommerce() {
             return (
               <button
                 key={tab.key}
-                onClick={() => setActiveTab(tab.key as any)}
+                onClick={() => setActiveTab(tab.key as typeof activeTab)}
                 className={`flex items-center gap-1.5 px-3 py-2 rounded-lg font-medium whitespace-nowrap transition-colors ${
                   active
                     ? "bg-slate-900 text-white shadow-sm"
@@ -821,7 +817,7 @@ export default function AdminCommerce() {
             <label className="block font-semibold text-slate-700 mb-1">Promotion Type</label>
             <select
               value={newPromoType}
-              onChange={(e) => setNewPromoType(e.target.value as any)}
+              onChange={(e) => setNewPromoType(e.target.value as PromotionRecord["promoType"])}
               className="w-full p-2.5 rounded-xl border border-slate-200 bg-white"
             >
               <option value="PERCENTAGE_DISCOUNT">Percentage Discount (%)</option>
