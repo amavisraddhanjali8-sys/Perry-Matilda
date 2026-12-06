@@ -139,9 +139,11 @@ export default function TopPromoRibbon({
     if (overrideConfig) return;
     let active = true;
 
-    const loadRibbon = async () => {
+    const loadRibbon = async (bypassCache = false) => {
       try {
-        const res = await AxiosConfig.get<{ data?: Partial<TopRibbonCmsPayload> }>("/api/top-ribbon");
+        const res = await AxiosConfig.get<{ data?: Partial<TopRibbonCmsPayload> }>("/api/top-ribbon", {
+          ...(bypassCache ? { headers: { "x-no-cache": "true" } } : {}),
+        });
         if (active && res.data?.data) {
           setFetchedConfig(normalizeTopRibbonCms(res.data.data, DEFAULT_TOP_RIBBON_CMS));
         }
@@ -150,14 +152,14 @@ export default function TopPromoRibbon({
       }
     };
 
-    void loadRibbon();
+    void loadRibbon(false);
 
     const handleUpdated = (evt: Event) => {
       const customEvt = evt as CustomEvent<Partial<TopRibbonCmsPayload>>;
       if (customEvt.detail) {
         setFetchedConfig(normalizeTopRibbonCms(customEvt.detail, DEFAULT_TOP_RIBBON_CMS));
       } else {
-        void loadRibbon();
+        void loadRibbon(true);
       }
     };
 
@@ -204,6 +206,7 @@ export default function TopPromoRibbon({
 
   const trackStyle = {
     "--ribbon-duration": `${config.speedSeconds}s`,
+    animationDuration: `${config.speedSeconds}s`,
   } as CSSProperties;
 
   return (
@@ -211,6 +214,7 @@ export default function TopPromoRibbon({
       role="region"
       aria-label="Promotions and Delivery Services"
       data-pause-on-hover={config.pauseOnHover ? "true" : "false"}
+      data-speed-seconds={config.speedSeconds}
       className="top-ribbon-marquee-root relative w-full h-8 sm:h-9 overflow-hidden flex items-center border-b border-white/10 select-none"
       style={{
         backgroundColor: config.backgroundColor,

@@ -38,7 +38,7 @@ import {
   type TopRibbonCmsPayload,
   type TopRibbonItem,
 } from "../../../shared/topRibbonHelpers";
-import { moveArrayItem } from "../../../shared/aboutContentHelpers";
+import { moveArrayItemToIndex } from "../../../shared/aboutContentHelpers";
 
 const CTA_ROUTE_PRESETS = [
   { label: "Shop Furniture & Showroom (/shop)", value: "/shop" },
@@ -108,7 +108,9 @@ export default function TopRibbonEditor() {
   const fetchRibbon = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await AxiosConfig.get<{ data?: Partial<TopRibbonCmsPayload> }>("/api/top-ribbon");
+      const res = await AxiosConfig.get<{ data?: Partial<TopRibbonCmsPayload> }>("/api/top-ribbon", {
+        headers: { "x-no-cache": "true" },
+      });
       if (res.data?.data) {
         setConfig(normalizeTopRibbonCms(res.data.data, DEFAULT_TOP_RIBBON_CMS));
       }
@@ -271,7 +273,7 @@ export default function TopRibbonEditor() {
   };
 
   const handleMoveItem = (fromIdx: number, toIdx: number) => {
-    const reordered = moveArrayItem(config.items, fromIdx, toIdx).map((item, idx) => ({
+    const reordered = moveArrayItemToIndex(config.items, fromIdx, toIdx).map((item, idx) => ({
       ...item,
       sortOrder: idx,
     }));

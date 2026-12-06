@@ -62,8 +62,8 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setCatalogLoading(true);
     try {
       const [prodRes, catRes, promoRes] = await Promise.allSettled([
-        AxiosConfig.get<{ data?: unknown[] }>("/api/products"),
-        AxiosConfig.get<{ data?: unknown[] }>("/products/categories"),
+        AxiosConfig.get<{ data?: Partial<DesignItem>[] }>("/api/products"),
+        AxiosConfig.get<{ data?: Partial<ProductCategory>[] }>("/products/categories"),
         AxiosConfig.get<{ promotions?: Promotion[] }>("/api/v1/commerce/promotions?activeOnly=true"),
       ]);
 

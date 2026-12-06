@@ -94,7 +94,7 @@ export default function Shop() {
   // Fetch personalized recommendations from backend
   useEffect(() => {
     let active = true;
-    AxiosConfig.get<{ data?: unknown[] }>("/api/v1/recommendations")
+    AxiosConfig.get<{ data?: Partial<DesignItem>[] }>("/api/v1/recommendations")
       .then((res) => {
         if (!active || !Array.isArray(res.data?.data)) return;
         setRecommendations(
@@ -119,7 +119,7 @@ export default function Shop() {
     }
     let active = true;
     const timer = window.setTimeout(() => {
-      AxiosConfig.get<{ data?: { products?: unknown[] } }>(
+      AxiosConfig.get<{ data?: { products?: Partial<DesignItem>[] } }>(
         `/api/v1/search?q=${encodeURIComponent(q)}`
       )
         .then((res) => {
@@ -186,7 +186,7 @@ export default function Shop() {
     setLoadingCompare(true);
     setCompareModalOpen(true);
     try {
-      const res = await AxiosConfig.post<{ data?: unknown[] }>("/api/v1/comparisons", {
+      const res = await AxiosConfig.post<{ data?: Partial<DesignItem>[] }>("/api/v1/comparisons", {
         productIds: compareIds,
       });
       if (Array.isArray(res.data?.data)) {

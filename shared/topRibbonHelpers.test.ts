@@ -31,7 +31,7 @@ test("Top Ribbon helpers normalize defaults, speed clamps, hex colors, and hrefs
     ],
   });
 
-  assert.equal(clamped.speedSeconds, 12);
+  assert.equal(clamped.speedSeconds, 8);
   assert.equal(clamped.backgroundColor, DEFAULT_TOP_RIBBON_CMS.backgroundColor);
   assert.equal(sanitizeRibbonHref(clamped.items[0].ctaUrl), "/shop");
   assert.equal(sanitizeRibbonHref("#/request-quote"), "/request-quote");

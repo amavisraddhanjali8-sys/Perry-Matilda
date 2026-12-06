@@ -179,8 +179,29 @@ v1CommerceRouter.get("/promotions", async (req: Request, res: Response) => {
 
 v1CommerceRouter.post("/promotions", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
+    if (!isAdminPublisherRole(req.user?.role)) {
+      const title = String(req.body?.title || "New Promotional Rule");
+      const submission = await queueAdApprovalSubmission({
+        type: "COMMERCE_PROMOTION_CREATE",
+        title: `New Promotion: ${title}`,
+        summary: `${String(req.body?.promoType || "PROMO").replace(/_/g, " ")} · Value ${Number(req.body?.discountValue || 0)}`,
+        payload: (req.body || {}) as Record<string, unknown>,
+        actor: req.user,
+      });
+      return res.status(202).json({
+        status: "PENDING_APPROVAL",
+        requiresApproval: true,
+        message: "Promotional rule submitted for Administrator approval.",
+        submission,
+      });
+    }
     const promo = await createPromotion(req.body);
-    return res.status(201).json({ message: "Promotion created", data: promo });
+    return res.status(201).json({
+      status: "PUBLISHED",
+      requiresApproval: false,
+      message: "Promotion published live",
+      data: promo,
+    });
   } catch (err) {
     return res.status(500).json({ message: (err as Error).message });
   }
@@ -188,9 +209,37 @@ v1CommerceRouter.post("/promotions", requireAdminOrStaff, async (req: AuthReques
 
 v1CommerceRouter.patch("/promotions/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
-    const updated = await updatePromotion(String(req.params.id || ""), req.body);
+    const promoId = String(req.params.id || "");
+    const existing = (await listPromotions(false)).find((item) => item.id === promoId);
+    if (!existing) return res.status(404).json({ message: "Promotion not found" });
+
+    if (!isAdminPublisherRole(req.user?.role)) {
+      const title = String(req.body?.title || existing.title);
+      const submission = await queueAdApprovalSubmission({
+        type: "COMMERCE_PROMOTION_UPDATE",
+        targetId: promoId,
+        title: `Update Promotion: ${title}`,
+        summary: `Update promotional rule (${req.body?.isActive === false ? "Pause" : "Publish/Update"})`,
+        payload: { ...(req.body || {}), id: promoId } as Record<string, unknown>,
+        actor: req.user,
+      });
+      return res.status(202).json({
+        status: "PENDING_APPROVAL",
+        requiresApproval: true,
+        message: "Promotion update submitted for Administrator approval.",
+        submission,
+        data: existing,
+      });
+    }
+
+    const updated = await updatePromotion(promoId, req.body);
     if (!updated) return res.status(404).json({ message: "Promotion not found" });
-    return res.json({ message: "Promotion updated", data: updated });
+    return res.json({
+      status: "PUBLISHED",
+      requiresApproval: false,
+      message: "Promotion updated live",
+      data: updated,
+    });
   } catch (err) {
     return res.status(500).json({ message: (err as Error).message });
   }
@@ -198,9 +247,34 @@ v1CommerceRouter.patch("/promotions/:id", requireAdminOrStaff, async (req: AuthR
 
 v1CommerceRouter.delete("/promotions/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
-    const ok = await deletePromotion(String(req.params.id || ""));
+    const promoId = String(req.params.id || "");
+    const existing = (await listPromotions(false)).find((item) => item.id === promoId);
+    if (!existing) return res.status(404).json({ message: "Promotion not found" });
+
+    if (!isAdminPublisherRole(req.user?.role)) {
+      const submission = await queueAdApprovalSubmission({
+        type: "COMMERCE_PROMOTION_DELETE",
+        targetId: promoId,
+        title: `Remove Promotion: ${existing.title}`,
+        summary: `Request removal of promotional rule (${existing.id})`,
+        payload: { id: promoId },
+        actor: req.user,
+      });
+      return res.status(202).json({
+        status: "PENDING_APPROVAL",
+        requiresApproval: true,
+        message: "Promotion removal submitted for Administrator approval.",
+        submission,
+      });
+    }
+
+    const ok = await deletePromotion(promoId);
     if (!ok) return res.status(404).json({ message: "Promotion not found" });
-    return res.json({ message: "Promotion deleted" });
+    return res.json({
+      status: "PUBLISHED",
+      requiresApproval: false,
+      message: "Promotion deleted live",
+    });
   } catch (err) {
     return res.status(500).json({ message: (err as Error).message });
   }
@@ -670,8 +744,29 @@ v1CommerceRouter.get("/campaigns/:slug", async (req: Request, res: Response) => 
 
 v1CommerceRouter.post("/campaigns", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
+    if (!isAdminPublisherRole(req.user?.role)) {
+      const name = String(req.body?.name || "New Marketing Campaign");
+      const submission = await queueAdApprovalSubmission({
+        type: "COMMERCE_CAMPAIGN_CREATE",
+        title: `New Campaign: ${name}`,
+        summary: `Slug: /${String(req.body?.slug || "campaign")} · Target: ${String(req.body?.targetSegment || "All Customers")}`,
+        payload: (req.body || {}) as Record<string, unknown>,
+        actor: req.user,
+      });
+      return res.status(202).json({
+        status: "PENDING_APPROVAL",
+        requiresApproval: true,
+        message: "Marketing campaign submitted for Administrator approval.",
+        submission,
+      });
+    }
     const camp = await createCampaign(req.body);
-    return res.status(201).json({ message: "Campaign launched", data: camp });
+    return res.status(201).json({
+      status: "PUBLISHED",
+      requiresApproval: false,
+      message: "Campaign launched live",
+      data: camp,
+    });
   } catch (err) {
     return res.status(500).json({ message: (err as Error).message });
   }
@@ -679,9 +774,37 @@ v1CommerceRouter.post("/campaigns", requireAdminOrStaff, async (req: AuthRequest
 
 v1CommerceRouter.patch("/campaigns/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
-    const camp = await updateCampaign(String(req.params.id || ""), req.body);
+    const campaignId = String(req.params.id || "");
+    const existing = (await listCampaigns()).find((item) => item.id === campaignId);
+    if (!existing) return res.status(404).json({ message: "Campaign not found" });
+
+    if (!isAdminPublisherRole(req.user?.role)) {
+      const name = String(req.body?.name || existing.name);
+      const submission = await queueAdApprovalSubmission({
+        type: "COMMERCE_CAMPAIGN_UPDATE",
+        targetId: campaignId,
+        title: `Update Campaign: ${name}`,
+        summary: `Update marketing campaign (${String(req.body?.status || existing.status)})`,
+        payload: { ...(req.body || {}), id: campaignId } as Record<string, unknown>,
+        actor: req.user,
+      });
+      return res.status(202).json({
+        status: "PENDING_APPROVAL",
+        requiresApproval: true,
+        message: "Campaign update submitted for Administrator approval.",
+        submission,
+        data: existing,
+      });
+    }
+
+    const camp = await updateCampaign(campaignId, req.body);
     if (!camp) return res.status(404).json({ message: "Campaign not found" });
-    return res.json({ message: "Campaign updated", data: camp });
+    return res.json({
+      status: "PUBLISHED",
+      requiresApproval: false,
+      message: "Campaign updated live",
+      data: camp,
+    });
   } catch (err) {
     return res.status(500).json({ message: (err as Error).message });
   }

@@ -62,7 +62,7 @@ export default function FurnishFooter() {
               <div className="flex items-center gap-2">
                 <FiPhone className="text-teal-400 shrink-0" />
                 <span>
-                  {contactSettings.phone} ({contactSettings.workingHours})
+                  {contactSettings.phone} ({contactSettings.showroomHours || "Mon – Sat · 8:30 AM – 6:00 PM"})
                 </span>
               </div>
               <div className="flex items-center gap-2">

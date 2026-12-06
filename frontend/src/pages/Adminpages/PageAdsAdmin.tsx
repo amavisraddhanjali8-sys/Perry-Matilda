@@ -23,12 +23,20 @@ import {
   PlusOutlined,
   ReloadOutlined,
   SaveOutlined,
+  SendOutlined,
   UploadOutlined,
 } from "@ant-design/icons";
 import AxiosConfig from "../../Context/AxiosConfig";
+import { useAuth } from "../../Context/AuthContext";
+import { isAdminPublisherRole } from "../../../../shared/roleHelpers";
 import AdminPortalShell from "../../components/AdminPortalShell";
-import PageAdBannerSlideshow from "../../components/PageAdBannerSlideshow";
+import PageAdBannerSlideshow, {
+  PAGE_ADS_UPDATED_EVENT,
+} from "../../components/PageAdBannerSlideshow";
 import TopRibbonEditor from "../../components/TopRibbonEditor";
+import AdApprovalQueuePanel, {
+  AD_APPROVALS_UPDATED_EVENT,
+} from "../../components/AdApprovalQueuePanel";
 import {
   AD_ASSET_PRESETS,
   AD_PAGE_DEFINITIONS,
@@ -49,6 +57,8 @@ import {
 } from "../../../../shared/pageAdsHelpers";
 
 export default function PageAdsAdmin() {
+  const { user } = useAuth();
+  const isAdmin = isAdminPublisherRole(user?.role);
   const [searchParams, setSearchParams] = useSearchParams();
   const initialPageParam = searchParams.get("page");
   const initialModeParam = searchParams.get("mode");
@@ -82,7 +92,9 @@ export default function PageAdsAdmin() {
   const fetchAdsCms = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await AxiosConfig.get("/ads/cms");
+      const res = await AxiosConfig.get("/ads/cms", {
+        headers: { "x-no-cache": "true" },
+      });
       const rawCms = res.data?.pages ? res.data : res.data?.data;
       if (rawCms?.pages) {
         setCms(normalizePageAdsCms(rawCms));
@@ -95,7 +107,21 @@ export default function PageAdsAdmin() {
   }, [msgApi]);
 
   useEffect(() => {
-    fetchAdsCms();
+    void fetchAdsCms();
+    const handleAdsUpdated = (evt: Event) => {
+      const customEvt = evt as CustomEvent<{
+        pages?: Record<string, Partial<PageAdsConfig>>;
+      }>;
+      if (customEvt.detail?.pages) {
+        setCms(normalizePageAdsCms({ pages: customEvt.detail.pages as PageAdsCmsPayload["pages"] }));
+      } else {
+        void fetchAdsCms();
+      }
+    };
+    window.addEventListener(PAGE_ADS_UPDATED_EVENT, handleAdsUpdated);
+    return () => {
+      window.removeEventListener(PAGE_ADS_UPDATED_EVENT, handleAdsUpdated);
+    };
   }, [fetchAdsCms]);
 
   useEffect(() => {
@@ -220,37 +246,80 @@ export default function PageAdsAdmin() {
           )}`,
           payload
         );
+        if (res.status === 202 || res.data?.requiresApproval) {
+          updateActivePageConfig((prev) => ({
+            ...prev,
+            ads: prev.ads.map((item) =>
+              item.id === editingAdId ? { ...item, ...payload } : item
+            ),
+          }));
+          window.dispatchEvent(new CustomEvent(AD_APPROVALS_UPDATED_EVENT));
+          msgApi.info(
+            res.data?.message ||
+              "Banner update submitted for Administrator approval. It will go live once approved."
+          );
+          setAdModalOpen(false);
+          return;
+        }
         const updatedPage = res.data?.page || res.data?.data;
         if (updatedPage) {
+          const normalizedPage = normalizeSinglePageAdsConfig(
+            updatedPage,
+            activePageKey
+          );
           setCms((prev) => ({
             pages: {
               ...prev.pages,
-              [activePageKey]: normalizeSinglePageAdsConfig(
-                updatedPage,
-                activePageKey
-              ),
+              [activePageKey]: normalizedPage,
             },
           }));
+          window.dispatchEvent(
+            new CustomEvent(PAGE_ADS_UPDATED_EVENT, {
+              detail: { pageKey: activePageKey, page: normalizedPage },
+            })
+          );
         }
-        msgApi.success("Advertisement updated!");
+        msgApi.success("Advertisement updated and published live!");
       } else {
         const res = await AxiosConfig.post(
           `/ads/cms/${encodeURIComponent(activePageKey)}/ads`,
           payload
         );
+        if (res.status === 202 || res.data?.requiresApproval) {
+          const draftSlide = res.data?.slide as PageAdSlide | undefined;
+          if (draftSlide) {
+            updateActivePageConfig((prev) => ({
+              ...prev,
+              ads: [...prev.ads, draftSlide],
+            }));
+          }
+          window.dispatchEvent(new CustomEvent(AD_APPROVALS_UPDATED_EVENT));
+          msgApi.info(
+            res.data?.message ||
+              "New banner slide submitted for Administrator approval. It will go live once approved."
+          );
+          setAdModalOpen(false);
+          return;
+        }
         const createdPage = res.data?.page || res.data?.data;
         if (createdPage) {
+          const normalizedPage = normalizeSinglePageAdsConfig(
+            createdPage,
+            activePageKey
+          );
           setCms((prev) => ({
             pages: {
               ...prev.pages,
-              [activePageKey]: normalizeSinglePageAdsConfig(
-                createdPage,
-                activePageKey
-              ),
+              [activePageKey]: normalizedPage,
             },
           }));
+          window.dispatchEvent(
+            new CustomEvent(PAGE_ADS_UPDATED_EVENT, {
+              detail: { pageKey: activePageKey, page: normalizedPage },
+            })
+          );
         }
-        msgApi.success("New advertisement added!");
+        msgApi.success("New advertisement added and published live!");
       }
       setAdModalOpen(false);
     } catch {
@@ -332,30 +401,48 @@ export default function PageAdsAdmin() {
     };
 
     try {
+      const normalizedBulk = normalizeSinglePageAdsConfig(nextConfig, activePageKey);
       const res = await AxiosConfig.put(
         `/ads/cms/${encodeURIComponent(activePageKey)}`,
-        normalizeSinglePageAdsConfig(nextConfig, activePageKey)
+        normalizedBulk
       );
+      if (res.status === 202 || res.data?.requiresApproval) {
+        updateActivePageConfig(() => normalizedBulk);
+        window.dispatchEvent(new CustomEvent(AD_APPROVALS_UPDATED_EVENT));
+        msgApi.info(
+          res.data?.message ||
+            `${createdAds.length} uploaded ${
+              createdAds.length === 1 ? "banner" : "banners"
+            } submitted for Administrator approval.`
+        );
+        return;
+      }
       const bulkPage = res.data?.page || res.data?.data;
       if (bulkPage) {
+        const normalizedPage = normalizeSinglePageAdsConfig(
+          bulkPage,
+          activePageKey
+        );
         setCms((prev) => ({
           pages: {
             ...prev.pages,
-            [activePageKey]: normalizeSinglePageAdsConfig(
-              bulkPage,
-              activePageKey
-            ),
+            [activePageKey]: normalizedPage,
           },
         }));
+        window.dispatchEvent(
+          new CustomEvent(PAGE_ADS_UPDATED_EVENT, {
+            detail: { pageKey: activePageKey, page: normalizedPage },
+          })
+        );
       }
       msgApi.success(
         `Published ${createdAds.length} advertisement ${
           createdAds.length === 1 ? "image" : "images"
-        }.`
+        } live.`
       );
     } catch {
       updateActivePageConfig(() => nextConfig);
-      msgApi.warning("Uploaded to draft — click Save to persist.");
+      msgApi.warning("Uploaded to draft — submit to persist.");
     }
   };
 
@@ -366,19 +453,37 @@ export default function PageAdsAdmin() {
           slideId
         )}`
       );
+      if (res.status === 202 || res.data?.requiresApproval) {
+        updateActivePageConfig((prev) => ({
+          ...prev,
+          ads: prev.ads.filter((ad) => ad.id !== slideId),
+        }));
+        window.dispatchEvent(new CustomEvent(AD_APPROVALS_UPDATED_EVENT));
+        msgApi.info(
+          res.data?.message ||
+            "Banner removal submitted for Administrator approval. Live banners remain unchanged until approved."
+        );
+        return;
+      }
       const deletedPage = res.data?.page || res.data?.data;
       if (deletedPage) {
+        const normalizedPage = normalizeSinglePageAdsConfig(
+          deletedPage,
+          activePageKey
+        );
         setCms((prev) => ({
           pages: {
             ...prev.pages,
-            [activePageKey]: normalizeSinglePageAdsConfig(
-              deletedPage,
-              activePageKey
-            ),
+            [activePageKey]: normalizedPage,
           },
         }));
+        window.dispatchEvent(
+          new CustomEvent(PAGE_ADS_UPDATED_EVENT, {
+            detail: { pageKey: activePageKey, page: normalizedPage },
+          })
+        );
       }
-      msgApi.success("Advertisement deleted.");
+      msgApi.success("Advertisement deleted live.");
     } catch {
       updateActivePageConfig((prev) => ({
         ...prev,
@@ -400,22 +505,42 @@ export default function PageAdsAdmin() {
           paused: nextPaused,
         }
       );
+      if (res.status === 202 || res.data?.requiresApproval) {
+        updateActivePageConfig((prev) => ({
+          ...prev,
+          ads: prev.ads.map((ad) =>
+            ad.id === slide.id ? { ...ad, paused: nextPaused } : ad
+          ),
+        }));
+        window.dispatchEvent(new CustomEvent(AD_APPROVALS_UPDATED_EVENT));
+        msgApi.info(
+          res.data?.message ||
+            "Banner status update submitted for Administrator approval."
+        );
+        return;
+      }
       const toggledPage = res.data?.page || res.data?.data;
       if (toggledPage) {
+        const normalizedPage = normalizeSinglePageAdsConfig(
+          toggledPage,
+          activePageKey
+        );
         setCms((prev) => ({
           pages: {
             ...prev.pages,
-            [activePageKey]: normalizeSinglePageAdsConfig(
-              toggledPage,
-              activePageKey
-            ),
+            [activePageKey]: normalizedPage,
           },
         }));
+        window.dispatchEvent(
+          new CustomEvent(PAGE_ADS_UPDATED_EVENT, {
+            detail: { pageKey: activePageKey, page: normalizedPage },
+          })
+        );
       }
       msgApi.success(
         nextPaused
-          ? "Advertisement paused (hidden from public popup)."
-          : "Advertisement resumed and live in popup."
+          ? "Advertisement paused live (hidden from public popup)."
+          : "Advertisement resumed and live on storefront."
       );
     } catch {
       updateActivePageConfig((prev) => ({
@@ -424,7 +549,7 @@ export default function PageAdsAdmin() {
           ad.id === slide.id ? { ...ad, paused: nextPaused } : ad
         ),
       }));
-      msgApi.warning("Updated in draft — click Save to persist.");
+      msgApi.warning("Updated in draft — submit to persist.");
     }
   };
 
@@ -500,20 +625,35 @@ export default function PageAdsAdmin() {
         `/ads/cms/${encodeURIComponent(activePageKey)}`,
         normalized
       );
+      if (res.status === 202 || res.data?.requiresApproval) {
+        updateActivePageConfig(() => normalized);
+        window.dispatchEvent(new CustomEvent(AD_APPROVALS_UPDATED_EVENT));
+        msgApi.info(
+          res.data?.message ||
+            `${activeDef.label} banner changes submitted for Administrator approval. They will display live once approved.`
+        );
+        return;
+      }
       const savedPage = res.data?.page || res.data?.data;
       if (savedPage) {
+        const normalizedPage = normalizeSinglePageAdsConfig(
+          savedPage,
+          activePageKey
+        );
         setCms((prev) => ({
           pages: {
             ...prev.pages,
-            [activePageKey]: normalizeSinglePageAdsConfig(
-              savedPage,
-              activePageKey
-            ),
+            [activePageKey]: normalizedPage,
           },
         }));
+        window.dispatchEvent(
+          new CustomEvent(PAGE_ADS_UPDATED_EVENT, {
+            detail: { pageKey: activePageKey, page: normalizedPage },
+          })
+        );
       }
       msgApi.success(
-        `${activeDef.label} advertisements & slideshow settings saved!`
+        `${activeDef.label} advertisements & banner slideshow published live!`
       );
     } catch {
       msgApi.error("Failed to save page advertisements.");
@@ -524,7 +664,7 @@ export default function PageAdsAdmin() {
 
   const handleSelectPage = (key: AdPageKey) => {
     setActivePageKey(key);
-    setSearchParams({ page: key });
+    setSearchParams({ mode: "popups", page: key });
     setPreviewResetTick((t) => t + 1);
   };
 
@@ -545,8 +685,13 @@ export default function PageAdsAdmin() {
         adsMode === "popups"
           ? [
               {
-                label: "Save",
-                icon: <SaveOutlined />,
+                label: "Reset to Live",
+                icon: <ReloadOutlined />,
+                onClick: () => void fetchAdsCms(),
+              },
+              {
+                label: isAdmin ? "Publish Live" : "Submit for Approval",
+                icon: isAdmin ? <SaveOutlined /> : <SendOutlined />,
                 loading: saving,
                 onClick: handleSaveActivePage,
               },
@@ -564,6 +709,15 @@ export default function PageAdsAdmin() {
       }
     >
       {msgContextHolder}
+      <div className="mb-5">
+        <AdApprovalQueuePanel
+          compact
+          onApproved={() => {
+            void fetchAdsCms();
+          }}
+        />
+      </div>
+
       <div className="mb-5 flex flex-wrap items-center gap-2 bg-white rounded-xl border border-slate-200 p-2">
         <button
           type="button"
@@ -577,7 +731,7 @@ export default function PageAdsAdmin() {
               : "text-slate-700 hover:bg-slate-100"
           }`}
         >
-          Top Navbar Ribbon (Promotions & Free Delivery)
+          Top Navbar Ribbon (Speed &amp; Promotions)
         </button>
         <button
           type="button"
@@ -591,7 +745,7 @@ export default function PageAdsAdmin() {
               : "text-slate-700 hover:bg-slate-100"
           }`}
         >
-          Page Popup & Banner Slideshows ({totalPublishedAds})
+          Page Popup &amp; Banner Slideshows ({totalPublishedAds})
         </button>
       </div>
 
@@ -1128,8 +1282,12 @@ export default function PageAdsAdmin() {
                       </div>
 
                       <Popconfirm
-                        title="Delete this advertisement?"
-                        okText="Delete"
+                        title={
+                          isAdmin
+                            ? "Delete this advertisement immediately?"
+                            : "Submit banner removal for Administrator approval?"
+                        }
+                        okText={isAdmin ? "Delete" : "Submit"}
                         cancelText="Cancel"
                         onConfirm={() => handleDeleteAd(ad.id)}
                       >
@@ -1147,12 +1305,12 @@ export default function PageAdsAdmin() {
               <Button
                 type="primary"
                 size="large"
-                icon={<SaveOutlined />}
+                icon={isAdmin ? <SaveOutlined /> : <SendOutlined />}
                 loading={saving}
                 onClick={handleSaveActivePage}
                 style={{ background: "#22577A", borderColor: "#22577A" }}
               >
-                Save
+                {isAdmin ? "Publish Banners Live" : "Submit for Admin Approval"}
               </Button>
             </div>
           </div>
@@ -1165,10 +1323,16 @@ export default function PageAdsAdmin() {
         onCancel={() => setAdModalOpen(false)}
         title={
           <span className="font-bold text-slate-900">
-            {editingAdId ? "Edit" : "Add"}
+            {editingAdId ? "Edit Advertisement" : "Add Advertisement"}
           </span>
         }
-        okText={editingAdId ? "Save" : "Publish"}
+        okText={
+          isAdmin
+            ? editingAdId
+              ? "Save & Publish Live"
+              : "Add & Publish Live"
+            : "Submit for Admin Approval"
+        }
         confirmLoading={savingModalAd}
         onOk={handleSaveAdModal}
         width={640}

@@ -349,7 +349,7 @@ function AdminLogin() {
           <p className="text-xs text-slate-500 mt-1">
             {needsBootstrap
               ? "No administrator accounts exist yet. Create your primary Verified Admin account."
-              : "Admin, Product Manager & Catalogue Manager · ID & Password → Robot Verification → Admin Secret Key."}
+              : "Admin, Advertising Manager, Product Manager & Catalogue Manager · ID & Password → Robot Verification → Admin Secret Key."}
           </p>
         </div>
 

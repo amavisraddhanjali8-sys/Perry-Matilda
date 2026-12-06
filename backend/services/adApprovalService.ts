@@ -19,17 +19,27 @@ import {
   normalizeSinglePageAdsConfig,
   type PageAdsCmsPayload,
 } from "../../shared/pageAdsHelpers.ts";
-import type { AdRecord, PopupRecord } from "../../shared/commercePlatformHelpers.ts";
+import type {
+  AdRecord,
+  MarketingCampaignRecord,
+  PopupRecord,
+  PromotionRecord,
+} from "../../shared/commercePlatformHelpers.ts";
 import { isAdminPublisherRole } from "../../shared/roleHelpers.ts";
 import type { AuthenticatedPrincipal } from "../middleware/auth.ts";
 import { createAuditLog, createNotificationRecord, getCmsDoc, setCmsDoc } from "../db/repositories.ts";
 import {
   createAd,
+  createCampaign,
   createPopup,
+  createPromotion,
   deleteAd,
   deletePopup,
+  deletePromotion,
   updateAd,
+  updateCampaign,
   updatePopup,
+  updatePromotion,
 } from "../db/advancedCommerceRepositories.ts";
 
 const QUEUE_DOC_KEY = "ad_approval_queue";
@@ -225,6 +235,50 @@ async function applySubmissionPayload(
       throw new Error("Target popup was already removed.");
     }
     return { deletedId: popupId };
+  }
+
+  if (submission.type === "COMMERCE_PROMOTION_CREATE") {
+    const created = await createPromotion(
+      submission.payload as Omit<PromotionRecord, "id">
+    );
+    return { promotion: created };
+  }
+
+  if (submission.type === "COMMERCE_PROMOTION_UPDATE") {
+    const promoId = submission.targetId || String(submission.payload.id || "");
+    const updated = await updatePromotion(promoId, submission.payload as Partial<PromotionRecord>);
+    if (!updated) {
+      throw new Error("Target promotional rule no longer exists.");
+    }
+    return { promotion: updated };
+  }
+
+  if (submission.type === "COMMERCE_PROMOTION_DELETE") {
+    const promoId = submission.targetId || String(submission.payload.id || "");
+    const deleted = await deletePromotion(promoId);
+    if (!deleted) {
+      throw new Error("Target promotional rule was already removed.");
+    }
+    return { deletedId: promoId };
+  }
+
+  if (submission.type === "COMMERCE_CAMPAIGN_CREATE") {
+    const created = await createCampaign(
+      submission.payload as Omit<MarketingCampaignRecord, "id" | "inquiriesCount" | "ordersCount" | "totalRevenue">
+    );
+    return { campaign: created };
+  }
+
+  if (submission.type === "COMMERCE_CAMPAIGN_UPDATE") {
+    const campaignId = submission.targetId || String(submission.payload.id || "");
+    const updated = await updateCampaign(
+      campaignId,
+      submission.payload as Partial<MarketingCampaignRecord>
+    );
+    if (!updated) {
+      throw new Error("Target campaign no longer exists.");
+    }
+    return { campaign: updated };
   }
 
   throw new Error("Unsupported approval submission type.");

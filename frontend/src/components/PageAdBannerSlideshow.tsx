@@ -21,6 +21,8 @@ import {
   type PageAdsConfig,
 } from "../../../shared/pageAdsHelpers";
 
+export const PAGE_ADS_UPDATED_EVENT = "perry-page-ads-updated";
+
 interface PageAdBannerSlideshowProps {
   pageKey: AdPageKey;
   variant?: "popup" | "inline";
@@ -64,10 +66,11 @@ export default function PageAdBannerSlideshow({
     }
     let active = true;
     setHasLoaded(false);
-    const loadAds = async () => {
+    const loadAds = async (bypassCache = false) => {
       try {
         const res = await AxiosConfig.get("/ads/cms", {
           params: { pageKey },
+          ...(bypassCache ? { headers: { "x-no-cache": "true" } } : {}),
         });
         if (!active) return;
         const rawPage =
@@ -87,9 +90,29 @@ export default function PageAdBannerSlideshow({
         }
       }
     };
-    loadAds();
+    void loadAds(false);
+
+    const handleAdsUpdated = (evt: Event) => {
+      const customEvt = evt as CustomEvent<{
+        pageKey?: AdPageKey;
+        page?: Partial<PageAdsConfig>;
+        pages?: Record<string, Partial<PageAdsConfig>>;
+      }>;
+      const directPage =
+        (customEvt.detail?.pageKey === pageKey ? customEvt.detail?.page : undefined) ||
+        customEvt.detail?.pages?.[pageKey];
+      if (directPage) {
+        setFetchedConfig(normalizeSinglePageAdsConfig(directPage, pageKey));
+        setHasLoaded(true);
+      } else {
+        void loadAds(true);
+      }
+    };
+
+    window.addEventListener(PAGE_ADS_UPDATED_EVENT, handleAdsUpdated);
     return () => {
       active = false;
+      window.removeEventListener(PAGE_ADS_UPDATED_EVENT, handleAdsUpdated);
     };
   }, [pageKey, overrideConfig]);
 

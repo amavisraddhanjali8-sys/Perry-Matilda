@@ -6,7 +6,12 @@ export type AdApprovalSubmissionType =
   | "COMMERCE_AD_DELETE"
   | "COMMERCE_POPUP_CREATE"
   | "COMMERCE_POPUP_UPDATE"
-  | "COMMERCE_POPUP_DELETE";
+  | "COMMERCE_POPUP_DELETE"
+  | "COMMERCE_PROMOTION_CREATE"
+  | "COMMERCE_PROMOTION_UPDATE"
+  | "COMMERCE_PROMOTION_DELETE"
+  | "COMMERCE_CAMPAIGN_CREATE"
+  | "COMMERCE_CAMPAIGN_UPDATE";
 
 export type AdApprovalStatus =
   | "PENDING_APPROVAL"
@@ -54,7 +59,12 @@ function normalizeSubmissionType(raw: unknown): AdApprovalSubmissionType {
     clean === "COMMERCE_AD_DELETE" ||
     clean === "COMMERCE_POPUP_CREATE" ||
     clean === "COMMERCE_POPUP_UPDATE" ||
-    clean === "COMMERCE_POPUP_DELETE"
+    clean === "COMMERCE_POPUP_DELETE" ||
+    clean === "COMMERCE_PROMOTION_CREATE" ||
+    clean === "COMMERCE_PROMOTION_UPDATE" ||
+    clean === "COMMERCE_PROMOTION_DELETE" ||
+    clean === "COMMERCE_CAMPAIGN_CREATE" ||
+    clean === "COMMERCE_CAMPAIGN_UPDATE"
   ) {
     return clean;
   }
@@ -169,6 +179,16 @@ export function formatSubmissionTypeLabel(type: AdApprovalSubmissionType): strin
       return "Update Interactive Popup";
     case "COMMERCE_POPUP_DELETE":
       return "Remove Interactive Popup";
+    case "COMMERCE_PROMOTION_CREATE":
+      return "New Promotional Rule";
+    case "COMMERCE_PROMOTION_UPDATE":
+      return "Update Promotional Rule";
+    case "COMMERCE_PROMOTION_DELETE":
+      return "Remove Promotional Rule";
+    case "COMMERCE_CAMPAIGN_CREATE":
+      return "New Marketing Campaign";
+    case "COMMERCE_CAMPAIGN_UPDATE":
+      return "Update Marketing Campaign";
     default:
       return "Advertisement";
   }

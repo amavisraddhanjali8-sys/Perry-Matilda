@@ -16,6 +16,7 @@ import {
   type AdApprovalSubmission,
 } from "../../../shared/adApprovalHelpers";
 import { TOP_RIBBON_UPDATED_EVENT } from "./furnish/TopPromoRibbon";
+import { PAGE_ADS_UPDATED_EVENT } from "./PageAdBannerSlideshow";
 
 export const AD_APPROVALS_UPDATED_EVENT = "perry-ad-approvals-updated";
 
@@ -53,7 +54,9 @@ export default function AdApprovalQueuePanel({
   const fetchApprovals = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await AxiosConfig.get<{ data?: AdApprovalSubmission[] }>("/api/ad-approvals");
+      const res = await AxiosConfig.get<{ data?: AdApprovalSubmission[] }>("/api/ad-approvals", {
+        headers: { "x-no-cache": "true" },
+      });
       setItems(Array.isArray(res.data?.data) ? res.data.data : []);
     } catch {
       // Quiet fallback when offline or unauthenticated
@@ -89,13 +92,27 @@ export default function AdApprovalQueuePanel({
       const res = await AxiosConfig.post<{
         message?: string;
         data?: AdApprovalSubmission;
-        appliedData?: { topRibbon?: unknown };
+        appliedData?: {
+          topRibbon?: unknown;
+          page?: unknown;
+          pages?: unknown;
+        };
       }>(`/api/ad-approvals/${encodeURIComponent(submission.id)}/approve`, {});
       msgApi.success(res.data?.message || `"${submission.title}" approved and published live.`);
       if (submission.type === "TOP_RIBBON_UPDATE") {
         window.dispatchEvent(
           new CustomEvent(TOP_RIBBON_UPDATED_EVENT, {
             detail: res.data?.appliedData?.topRibbon,
+          })
+        );
+      } else if (submission.type === "PAGE_ADS_UPDATE") {
+        window.dispatchEvent(
+          new CustomEvent(PAGE_ADS_UPDATED_EVENT, {
+            detail: {
+              pageKey: submission.targetKey,
+              page: res.data?.appliedData?.page,
+              pages: res.data?.appliedData?.pages,
+            },
           })
         );
       }
@@ -267,6 +284,20 @@ export default function AdApprovalQueuePanel({
                       {sub.title}
                     </div>
                     <p className="text-xs text-slate-600 m-0">{sub.summary}</p>
+                    {sub.type === "TOP_RIBBON_UPDATE" && sub.payload && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
+                        {typeof sub.payload.speedSeconds === "number" && (
+                          <span className="px-2 py-0.5 rounded bg-sky-50 text-[#0e4b5d] border border-sky-200 font-semibold">
+                            Ribbon Speed: {sub.payload.speedSeconds}s loop
+                          </span>
+                        )}
+                        {Array.isArray(sub.payload.items) && (
+                          <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 font-medium">
+                            {sub.payload.items.filter((i: unknown) => Boolean((i as { isActive?: boolean })?.isActive)).length} active / {sub.payload.items.length} total items
+                          </span>
+                        )}
+                      </div>
+                    )}
                     <div className="text-[11px] text-slate-500 flex flex-wrap gap-x-3 gap-y-0.5">
                       <span>
                         Submitted by <strong>{sub.submittedByName}</strong> ({sub.submittedByEmail})

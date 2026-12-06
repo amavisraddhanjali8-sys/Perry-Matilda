@@ -1,0 +1,286 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  approveAdApprovalSubmission,
+  listAdApprovalSubmissions,
+  queueAdApprovalSubmission,
+  rejectAdApprovalSubmission,
+  withdrawAdApprovalSubmission,
+} from "./adApprovalService.ts";
+import { getCmsDoc } from "../db/repositories.ts";
+import { listAds, listPopups, listPromotions } from "../db/advancedCommerceRepositories.ts";
+import { DEFAULT_TOP_RIBBON_CMS, type TopRibbonCmsPayload } from "../../shared/topRibbonHelpers.ts";
+import { DEFAULT_PAGE_ADS_CMS, type PageAdsCmsPayload } from "../../shared/pageAdsHelpers.ts";
+import { isAdminPublisherRole, isOperatorRole } from "../../shared/roleHelpers.ts";
+import type { AuthenticatedPrincipal } from "../middleware/auth.ts";
+
+const AD_MANAGER_ACTOR: AuthenticatedPrincipal = {
+  userId: 101,
+  uid: "ADV-001",
+  email: "ads@innovistafabriconix.lk",
+  name: "Advertising Manager",
+  role: "advertising_manager",
+  mfaVerified: true,
+};
+
+const ADMIN_ACTOR: AuthenticatedPrincipal = {
+  userId: 1,
+  uid: "EMP-001",
+  email: "admin@innovistafabriconix.lk",
+  name: "Root Administrator",
+  role: "admin",
+  mfaVerified: true,
+};
+
+test("role helpers enforce strict admin-only direct publishing while permitting operator access", () => {
+  assert.equal(isAdminPublisherRole("admin"), true);
+  assert.equal(isAdminPublisherRole("ADMIN"), true);
+  assert.equal(isAdminPublisherRole("advertising_manager"), false);
+  assert.equal(isAdminPublisherRole("product_manager"), false);
+  assert.equal(isOperatorRole("advertising_manager"), true);
+});
+
+test("advertising manager top ribbon & speed updates queue for approval and go live only after admin approval", async () => {
+  const beforeLive = await getCmsDoc<TopRibbonCmsPayload>("top_ribbon_cms", DEFAULT_TOP_RIBBON_CMS);
+  const initialSpeed = beforeLive.speedSeconds;
+
+  const submission = await queueAdApprovalSubmission({
+    type: "TOP_RIBBON_UPDATE",
+    title: "Top Ribbon Speed & Winter Sale Update",
+    summary: "Speed 16s loop with 1 active item",
+    payload: {
+      ...beforeLive,
+      enabled: true,
+      speedSeconds: 16,
+      items: [
+        ...beforeLive.items,
+        {
+          id: "ribbon-test-winter",
+          category: "PROMOTION",
+          badge: "WINTER TEST",
+          message: "15% Off Architectural Louvers",
+          promoCode: "WINTER15",
+          ctaLabel: "Explore",
+          ctaUrl: "/products",
+          isActive: true,
+          sortOrder: beforeLive.items.length,
+        },
+      ],
+    },
+    actor: AD_MANAGER_ACTOR,
+  });
+
+  assert.equal(submission.status, "PENDING_APPROVAL");
+
+  // Storefront live ribbon must NOT change before admin approval
+  const stillLiveBeforeApproval = await getCmsDoc<TopRibbonCmsPayload>("top_ribbon_cms", DEFAULT_TOP_RIBBON_CMS);
+  assert.equal(stillLiveBeforeApproval.speedSeconds, initialSpeed);
+  assert.equal(
+    stillLiveBeforeApproval.items.some((item) => item.id === "ribbon-test-winter"),
+    false
+  );
+
+  // Advertising Manager cannot approve their own submission
+  const forbiddenAttempt = await approveAdApprovalSubmission({
+    id: submission.id,
+    reviewer: AD_MANAGER_ACTOR,
+  });
+  assert.equal(forbiddenAttempt.ok, false);
+  assert.equal(forbiddenAttempt.statusCode, 403);
+
+  // Admin approves -> speed & item immediately become live
+  const approved = await approveAdApprovalSubmission({
+    id: submission.id,
+    reviewer: ADMIN_ACTOR,
+    comment: "Approved speed & seasonal banner",
+  });
+  assert.equal(approved.ok, true);
+  assert.equal(approved.submission?.status, "APPROVED");
+
+  const afterApprovalLive = await getCmsDoc<TopRibbonCmsPayload>("top_ribbon_cms", DEFAULT_TOP_RIBBON_CMS);
+  assert.equal(afterApprovalLive.speedSeconds, 16);
+  assert.equal(
+    afterApprovalLive.items.some((item) => item.id === "ribbon-test-winter"),
+    true
+  );
+});
+
+test("advertising manager page banner slideshow, storefront banner, popup, and promotion requests go live only upon admin approval", async () => {
+  const beforePages = await getCmsDoc<PageAdsCmsPayload>("page_ads_cms", DEFAULT_PAGE_ADS_CMS);
+  const productsBefore = beforePages.pages.products;
+
+  const pageAdSubmission = await queueAdApprovalSubmission({
+    type: "PAGE_ADS_UPDATE",
+    targetKey: "products",
+    title: "Products Page Banner Slideshow",
+    summary: "Updated Products banner slide",
+    payload: {
+      ...productsBefore,
+      enabled: true,
+      slideshowSpeedMs: 3500,
+      ads: [
+        ...productsBefore.ads,
+        {
+          id: "slide-test-approved",
+          title: "Approved Architectural Louvers",
+          image: "/assets/images/product_louvers_facade_1794551481931.jpg",
+          linkUrl: "#/products",
+          paused: false,
+          buttons: [{ id: "btn-1", label: "Explore", url: "#/products" }],
+        },
+      ],
+    },
+    actor: AD_MANAGER_ACTOR,
+  });
+
+  const promoSubmission = await queueAdApprovalSubmission({
+    type: "COMMERCE_PROMOTION_CREATE",
+    title: "New Promotion: Spring Architectural Event",
+    summary: "PERCENTAGE DISCOUNT · Value 12",
+    payload: {
+      title: "Spring Architectural Event",
+      description: "12% off architectural contracts",
+      promoType: "PERCENTAGE_DISCOUNT",
+      discountValue: 12,
+      priority: 5,
+      allowStacking: true,
+      isExclusive: false,
+      startDate: new Date().toISOString(),
+      endDate: new Date(Date.now() + 30 * 86400_000).toISOString(),
+      isActive: true,
+    },
+    actor: AD_MANAGER_ACTOR,
+  });
+
+  const bannerSubmission = await queueAdApprovalSubmission({
+    type: "COMMERCE_AD_CREATE",
+    title: "New Storefront Banner: Bespoke Windows",
+    summary: "Homepage banner",
+    payload: {
+      title: "Bespoke Windows",
+      headline: "Bespoke Thermal Windows Live",
+      subheadline: "Engineered in Sri Lanka",
+      placement: "HOMEPAGE_BANNER",
+      ctaText: "View Windows",
+      ctaUrl: "/products",
+      mediaUrl: "/assets/images/product_hero_showroom_1794551483943.jpg",
+      mediaType: "IMAGE",
+      isActive: true,
+      priority: 9,
+      startAt: new Date().toISOString(),
+      endAt: new Date(Date.now() + 30 * 86400_000).toISOString(),
+    },
+    actor: AD_MANAGER_ACTOR,
+  });
+
+  const popupSubmission = await queueAdApprovalSubmission({
+    type: "COMMERCE_POPUP_CREATE",
+    title: "New Popup: Trade VIP",
+    summary: "Homepage popup",
+    payload: {
+      title: "Trade VIP",
+      headline: "Trade VIP Privilege",
+      bodyText: "10% off custom orders",
+      displayLocation: "HOMEPAGE_ONLY",
+      triggerTiming: "DELAY_10S",
+      customerSegment: "ALL",
+      frequency: "ONCE_PER_SESSION",
+      dismissalBehavior: "DISMISS_7D",
+      actionButtonText: "Claim",
+      actionUrl: "/shop",
+      expiresAt: new Date(Date.now() + 30 * 86400_000).toISOString(),
+      isActive: true,
+    },
+    actor: AD_MANAGER_ACTOR,
+  });
+
+  // Verify none of them are live before approval
+  assert.equal(
+    (await listPromotions(false)).some((p) => p.title === "Spring Architectural Event"),
+    false
+  );
+  assert.equal(
+    (await listAds()).some((a) => a.headline === "Bespoke Thermal Windows Live"),
+    false
+  );
+  assert.equal(
+    (await listPopups(false)).some((p) => p.headline === "Trade VIP Privilege"),
+    false
+  );
+
+  // Admin approves all 4
+  for (const sub of [pageAdSubmission, promoSubmission, bannerSubmission, popupSubmission]) {
+    const res = await approveAdApprovalSubmission({ id: sub.id, reviewer: ADMIN_ACTOR });
+    assert.equal(res.ok, true);
+  }
+
+  const afterPages = await getCmsDoc<PageAdsCmsPayload>("page_ads_cms", DEFAULT_PAGE_ADS_CMS);
+  assert.equal(
+    afterPages.pages.products.ads.some((s) => s.id === "slide-test-approved"),
+    true
+  );
+  assert.equal(
+    (await listPromotions(false)).some((p) => p.title === "Spring Architectural Event"),
+    true
+  );
+  assert.equal(
+    (await listAds()).some((a) => a.headline === "Bespoke Thermal Windows Live"),
+    true
+  );
+  assert.equal(
+    (await listPopups(false)).some((p) => p.headline === "Trade VIP Privilege"),
+    true
+  );
+});
+
+test("rejected and withdrawn submissions stay inactive and cannot be approved afterwards", async () => {
+  const rejectedReq = await queueAdApprovalSubmission({
+    type: "COMMERCE_AD_CREATE",
+    title: "Unapproved Draft Ad",
+    summary: "Should be rejected",
+    payload: {
+      title: "Unapproved Draft",
+      headline: "Should Never Go Live",
+      placement: "HOMEPAGE_BANNER",
+      ctaText: "View",
+      ctaUrl: "/shop",
+      mediaUrl: "/assets/images/product_hero_showroom_1794551483943.jpg",
+      mediaType: "IMAGE",
+      isActive: true,
+      priority: 1,
+      startAt: new Date().toISOString(),
+      endAt: new Date(Date.now() + 86400_000).toISOString(),
+    },
+    actor: AD_MANAGER_ACTOR,
+  });
+
+  const rej = await rejectAdApprovalSubmission({
+    id: rejectedReq.id,
+    reviewer: ADMIN_ACTOR,
+    comment: "Off-brand headline",
+  });
+  assert.equal(rej.ok, true);
+  assert.equal(rej.submission?.status, "REJECTED");
+  assert.equal(
+    (await listAds()).some((a) => a.headline === "Should Never Go Live"),
+    false
+  );
+
+  const withdrawReq = await queueAdApprovalSubmission({
+    type: "TOP_RIBBON_UPDATE",
+    title: "Temporary Draft Ribbon",
+    summary: "To be withdrawn",
+    payload: { speedSeconds: 45 },
+    actor: AD_MANAGER_ACTOR,
+  });
+
+  const withdrawn = await withdrawAdApprovalSubmission({
+    id: withdrawReq.id,
+    actor: AD_MANAGER_ACTOR,
+  });
+  assert.equal(withdrawn.ok, true);
+  assert.equal(withdrawn.submission?.status, "WITHDRAWN");
+
+  const queue = await listAdApprovalSubmissions({ status: "REJECTED" });
+  assert.ok(queue.some((item) => item.id === rejectedReq.id));
+});

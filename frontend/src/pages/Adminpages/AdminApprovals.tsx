@@ -10,6 +10,7 @@ import {
   FiSend,
 } from "react-icons/fi";
 import AdminPortalShell from "../../components/AdminPortalShell";
+import AdApprovalQueuePanel, { AD_APPROVALS_UPDATED_EVENT } from "../../components/AdApprovalQueuePanel";
 import { authFetch } from "../../utils/adminPortalHelpers";
 import { Badge, Button, Card, DataTable, Modal } from "../../components/designSystem";
 import type {
@@ -20,9 +21,10 @@ import type {
 
 export default function AdminApprovals() {
   const { message } = AntdApp.useApp();
-  const [activeTab, setActiveTab] = useState<"pending" | "history" | "rules" | "trigger">("pending");
+  const [activeTab, setActiveTab] = useState<"pending" | "ad-approvals" | "history" | "rules" | "trigger">("pending");
   const [requests, setRequests] = useState<ApprovalRequest[]>([]);
   const [rules, setRules] = useState<ApprovalRule[]>([]);
+  const [pendingAdApprovalsCount, setPendingAdApprovalsCount] = useState(0);
   const [loading, setLoading] = useState(false);
 
   // Decision Modal State
@@ -40,9 +42,10 @@ export default function AdminApprovals() {
   const fetchApprovalData = useCallback(async () => {
     try {
       setLoading(true);
-      const [reqsRes, rulesRes] = await Promise.all([
+      const [reqsRes, rulesRes, adRes] = await Promise.all([
         authFetch("/api/v1/approvals/requests"),
         authFetch("/api/v1/approvals/rules"),
+        authFetch("/api/ad-approvals"),
       ]);
 
       if (reqsRes.ok) {
@@ -53,6 +56,10 @@ export default function AdminApprovals() {
         const d = await rulesRes.json();
         setRules(d.data || []);
       }
+      if (adRes.ok) {
+        const d = await adRes.json();
+        setPendingAdApprovalsCount(Number(d.pendingCount || 0));
+      }
     } catch {
       message.error("Failed to load approval queues from server");
     } finally {
@@ -62,6 +69,13 @@ export default function AdminApprovals() {
 
   useEffect(() => {
     void fetchApprovalData();
+    const handleAdRefresh = () => {
+      void fetchApprovalData();
+    };
+    window.addEventListener(AD_APPROVALS_UPDATED_EVENT, handleAdRefresh);
+    return () => {
+      window.removeEventListener(AD_APPROVALS_UPDATED_EVENT, handleAdRefresh);
+    };
   }, [fetchApprovalData]);
 
   const handleDecisionSubmit = async () => {
@@ -221,7 +235,7 @@ export default function AdminApprovals() {
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
           <button
             type="button"
             onClick={() => setActiveTab("pending")}
@@ -231,9 +245,31 @@ export default function AdminApprovals() {
                 : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
             }`}
           >
-            <span>Pending Review</span>
+            <span>Four-Eyes Review</span>
             <span className="px-1.5 py-0.2 bg-white rounded-full text-[10px] font-bold text-amber-800">
               {pendingRequests.length}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("ad-approvals")}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 ${
+              activeTab === "ad-approvals"
+                ? "bg-[#0e4b5d] text-white"
+                : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+            }`}
+          >
+            <span>Ads, Banners &amp; Ribbon</span>
+            <span
+              className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                activeTab === "ad-approvals"
+                  ? "bg-white/20 text-white"
+                  : pendingAdApprovalsCount > 0
+                  ? "bg-amber-100 text-amber-800"
+                  : "bg-slate-100 text-slate-600"
+              }`}
+            >
+              {pendingAdApprovalsCount}
             </span>
           </button>
           <button
@@ -256,7 +292,7 @@ export default function AdminApprovals() {
                 : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
             }`}
           >
-            Policy Rules & Thresholds
+            Policy Rules &amp; Thresholds
           </button>
           <button
             type="button"
@@ -270,6 +306,11 @@ export default function AdminApprovals() {
             Test Action Dispatch
           </button>
         </div>
+
+        {/* TAB: ADS, BANNERS & RIBBON APPROVAL QUEUE */}
+        {activeTab === "ad-approvals" && (
+          <AdApprovalQueuePanel onApproved={() => void fetchApprovalData()} />
+        )}
 
         {/* TAB 1: PENDING APPROVALS */}
         {activeTab === "pending" && (

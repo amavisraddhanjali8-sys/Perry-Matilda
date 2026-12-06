@@ -12,13 +12,21 @@ import {
   FiRefreshCw,
   FiPlus,
   FiTrendingUp,
+  FiEdit2,
+  FiTrash2,
+  FiPauseCircle,
+  FiPlayCircle,
 } from "react-icons/fi";
 import AdminPortalShell from "../../components/AdminPortalShell";
 import TopRibbonEditor from "../../components/TopRibbonEditor";
+import AdApprovalQueuePanel, { AD_APPROVALS_UPDATED_EVENT } from "../../components/AdApprovalQueuePanel";
+import { useAuth } from "../../Context/AuthContext";
+import { isAdminPublisherRole } from "../../../../shared/roleHelpers";
 import { authFetch } from "../../utils/adminPortalHelpers";
 import { Badge, Button, Card, DataTable, Modal } from "../../components/designSystem";
 import {
   formatCurrencyUsd,
+  type AdPlacement,
   type PromotionRecord,
   type CouponRecord,
   type NegotiatedOfferRecord,
@@ -40,6 +48,9 @@ import {
 
 export default function AdminCommerce() {
   const { message } = AntdApp.useApp();
+  const { user } = useAuth();
+  const isAdmin = isAdminPublisherRole(user?.role);
+
   const [activeTab, setActiveTab] = useState<
     "promotions" | "coupons" | "offers" | "auctions" | "ads" | "popups" | "campaigns" | "guides" | "carts"
   >("promotions");
@@ -66,6 +77,31 @@ export default function AdminCommerce() {
   const [newPromoType, setNewPromoType] = useState<PromotionRecord["promoType"]>("PERCENTAGE_DISCOUNT");
   const [newPromoValue, setNewPromoValue] = useState(10);
 
+  // Storefront Banner Ad Modal State
+  const [adModalOpen, setAdModalOpen] = useState(false);
+  const [editingAd, setEditingAd] = useState<AdRecord | null>(null);
+  const [adTitle, setAdTitle] = useState("");
+  const [adHeadline, setAdHeadline] = useState("");
+  const [adSubheadline, setAdSubheadline] = useState("");
+  const [adPlacement, setAdPlacement] = useState<AdPlacement>("HOMEPAGE_BANNER");
+  const [adCtaText, setAdCtaText] = useState("Explore Offer");
+  const [adCtaUrl, setAdCtaUrl] = useState("/shop");
+  const [adMediaUrl, setAdMediaUrl] = useState("/assets/furnish/hero_furnish_teal_sofa_1796498688500.jpg");
+  const [adIsActive, setAdIsActive] = useState(true);
+
+  // Interactive Popup Modal State
+  const [popupModalOpen, setPopupModalOpen] = useState(false);
+  const [editingPopup, setEditingPopup] = useState<PopupRecord | null>(null);
+  const [popupTitle, setPopupTitle] = useState("");
+  const [popupHeadline, setPopupHeadline] = useState("");
+  const [popupBody, setPopupBody] = useState("");
+  const [popupLocation, setPopupLocation] = useState<PopupRecord["displayLocation"]>("HOMEPAGE_ONLY");
+  const [popupTiming, setPopupTiming] = useState<PopupRecord["triggerTiming"]>("DELAY_10S");
+  const [popupPromoCode, setPopupPromoCode] = useState("");
+  const [popupActionText, setPopupActionText] = useState("Claim Offer");
+  const [popupActionUrl, setPopupActionUrl] = useState("/shop");
+  const [popupIsActive, setPopupIsActive] = useState(true);
+
   const fetchCommerceData = useCallback(async () => {
     try {
       setLoading(true);
@@ -76,7 +112,7 @@ export default function AdminCommerce() {
           authFetch("/api/v1/commerce/offers"),
           authFetch("/api/v1/commerce/auctions"),
           authFetch("/api/v1/commerce/ads"),
-          authFetch("/api/v1/commerce/popups"),
+          authFetch("/api/v1/commerce/popups?activeOnly=false"),
           authFetch("/api/v1/commerce/campaigns"),
           authFetch("/api/v1/commerce/guides"),
           authFetch("/api/v1/commerce/cart/saved"),
@@ -138,8 +174,8 @@ export default function AdminCommerce() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title: newPromoTitle,
-          description: `Architectural promotional rule: ${newPromoTitle}`,
+          title: newPromoTitle.trim(),
+          description: `Architectural promotional rule: ${newPromoTitle.trim()}`,
           promoType: newPromoType,
           discountValue: Number(newPromoValue),
           priority: 5,
@@ -150,14 +186,301 @@ export default function AdminCommerce() {
           isActive: true,
         }),
       });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 202 || data?.requiresApproval) {
+        window.dispatchEvent(new CustomEvent(AD_APPROVALS_UPDATED_EVENT));
+        message.info(data?.message || "Promotional rule submitted for Administrator approval.");
+        setNewPromoModal(false);
+        setNewPromoTitle("");
+        return;
+      }
       if (res.ok) {
-        message.success("Promotion created");
+        message.success(data?.message || "Promotion published live");
         setNewPromoModal(false);
         setNewPromoTitle("");
         void fetchCommerceData();
+      } else {
+        message.error(data?.message || "Failed to publish promotion");
       }
     } catch {
       message.error("Error creating promotion");
+    }
+  };
+
+  const handleTogglePromo = async (promo: PromotionRecord) => {
+    try {
+      const res = await authFetch(`/api/v1/commerce/promotions/${encodeURIComponent(promo.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isActive: !promo.isActive }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 202 || data?.requiresApproval) {
+        window.dispatchEvent(new CustomEvent(AD_APPROVALS_UPDATED_EVENT));
+        message.info(data?.message || "Promotion status update submitted for Administrator approval.");
+        return;
+      }
+      if (res.ok) {
+        message.success(!promo.isActive ? "Promotion activated live" : "Promotion paused live");
+        void fetchCommerceData();
+      } else {
+        message.error(data?.message || "Failed to update promotion");
+      }
+    } catch {
+      message.error("Error updating promotion");
+    }
+  };
+
+  const handleDeletePromo = async (promoId: string) => {
+    try {
+      const res = await authFetch(`/api/v1/commerce/promotions/${encodeURIComponent(promoId)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 202 || data?.requiresApproval) {
+        window.dispatchEvent(new CustomEvent(AD_APPROVALS_UPDATED_EVENT));
+        message.info(data?.message || "Promotion deletion submitted for Administrator approval.");
+        return;
+      }
+      if (res.ok) {
+        message.success("Promotion removed live");
+        void fetchCommerceData();
+      } else {
+        message.error(data?.message || "Failed to delete promotion");
+      }
+    } catch {
+      message.error("Error deleting promotion");
+    }
+  };
+
+  const openAdModal = (ad?: AdRecord) => {
+    if (ad) {
+      setEditingAd(ad);
+      setAdTitle(ad.title);
+      setAdHeadline(ad.headline);
+      setAdSubheadline(ad.subheadline || "");
+      setAdPlacement(ad.placement);
+      setAdCtaText(ad.ctaText);
+      setAdCtaUrl(ad.ctaUrl);
+      setAdMediaUrl(ad.mediaUrl);
+      setAdIsActive(ad.isActive);
+    } else {
+      setEditingAd(null);
+      setAdTitle("Seasonal Showroom Banner");
+      setAdHeadline("");
+      setAdSubheadline("");
+      setAdPlacement("HOMEPAGE_BANNER");
+      setAdCtaText("Explore Offer");
+      setAdCtaUrl("/shop");
+      setAdMediaUrl("/assets/furnish/hero_furnish_teal_sofa_1796498688500.jpg");
+      setAdIsActive(true);
+    }
+    setAdModalOpen(true);
+  };
+
+  const handleSaveAd = async () => {
+    if (!adHeadline.trim()) {
+      message.warning("Banner headline is required");
+      return;
+    }
+    const payload = {
+      title: adTitle.trim() || adHeadline.trim(),
+      headline: adHeadline.trim(),
+      subheadline: adSubheadline.trim(),
+      placement: adPlacement,
+      ctaText: adCtaText.trim() || "Explore",
+      ctaUrl: adCtaUrl.trim() || "/shop",
+      mediaUrl: adMediaUrl.trim() || "/assets/furnish/hero_furnish_teal_sofa_1796498688500.jpg",
+      mediaType: "IMAGE" as const,
+      isActive: adIsActive,
+      startAt: editingAd?.startAt || new Date().toISOString(),
+      endAt: editingAd?.endAt || new Date(Date.now() + 90 * 24 * 3600_000).toISOString(),
+      priority: editingAd?.priority || 10,
+    };
+    try {
+      const endpoint = editingAd
+        ? `/api/v1/commerce/ads/${encodeURIComponent(editingAd.id)}`
+        : "/api/v1/commerce/ads";
+      const res = await authFetch(endpoint, {
+        method: editingAd ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 202 || data?.requiresApproval) {
+        window.dispatchEvent(new CustomEvent(AD_APPROVALS_UPDATED_EVENT));
+        message.info(data?.message || "Storefront banner submitted for Administrator approval.");
+        setAdModalOpen(false);
+        return;
+      }
+      if (res.ok) {
+        message.success(data?.message || (editingAd ? "Banner updated live" : "Banner published live"));
+        setAdModalOpen(false);
+        void fetchCommerceData();
+      } else {
+        message.error(data?.message || "Failed to save banner");
+      }
+    } catch {
+      message.error("Error saving storefront banner");
+    }
+  };
+
+  const handleToggleAd = async (ad: AdRecord) => {
+    try {
+      const res = await authFetch(`/api/v1/commerce/ads/${encodeURIComponent(ad.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isActive: !ad.isActive }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 202 || data?.requiresApproval) {
+        window.dispatchEvent(new CustomEvent(AD_APPROVALS_UPDATED_EVENT));
+        message.info(data?.message || "Banner status update submitted for Administrator approval.");
+        return;
+      }
+      if (res.ok) {
+        message.success(!ad.isActive ? "Banner activated live" : "Banner paused live");
+        void fetchCommerceData();
+      }
+    } catch {
+      message.error("Error updating banner");
+    }
+  };
+
+  const handleDeleteAd = async (adId: string) => {
+    try {
+      const res = await authFetch(`/api/v1/commerce/ads/${encodeURIComponent(adId)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 202 || data?.requiresApproval) {
+        window.dispatchEvent(new CustomEvent(AD_APPROVALS_UPDATED_EVENT));
+        message.info(data?.message || "Banner deletion submitted for Administrator approval.");
+        return;
+      }
+      if (res.ok) {
+        message.success("Banner removed live");
+        void fetchCommerceData();
+      }
+    } catch {
+      message.error("Error removing banner");
+    }
+  };
+
+  const openPopupModal = (popup?: PopupRecord) => {
+    if (popup) {
+      setEditingPopup(popup);
+      setPopupTitle(popup.title);
+      setPopupHeadline(popup.headline);
+      setPopupBody(popup.bodyText);
+      setPopupLocation(popup.displayLocation);
+      setPopupTiming(popup.triggerTiming);
+      setPopupPromoCode(popup.promotionCode || "");
+      setPopupActionText(popup.actionButtonText);
+      setPopupActionUrl(popup.actionUrl || "/shop");
+      setPopupIsActive(popup.isActive);
+    } else {
+      setEditingPopup(null);
+      setPopupTitle("Promotional Popup");
+      setPopupHeadline("");
+      setPopupBody("");
+      setPopupLocation("HOMEPAGE_ONLY");
+      setPopupTiming("DELAY_10S");
+      setPopupPromoCode("");
+      setPopupActionText("Claim Offer");
+      setPopupActionUrl("/shop");
+      setPopupIsActive(true);
+    }
+    setPopupModalOpen(true);
+  };
+
+  const handleSavePopup = async () => {
+    if (!popupHeadline.trim()) {
+      message.warning("Popup headline is required");
+      return;
+    }
+    const payload = {
+      title: popupTitle.trim() || popupHeadline.trim(),
+      headline: popupHeadline.trim(),
+      bodyText: popupBody.trim() || popupHeadline.trim(),
+      displayLocation: popupLocation,
+      triggerTiming: popupTiming,
+      customerSegment: editingPopup?.customerSegment || ("ALL" as const),
+      frequency: editingPopup?.frequency || ("ONCE_PER_SESSION" as const),
+      dismissalBehavior: editingPopup?.dismissalBehavior || ("DISMISS_7D" as const),
+      promotionCode: popupPromoCode.trim().toUpperCase() || undefined,
+      actionButtonText: popupActionText.trim() || "Claim Offer",
+      actionUrl: popupActionUrl.trim() || "/shop",
+      expiresAt: editingPopup?.expiresAt || new Date(Date.now() + 90 * 24 * 3600_000).toISOString(),
+      isActive: popupIsActive,
+    };
+    try {
+      const endpoint = editingPopup
+        ? `/api/v1/commerce/popups/${encodeURIComponent(editingPopup.id)}`
+        : "/api/v1/commerce/popups";
+      const res = await authFetch(endpoint, {
+        method: editingPopup ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 202 || data?.requiresApproval) {
+        window.dispatchEvent(new CustomEvent(AD_APPROVALS_UPDATED_EVENT));
+        message.info(data?.message || "Interactive popup submitted for Administrator approval.");
+        setPopupModalOpen(false);
+        return;
+      }
+      if (res.ok) {
+        message.success(data?.message || (editingPopup ? "Popup updated live" : "Popup published live"));
+        setPopupModalOpen(false);
+        void fetchCommerceData();
+      } else {
+        message.error(data?.message || "Failed to save popup");
+      }
+    } catch {
+      message.error("Error saving interactive popup");
+    }
+  };
+
+  const handleTogglePopup = async (popup: PopupRecord) => {
+    try {
+      const res = await authFetch(`/api/v1/commerce/popups/${encodeURIComponent(popup.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isActive: !popup.isActive }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 202 || data?.requiresApproval) {
+        window.dispatchEvent(new CustomEvent(AD_APPROVALS_UPDATED_EVENT));
+        message.info(data?.message || "Popup status update submitted for Administrator approval.");
+        return;
+      }
+      if (res.ok) {
+        message.success(!popup.isActive ? "Popup activated live" : "Popup paused live");
+        void fetchCommerceData();
+      }
+    } catch {
+      message.error("Error updating popup");
+    }
+  };
+
+  const handleDeletePopup = async (popupId: string) => {
+    try {
+      const res = await authFetch(`/api/v1/commerce/popups/${encodeURIComponent(popupId)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 202 || data?.requiresApproval) {
+        window.dispatchEvent(new CustomEvent(AD_APPROVALS_UPDATED_EVENT));
+        message.info(data?.message || "Popup deletion submitted for Administrator approval.");
+        return;
+      }
+      if (res.ok) {
+        message.success("Popup removed live");
+        void fetchCommerceData();
+      }
+    } catch {
+      message.error("Error removing popup");
     }
   };
 
@@ -249,6 +572,14 @@ export default function AdminCommerce() {
           })}
         </div>
 
+        {/* Approval Queue Banner on Marketing & Ads Tabs */}
+        {(activeTab === "promotions" ||
+          activeTab === "ads" ||
+          activeTab === "popups" ||
+          activeTab === "campaigns") && (
+          <AdApprovalQueuePanel compact onApproved={() => void fetchCommerceData()} />
+        )}
+
         {/* TAB 1: PROMOTIONS */}
         {activeTab === "promotions" && (
           <Card
@@ -256,7 +587,8 @@ export default function AdminCommerce() {
             subtitle="Percentage, fixed, volume bulk discounts, room bundle discounts, and clearance offers"
             action={
               <Button size="sm" variant="primary" onClick={() => setNewPromoModal(true)}>
-                <FiPlus className="w-3.5 h-3.5 mr-1" /> New Promotion
+                <FiPlus className="w-3.5 h-3.5 mr-1" />{" "}
+                {isAdmin ? "New Promotion" : "Submit Promotion"}
               </Button>
             }
           >
@@ -307,6 +639,31 @@ export default function AdminCommerce() {
                   key: "status",
                   header: "Status",
                   render: (p) => <Badge tone={p.isActive ? "success" : "neutral"} dot>{p.isActive ? "Active" : "Paused"}</Badge>,
+                },
+                {
+                  key: "actions",
+                  header: "Actions",
+                  align: "right",
+                  render: (p) => (
+                    <div className="flex items-center justify-end gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void handleTogglePromo(p)}
+                        title={p.isActive ? "Pause promotion" : "Activate promotion"}
+                      >
+                        {p.isActive ? <FiPauseCircle className="w-3.5 h-3.5" /> : <FiPlayCircle className="w-3.5 h-3.5" />}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        onClick={() => void handleDeletePromo(p.id)}
+                        title="Delete promotion"
+                      >
+                        <FiTrash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  ),
                 },
               ]}
             />
@@ -509,6 +866,12 @@ export default function AdminCommerce() {
             <Card
               title="Advertisement Management & Placement Engine (Phase 047)"
               subtitle="Homepage banners, category ribbons, announcement bars, promotional sliders, and CTR telemetry"
+              action={
+                <Button size="sm" variant="primary" onClick={() => openAdModal()}>
+                  <FiPlus className="w-3.5 h-3.5 mr-1" />{" "}
+                  {isAdmin ? "Publish Banner Ad" : "Submit Banner Ad"}
+                </Button>
+              }
             >
             <DataTable<AdRecord>
               data={ads}
@@ -548,6 +911,29 @@ export default function AdminCommerce() {
                   header: "Status",
                   render: (ad) => <Badge tone={ad.isActive ? "success" : "neutral"} dot>{ad.isActive ? "Active" : "Draft"}</Badge>,
                 },
+                {
+                  key: "actions",
+                  header: "Actions",
+                  align: "right",
+                  render: (ad) => (
+                    <div className="flex items-center justify-end gap-1.5">
+                      <Button size="sm" variant="outline" onClick={() => openAdModal(ad)} title="Edit banner">
+                        <FiEdit2 className="w-3.5 h-3.5" />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void handleToggleAd(ad)}
+                        title={ad.isActive ? "Pause banner" : "Activate banner"}
+                      >
+                        {ad.isActive ? <FiPauseCircle className="w-3.5 h-3.5" /> : <FiPlayCircle className="w-3.5 h-3.5" />}
+                      </Button>
+                      <Button size="sm" variant="danger" onClick={() => void handleDeleteAd(ad.id)} title="Remove banner">
+                        <FiTrash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  ),
+                },
               ]}
             />
             </Card>
@@ -559,6 +945,12 @@ export default function AdminCommerce() {
           <Card
             title="Interactive Popup Manager with Non-Obstruction Rule (Phase 048)"
             subtitle="Strict architectural rule: Popups are hard-coded to never obstruct cart, checkout, or payment gateways"
+            action={
+              <Button size="sm" variant="primary" onClick={() => openPopupModal()}>
+                <FiPlus className="w-3.5 h-3.5 mr-1" />{" "}
+                {isAdmin ? "Publish Popup" : "Submit Popup"}
+              </Button>
+            }
           >
             <DataTable<PopupRecord>
               data={popups}
@@ -599,6 +991,29 @@ export default function AdminCommerce() {
                   key: "status",
                   header: "Status",
                   render: (p) => <Badge tone={p.isActive ? "success" : "neutral"} dot>{p.isActive ? "Live" : "Paused"}</Badge>,
+                },
+                {
+                  key: "actions",
+                  header: "Actions",
+                  align: "right",
+                  render: (p) => (
+                    <div className="flex items-center justify-end gap-1.5">
+                      <Button size="sm" variant="outline" onClick={() => openPopupModal(p)} title="Edit popup">
+                        <FiEdit2 className="w-3.5 h-3.5" />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void handleTogglePopup(p)}
+                        title={p.isActive ? "Pause popup" : "Activate popup"}
+                      >
+                        {p.isActive ? <FiPauseCircle className="w-3.5 h-3.5" /> : <FiPlayCircle className="w-3.5 h-3.5" />}
+                      </Button>
+                      <Button size="sm" variant="danger" onClick={() => void handleDeletePopup(p.id)} title="Remove popup">
+                        <FiTrash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  ),
                 },
               ]}
             />
@@ -797,12 +1212,18 @@ export default function AdminCommerce() {
       <Modal
         open={newPromoModal}
         onClose={() => setNewPromoModal(false)}
-        title="Create New Promotional Rule"
-        subtitle="Configure discount rates, quantity rules, and eligibility priority"
+        title={isAdmin ? "Publish Promotional Rule" : "Submit Promotional Rule for Approval"}
+        subtitle={
+          isAdmin
+            ? "Publishes immediately to storefront checkout and cart rules"
+            : "Queued for Administrator approval before becoming active on storefront"
+        }
         footer={
           <div className="flex items-center justify-end gap-2 w-full">
             <Button variant="outline" onClick={() => setNewPromoModal(false)}>Cancel</Button>
-            <Button variant="primary" onClick={handleCreatePromo}>Launch Promotion</Button>
+            <Button variant="primary" onClick={handleCreatePromo}>
+              {isAdmin ? "Publish Promotion Live" : "Submit for Admin Approval"}
+            </Button>
           </div>
         }
       >
@@ -843,6 +1264,244 @@ export default function AdminCommerce() {
               className="w-full p-2.5 rounded-xl border border-slate-200 bg-white"
             />
           </div>
+        </div>
+      </Modal>
+
+      {/* Storefront Banner Ad Modal */}
+      <Modal
+        open={adModalOpen}
+        onClose={() => setAdModalOpen(false)}
+        title={
+          editingAd
+            ? isAdmin
+              ? "Edit & Publish Banner Live"
+              : "Submit Banner Update for Approval"
+            : isAdmin
+            ? "Publish New Storefront Banner"
+            : "Submit New Banner for Approval"
+        }
+        subtitle={
+          isAdmin
+            ? "Changes go live immediately on the storefront."
+            : "Administrator approval is required before this banner displays live."
+        }
+        footer={
+          <div className="flex items-center justify-end gap-2 w-full">
+            <Button variant="outline" onClick={() => setAdModalOpen(false)}>Cancel</Button>
+            <Button variant="primary" onClick={() => void handleSaveAd()}>
+              {isAdmin ? "Publish Banner Live" : "Submit for Admin Approval"}
+            </Button>
+          </div>
+        }
+      >
+        <div className="flex flex-col gap-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Internal Title</label>
+              <input
+                type="text"
+                value={adTitle}
+                onChange={(e) => setAdTitle(e.target.value)}
+                className="w-full p-2 rounded-xl border border-slate-200 bg-white"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Placement</label>
+              <select
+                value={adPlacement}
+                onChange={(e) => setAdPlacement(e.target.value as AdPlacement)}
+                className="w-full p-2 rounded-xl border border-slate-200 bg-white"
+              >
+                <option value="HOMEPAGE_BANNER">Homepage Banner</option>
+                <option value="CATEGORY_BANNER">Category Banner</option>
+                <option value="PROMOTIONAL_SLIDER">Promotional Slider</option>
+                <option value="ANNOUNCEMENT_BAR">Announcement Bar</option>
+                <option value="FLOATING_AD">Floating Ad</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Banner Headline</label>
+            <input
+              type="text"
+              value={adHeadline}
+              onChange={(e) => setAdHeadline(e.target.value)}
+              placeholder="e.g., 25% Off Architectural Door & Window Systems"
+              className="w-full p-2 rounded-xl border border-slate-200 bg-white"
+            />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Subheadline</label>
+            <input
+              type="text"
+              value={adSubheadline}
+              onChange={(e) => setAdSubheadline(e.target.value)}
+              placeholder="Complimentary on-site measurement included"
+              className="w-full p-2 rounded-xl border border-slate-200 bg-white"
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">CTA Label</label>
+              <input
+                type="text"
+                value={adCtaText}
+                onChange={(e) => setAdCtaText(e.target.value)}
+                className="w-full p-2 rounded-xl border border-slate-200 bg-white"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">CTA Destination URL</label>
+              <input
+                type="text"
+                value={adCtaUrl}
+                onChange={(e) => setAdCtaUrl(e.target.value)}
+                className="w-full p-2 rounded-xl border border-slate-200 bg-white"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Banner Image URL</label>
+            <input
+              type="text"
+              value={adMediaUrl}
+              onChange={(e) => setAdMediaUrl(e.target.value)}
+              className="w-full p-2 rounded-xl border border-slate-200 bg-white"
+            />
+          </div>
+          <label className="inline-flex items-center gap-2 font-semibold text-slate-700 pt-1 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={adIsActive}
+              onChange={(e) => setAdIsActive(e.target.checked)}
+            />
+            <span>Active on storefront once approved/published</span>
+          </label>
+        </div>
+      </Modal>
+
+      {/* Interactive Popup Modal */}
+      <Modal
+        open={popupModalOpen}
+        onClose={() => setPopupModalOpen(false)}
+        title={
+          editingPopup
+            ? isAdmin
+              ? "Edit & Publish Popup Live"
+              : "Submit Popup Update for Approval"
+            : isAdmin
+            ? "Publish New Interactive Popup"
+            : "Submit New Popup for Approval"
+        }
+        subtitle={
+          isAdmin
+            ? "Publishes immediately (suppressed on cart & checkout pages)."
+            : "Queued for Administrator approval before displaying to visitors."
+        }
+        footer={
+          <div className="flex items-center justify-end gap-2 w-full">
+            <Button variant="outline" onClick={() => setPopupModalOpen(false)}>Cancel</Button>
+            <Button variant="primary" onClick={() => void handleSavePopup()}>
+              {isAdmin ? "Publish Popup Live" : "Submit for Admin Approval"}
+            </Button>
+          </div>
+        }
+      >
+        <div className="flex flex-col gap-3 text-xs">
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Popup Internal Title</label>
+            <input
+              type="text"
+              value={popupTitle}
+              onChange={(e) => setPopupTitle(e.target.value)}
+              className="w-full p-2 rounded-xl border border-slate-200 bg-white"
+            />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Headline</label>
+            <input
+              type="text"
+              value={popupHeadline}
+              onChange={(e) => setPopupHeadline(e.target.value)}
+              placeholder="e.g., Unlock 15% Off Your First Bespoke Sofa"
+              className="w-full p-2 rounded-xl border border-slate-200 bg-white"
+            />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Body Copy</label>
+            <textarea
+              rows={2}
+              value={popupBody}
+              onChange={(e) => setPopupBody(e.target.value)}
+              className="w-full p-2 rounded-xl border border-slate-200 bg-white"
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Display Location</label>
+              <select
+                value={popupLocation}
+                onChange={(e) => setPopupLocation(e.target.value as PopupRecord["displayLocation"])}
+                className="w-full p-2 rounded-xl border border-slate-200 bg-white"
+              >
+                <option value="HOMEPAGE_ONLY">Homepage Only</option>
+                <option value="ALL_PAGES">All Non-Checkout Pages</option>
+                <option value="CATALOG_ONLY">Catalog Pages Only</option>
+                <option value="INTERIOR_SHOWROOM">Interior Showroom</option>
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Trigger Timing</label>
+              <select
+                value={popupTiming}
+                onChange={(e) => setPopupTiming(e.target.value as PopupRecord["triggerTiming"])}
+                className="w-full p-2 rounded-xl border border-slate-200 bg-white"
+              >
+                <option value="DELAY_10S">After 10 Seconds</option>
+                <option value="ON_LOAD_3S">After 3 Seconds</option>
+                <option value="SCROLL_50">50% Page Scroll</option>
+                <option value="EXIT_INTENT">Exit Intent</option>
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Promo Code</label>
+              <input
+                type="text"
+                value={popupPromoCode}
+                onChange={(e) => setPopupPromoCode(e.target.value.toUpperCase())}
+                placeholder="WELCOME15"
+                className="w-full p-2 rounded-xl border border-slate-200 bg-white"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Button Text</label>
+              <input
+                type="text"
+                value={popupActionText}
+                onChange={(e) => setPopupActionText(e.target.value)}
+                className="w-full p-2 rounded-xl border border-slate-200 bg-white"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Destination URL</label>
+              <input
+                type="text"
+                value={popupActionUrl}
+                onChange={(e) => setPopupActionUrl(e.target.value)}
+                className="w-full p-2 rounded-xl border border-slate-200 bg-white"
+              />
+            </div>
+          </div>
+          <label className="inline-flex items-center gap-2 font-semibold text-slate-700 pt-1 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={popupIsActive}
+              onChange={(e) => setPopupIsActive(e.target.checked)}
+            />
+            <span>Active on storefront once approved/published</span>
+          </label>
         </div>
       </Modal>
     </AdminPortalShell>
