@@ -1,5 +1,4 @@
 import { getMemoryStore } from "./memoryStore.ts";
-import { isMemoryFallbackActive } from "./index.ts";
 import {
   type BusinessModel,
   type ApprovalRule,

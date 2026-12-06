@@ -1,17 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { App as AntdApp } from "antd";
-import {
-  FiCheckCircle,
-  FiAlertTriangle,
-  FiLayers,
-  FiCpu,
-  FiDatabase,
-  FiGitCommit,
-  FiRefreshCw,
-  FiTerminal,
-} from "react-icons/fi";
+import { FiRefreshCw } from "react-icons/fi";
 import AdminPortalShell from "../../components/AdminPortalShell";
-import { Badge, Button, Card, DataTable } from "../../components/designSystem";
+import { Badge, Card, DataTable } from "../../components/designSystem";
 import type { SystemInspectionReport } from "../../../../shared/enterpriseFoundationHelpers";
 
 export default function AdminInspection() {
@@ -20,7 +11,7 @@ export default function AdminInspection() {
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<"features" | "missing" | "architecture" | "risks" | "sequence">("features");
 
-  const fetchInspection = async () => {
+  const fetchInspection = useCallback(async () => {
     try {
       setLoading(true);
       const res = await fetch("/api/v1/system/inspection");
@@ -33,11 +24,11 @@ export default function AdminInspection() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [message]);
 
   useEffect(() => {
-    fetchInspection();
-  }, []);
+    void fetchInspection();
+  }, [fetchInspection]);
 
   return (
     <AdminPortalShell

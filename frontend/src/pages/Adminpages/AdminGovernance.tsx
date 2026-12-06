@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { App as AntdApp } from "antd";
 import {
   FiToggleLeft,
@@ -29,7 +29,7 @@ export default function AdminGovernance() {
   const [changeSummary, setChangeSummary] = useState("");
   const [savingSnapshot, setSavingSnapshot] = useState(false);
 
-  const fetchGovernanceData = async () => {
+  const fetchGovernanceData = useCallback(async () => {
     try {
       setLoading(true);
       const [modelsRes, flagsRes, rolesRes, versionsRes] = await Promise.all([
@@ -48,11 +48,11 @@ export default function AdminGovernance() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [message]);
 
   useEffect(() => {
-    fetchGovernanceData();
-  }, []);
+    void fetchGovernanceData();
+  }, [fetchGovernanceData]);
 
   const toggleBusinessModel = async (model: BusinessModel) => {
     try {

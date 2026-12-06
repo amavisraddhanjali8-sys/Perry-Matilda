@@ -767,3 +767,1521 @@ export function formatCurrencyUsd(amount: number | string | undefined): string {
     maximumFractionDigits: 2,
   }).format(num);
 }
+
+// ============================================================================
+// PHASE 041: ADVANCED SHOPPING CART & SAVED CARTS
+// ============================================================================
+export type CartItemType =
+  | "REGULAR"
+  | "CUSTOMIZED"
+  | "ROOM_PACKAGE"
+  | "SERVICE"
+  | "PREORDER";
+
+export interface CartItem {
+  id: string;
+  productId: string;
+  productName: string;
+  productImage?: string;
+  itemType: CartItemType;
+  quantity: number;
+  unitPrice: number;
+  originalPrice?: number;
+  selectedColor?: string;
+  customization?: SelectedCustomization;
+  roomPackageSlug?: string;
+  serviceDetails?: {
+    serviceName: string;
+    siteRequired?: boolean;
+    scheduledDate?: string;
+  };
+  preorderDetails?: {
+    expectedAvailabilityDate: string;
+    requiredDepositPercent: number;
+  };
+  isPreorder?: boolean;
+  substitutionSuggested?: {
+    productId: string;
+    productName: string;
+    price: number;
+    reason: string;
+  };
+  availableStock?: number;
+  category?: string;
+  addedAt: string;
+}
+
+export interface SavedCartRecord {
+  id: string;
+  userId?: number | null;
+  sessionId?: string;
+  title: string;
+  items: CartItem[];
+  subtotal: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function mergeGuestCartIntoUserCart(guestItems: CartItem[], userItems: CartItem[]): CartItem[] {
+  const merged: CartItem[] = [...userItems];
+  for (const guestItem of guestItems) {
+    const existingIndex = merged.findIndex(
+      (m) =>
+        m.productId === guestItem.productId &&
+        m.itemType === guestItem.itemType &&
+        JSON.stringify(m.customization || {}) === JSON.stringify(guestItem.customization || {})
+    );
+    if (existingIndex >= 0) {
+      merged[existingIndex].quantity += guestItem.quantity;
+    } else {
+      merged.push({ ...guestItem });
+    }
+  }
+  return merged;
+}
+
+// ============================================================================
+// PHASE 043: PROMOTIONS ENGINE
+// ============================================================================
+export type PromotionType =
+  | "PERCENTAGE_DISCOUNT"
+  | "FIXED_DISCOUNT"
+  | "FREE_DELIVERY"
+  | "QUANTITY_DISCOUNT"
+  | "BUNDLE_DISCOUNT"
+  | "CLEARANCE_DISCOUNT"
+  | "FIRST_ORDER"
+  | "SEASONAL"
+  | "CUSTOMER_SPECIFIC"
+  | "CATEGORY_DISCOUNT";
+
+export interface PromotionRecord {
+  id: string;
+  title: string;
+  code?: string;
+  description: string;
+  promoType: PromotionType;
+  discountValue: number; // percentage or fixed USD
+  minPurchaseAmount?: number;
+  minQuantity?: number;
+  eligibleCategoryIds?: string[];
+  eligibleProductIds?: string[];
+  eligibleBusinessTiers?: BusinessTier[];
+  targetUserIds?: number[];
+  bundleProductIds?: string[];
+  priority: number; // Higher numbers apply first
+  allowStacking: boolean;
+  isExclusive: boolean;
+  startDate: string;
+  endDate: string;
+  isActive: boolean;
+}
+
+export const DEFAULT_PROMOTIONS: PromotionRecord[] = [
+  {
+    id: "PROMO-FIRST-10",
+    title: "New Client Welcome Offer",
+    code: "WELCOME10",
+    description: "10% off your initial architectural furniture order.",
+    promoType: "FIRST_ORDER",
+    discountValue: 10,
+    minPurchaseAmount: 100,
+    priority: 10,
+    allowStacking: false,
+    isExclusive: false,
+    startDate: "2026-01-01T00:00:00.000Z",
+    endDate: "2027-12-31T23:59:59.000Z",
+    isActive: true,
+  },
+  {
+    id: "PROMO-BULK-15",
+    title: "Commercial Volume Discount",
+    description: "15% off orders of 5 or more units of dining or lounge seating.",
+    promoType: "QUANTITY_DISCOUNT",
+    discountValue: 15,
+    minQuantity: 5,
+    eligibleCategoryIds: ["chair", "table", "sofa"],
+    priority: 8,
+    allowStacking: true,
+    isExclusive: false,
+    startDate: "2026-01-01T00:00:00.000Z",
+    endDate: "2027-12-31T23:59:59.000Z",
+    isActive: true,
+  },
+  {
+    id: "PROMO-FREESHIP-500",
+    title: "Free Islandwide Freight Over $500",
+    description: "Complimentary regional logistics and delivery on orders exceeding $500.",
+    promoType: "FREE_DELIVERY",
+    discountValue: 85,
+    minPurchaseAmount: 500,
+    priority: 5,
+    allowStacking: true,
+    isExclusive: false,
+    startDate: "2026-01-01T00:00:00.000Z",
+    endDate: "2027-12-31T23:59:59.000Z",
+    isActive: true,
+  },
+  {
+    id: "PROMO-SUITE-BUNDLE",
+    title: "Signature Suite Bundle Privilege",
+    description: "$120 off when purchasing any dining table along with 2 or more chairs.",
+    promoType: "BUNDLE_DISCOUNT",
+    discountValue: 120,
+    bundleProductIds: ["luna-dining-table", "malik-chair"],
+    priority: 7,
+    allowStacking: false,
+    isExclusive: false,
+    startDate: "2026-01-01T00:00:00.000Z",
+    endDate: "2027-12-31T23:59:59.000Z",
+    isActive: true,
+  },
+];
+
+// ============================================================================
+// PHASE 044: COUPON MANAGEMENT
+// ============================================================================
+export interface CouponUsageRecord {
+  userId: number | null;
+  orderNumber: string;
+  discountAmount: number;
+  usedAt: string;
+}
+
+export interface CouponRecord {
+  id: string;
+  code: string;
+  description: string;
+  discountType: "PERCENTAGE" | "FIXED";
+  discountValue: number;
+  validFrom: string;
+  validUntil: string;
+  maxRedemptions: number;
+  currentRedemptions: number;
+  perUserLimit: number;
+  minPurchaseAmount: number;
+  eligibleCustomerTiers?: BusinessTier[];
+  restrictedProductIds?: string[];
+  isActive: boolean;
+  usageHistory: CouponUsageRecord[];
+}
+
+export const DEFAULT_COUPONS: CouponRecord[] = [
+  {
+    id: "COUPON-INNO20",
+    code: "INNO20",
+    description: "Special 20% privilege code for registered architects and trade studios.",
+    discountType: "PERCENTAGE",
+    discountValue: 20,
+    validFrom: "2026-01-01T00:00:00.000Z",
+    validUntil: "2027-12-31T23:59:59.000Z",
+    maxRedemptions: 100,
+    currentRedemptions: 14,
+    perUserLimit: 2,
+    minPurchaseAmount: 250,
+    eligibleCustomerTiers: ["ARCHITECT", "DESIGNER", "CONTRACTOR", "CORPORATE"],
+    isActive: true,
+    usageHistory: [
+      {
+        userId: 1,
+        orderNumber: "ORD-2026-8801",
+        discountAmount: 78.5,
+        usedAt: "2026-11-20T10:15:00.000Z",
+      },
+    ],
+  },
+  {
+    id: "COUPON-FABRIC50",
+    code: "FABRIC50",
+    description: "$50 flat discount on customized upholstery orders.",
+    discountType: "FIXED",
+    discountValue: 50,
+    validFrom: "2026-01-01T00:00:00.000Z",
+    validUntil: "2027-12-31T23:59:59.000Z",
+    maxRedemptions: 250,
+    currentRedemptions: 32,
+    perUserLimit: 1,
+    minPurchaseAmount: 300,
+    isActive: true,
+    usageHistory: [],
+  },
+];
+
+export function validateAndApplyCoupon(
+  coupon: CouponRecord,
+  cartSubtotal: number,
+  userId: number | null,
+  userTier: BusinessTier = "REGULAR"
+): { valid: boolean; error?: string; discountAmount: number } {
+  if (!coupon.isActive) {
+    return { valid: false, error: "This coupon is currently inactive.", discountAmount: 0 };
+  }
+  const now = new Date();
+  if (now < new Date(coupon.validFrom) || now > new Date(coupon.validUntil)) {
+    return { valid: false, error: "This coupon code has expired or is not yet valid.", discountAmount: 0 };
+  }
+  if (coupon.currentRedemptions >= coupon.maxRedemptions) {
+    return { valid: false, error: "This coupon code has reached its maximum global redemptions.", discountAmount: 0 };
+  }
+  if (cartSubtotal < coupon.minPurchaseAmount) {
+    return {
+      valid: false,
+      error: `Minimum order amount of ${formatCurrencyUsd(coupon.minPurchaseAmount)} required to apply this coupon.`,
+      discountAmount: 0,
+    };
+  }
+  if (coupon.eligibleCustomerTiers && coupon.eligibleCustomerTiers.length > 0) {
+    if (!coupon.eligibleCustomerTiers.includes(userTier)) {
+      return {
+        valid: false,
+        error: `This coupon is exclusively reserved for ${coupon.eligibleCustomerTiers.join(", ")} client accounts.`,
+        discountAmount: 0,
+      };
+    }
+  }
+  if (userId) {
+    const userUses = coupon.usageHistory.filter((u) => u.userId === userId).length;
+    if (userUses >= coupon.perUserLimit) {
+      return { valid: false, error: `You have reached the redemption limit (${coupon.perUserLimit}) for this coupon.`, discountAmount: 0 };
+    }
+  }
+
+  let discount = 0;
+  if (coupon.discountType === "PERCENTAGE") {
+    discount = Math.round(((cartSubtotal * coupon.discountValue) / 100) * 100) / 100;
+  } else {
+    discount = Math.min(cartSubtotal, coupon.discountValue);
+  }
+
+  return { valid: true, discountAmount: discount };
+}
+
+// ============================================================================
+// PHASE 042: CHECKOUT ENGINE & COMPREHENSIVE VALIDATION
+// ============================================================================
+export interface DeliveryAddressInput {
+  street: string;
+  city: string;
+  stateOrProvince: string;
+  postalCode: string;
+  country: string;
+  deliveryZone: "COLOMBO_METRO" | "GREATER_WESTERN" | "ISLANDWIDE" | "INTERNATIONAL";
+  specialAccessInstructions?: string;
+}
+
+export interface CheckoutCustomerInput {
+  name: string;
+  email: string;
+  phone: string;
+  businessTier?: BusinessTier;
+  companyName?: string;
+  taxRegistrationNumber?: string;
+}
+
+export interface CheckoutValidationInput {
+  items: CartItem[];
+  shippingAddress: DeliveryAddressInput;
+  customer: CheckoutCustomerInput;
+  acceptedTerms: boolean;
+  termsVersion: string;
+  promotionsApplied?: string[];
+  couponCode?: string;
+  paymentPlan: "FULL" | "ADVANCE_30" | "ADVANCE_50" | "TRADE_NET30";
+  paymentMethod: "CARD_ONLINE" | "BANK_TRANSFER" | "INSTALLMENTS" | "TRADE_CREDIT";
+  whiteGloveInstallation?: boolean;
+}
+
+export interface CheckoutValidationResult {
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+  pricing: CheckoutCalculationResult;
+  freeDeliveryApplied: boolean;
+  couponDiscountApplied: number;
+  deliveryFee: number;
+  termsAcceptedAt?: string;
+  substitutionsRecommended: Array<{
+    originalProductId: string;
+    suggestedProductId: string;
+    suggestedName: string;
+    price: number;
+    reason: string;
+  }>;
+}
+
+export function validateCheckoutPayload(
+  input: CheckoutValidationInput,
+  activeCoupons: CouponRecord[] = DEFAULT_COUPONS,
+  activePromotions: PromotionRecord[] = DEFAULT_PROMOTIONS
+): CheckoutValidationResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const substitutionsRecommended: CheckoutValidationResult["substitutionsRecommended"] = [];
+
+  if (!input.items || input.items.length === 0) {
+    errors.push("Shopping cart is empty. Please add products or custom furniture before checkout.");
+  }
+
+  // Validate quantities and mock stock
+  for (const item of input.items) {
+    if (!item.quantity || item.quantity <= 0) {
+      errors.push(`Invalid quantity (${item.quantity}) for product "${item.productName}".`);
+    }
+    if (item.quantity > 50 && input.customer.businessTier !== "WHOLESALER") {
+      warnings.push(`Volume order of ${item.quantity} units for "${item.productName}" may require extended fabrication lead time.`);
+    }
+    // Made to order / preorders check
+    if (item.itemType === "PREORDER" && !item.preorderDetails?.expectedAvailabilityDate) {
+      errors.push(`Preorder item "${item.productName}" lacks a valid availability delivery date.`);
+    }
+  }
+
+  // Delivery location validation
+  if (!input.shippingAddress?.street?.trim()) {
+    errors.push("Delivery street address is required.");
+  }
+  if (!input.shippingAddress?.city?.trim()) {
+    errors.push("Delivery city/suburb is required.");
+  }
+  if (!input.shippingAddress?.postalCode?.trim()) {
+    errors.push("Postal / ZIP code is required.");
+  }
+
+  // Customer acceptance of terms (MANDATORY)
+  if (!input.acceptedTerms) {
+    errors.push("You must accept the Innovista Fabriconix Terms of Sale and Custom Fabrication Agreement.");
+  }
+
+  // Payment eligibility
+  if (input.paymentMethod === "TRADE_CREDIT") {
+    const eligibleTiers: BusinessTier[] = ["ARCHITECT", "DESIGNER", "CONTRACTOR", "HOTEL", "WHOLESALER"];
+    if (!input.customer.businessTier || !eligibleTiers.includes(input.customer.businessTier)) {
+      errors.push("Trade Credit (Net 30) is restricted to verified commercial trade accounts. Please select Card or Bank Transfer.");
+    }
+  }
+
+  // Coupon evaluation
+  let couponDiscount = 0;
+  if (input.couponCode?.trim()) {
+    const couponMatch = activeCoupons.find((c) => c.code.toUpperCase() === input.couponCode?.trim().toUpperCase());
+    if (!couponMatch) {
+      errors.push(`Coupon code "${input.couponCode}" is invalid.`);
+    } else {
+      const rawSubtotal = input.items.reduce((acc, it) => acc + (it.unitPrice || 0) * it.quantity, 0);
+      const res = validateAndApplyCoupon(couponMatch, rawSubtotal, null, input.customer.businessTier || "REGULAR");
+      if (!res.valid) {
+        errors.push(res.error || "Coupon could not be applied.");
+      } else {
+        couponDiscount = res.discountAmount;
+      }
+    }
+  }
+
+  // Delivery fee by zone
+  let deliveryFee = 35.0;
+  if (input.shippingAddress.deliveryZone === "COLOMBO_METRO") deliveryFee = 25.0;
+  else if (input.shippingAddress.deliveryZone === "GREATER_WESTERN") deliveryFee = 45.0;
+  else if (input.shippingAddress.deliveryZone === "ISLANDWIDE") deliveryFee = 65.0;
+  else if (input.shippingAddress.deliveryZone === "INTERNATIONAL") deliveryFee = 180.0;
+
+  // Promotions evaluation
+  let freeDeliveryApplied = false;
+  const rawSubtotal = input.items.reduce((acc, it) => acc + (it.unitPrice || 0) * it.quantity, 0);
+  const freeShipPromo = activePromotions.find((p) => p.promoType === "FREE_DELIVERY" && p.isActive);
+  if (freeShipPromo && rawSubtotal >= (freeShipPromo.minPurchaseAmount || 500)) {
+    freeDeliveryApplied = true;
+    deliveryFee = 0.0;
+  }
+
+  // Base calculation
+  const calc = calculateCheckoutOrder({
+    items: input.items.map((it) => ({
+      productId: it.productId,
+      productName: it.productName,
+      quantity: it.quantity,
+      basePrice: it.unitPrice,
+      selectedColor: it.selectedColor,
+      customization: it.customization,
+    })),
+    customerBusinessTier: input.customer.businessTier || "REGULAR",
+    paymentPlan: input.paymentPlan,
+    whiteGloveInstallation: input.whiteGloveInstallation,
+  });
+
+  // Adjust for coupon
+  const finalTotal = Math.max(0, Math.round((calc.totalOrderAmount + deliveryFee - couponDiscount) * 100) / 100);
+  const depositReq = Math.round(((finalTotal * calc.depositPercent) / 100) * 100) / 100;
+  const balanceRem = Math.max(0, Math.round((finalTotal - depositReq) * 100) / 100);
+
+  const finalCalc: CheckoutCalculationResult = {
+    ...calc,
+    totalOrderAmount: finalTotal,
+    depositRequired: depositReq,
+    balanceRemaining: balanceRem,
+  };
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    warnings,
+    pricing: finalCalc,
+    freeDeliveryApplied,
+    couponDiscountApplied: couponDiscount,
+    deliveryFee,
+    termsAcceptedAt: input.acceptedTerms ? new Date().toISOString() : undefined,
+    substitutionsRecommended,
+  };
+}
+
+// ============================================================================
+// PHASE 045: NEGOTIATED PRODUCT OFFERS
+// ============================================================================
+export interface NegotiatedOfferRecord {
+  id: string;
+  offerNumber: string;
+  productId: string;
+  productName: string;
+  catalogPrice: number;
+  customerOfferedPrice: number;
+  quantity: number;
+  customerUserId?: number | null;
+  customerName: string;
+  customerEmail: string;
+  customerPhone?: string;
+  minimumMarginFloor: number; // Lowest price acceptable
+  counterOfferedPrice?: number | null;
+  status: "PENDING_REVIEW" | "ACCEPTED" | "COUNTER_OFFERED" | "REJECTED" | "EXPIRED" | "CONVERTED_TO_ORDER";
+  adminNotes?: string;
+  requiresSeniorApproval: boolean;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function evaluateProductOffer(
+  catalogPrice: number,
+  offeredPrice: number,
+  costFloor: number
+): {
+  autoAccept: boolean;
+  counterPrice?: number;
+  autoReject: boolean;
+  requiresSeniorApproval: boolean;
+  reason: string;
+} {
+  const discountDelta = catalogPrice - offeredPrice;
+  const discountPercent = Math.round(((discountDelta) / catalogPrice) * 100);
+
+  if (offeredPrice < costFloor) {
+    return {
+      autoAccept: false,
+      autoReject: true,
+      requiresSeniorApproval: false,
+      reason: `Offered price of ${formatCurrencyUsd(offeredPrice)} is below strict production margin baseline.`,
+    };
+  }
+
+  // If discount is <= 5%, automatic acceptance
+  if (discountPercent <= 5) {
+    return {
+      autoAccept: true,
+      autoReject: false,
+      requiresSeniorApproval: false,
+      reason: "Within instant-approval margin threshold (<= 5% discount).",
+    };
+  }
+
+  // If discount is <= 15%, suggest a balanced counteroffer
+  if (discountPercent <= 18) {
+    const counter = Math.round((offeredPrice + (catalogPrice - offeredPrice) * 0.45) * 100) / 100;
+    return {
+      autoAccept: false,
+      autoReject: false,
+      counterPrice: counter,
+      requiresSeniorApproval: discountDelta > 500,
+      reason: "Proposed counter-offer within commercial negotiation limits.",
+    };
+  }
+
+  return {
+    autoAccept: false,
+    autoReject: false,
+    requiresSeniorApproval: true,
+    reason: `Deep discount request (${discountPercent}%) flagged for Senior Director review.`,
+  };
+}
+
+export const DEFAULT_OFFERS: NegotiatedOfferRecord[] = [
+  {
+    id: "OFF-2026-001",
+    offerNumber: "OFF-2026-001",
+    productId: "luna-dining-table",
+    productName: "Luna Fluted Pedestal Table",
+    catalogPrice: 245.0,
+    customerOfferedPrice: 215.0,
+    quantity: 4,
+    customerUserId: 1,
+    customerName: "Suren Abeywickrama",
+    customerEmail: "suren@apexdesign.lk",
+    customerPhone: "+94 77 123 4567",
+    minimumMarginFloor: 180.0,
+    counterOfferedPrice: 225.0,
+    status: "COUNTER_OFFERED",
+    adminNotes: "Counter-proposed $225 for batch of 4 units including free surface sealant.",
+    requiresSeniorApproval: false,
+    expiresAt: new Date(Date.now() + 36 * 3600_000).toISOString(),
+    createdAt: new Date(Date.now() - 12 * 3600_000).toISOString(),
+    updatedAt: new Date(Date.now() - 4 * 3600_000).toISOString(),
+  },
+];
+
+// ============================================================================
+// PHASE 046: CONTROLLED BIDDING & AUCTION ENGINE
+// ============================================================================
+export interface AuctionBidRecord {
+  bidId: string;
+  userId: number;
+  bidderMaskedName: string;
+  bidAmount: number;
+  bidTime: string;
+}
+
+export interface AuctionItemRecord {
+  id: string;
+  auctionCode: string;
+  productId: string;
+  productName: string;
+  productImage: string;
+  conditionDescription: string;
+  startingBid: number;
+  reservePrice: number;
+  currentLeadingBid: number;
+  minimumBidIncrement: number;
+  totalBidsCount: number;
+  leadingBidderId?: number | null;
+  leadingBidderName?: string | null;
+  openingTime: string;
+  closingTime: string;
+  status: "UPCOMING" | "LIVE" | "CLOSED" | "WINNER_APPROVED" | "UNSOLD";
+  publishedConditions: {
+    buyersPremiumPercent: number;
+    inspectionPeriodDays: number;
+    asIsClause: string;
+    depositRequiredOnWinPercent: number;
+  };
+  bidHistory: AuctionBidRecord[];
+}
+
+export const DEFAULT_AUCTIONS: AuctionItemRecord[] = [
+  {
+    id: "AUC-2026-01",
+    auctionCode: "AUC-CLEAR-01",
+    productId: "malik-chair",
+    productName: "Malik Sculptural Lounge Chair (Showroom Display Sample)",
+    productImage: "/assets/furnish/furnish_cyan_lounge_chair_1796498689396.jpg",
+    conditionDescription: "Showroom floor model in pristine Belgian linen oatmeal. Zero structural flaws.",
+    startingBid: 95.0,
+    reservePrice: 150.0,
+    currentLeadingBid: 165.0,
+    minimumBidIncrement: 10.0,
+    totalBidsCount: 6,
+    leadingBidderId: 2,
+    leadingBidderName: "K. Fernando (Arch.)",
+    openingTime: new Date(Date.now() - 48 * 3600_000).toISOString(),
+    closingTime: new Date(Date.now() + 48 * 3600_000).toISOString(),
+    status: "LIVE",
+    publishedConditions: {
+      buyersPremiumPercent: 5,
+      inspectionPeriodDays: 3,
+      asIsClause: "Sold as inspected from Colombo Design Experience Centre with full warranty intact.",
+      depositRequiredOnWinPercent: 50,
+    },
+    bidHistory: [
+      { bidId: "b-1", userId: 3, bidderMaskedName: "R*** P.", bidAmount: 110.0, bidTime: new Date(Date.now() - 36 * 3600_000).toISOString() },
+      { bidId: "b-2", userId: 4, bidderMaskedName: "D*** M.", bidAmount: 135.0, bidTime: new Date(Date.now() - 24 * 3600_000).toISOString() },
+      { bidId: "b-3", userId: 2, bidderMaskedName: "K. Fernando (Arch.)", bidAmount: 165.0, bidTime: new Date(Date.now() - 6 * 3600_000).toISOString() },
+    ],
+  },
+];
+
+export function placeAuctionBid(
+  auction: AuctionItemRecord,
+  userId: number,
+  bidderName: string,
+  bidAmount: number
+): { success: boolean; error?: string; updatedAuction?: AuctionItemRecord } {
+  const now = new Date();
+  if (now < new Date(auction.openingTime)) {
+    return { success: false, error: "This auction has not opened for bidding yet." };
+  }
+  if (now > new Date(auction.closingTime) || auction.status !== "LIVE") {
+    return { success: false, error: "This auction is closed." };
+  }
+
+  const minRequired = auction.currentLeadingBid > 0
+    ? auction.currentLeadingBid + auction.minimumBidIncrement
+    : auction.startingBid;
+
+  if (bidAmount < minRequired) {
+    return {
+      success: false,
+      error: `Bid must be at least ${formatCurrencyUsd(minRequired)} (increment of ${formatCurrencyUsd(auction.minimumBidIncrement)}).`,
+    };
+  }
+
+  const masked = bidderName.slice(0, 1) + "*** " + bidderName.split(" ").slice(1).join(" ");
+  const newBid: AuctionBidRecord = {
+    bidId: `bid-${Date.now()}`,
+    userId,
+    bidderMaskedName: masked.trim() || "Verified Bidder",
+    bidAmount,
+    bidTime: new Date().toISOString(),
+  };
+
+  const updated: AuctionItemRecord = {
+    ...auction,
+    currentLeadingBid: bidAmount,
+    leadingBidderId: userId,
+    leadingBidderName: bidderName,
+    totalBidsCount: (auction.totalBidsCount || 0) + 1,
+    bidHistory: [newBid, ...(auction.bidHistory || [])],
+  };
+
+  return { success: true, updatedAuction: updated };
+}
+
+// ============================================================================
+// PHASE 047: ADVERTISEMENT MANAGEMENT
+// ============================================================================
+export type AdPlacement =
+  | "HOMEPAGE_BANNER"
+  | "CATEGORY_BANNER"
+  | "PRODUCT_RIBBON"
+  | "ANNOUNCEMENT_BAR"
+  | "PROMOTIONAL_SLIDER"
+  | "PRODUCT_CARD"
+  | "FLOATING_AD"
+  | "SPONSORED_COLLECTION"
+  | "INTERIOR_GALLERY_AD";
+
+export interface AdRecord {
+  id: string;
+  title: string;
+  campaignId?: string;
+  placement: AdPlacement;
+  headline: string;
+  subheadline?: string;
+  ctaText: string;
+  ctaUrl: string;
+  mediaUrl: string;
+  mediaType: "IMAGE" | "VIDEO";
+  backgroundColor?: string;
+  textColor?: string;
+  isActive: boolean;
+  startAt: string;
+  endAt: string;
+  impressions: number;
+  clicks: number;
+  conversions: number;
+  priority: number;
+}
+
+export const DEFAULT_ADS: AdRecord[] = [
+  {
+    id: "AD-HERO-01",
+    title: "Signature Architectural Aluminium Pavilion",
+    placement: "HOMEPAGE_BANNER",
+    headline: "Precision Engineered Facades & Louvers",
+    subheadline: "Direct factory fabrication with Swiss anodizing standards",
+    ctaText: "Explore Architectural Collection",
+    ctaUrl: "/#/Products",
+    mediaUrl: "/assets/products/hero-showroom.jpg",
+    mediaType: "IMAGE",
+    backgroundColor: "#22577a",
+    textColor: "#ffffff",
+    isActive: true,
+    startAt: "2026-01-01T00:00:00.000Z",
+    endAt: "2027-12-31T23:59:59.000Z",
+    impressions: 4210,
+    clicks: 382,
+    conversions: 28,
+    priority: 10,
+  },
+  {
+    id: "AD-BAR-01",
+    title: "Trade Studio Welcome Privilege Bar",
+    placement: "ANNOUNCEMENT_BAR",
+    headline: "Trade Partners: Enjoy up to 22% B2B margin privilege on volume fabrication orders.",
+    ctaText: "Apply for Trade Portal",
+    ctaUrl: "/#/CustomerManager",
+    mediaUrl: "",
+    mediaType: "IMAGE",
+    backgroundColor: "#0d9488",
+    textColor: "#ffffff",
+    isActive: true,
+    startAt: "2026-01-01T00:00:00.000Z",
+    endAt: "2027-12-31T23:59:59.000Z",
+    impressions: 8940,
+    clicks: 745,
+    conversions: 64,
+    priority: 9,
+  },
+  {
+    id: "AD-RIBBON-01",
+    title: "Clearance Vignette Float",
+    placement: "PRODUCT_RIBBON",
+    headline: "Seasonal Architectural Vignette Samples on Live Auction",
+    ctaText: "Bid Now",
+    ctaUrl: "/#/Products",
+    mediaUrl: "/assets/furnish/furnish_irul_chair_1796498690100.jpg",
+    mediaType: "IMAGE",
+    backgroundColor: "#e60000",
+    textColor: "#ffffff",
+    isActive: true,
+    startAt: "2026-01-01T00:00:00.000Z",
+    endAt: "2027-12-31T23:59:59.000Z",
+    impressions: 1250,
+    clicks: 98,
+    conversions: 12,
+    priority: 8,
+  },
+];
+
+// ============================================================================
+// PHASE 048: INTERACTIVE POPUP MANAGEMENT (CHECKOUT SUPPRESSION RULE)
+// ============================================================================
+export interface PopupRecord {
+  id: string;
+  title: string;
+  headline: string;
+  bodyText: string;
+  imageUrl?: string;
+  displayLocation: "ALL_PAGES" | "HOMEPAGE_ONLY" | "CATALOG_ONLY" | "INTERIOR_SHOWROOM";
+  triggerTiming: "ON_LOAD_3S" | "SCROLL_50" | "EXIT_INTENT" | "DELAY_10S";
+  customerSegment: "ALL" | "FIRST_TIME_VISITOR" | "RETURNING_CUSTOMER" | "TRADE_PRO";
+  frequency: "ONCE_PER_SESSION" | "ONCE_PER_DAY" | "EVERY_PAGE";
+  dismissalBehavior: "DISMISS_7D" | "SNOOZE_24H" | "ALWAYS_ALLOW";
+  promotionCode?: string;
+  actionUrl?: string;
+  actionButtonText: string;
+  expiresAt: string;
+  isActive: boolean;
+  // CRITICAL RULE: Popups must NEVER obstruct checkout, payment, or order carts
+  isCheckoutSuppressed: true;
+  impressionsCount: number;
+  dismissalsCount: number;
+  clicksCount: number;
+}
+
+export const DEFAULT_POPUPS: PopupRecord[] = [
+  {
+    id: "POPUP-WELCOME-01",
+    title: "Architectural Consultation Privilege",
+    headline: "Book a Complimentary 3D Facade & Glazing Consultation",
+    bodyText: "Connect with our Senior Structural Architects for a bespoke BIM walkthrough and material schedule review.",
+    imageUrl: "/assets/products/hero-showroom.jpg",
+    displayLocation: "HOMEPAGE_ONLY",
+    triggerTiming: "DELAY_10S",
+    customerSegment: "FIRST_TIME_VISITOR",
+    frequency: "ONCE_PER_SESSION",
+    dismissalBehavior: "DISMISS_7D",
+    promotionCode: "CONSULT2026",
+    actionUrl: "/#/Contact",
+    actionButtonText: "Schedule Consultation",
+    expiresAt: "2027-12-31T23:59:59.000Z",
+    isActive: true,
+    isCheckoutSuppressed: true,
+    impressionsCount: 2340,
+    dismissalsCount: 1890,
+    clicksCount: 310,
+  },
+];
+
+// ============================================================================
+// PHASE 049: CAMPAIGN MANAGEMENT
+// ============================================================================
+export interface MarketingCampaignRecord {
+  id: string;
+  slug: string;
+  name: string;
+  tagline: string;
+  heroBannerUrl: string;
+  description: string;
+  targetSegment: string;
+  promotionalProductIds: string[];
+  discountBadgeText?: string;
+  trackingParameters: {
+    utmSource: string;
+    utmMedium: string;
+    utmCampaign: string;
+  };
+  inquiriesCount: number;
+  ordersCount: number;
+  totalRevenue: number;
+  budget: number;
+  startDate: string;
+  endDate: string;
+  status: "DRAFT" | "ACTIVE" | "PAUSED" | "COMPLETED";
+}
+
+export const DEFAULT_CAMPAIGNS: MarketingCampaignRecord[] = [
+  {
+    id: "CAMP-SUMMER-2026",
+    slug: "biophilic-outdoor-glazing",
+    name: "Biophilic Glazing & Terrace Collection 2026",
+    tagline: "Unify Interior Comfort with Panoramic Natural Horizons",
+    heroBannerUrl: "/assets/products/hero-showroom.jpg",
+    description: "Architectural thermally-broken sliding suites, motorized pivot louvers, and bespoke weatherproof outdoor seating.",
+    targetSegment: "Luxury Residential & Boutique Resort Developers",
+    promotionalProductIds: ["luna-dining-table", "malik-chair", "white-fabric-sofa"],
+    discountBadgeText: "Up to 20% Project Package Advantage",
+    trackingParameters: {
+      utmSource: "archdaily",
+      utmMedium: "cpc",
+      utmCampaign: "biophilic2026",
+    },
+    inquiriesCount: 84,
+    ordersCount: 19,
+    totalRevenue: 34500.0,
+    budget: 4500.0,
+    startDate: "2026-05-01T00:00:00.000Z",
+    endDate: "2026-10-31T23:59:59.000Z",
+    status: "ACTIVE",
+  },
+];
+
+// ============================================================================
+// PHASE 050: SEO & CONTENT GUIDES (STYLE, MATERIAL, MAINTENANCE)
+// ============================================================================
+export interface ContentGuideItem {
+  id: string;
+  slug: string;
+  guideType: "STYLE_GUIDE" | "MATERIAL_GUIDE" | "BUYING_GUIDE" | "MAINTENANCE_ARTICLE";
+  title: string;
+  subtitle: string;
+  heroImage: string;
+  author: string;
+  readTimeMinutes: number;
+  tags: string[];
+  canonicalUrl: string;
+  metaDescription: string;
+  sections: Array<{
+    heading: string;
+    content: string;
+    keyPoints?: string[];
+    imageUrl?: string;
+  }>;
+  linkedProductIds?: string[];
+  updatedAt: string;
+}
+
+export const DEFAULT_CONTENT_GUIDES: ContentGuideItem[] = [
+  {
+    id: "GUIDE-MAT-01",
+    slug: "thermally-broken-aluminium-glazing-guide",
+    guideType: "MATERIAL_GUIDE",
+    title: "Architectural Guide: Thermally-Broken Aluminium Systems",
+    subtitle: "Eliminating condensation, optimizing acoustic isolation, and maximizing thermal U-values.",
+    heroImage: "/assets/products/window.jpg",
+    author: "Eng. R. Wickramasinghe (Structural Glazing Lead)",
+    readTimeMinutes: 6,
+    tags: ["Glazing", "Aluminium", "Acoustics", "Sustainability"],
+    canonicalUrl: "https://www.innovistafabriconix.lk/guides/thermally-broken-aluminium-glazing-guide",
+    metaDescription: "Comprehensive architectural guide to specifying thermally broken aluminium window and door systems in tropical and coastal climates.",
+    sections: [
+      {
+        heading: "1. The Physics of Thermal Bridging",
+        content: "Aluminium is renowned for exceptional structural strength and tensile rigidity, yet possesses high thermal conductivity. A thermal barrier—specifically extruded polyamide 6.6 reinforced with 25% glass fibre—mechanically isolates inner and outer profile chambers.",
+        keyPoints: [
+          "Reduces heat transfer coefficients (U-value down to 1.4 W/m²K)",
+          "Prevents interior condensation and surface moisture accumulation",
+          "Accommodates high thermal expansion coefficients in tropical sunlight",
+        ],
+      },
+      {
+        heading: "2. Coastal Anodizing vs. Fluoropolymer Powder Coating",
+        content: "For marine and beachfront developments within 3km of breaking waves, Qualicoat Class 2 architectural powder coats or 25-micron architectural anodizing offer unparalleled corrosion defense against salt aerosol attack.",
+        keyPoints: [
+          "AAMA 2605 compliant finishes tested to 4,000+ hours salt spray",
+          "UV-resistant inorganic pigments that resist chalking and color fade",
+        ],
+      },
+    ],
+    updatedAt: "2026-11-20T10:00:00.000Z",
+  },
+  {
+    id: "GUIDE-BUY-02",
+    slug: "bespoke-furniture-dimension-and-ergonomics-checklist",
+    guideType: "BUYING_GUIDE",
+    title: "Bespoke Furniture Dimension & Ergonomics Checklist",
+    subtitle: "Precision clearance rules, doorway ingress planning, and seating pitch guidelines.",
+    heroImage: "/assets/furnish/furnish_interior_vignette_1796498690440.jpg",
+    author: "Elena Rostova (Lead Spatial Architect)",
+    readTimeMinutes: 5,
+    tags: ["Ergonomics", "Custom Furniture", "Space Planning"],
+    canonicalUrl: "https://www.innovistafabriconix.lk/guides/bespoke-furniture-dimension-and-ergonomics-checklist",
+    metaDescription: "Essential spatial clearance calculations and ingress checklists for architects specifying custom tables, sofas, and lounge suites.",
+    sections: [
+      {
+        heading: "Clearance Zones Around Dining Tables",
+        content: "A minimum of 90cm (36 inches) perimeter clearance from table edge to perimeter walls or casework is mandatory for chair push-back and server traversal. For commercial hospitality venues, widen to 120cm.",
+      },
+    ],
+    updatedAt: "2026-11-15T09:00:00.000Z",
+  },
+];
+
+// ============================================================================
+// STAGE F — PHASE 051: ORDER MANAGEMENT ENGINE
+// ============================================================================
+export type OrderType =
+  | "READY_STOCK"
+  | "CUSTOMIZED_FURNITURE"
+  | "ADVANCE_ORDER"
+  | "CORPORATE_PROJECT"
+  | "BULK_PURCHASE"
+  | "SERVICE_ONLY";
+
+export type OrderStatus =
+  | "DRAFT"
+  | "PENDING_PAYMENT"
+  | "ADVANCE_PAID"
+  | "IN_PRODUCTION"
+  | "QUALITY_INSPECTION"
+  | "READY_FOR_DISPATCH"
+  | "DISPATCHED"
+  | "DELIVERED"
+  | "COMPLETED"
+  | "CANCELLED"
+  | "REFUNDED";
+
+export interface OrderItemRecord {
+  id: string;
+  productId: string;
+  productName: string;
+  itemType: CartItemType;
+  quantity: number;
+  unitPrice: number;
+  subtotal: number;
+  customization?: SelectedCustomization;
+  productionStatus?: "NOT_STARTED" | "FABRICATION" | "FINISHING" | "INSPECTION_PASSED";
+}
+
+export interface OrderDocumentRecord {
+  docId: string;
+  docType: "PROFORMA" | "COMMERCIAL_INVOICE" | "ADVANCE_RECEIPT" | "DELIVERY_NOTE" | "QUALITY_CERT";
+  docNumber: string;
+  fileUrl: string;
+  issuedAt: string;
+  version: number;
+}
+
+export interface OrderNoteRecord {
+  noteId: string;
+  authorName: string;
+  authorRole: string;
+  text: string;
+  isCustomerVisible: boolean;
+  createdAt: string;
+}
+
+export interface OrderEventRecord {
+  eventId: string;
+  status: OrderStatus;
+  description: string;
+  actor: string;
+  timestamp: string;
+}
+
+export interface EnterpriseOrderRecord {
+  id: number;
+  orderNumber: string;
+  orderType: OrderType;
+  customerUserId: number | null;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  customerBusinessTier: BusinessTier;
+  items: OrderItemRecord[];
+  financials: CheckoutCalculationResult;
+  orderStatus: OrderStatus;
+  paymentStatus: "UNPAID" | "PARTIALLY_PAID" | "PAID_IN_FULL" | "REFUNDED";
+  paymentMethod: string;
+  shippingAddress: Record<string, string>;
+  documents: OrderDocumentRecord[];
+  notes: OrderNoteRecord[];
+  events: OrderEventRecord[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ============================================================================
+// PHASE 052 & 053: PAYMENT PROVIDER ABSTRACTION & SECURE PAYMENT EVENTS
+// ============================================================================
+export type PaymentGatewayProvider =
+  | "STRIPE"
+  | "COMMERCIAL_BANK_IPG"
+  | "PAYHERE"
+  | "BANK_TRANSFER"
+  | "TRADE_CREDIT";
+
+export interface PaymentInitiationRequest {
+  orderId: number;
+  orderNumber: string;
+  amount: number;
+  currency: string;
+  provider: PaymentGatewayProvider;
+  customerEmail: string;
+  returnUrl: string;
+  idempotencyKey: string;
+}
+
+export interface PaymentInitiationResponse {
+  transactionReference: string;
+  gatewayCheckoutUrl?: string;
+  provider: PaymentGatewayProvider;
+  amount: number;
+  currency: string;
+  status: "INITIATED" | "PENDING_CUSTOMER_ACTION" | "SUCCEEDED";
+  expiresAt: string;
+}
+
+export interface PaymentVerificationResult {
+  verified: boolean;
+  transactionReference: string;
+  provider: PaymentGatewayProvider;
+  amountPaid: number;
+  financialStatus: "SUCCEEDED" | "FAILED" | "PENDING_SETTLEMENT";
+  providerSignatureValid: boolean;
+  eventDeduplicated: boolean;
+  error?: string;
+}
+
+// ============================================================================
+// PHASE 054: BANK TRANSFER PROCESSING
+// ============================================================================
+export interface BankTransferRecord {
+  id: string;
+  transferNumber: string;
+  orderId: number;
+  orderNumber: string;
+  depositorName: string;
+  bankName: string;
+  branchName?: string;
+  transactionReference: string;
+  transferAmount: number;
+  depositDate: string;
+  paymentSlipUrl: string;
+  status: "PENDING_VERIFICATION" | "VERIFIED_APPROVED" | "REJECTED";
+  verifiedByUserId?: number | null;
+  verificationNotes?: string;
+  createdAt: string;
+  reviewedAt?: string | null;
+}
+
+export const DEFAULT_BANK_TRANSFERS: BankTransferRecord[] = [
+  {
+    id: "BT-2026-001",
+    transferNumber: "BT-2026-001",
+    orderId: 101,
+    orderNumber: "ORD-2026-9001",
+    depositorName: "Horizon Properties Ltd",
+    bankName: "Commercial Bank of Ceylon",
+    branchName: "Kollupitiya Branch",
+    transactionReference: "CBC-FT-984210",
+    transferAmount: 735.0,
+    depositDate: "2026-12-04",
+    paymentSlipUrl: "/uploads/bank_slips/sample_slip.png",
+    status: "PENDING_VERIFICATION",
+    createdAt: new Date(Date.now() - 14 * 3600_000).toISOString(),
+  },
+];
+
+// ============================================================================
+// PHASE 055: ADVANCE PAYMENT SYSTEM & PREORDER TERMS
+// ============================================================================
+export interface PreorderTermsRecord {
+  requiredDepositPercent: number; // e.g. 30%, 50%
+  supplierConfirmed: boolean;
+  supplierConfirmationReference?: string;
+  orderValidityDays: number;
+  expectedAvailabilityDate: string;
+  cancellationPolicy: "FULL_REFUND_WITHIN_48H" | "RESTOCKING_FEE_15" | "NON_REFUNDABLE_CUSTOM";
+  refundConditionsDescription: string;
+  balanceDueDate: string;
+}
+
+// ============================================================================
+// PHASE 056 & 057: INSTALLMENT ELIGIBILITY & PAYMENT SCHEDULING
+// ============================================================================
+export interface InstallmentOption {
+  provider: string;
+  tenureMonths: number;
+  monthlyAmount: number;
+  interestRatePercent: number;
+  processingFee: number;
+  eligibleMinOrder: number;
+  eligibleMaxOrder: number;
+  status: "ELIGIBLE" | "INELIGIBLE";
+  reason?: string;
+}
+
+export function computeInstallmentPlans(totalAmount: number): InstallmentOption[] {
+  const plans = [
+    { provider: "Commercial Bank 0% Easy Payment", tenureMonths: 3, interestRate: 0, processingFee: 15 },
+    { provider: "Commercial Bank 0% Easy Payment", tenureMonths: 6, interestRate: 0, processingFee: 25 },
+    { provider: "Sampath Bank Sanhinda Easy Pay", tenureMonths: 12, interestRate: 1.5, processingFee: 30 },
+    { provider: "Koko Buy Now Pay Later (3-Splits)", tenureMonths: 3, interestRate: 0, processingFee: 0 },
+  ];
+
+  return plans.map((p) => {
+    const isEligible = totalAmount >= 150 && totalAmount <= 5000;
+    const totalWithInterest = totalAmount * (1 + (p.interestRate * p.tenureMonths) / 100) + p.processingFee;
+    const monthly = Math.round((totalWithInterest / p.tenureMonths) * 100) / 100;
+    return {
+      provider: p.provider,
+      tenureMonths: p.tenureMonths,
+      monthlyAmount: monthly,
+      interestRatePercent: p.interestRate,
+      processingFee: p.processingFee,
+      eligibleMinOrder: 150,
+      eligibleMaxOrder: 5000,
+      status: isEligible ? "ELIGIBLE" : "INELIGIBLE",
+      reason: isEligible ? undefined : "Order amount must be between $150 and $5,000 to qualify for installment plans.",
+    };
+  });
+}
+
+export interface PaymentMilestone {
+  milestoneIndex: number;
+  label: string;
+  amount: number;
+  percentage: number;
+  dueDate: string;
+  status: "PENDING" | "PAID" | "OVERDUE";
+  paidAt?: string;
+  paymentTransactionId?: string;
+}
+
+export function buildOrderMilestoneSchedule(
+  totalAmount: number,
+  depositPercent = 30,
+  leadTimeDays = 21
+): PaymentMilestone[] {
+  const deposit = Math.round(((totalAmount * depositPercent) / 100) * 100) / 100;
+  const midPhase = depositPercent < 50 ? 40 : 0;
+  const midAmount = Math.round(((totalAmount * midPhase) / 100) * 100) / 100;
+  const balance = Math.max(0, Math.round((totalAmount - deposit - midAmount) * 100) / 100);
+
+  const now = Date.now();
+  const schedule: PaymentMilestone[] = [
+    {
+      milestoneIndex: 1,
+      label: `Initial Advance Deposit (${depositPercent}%)`,
+      amount: deposit,
+      percentage: depositPercent,
+      dueDate: new Date(now + 2 * 24 * 3600_000).toISOString(),
+      status: "PENDING",
+    },
+  ];
+
+  if (midPhase > 0) {
+    schedule.push({
+      milestoneIndex: 2,
+      label: `Fabrication Progress Milestone (${midPhase}%)`,
+      amount: midAmount,
+      percentage: midPhase,
+      dueDate: new Date(now + Math.round(leadTimeDays * 0.6) * 24 * 3600_000).toISOString(),
+      status: "PENDING",
+    });
+  }
+
+  schedule.push({
+    milestoneIndex: schedule.length + 1,
+    label: `Final Balance Upon Pre-Dispatch Sign-Off`,
+    amount: balance,
+    percentage: 100 - depositPercent - midPhase,
+    dueDate: new Date(now + leadTimeDays * 24 * 3600_000).toISOString(),
+    status: "PENDING",
+  });
+
+  return schedule;
+}
+
+// ============================================================================
+// PHASE 058: INVOICE GENERATION & HISTORICAL VERSIONS
+// ============================================================================
+export type InvoiceType =
+  | "PROFORMA"
+  | "COMMERCIAL"
+  | "ADVANCE_RECEIPT"
+  | "PAYMENT_RECEIPT"
+  | "BALANCE_INVOICE"
+  | "SERVICE_INVOICE"
+  | "CREDIT_NOTE";
+
+export interface InvoiceRecord {
+  id: string;
+  invoiceNumber: string;
+  orderId: number;
+  orderNumber: string;
+  invoiceType: InvoiceType;
+  version: number;
+  issueDate: string;
+  dueDate?: string;
+  currency: string;
+  customerDetails: {
+    name: string;
+    email: string;
+    phone: string;
+    address: string;
+    taxId?: string;
+  };
+  companyDetails: {
+    name: string;
+    address: string;
+    taxId: string;
+    bankDetails: string;
+  };
+  lineItems: Array<{
+    description: string;
+    quantity: number;
+    unitPrice: number;
+    total: number;
+  }>;
+  subtotal: number;
+  taxAmount: number;
+  discountAmount: number;
+  totalAmount: number;
+  paidAmount: number;
+  balanceDue: number;
+  status: "ISSUED" | "PAID" | "VOIDED" | "CREDITED";
+  previousVersions?: Array<{
+    version: number;
+    issuedAt: string;
+    totalAmount: number;
+    reasonForRevision: string;
+  }>;
+}
+
+export const DEFAULT_INVOICES: InvoiceRecord[] = [
+  {
+    id: "INV-2026-001",
+    invoiceNumber: "INV-2026-0042",
+    orderId: 101,
+    orderNumber: "ORD-2026-9001",
+    invoiceType: "PROFORMA",
+    version: 1,
+    issueDate: "2026-12-01T10:00:00.000Z",
+    dueDate: "2026-12-15T00:00:00.000Z",
+    currency: "USD",
+    customerDetails: {
+      name: "Suren Abeywickrama",
+      email: "suren@apexdesign.lk",
+      phone: "+94 77 123 4567",
+      address: "42 Ward Place, Colombo 07, Sri Lanka",
+      taxId: "VAT-109283-LK",
+    },
+    companyDetails: {
+      name: "Innovista Fabriconix (Pvt) Ltd",
+      address: "No. 42, Nawala Road, Colombo 05, Sri Lanka",
+      taxId: "VAT-9920192-LK",
+      bankDetails: "Commercial Bank of Ceylon, Kollupitiya Br, Acc: 1000928381",
+    },
+    lineItems: [
+      { description: "Luna Fluted Pedestal Dining Table (Smoked Walnut)", quantity: 2, unitPrice: 290.0, total: 580.0 },
+      { description: "Malik Lounge Chair (Belgian Oatmeal Linen)", quantity: 4, unitPrice: 221.0, total: 884.0 },
+    ],
+    subtotal: 1464.0,
+    taxAmount: 73.2,
+    discountAmount: 146.4,
+    totalAmount: 1390.8,
+    paidAmount: 417.24,
+    balanceDue: 973.56,
+    status: "ISSUED",
+    previousVersions: [],
+  },
+];
+
+// ============================================================================
+// PHASE 059: REFUND AND CANCELLATION ENGINE
+// ============================================================================
+export interface RefundRequestRecord {
+  id: string;
+  requestNumber: string;
+  orderId: number;
+  orderNumber: string;
+  customerUserId: number;
+  customerEmail: string;
+  reason: string;
+  requestedAmount: number;
+  approvedAmount?: number;
+  restockingFeeDeduction?: number;
+  status: "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "PROCESSED_BY_GATEWAY";
+  gatewayRefundReference?: string;
+  reviewedByUserId?: number | null;
+  reviewNotes?: string;
+  creditNoteNumber?: string;
+  requestedAt: string;
+  processedAt?: string;
+}
+
+export const DEFAULT_REFUNDS: RefundRequestRecord[] = [
+  {
+    id: "REF-2026-001",
+    requestNumber: "REF-2026-001",
+    orderId: 98,
+    orderNumber: "ORD-2026-8801",
+    customerUserId: 1,
+    customerEmail: "client@serendibresorts.com",
+    reason: "Project scope revised by client architect; cancelled 2 surplus auxiliary side tables prior to lumber cutting.",
+    requestedAmount: 180.0,
+    approvedAmount: 180.0,
+    restockingFeeDeduction: 0,
+    status: "APPROVED",
+    reviewNotes: "Cancellation requested within 24h window; approved with full credit note issued.",
+    creditNoteNumber: "CRN-2026-0012",
+    requestedAt: new Date(Date.now() - 48 * 3600_000).toISOString(),
+    processedAt: new Date(Date.now() - 24 * 3600_000).toISOString(),
+  },
+];
+
+// ============================================================================
+// PHASE 060: FINANCIAL CONTROLS & APPEND-ONLY RECONCILIATION LEDGER
+// ============================================================================
+export type LedgerEntryType =
+  | "DEPOSIT_RECEIVED"
+  | "BALANCE_RECEIVED"
+  | "GATEWAY_FEE_DEDUCTED"
+  | "REFUND_ISSUED"
+  | "SUPPLIER_PAYOUT"
+  | "DISCREPANCY_ADJUSTMENT"
+  | "CREDIT_ISSUED";
+
+export interface FinancialLedgerEntry {
+  id: string;
+  entryNumber: string;
+  entryType: LedgerEntryType;
+  orderId?: number | null;
+  orderNumber?: string;
+  amount: number; // positive = inflow, negative = outflow
+  currency: string;
+  referenceId: string;
+  discrepancyAmount?: number;
+  notes: string;
+  authorizedBy: string;
+  createdAt: string;
+}
+
+export const DEFAULT_FINANCIAL_LEDGER: FinancialLedgerEntry[] = [
+  {
+    id: "LED-001",
+    entryNumber: "LED-2026-001",
+    entryType: "DEPOSIT_RECEIVED",
+    orderId: 101,
+    orderNumber: "ORD-2026-9001",
+    amount: 417.24,
+    currency: "USD",
+    referenceId: "CBC-FT-984210",
+    notes: "30% Advance deposit verified for Apex Design penthouse project.",
+    authorizedBy: "finance_auditor",
+    createdAt: new Date(Date.now() - 72 * 3600_000).toISOString(),
+  },
+  {
+    id: "LED-002",
+    entryNumber: "LED-2026-002",
+    entryType: "GATEWAY_FEE_DEDUCTED",
+    orderId: 101,
+    orderNumber: "ORD-2026-9001",
+    amount: -10.43,
+    currency: "USD",
+    referenceId: "IPG-FEE-4421",
+    notes: "Commercial Bank merchant discount fee (2.5%).",
+    authorizedBy: "system_gateway_reconciliation",
+    createdAt: new Date(Date.now() - 72 * 3600_000).toISOString(),
+  },
+  {
+    id: "LED-003",
+    entryNumber: "LED-2026-003",
+    entryType: "SUPPLIER_PAYOUT",
+    orderId: null,
+    orderNumber: "PO-2026-001",
+    amount: -7800.0,
+    currency: "USD",
+    referenceId: "WIRE-SWISS-0091",
+    notes: "Alps Timber FSC kiln-dried white oak batch payment.",
+    authorizedBy: "head_of_procurement",
+    createdAt: new Date(Date.now() - 48 * 3600_000).toISOString(),
+  },
+  {
+    id: "LED-004",
+    entryNumber: "LED-2026-004",
+    entryType: "REFUND_ISSUED",
+    orderId: 98,
+    orderNumber: "ORD-2026-8801",
+    amount: -180.0,
+    currency: "USD",
+    referenceId: "CRN-2026-0012",
+    notes: "Approved refund for cancelled side table units.",
+    authorizedBy: "finance_auditor",
+    createdAt: new Date(Date.now() - 24 * 3600_000).toISOString(),
+  },
+];
+
+export interface FinancialReconciliationSummary {
+  totalCollected: number;
+  totalDeposits: number;
+  totalOutstandingBalances: number;
+  totalGatewayFees: number;
+  totalRefunds: number;
+  totalSupplierPayouts: number;
+  netCashFlow: number;
+  discrepancyCount: number;
+  entriesCount: number;
+}
+
+export function computeFinancialReconciliation(
+  entries: FinancialLedgerEntry[],
+  outstandingOrdersTotal = 18450.0
+): FinancialReconciliationSummary {
+  let totalCollected = 0;
+  let totalDeposits = 0;
+  let totalGatewayFees = 0;
+  let totalRefunds = 0;
+  let totalSupplierPayouts = 0;
+  let discrepancies = 0;
+
+  for (const e of entries) {
+    if (e.entryType === "DEPOSIT_RECEIVED") {
+      totalDeposits += e.amount;
+      totalCollected += e.amount;
+    } else if (e.entryType === "BALANCE_RECEIVED") {
+      totalCollected += e.amount;
+    } else if (e.entryType === "GATEWAY_FEE_DEDUCTED") {
+      totalGatewayFees += Math.abs(e.amount);
+    } else if (e.entryType === "REFUND_ISSUED") {
+      totalRefunds += Math.abs(e.amount);
+    } else if (e.entryType === "SUPPLIER_PAYOUT") {
+      totalSupplierPayouts += Math.abs(e.amount);
+    }
+    if (e.discrepancyAmount && Math.abs(e.discrepancyAmount) > 0) {
+      discrepancies++;
+    }
+  }
+
+  const netCashFlow =
+    totalCollected - totalGatewayFees - totalRefunds - totalSupplierPayouts;
+
+  return {
+    totalCollected: Math.round(totalCollected * 100) / 100,
+    totalDeposits: Math.round(totalDeposits * 100) / 100,
+    totalOutstandingBalances: Math.round(outstandingOrdersTotal * 100) / 100,
+    totalGatewayFees: Math.round(totalGatewayFees * 100) / 100,
+    totalRefunds: Math.round(totalRefunds * 100) / 100,
+    totalSupplierPayouts: Math.round(totalSupplierPayouts * 100) / 100,
+    netCashFlow: Math.round(netCashFlow * 100) / 100,
+    discrepancyCount: discrepancies,
+    entriesCount: entries.length,
+  };
+}
+

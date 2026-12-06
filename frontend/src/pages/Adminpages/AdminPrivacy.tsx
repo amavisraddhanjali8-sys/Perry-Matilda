@@ -1,27 +1,13 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { App as AntdApp } from "antd";
-import {
-  FiLock,
-  FiUserX,
-  FiDownload,
-  FiCheckCircle,
-  FiClock,
-  FiShield,
-  FiRefreshCw,
-  FiEye,
-} from "react-icons/fi";
+import { FiRefreshCw } from "react-icons/fi";
 import AdminPortalShell from "../../components/AdminPortalShell";
 import { Badge, Button, Card, DataTable, Modal } from "../../components/designSystem";
-import type {
-  PrivacyRequestRecord,
-  CustomerConsentRecord,
-} from "../../../../shared/enterpriseFoundationHelpers";
+import type { PrivacyRequestRecord } from "../../../../shared/enterpriseFoundationHelpers";
 
 export default function AdminPrivacy() {
   const { message } = AntdApp.useApp();
-  const [activeTab, setActiveTab] = useState<"requests" | "consents">("requests");
   const [requests, setRequests] = useState<PrivacyRequestRecord[]>([]);
-  const [consents, setConsents] = useState<CustomerConsentRecord[]>([]);
   const [loading, setLoading] = useState(false);
 
   // Status update modal
@@ -30,7 +16,7 @@ export default function AdminPrivacy() {
   const [responseNotes, setResponseNotes] = useState("");
   const [savingStatus, setSavingStatus] = useState(false);
 
-  const fetchPrivacyData = async () => {
+  const fetchPrivacyData = useCallback(async () => {
     try {
       setLoading(true);
       const reqRes = await fetch("/api/v1/privacy/requests");
@@ -43,11 +29,11 @@ export default function AdminPrivacy() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [message]);
 
   useEffect(() => {
-    fetchPrivacyData();
-  }, []);
+    void fetchPrivacyData();
+  }, [fetchPrivacyData]);
 
   const handleStatusSubmit = async () => {
     if (!selectedReq) return;

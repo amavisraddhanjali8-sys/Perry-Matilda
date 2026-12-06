@@ -303,6 +303,7 @@ import {
 import { validateProjectImageInput } from "../shared/projectValidation.ts";
 import { enterpriseSecurityHeaders, wafAndDdosProtection } from "./middleware/wafSecurity.ts";
 import { v1Router } from "./routes/v1FoundationRoutes.ts";
+import { v1CommerceRouter } from "./routes/v1CommerceRoutes.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -325,7 +326,10 @@ function parseCliFlag(flagName: string): string | undefined {
 const app = express();
 const PORT =
   parseInt(
-    parseCliFlag("--port") || process.env.PORT || process.env.DEFAULT_APP_PORT || "3000",
+    parseCliFlag("--port") ||
+      process.env.DEFAULT_APP_PORT ||
+      (process.env.PORT && process.env.PORT !== "8080" ? process.env.PORT : "") ||
+      "3000",
     10
   ) || 3000;
 const HOST = parseCliFlag("--host") || process.env.HOST || "0.0.0.0";
@@ -347,6 +351,8 @@ app.use(wafAndDdosProtection);
 
 // Mount Enterprise Foundation v1 Routes (Phases 001-010 & 3.5/3.6)
 app.use("/api/v1", v1Router);
+// Mount Advanced Commerce & Marketing and Stage F Financial Routes (Phases 041-060)
+app.use("/api/v1/commerce", v1CommerceRouter);
 
 // Sliding-window rate limiter for auth & security endpoints
 const rateLimitBuckets = new Map<string, number[]>();

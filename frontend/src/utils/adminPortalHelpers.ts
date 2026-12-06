@@ -109,6 +109,18 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     matchPaths: ["/AdminInspection"],
   },
   {
+    key: "commerce",
+    label: "Commerce",
+    path: "/AdminCommerce",
+    matchPaths: ["/AdminCommerce"],
+  },
+  {
+    key: "finance",
+    label: "Finance",
+    path: "/AdminFinance",
+    matchPaths: ["/AdminFinance"],
+  },
+  {
     key: "security",
     label: "Security",
     path: "/AdminSecurity",

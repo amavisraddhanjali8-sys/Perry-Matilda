@@ -1,15 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { App as AntdApp } from "antd";
 import {
-  FiFileText,
   FiUploadCloud,
   FiDownload,
-  FiLock,
-  FiUnlock,
   FiTrash2,
-  FiTag,
   FiRefreshCw,
-  FiCheckCircle,
 } from "react-icons/fi";
 import AdminPortalShell from "../../components/AdminPortalShell";
 import { Badge, Button, Card, DataTable, Modal } from "../../components/designSystem";
@@ -36,7 +31,7 @@ export default function AdminVault() {
   const [uploadTags, setUploadTags] = useState("");
   const [uploading, setUploading] = useState(false);
 
-  const fetchVaultDocs = async () => {
+  const fetchVaultDocs = useCallback(async () => {
     try {
       setLoading(true);
       const res = await fetch("/api/v1/documents");
@@ -49,11 +44,11 @@ export default function AdminVault() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [message]);
 
   useEffect(() => {
-    fetchVaultDocs();
-  }, []);
+    void fetchVaultDocs();
+  }, [fetchVaultDocs]);
 
   const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

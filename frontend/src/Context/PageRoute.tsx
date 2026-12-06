@@ -56,6 +56,8 @@ const AdminGovernance = lazy(() => import("../pages/Adminpages/AdminGovernance")
 const AdminVault = lazy(() => import("../pages/Adminpages/AdminVault"));
 const AdminPrivacy = lazy(() => import("../pages/Adminpages/AdminPrivacy"));
 const AdminInspection = lazy(() => import("../pages/Adminpages/AdminInspection"));
+const AdminCommerce = lazy(() => import("../pages/Adminpages/AdminCommerce"));
+const AdminFinancialControls = lazy(() => import("../pages/Adminpages/AdminFinancialControls"));
 const NotFound = lazy(() => import("../pages/NotFound"));
 
 function RouteFallback() {
@@ -148,6 +150,8 @@ function MainContent() {
                 <Route path="/AdminVault" element={<RequireAdminRoute><AdminVault /></RequireAdminRoute>} />
                 <Route path="/AdminPrivacy" element={<RequireAdminRoute><AdminPrivacy /></RequireAdminRoute>} />
                 <Route path="/AdminInspection" element={<RequireAdminRoute><AdminInspection /></RequireAdminRoute>} />
+                <Route path="/AdminCommerce" element={<RequireAdminRoute><AdminCommerce /></RequireAdminRoute>} />
+                <Route path="/AdminFinance" element={<RequireAdminRoute><AdminFinancialControls /></RequireAdminRoute>} />
                 <Route path="/AdminSecurity" element={<RequireAdminRoute><AdminSecurityAudit /></RequireAdminRoute>} />
                 <Route path="*" element={<NotFound />} />
               </Routes>

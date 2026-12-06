@@ -85,6 +85,18 @@ import {
   DEFAULT_INTERIOR_SHOWCASES,
   DEFAULT_PURCHASE_ORDERS,
   DEFAULT_SUPPLIERS,
+  DEFAULT_PROMOTIONS,
+  DEFAULT_COUPONS,
+  DEFAULT_OFFERS,
+  DEFAULT_AUCTIONS,
+  DEFAULT_ADS,
+  DEFAULT_POPUPS,
+  DEFAULT_CAMPAIGNS,
+  DEFAULT_CONTENT_GUIDES,
+  DEFAULT_BANK_TRANSFERS,
+  DEFAULT_INVOICES,
+  DEFAULT_REFUNDS,
+  DEFAULT_FINANCIAL_LEDGER,
   type CustomizationOption,
   type InteriorShowcase,
   type PurchaseOrderRecord,
@@ -96,6 +108,20 @@ import {
   type WarrantyRecord,
   type BusinessTier,
   type TradeStatus,
+  type SavedCartRecord,
+  type PromotionRecord,
+  type CouponRecord,
+  type NegotiatedOfferRecord,
+  type AuctionItemRecord,
+  type AdRecord,
+  type PopupRecord,
+  type MarketingCampaignRecord,
+  type ContentGuideItem,
+  type EnterpriseOrderRecord,
+  type BankTransferRecord,
+  type InvoiceRecord,
+  type RefundRequestRecord,
+  type FinancialLedgerEntry,
 } from "../../shared/commercePlatformHelpers.ts";
 import {
   DEFAULT_BUSINESS_MODELS,
@@ -512,6 +538,20 @@ export interface MemoryStoreState {
   crmCases: CrmCaseRecord[];
   serviceTickets: ServiceTicketRecord[];
   warranties: WarrantyRecord[];
+  savedCarts: SavedCartRecord[];
+  promotions: PromotionRecord[];
+  coupons: CouponRecord[];
+  negotiatedOffers: NegotiatedOfferRecord[];
+  auctions: AuctionItemRecord[];
+  ads: AdRecord[];
+  popups: PopupRecord[];
+  campaigns: MarketingCampaignRecord[];
+  contentGuides: ContentGuideItem[];
+  enterpriseOrders: EnterpriseOrderRecord[];
+  bankTransfers: BankTransferRecord[];
+  invoices: InvoiceRecord[];
+  refundRequests: RefundRequestRecord[];
+  financialLedger: FinancialLedgerEntry[];
   cmsDocs: Map<string, Record<string, unknown>>;
 }
 
@@ -563,6 +603,20 @@ function createInitialStore(): MemoryStoreState {
     inventoryWriteOffs: [],
     warrantyExceptions: [],
     financialRecordCorrections: [],
+    savedCarts: [],
+    promotions: [...DEFAULT_PROMOTIONS],
+    coupons: [...DEFAULT_COUPONS],
+    negotiatedOffers: [...DEFAULT_OFFERS],
+    auctions: [...DEFAULT_AUCTIONS],
+    ads: [...DEFAULT_ADS],
+    popups: [...DEFAULT_POPUPS],
+    campaigns: [...DEFAULT_CAMPAIGNS],
+    contentGuides: [...DEFAULT_CONTENT_GUIDES],
+    enterpriseOrders: [],
+    bankTransfers: [...DEFAULT_BANK_TRANSFERS],
+    invoices: [...DEFAULT_INVOICES],
+    refundRequests: [...DEFAULT_REFUNDS],
+    financialLedger: [...DEFAULT_FINANCIAL_LEDGER],
     approvalRequests: [
       {
         id: 1,

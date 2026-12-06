@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { App as AntdApp } from "antd";
 import {
   FiCheckCircle,
@@ -36,7 +36,7 @@ export default function AdminApprovals() {
   const [testReason, setTestReason] = useState("Customer requested partial reimbursement for field replacement glass panel");
   const [triggering, setTriggering] = useState(false);
 
-  const fetchApprovalData = async () => {
+  const fetchApprovalData = useCallback(async () => {
     try {
       setLoading(true);
       const [reqsRes, rulesRes] = await Promise.all([
@@ -57,11 +57,11 @@ export default function AdminApprovals() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [message]);
 
   useEffect(() => {
-    fetchApprovalData();
-  }, []);
+    void fetchApprovalData();
+  }, [fetchApprovalData]);
 
   const handleDecisionSubmit = async () => {
     if (!selectedReq) return;
