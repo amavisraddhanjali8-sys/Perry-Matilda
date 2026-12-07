@@ -136,6 +136,9 @@ export default function ProductPageDesignerModal({
       promotionalRibbon,
       customMaterialBadge,
       bundleOffer: bundleOfferPayload,
+      customColors: product.colors,
+      videoUrl: product.videoUrl,
+      model3dUrl: product.model3dUrl,
     };
   };
 

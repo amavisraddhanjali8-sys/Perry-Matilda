@@ -65,13 +65,22 @@ export interface FurnitureContextType {
   openCustomizer: (product: FurnitureProduct) => void;
   closeCustomizer: () => void;
 
-  // UI Drawers & simulation
+  // UI Drawers
   isCartOpen: boolean;
   setIsCartOpen: (open: boolean) => void;
   isWishlistOpen: boolean;
   setIsWishlistOpen: (open: boolean) => void;
-  isMobileDeviceSimulated: boolean;
-  setIsMobileDeviceSimulated: (sim: boolean) => void;
+
+  // Product Media & Color Variant Management for Admin & Product Managers
+  updateProductMediaAndVariants: (
+    productId: string,
+    updates: {
+      colors?: FurnitureProduct["colors"];
+      videoUrl?: string;
+      model3dUrl?: string;
+      image?: string;
+    }
+  ) => void;
 
   // Product Page Design & Approval Workflow
   productDesignConfigs: Record<string, ProductPageDesignConfig>;

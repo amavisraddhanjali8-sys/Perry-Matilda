@@ -14,7 +14,6 @@ import FurnishNavbar from "../components/furnish/FurnishNavbar";
 import FurnishFooter from "../components/furnish/FurnishFooter";
 import FurnishCartDrawer from "../components/furnish/FurnishCartDrawer";
 import FurnishWishlistDrawer from "../components/furnish/FurnishWishlistDrawer";
-import Furnish360Modal from "../components/furnish/Furnish360Modal";
 import BookingToastContainer from "../components/BookingToastContainer";
 import { isAdminPortalPath } from "../utils/adminPortalHelpers";
 import { isOperatorRole } from "../../../shared/roleHelpers";
@@ -183,7 +182,6 @@ function MainContent() {
       {!isAuthPage && !isAdminPortal && <FloatingChatbotWidget />}
       <FurnishCartDrawer />
       <FurnishWishlistDrawer />
-      <Furnish360Modal />
       <BookingToastContainer />
     </div>
   );

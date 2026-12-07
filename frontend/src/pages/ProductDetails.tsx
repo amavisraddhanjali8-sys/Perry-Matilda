@@ -47,6 +47,8 @@ import RequestQuoteButton from "../components/RequestQuoteButton";
 import { buildProductJsonLd } from "../../../shared/seoMetadataHelpers";
 import { DEFAULT_CUSTOMIZATION_OPTIONS } from "../../../shared/commercePlatformHelpers";
 import ProductPageDesignerModal from "../components/furnish/ProductPageDesignerModal";
+import Product3DAndMediaViewer from "../components/furnish/Product3DAndMediaViewer";
+import ColorVariantManagerModal from "../components/furnish/ColorVariantManagerModal";
 import {
   canAccountDesignProduct,
   canAccountApproveDesign,
@@ -108,10 +110,21 @@ export default function ProductDetails() {
     approvalSettings,
     approveProductDesign,
     rejectProductDesign,
+    updateProductMediaAndVariants,
   } = useFurniture();
 
   const [designerModalOpen, setDesignerModalOpen] = useState(false);
+  const [colorVariantModalOpen, setColorVariantModalOpen] = useState(false);
   const [bundleAdded, setBundleAdded] = useState(false);
+
+  const initialMediaMode = useMemo<"photo" | "3d" | "video" | "turntable">(() => {
+    const params = new URLSearchParams(location.search);
+    const v = params.get("view");
+    if (v === "3d") return "3d";
+    if (v === "video") return "video";
+    if (v === "360" || v === "turntable") return "turntable";
+    return "photo";
+  }, [location.search]);
 
   const resolvedId = useMemo(() => {
     if (designId) return designId;
@@ -494,14 +507,26 @@ export default function ProductDetails() {
               </div>
 
               {canAccountDesignProduct(user?.role) && (
-                <button
-                  type="button"
-                  onClick={() => setDesignerModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 border border-teal-200 text-[#0e4b5d] text-xs font-bold cursor-pointer transition-colors shadow-xs"
-                >
-                  <FiSliders className="text-xs" />
-                  <span>🎨 Design Product Page</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setColorVariantModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 text-[#0e4b5d] text-xs font-bold cursor-pointer transition-colors shadow-xs"
+                    title="Manage Color Variants, 3D Models, and 360 Video"
+                  >
+                    <MdColorLens className="text-sm text-[#0e4b5d]" />
+                    <span>🎨 Color Variants &amp; 3D Media</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setDesignerModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 border border-teal-200 text-[#0e4b5d] text-xs font-bold cursor-pointer transition-colors shadow-xs"
+                  >
+                    <FiSliders className="text-xs" />
+                    <span>Design Product Page</span>
+                  </button>
+                </>
               )}
 
               {isOperatorRole(user?.role) && (
@@ -589,57 +614,25 @@ export default function ProductDetails() {
           )}
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-            {/* Showroom Gallery */}
-            <div className="lg:col-span-6 space-y-4">
-              <div className="relative aspect-[4/3] w-full rounded-2xl overflow-hidden bg-slate-100 border border-slate-200 shadow-sm">
-                <img
-                  src={displayImg}
-                  alt={furnitureMatch.name}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover block"
-                />
-                {furnitureMatch.tag && (
-                  <span className="absolute top-4 left-4 px-3 py-1 rounded-lg bg-[#0e4b5d] text-white text-xs font-bold shadow">
-                    {furnitureMatch.tag}
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={() => open360View(furnitureMatch)}
-                  className="absolute bottom-4 right-4 px-3.5 py-2 rounded-lg bg-white/95 hover:bg-white text-slate-900 text-xs font-bold shadow-md border border-slate-200 flex items-center gap-1.5 cursor-pointer"
-                >
-                  <FiRotateCw className="text-[#0e4b5d]" />
-                  <span>360° View</span>
-                </button>
-              </div>
-
-              {furnitureMatch.angles.length > 1 && (
-                <div className="flex items-center gap-3 overflow-x-auto pb-1">
-                  {furnitureMatch.angles.map((ang, idx) => (
-                    <button
-                      key={ang.label}
-                      type="button"
-                      onClick={() => setSelectedFurnitureAngle(idx)}
-                      className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-2 cursor-pointer transition-all shrink-0 ${
-                        selectedFurnitureAngle === idx
-                          ? "border-[#0e4b5d] bg-cyan-50/70 text-[#0e4b5d]"
-                          : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
-                      }`}
-                    >
-                      <img
-                        src={ang.image}
-                        alt={ang.label}
-                        className="w-9 h-9 rounded-md object-cover"
-                      />
-                      <span>{ang.label}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
+            {/* Embedded Multi-Mode 3D, Video, Turntable & Gallery Showcase */}
+            <div className="lg:col-span-7 space-y-4">
+              <Product3DAndMediaViewer
+                product={furnitureMatch}
+                selectedColorIndex={selectedFurnitureColor}
+                onSelectColorIndex={setSelectedFurnitureColor}
+                selectedAngleIndex={selectedFurnitureAngle}
+                onSelectAngleIndex={setSelectedFurnitureAngle}
+                initialMode={initialMediaMode}
+                canManageMedia={canAccountDesignProduct(user?.role)}
+                onUpdateProductMedia={(updates) => {
+                  updateProductMediaAndVariants(furnitureMatch.id, updates);
+                  message.success("Product media and color variants updated live!");
+                }}
+              />
             </div>
 
             {/* Product Summary & Cart Controls */}
-            <div className="lg:col-span-6 space-y-5">
+            <div className="lg:col-span-5 space-y-5">
               <div>
                 <div className="flex items-center gap-2 text-xs font-semibold text-cyan-700 uppercase tracking-wider">
                   <span>{furnitureMatch.room} collection</span>
@@ -688,11 +681,23 @@ export default function ProductDetails() {
               {/* Color Swatches */}
               {furnitureMatch.colors.length > 0 && (
                 <div className="pt-2 border-t border-slate-100">
-                  <div className="text-xs font-bold text-slate-700 mb-2">
-                    Finish / Color:{" "}
-                    <span className="text-[#0e4b5d] font-extrabold">
-                      {activeColor?.name}
-                    </span>
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="text-xs font-bold text-slate-700">
+                      Finish / Color:{" "}
+                      <span className="text-[#0e4b5d] font-extrabold">
+                        {activeColor?.name}
+                      </span>
+                    </div>
+                    {canAccountDesignProduct(user?.role) && (
+                      <button
+                        type="button"
+                        onClick={() => setColorVariantModalOpen(true)}
+                        className="text-[11px] font-bold text-teal-700 hover:text-teal-900 inline-flex items-center gap-1 cursor-pointer"
+                        title="Upload media and edit color variants"
+                      >
+                        <span>Edit / Upload Media →</span>
+                      </button>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2.5">
                     {furnitureMatch.colors.map((c, idx) => (
@@ -701,17 +706,22 @@ export default function ProductDetails() {
                         type="button"
                         onClick={() => setSelectedFurnitureColor(idx)}
                         aria-label={`Select ${c.name}`}
-                        className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-all ${
+                        className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer transition-all ${
                           selectedFurnitureColor === idx
-                            ? "border-[#0e4b5d] bg-cyan-50/70 text-[#0e4b5d] ring-2 ring-[#0e4b5d]/15"
+                            ? "border-[#0e4b5d] bg-cyan-50/70 text-[#0e4b5d] ring-2 ring-[#0e4b5d]/15 shadow-xs font-bold"
                             : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
                         }`}
                       >
                         <span
                           style={{ backgroundColor: c.hex }}
-                          className="w-4 h-4 rounded-full border border-slate-300 shrink-0"
+                          className="w-4 h-4 rounded-full border border-slate-300 shrink-0 shadow-xs"
                         />
                         <span>{c.name}</span>
+                        {c.previewImage && (
+                          <span className="text-[10px] text-teal-700 font-bold ml-0.5" title="Media attached">
+                            ✓
+                          </span>
+                        )}
                       </button>
                     ))}
                   </div>
@@ -865,6 +875,18 @@ export default function ProductDetails() {
             isOpen={designerModalOpen}
             onClose={() => setDesignerModalOpen(false)}
           />
+
+          {colorVariantModalOpen && (
+            <ColorVariantManagerModal
+              product={furnitureMatch}
+              isOpen={colorVariantModalOpen}
+              onClose={() => setColorVariantModalOpen(false)}
+              onSave={(updates) => {
+                updateProductMediaAndVariants(furnitureMatch.id, updates);
+                message.success("Color variants, 3D model & videos saved live!");
+              }}
+            />
+          )}
 
           {/* Related Showroom Pieces */}
           {relatedFurniture.length > 0 && (

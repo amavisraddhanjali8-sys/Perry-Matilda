@@ -1,4 +1,10 @@
-import type { ProductBundleOffer, ProductPageDesignConfig } from "../../../shared/productDesignAndBundleHelpers";
+import type {
+  ProductBundleOffer,
+  ProductPageDesignConfig,
+  ColorVariantMedia,
+} from "../../../shared/productDesignAndBundleHelpers";
+
+export type ColorVariant = ColorVariantMedia;
 
 export interface FurnitureProduct {
   id: string;
@@ -15,9 +21,11 @@ export interface FurnitureProduct {
   image: string;
   isBestSeller?: boolean;
   isSuperSale?: boolean;
-  colors: { name: string; hex: string; previewImage?: string }[];
+  colors: ColorVariant[];
   angles: { label: string; image: string; rotationDeg: number }[];
   tag?: string;
+  videoUrl?: string;
+  model3dUrl?: string;
   bundleOffer?: ProductBundleOffer;
   designConfig?: ProductPageDesignConfig;
 }
@@ -59,10 +67,23 @@ export const FURNITURE_CATALOG: FurnitureProduct[] = [
       badgeText: "Suite Bundle · Save 30%",
       enabled: true,
     },
+    videoUrl: "/assets/homeslider/showcase-architectural.mp4",
     colors: [
-      { name: "Terracotta Cognac", hex: "#c85a32" },
-      { name: "Matte Charcoal", hex: "#22252a" },
-      { name: "Deep Petrol Blue", hex: "#164e63" },
+      {
+        name: "Terracotta Cognac",
+        hex: "#c85a32",
+        previewImage: "/assets/furnish/furnish_irul_chair_1796498690100.jpg",
+      },
+      {
+        name: "Matte Charcoal",
+        hex: "#22252a",
+        previewImage: "/assets/furnish/furnish_interior_vignette_1796498690440.jpg",
+      },
+      {
+        name: "Deep Petrol Blue",
+        hex: "#164e63",
+        previewImage: "/assets/furnish/furnish_cyan_lounge_chair_1796498689396.jpg",
+      },
     ],
     angles: [
       { label: "Front View", image: "/assets/furnish/furnish_irul_chair_1796498690100.jpg", rotationDeg: 0 },
@@ -86,6 +107,7 @@ export const FURNITURE_CATALOG: FurnitureProduct[] = [
     image: "/assets/furnish/furnish_cyan_lounge_chair_1796498689396.jpg",
     isBestSeller: true,
     tag: "Top Rated",
+    videoUrl: "/assets/homeslider/showcase-architectural.mp4",
     bundleOffer: {
       id: "bundle-malik-pair",
       title: "Malik Reading Nook Duo",
@@ -97,9 +119,21 @@ export const FURNITURE_CATALOG: FurnitureProduct[] = [
       enabled: true,
     },
     colors: [
-      { name: "Cerulean Cyan", hex: "#0e7490" },
-      { name: "Sand Bouclé", hex: "#d6c7b2" },
-      { name: "Forest Emerald", hex: "#064e3b" },
+      {
+        name: "Cerulean Cyan",
+        hex: "#0e7490",
+        previewImage: "/assets/furnish/furnish_cyan_lounge_chair_1796498689396.jpg",
+      },
+      {
+        name: "Sand Bouclé",
+        hex: "#d6c7b2",
+        previewImage: "/assets/furnish/furnish_pedestal_table_1796498689119.jpg",
+      },
+      {
+        name: "Forest Emerald",
+        hex: "#064e3b",
+        previewImage: "/assets/furnish/furnish_irul_chair_1796498690100.jpg",
+      },
     ],
     angles: [
       { label: "Front Angle", image: "/assets/furnish/furnish_cyan_lounge_chair_1796498689396.jpg", rotationDeg: 0 },
@@ -123,6 +157,7 @@ export const FURNITURE_CATALOG: FurnitureProduct[] = [
     image: "/assets/furnish/hero_furnish_teal_sofa_1796498688500.jpg",
     isBestSeller: true,
     tag: "Most Popular",
+    videoUrl: "/assets/homeslider/showcase-architectural.mp4",
     bundleOffer: {
       id: "bundle-sofa-haven",
       title: "Living Room Haven: Sofa + 2 Velvet Cushions + Walnut Tray",
@@ -134,9 +169,21 @@ export const FURNITURE_CATALOG: FurnitureProduct[] = [
       enabled: true,
     },
     colors: [
-      { name: "Ivory Cream", hex: "#f8f6f0" },
-      { name: "Heather Slate", hex: "#64748b" },
-      { name: "Oatmeal Linen", hex: "#e5ded4" },
+      {
+        name: "Ivory Cream",
+        hex: "#f8f6f0",
+        previewImage: "/assets/furnish/hero_furnish_teal_sofa_1796498688500.jpg",
+      },
+      {
+        name: "Heather Slate",
+        hex: "#64748b",
+        previewImage: "/assets/furnish/furnish_interior_vignette_1796498690440.jpg",
+      },
+      {
+        name: "Oatmeal Linen",
+        hex: "#e5ded4",
+        previewImage: "/assets/furnish/furnish_cyan_lounge_chair_1796498689396.jpg",
+      },
     ],
     angles: [
       { label: "Living View", image: "/assets/furnish/hero_furnish_teal_sofa_1796498688500.jpg", rotationDeg: 0 },
@@ -159,10 +206,23 @@ export const FURNITURE_CATALOG: FurnitureProduct[] = [
     image: "/assets/furnish/furnish_interior_vignette_1796498690440.jpg",
     isBestSeller: true,
     tag: "New Arrival",
+    videoUrl: "/assets/homeslider/showcase-architectural.mp4",
     colors: [
-      { name: "Deep Navy Blue", hex: "#0f2e46" },
-      { name: "Teal Petrol", hex: "#0b4d5e" },
-      { name: "Onyx Black", hex: "#18181b" },
+      {
+        name: "Deep Navy Blue",
+        hex: "#0f2e46",
+        previewImage: "/assets/furnish/furnish_interior_vignette_1796498690440.jpg",
+      },
+      {
+        name: "Teal Petrol",
+        hex: "#0b4d5e",
+        previewImage: "/assets/furnish/hero_furnish_teal_sofa_1796498688500.jpg",
+      },
+      {
+        name: "Onyx Black",
+        hex: "#18181b",
+        previewImage: "/assets/furnish/furnish_pedestal_table_1796498689119.jpg",
+      },
     ],
     angles: [
       { label: "Vignette View", image: "/assets/furnish/furnish_interior_vignette_1796498690440.jpg", rotationDeg: 0 },
@@ -183,13 +243,28 @@ export const FURNITURE_CATALOG: FurnitureProduct[] = [
       "Compact ergonomic reading chair with angled solid ash wood legs and breathable textured weave fabric.",
     deliveryDays: 1,
     image: "/assets/furnish/furnish_cyan_lounge_chair_1796498689396.jpg",
+    videoUrl: "/assets/homeslider/showcase-architectural.mp4",
     colors: [
-      { name: "Amber Ochre", hex: "#d97706" },
-      { name: "Cyan Marine", hex: "#0891b2" },
-      { name: "Charcoal Wool", hex: "#334155" },
+      {
+        name: "Amber Ochre",
+        hex: "#d97706",
+        previewImage: "/assets/furnish/furnish_irul_chair_1796498690100.jpg",
+      },
+      {
+        name: "Cyan Marine",
+        hex: "#0891b2",
+        previewImage: "/assets/furnish/furnish_cyan_lounge_chair_1796498689396.jpg",
+      },
+      {
+        name: "Charcoal Wool",
+        hex: "#334155",
+        previewImage: "/assets/furnish/furnish_interior_vignette_1796498690440.jpg",
+      },
     ],
     angles: [
       { label: "Front Angle", image: "/assets/furnish/furnish_cyan_lounge_chair_1796498689396.jpg", rotationDeg: 0 },
+      { label: "45° Angle", image: "/assets/furnish/furnish_irul_chair_1796498690100.jpg", rotationDeg: 45 },
+      { label: "Side Profile", image: "/assets/furnish/furnish_interior_vignette_1796498690440.jpg", rotationDeg: 90 },
     ],
   },
   {
@@ -218,10 +293,23 @@ export const FURNITURE_CATALOG: FurnitureProduct[] = [
       badgeText: "Dining Set · Save 24%",
       enabled: true,
     },
+    videoUrl: "/assets/homeslider/showcase-architectural.mp4",
     colors: [
-      { name: "Glossy Piano Black", hex: "#111827" },
-      { name: "Polished Travertine", hex: "#e2d9cc" },
-      { name: "Walnut Veneer", hex: "#5c3d2e" },
+      {
+        name: "Glossy Piano Black",
+        hex: "#111827",
+        previewImage: "/assets/furnish/furnish_pedestal_table_1796498689119.jpg",
+      },
+      {
+        name: "Polished Travertine",
+        hex: "#e2d9cc",
+        previewImage: "/assets/furnish/furnish_interior_vignette_1796498690440.jpg",
+      },
+      {
+        name: "Walnut Veneer",
+        hex: "#5c3d2e",
+        previewImage: "/assets/furnish/furnish_irul_chair_1796498690100.jpg",
+      },
     ],
     angles: [
       { label: "Studio View", image: "/assets/furnish/furnish_pedestal_table_1796498689119.jpg", rotationDeg: 0 },
@@ -243,6 +331,7 @@ export const FURNITURE_CATALOG: FurnitureProduct[] = [
     image: "/assets/furnish/furnish_pendant_lamp_1796498689956.jpg",
     isBestSeller: true,
     tag: "Warm Glow 2700K",
+    videoUrl: "/assets/homeslider/showcase-architectural.mp4",
     bundleOffer: {
       id: "bundle-nordic-lighting-duo",
       title: "Atmospheric Lighting Duo: Pendant + Wall Sconce",
@@ -254,9 +343,21 @@ export const FURNITURE_CATALOG: FurnitureProduct[] = [
       enabled: true,
     },
     colors: [
-      { name: "Matte Black & Brass", hex: "#1f2937" },
-      { name: "Brushed Champagne", hex: "#d4af37" },
-      { name: "Chalk White", hex: "#f3f4f6" },
+      {
+        name: "Matte Black & Brass",
+        hex: "#1f2937",
+        previewImage: "/assets/furnish/furnish_pendant_lamp_1796498689956.jpg",
+      },
+      {
+        name: "Brushed Champagne",
+        hex: "#d4af37",
+        previewImage: "/assets/furnish/furnish_pedestal_table_1796498689119.jpg",
+      },
+      {
+        name: "Chalk White",
+        hex: "#f3f4f6",
+        previewImage: "/assets/furnish/hero_furnish_teal_sofa_1796498688500.jpg",
+      },
     ],
     angles: [
       { label: "Fixture View", image: "/assets/furnish/furnish_pendant_lamp_1796498689956.jpg", rotationDeg: 0 },

@@ -78,8 +78,6 @@ export default function FurnishNavbar() {
     wishlist,
     setIsCartOpen,
     setIsWishlistOpen,
-    isMobileDeviceSimulated,
-    setIsMobileDeviceSimulated,
     searchQuery,
     setSearchQuery,
     currency,
@@ -320,21 +318,6 @@ export default function FurnishNavbar() {
 
           {/* Right Action Icons & Utilities */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            {/* Mobile Touch Showcase Simulator Toggle */}
-            <button
-              type="button"
-              onClick={() => setIsMobileDeviceSimulated(!isMobileDeviceSimulated)}
-              className={`hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap ${
-                isMobileDeviceSimulated
-                  ? "bg-[#0e4b5d] text-white border-[#0e4b5d] shadow-sm"
-                  : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-              }`}
-              title="Toggle Mobile Touch Showcase Frame"
-            >
-              <FiSmartphone className="text-sm" />
-              <span>Mobile Mode</span>
-              {isMobileDeviceSimulated && <FiCheck className="text-xs ml-0.5" />}
-            </button>
 
             {/* Wishlist Button */}
             <button
@@ -608,18 +591,7 @@ export default function FurnishNavbar() {
               </NavLink>
             </div>
 
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsMobileDeviceSimulated(!isMobileDeviceSimulated);
-                  setMobileMenuOpen(false);
-                }}
-                className="text-xs font-semibold text-[#0e4b5d] flex items-center gap-1.5 cursor-pointer"
-              >
-                <FiSmartphone />
-                <span>{isMobileDeviceSimulated ? "Exit Mobile Mode" : "Switch to Mobile View"}</span>
-              </button>
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-end">
               <button
                 type="button"
                 onClick={() => {

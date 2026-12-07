@@ -92,29 +92,84 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   });
 
-  // Base catalog + any merged published/approved designs
+  const STORAGE_KEY_CUSTOM_OVERRIDES = "furniture_custom_overrides";
+  const [customProductOverrides, setCustomProductOverrides] = useState<
+    Record<string, Partial<FurnitureProduct>>
+  >(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_CUSTOM_OVERRIDES);
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const updateProductMediaAndVariants = useCallback(
+    (
+      productId: string,
+      updates: {
+        colors?: FurnitureProduct["colors"];
+        videoUrl?: string;
+        model3dUrl?: string;
+        image?: string;
+      }
+    ) => {
+      setCustomProductOverrides((prev) => {
+        const next = {
+          ...prev,
+          [productId]: {
+            ...(prev[productId] || {}),
+            ...updates,
+          },
+        };
+        try {
+          localStorage.setItem(STORAGE_KEY_CUSTOM_OVERRIDES, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+    },
+    []
+  );
+
+  // Base catalog + any merged published/approved designs + custom overrides
   const [baseProducts] = useState<FurnitureProduct[]>(FURNITURE_CATALOG);
 
   const products = useMemo(() => {
     return baseProducts.map((prod) => {
       const design = productDesignConfigs[prod.id];
-      if (!design) return prod;
+      const customOverride = customProductOverrides[prod.id] || {};
 
-      // If approved/published, merge hero fields & custom bundle
-      if (design.status === "published") {
-        return {
-          ...prod,
-          tag: design.promotionalRibbon || prod.tag,
-          bundleOffer: design.bundleOffer !== undefined ? (design.bundleOffer || undefined) : prod.bundleOffer,
-          designConfig: design,
-        };
-      }
-      return {
+      let merged: FurnitureProduct = {
         ...prod,
-        designConfig: design,
+        ...customOverride,
+        colors: (customOverride.colors || design?.customColors || prod.colors) as FurnitureProduct["colors"],
+        videoUrl: customOverride.videoUrl || design?.videoUrl || prod.videoUrl,
+        model3dUrl: customOverride.model3dUrl || design?.model3dUrl || prod.model3dUrl,
       };
+
+      if (design) {
+        if (design.status === "published") {
+          merged = {
+            ...merged,
+            tag: design.promotionalRibbon || merged.tag,
+            bundleOffer:
+              design.bundleOffer !== undefined
+                ? design.bundleOffer || undefined
+                : merged.bundleOffer,
+            designConfig: design,
+          };
+        } else {
+          merged = {
+            ...merged,
+            designConfig: design,
+          };
+        }
+      }
+      return merged;
     });
-  }, [baseProducts, productDesignConfigs]);
+  }, [baseProducts, productDesignConfigs, customProductOverrides]);
 
   const [designProducts, setDesignProducts] = useState<DesignItem[]>([]);
   const [categories, setCategories] = useState<ProductCategory[]>([]);
@@ -156,7 +211,6 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [activeCustomizerProduct, setActiveCustomizerProduct] = useState<FurnitureProduct | null>(null);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isWishlistOpen, setIsWishlistOpen] = useState(false);
-  const [isMobileDeviceSimulated, setIsMobileDeviceSimulated] = useState(false);
 
   const refreshCatalog = useCallback(async () => {
     setCatalogLoading(true);
@@ -379,6 +433,9 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const open360View = (product: FurnitureProduct) => {
     setActive360Product(product);
+    if (typeof window !== "undefined") {
+      window.location.hash = `#/product/${product.id}?view=3d`;
+    }
   };
 
   const close360View = () => {
@@ -560,8 +617,7 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setIsCartOpen,
         isWishlistOpen,
         setIsWishlistOpen,
-        isMobileDeviceSimulated,
-        setIsMobileDeviceSimulated,
+        updateProductMediaAndVariants,
         productDesignConfigs,
         saveProductDesignDraft,
         submitProductDesignForApproval,

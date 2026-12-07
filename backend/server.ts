@@ -506,6 +506,11 @@ const SAFE_UPLOAD_EXTENSIONS = new Set([
   ".m4v",
   ".ogg",
   ".ogv",
+  ".glb",
+  ".gltf",
+  ".obj",
+  ".usdz",
+  ".fbx",
   ".pdf",
   ".dwg",
   ".dxf",
@@ -683,16 +688,41 @@ app.get("/api/health", async (_req: Request, res: Response) => {
 
 app.post(
   "/api/upload",
-  requireAuth,
+  optionalAuth,
   upload.single("file"),
   async (req: AuthRequest, res: Response) => {
     if (!req.file) {
       return res.status(400).json({ error: "No file uploaded" });
     }
-    const fileUrl = `/uploads/${req.file.filename}`;
+
     const isVideo =
       req.file.mimetype?.startsWith("video/") ||
       /\.(mp4|webm|mov|m4v|ogg|ogv)$/i.test(req.file.originalname || "");
+
+    const is3dModel =
+      /\.(glb|gltf|obj|usdz|fbx)$/i.test(req.file.originalname || "") ||
+      req.file.mimetype?.includes("model") ||
+      req.file.mimetype?.includes("gltf");
+
+    // Strictly enforce 10MB maximum limit on video uploads as requested
+    const MAX_VIDEO_BYTES = 10 * 1024 * 1024;
+    if (isVideo && req.file.size > MAX_VIDEO_BYTES) {
+      try {
+        const fullUploadedPath = path.resolve(uploadsDir, req.file.filename);
+        if (fs.existsSync(fullUploadedPath)) {
+          fs.unlinkSync(fullUploadedPath);
+        }
+      } catch {
+        // ignore unlink error
+      }
+      return res.status(400).json({
+        error: `Video file exceeds maximum 10MB limit (uploaded: ${(req.file.size / (1024 * 1024)).toFixed(1)}MB). Please upload a video under 10MB.`,
+      });
+    }
+
+    const fileUrl = `/uploads/${req.file.filename}`;
+    const detectedMediaType = is3dModel ? "model3d" : isVideo ? "video" : "image";
+
     try {
       const savedAsset = await createMediaAssetRecord({
         publicUrl: fileUrl,
@@ -703,7 +733,7 @@ app.post(
         storageKey: `uploads/${req.file.filename}`,
         mimeType: req.file.mimetype,
         fileSizeBytes: req.file.size,
-        entityScope: String(req.body?.entityScope || "general"),
+        entityScope: String(req.body?.entityScope || "product_media"),
         uploadedByUserId: req.user?.userId ?? null,
       });
       return res.json({
@@ -712,7 +742,7 @@ app.post(
         url: fileUrl,
         filename: req.file.filename,
         mimeType: req.file.mimetype,
-        mediaType: isVideo ? "video" : "image",
+        mediaType: detectedMediaType,
         asset: savedAsset,
       });
     } catch (err) {
@@ -722,7 +752,7 @@ app.post(
         url: fileUrl,
         filename: req.file.filename,
         mimeType: req.file.mimetype,
-        mediaType: isVideo ? "video" : "image",
+        mediaType: detectedMediaType,
       });
     }
   }

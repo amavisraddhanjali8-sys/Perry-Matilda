@@ -11,6 +11,15 @@ export interface ProductBundleOffer {
 
 export type DesignPublishStatus = "published" | "pending_approval" | "draft" | "rejected";
 
+export interface ColorVariantMedia {
+  name: string;
+  hex: string;
+  previewImage?: string;
+  mediaType?: "image" | "video";
+  videoUrl?: string;
+  model3dUrl?: string;
+}
+
 export interface ProductPageDesignConfig {
   productId: string;
   status: DesignPublishStatus;
@@ -28,6 +37,9 @@ export interface ProductPageDesignConfig {
   storyNarrative?: string;
   customMaterialBadge?: string;
   bundleOffer?: ProductBundleOffer | null;
+  customColors?: ColorVariantMedia[];
+  videoUrl?: string;
+  model3dUrl?: string;
 }
 
 export interface ApprovalDelegationSettings {
