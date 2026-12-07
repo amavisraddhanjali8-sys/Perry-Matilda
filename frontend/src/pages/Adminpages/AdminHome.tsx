@@ -20,6 +20,7 @@ import {
   FiArchive,
   FiLock,
   FiCpu,
+  FiMail,
 } from "react-icons/fi";
 import AxiosConfig from "../../Context/AxiosConfig";
 import { useSiteSettings } from "../../Context/SiteSettingsContext";
@@ -486,6 +487,14 @@ function AdminHome({ defaultMode = "team" }: AdminHomeProps) {
           >
             <FiShield className="text-xs" />
             <span>Security</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate("/AdminEmails")}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap bg-teal-50 text-teal-800 hover:bg-teal-100"
+          >
+            <FiMail className="text-xs" />
+            <span>Email Studio (245)</span>
           </button>
         </div>
       </div>

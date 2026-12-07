@@ -258,7 +258,7 @@ export default function BentoTilesEditorModal({
         onCancel={onClose}
         width={1050}
         footer={null}
-        destroyOnClose
+        destroyOnHidden
         className="bento-editor-modal"
       >
         <div className="space-y-6 pt-2 pb-4 max-h-[80vh] overflow-y-auto pr-1">

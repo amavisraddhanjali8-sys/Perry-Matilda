@@ -334,6 +334,8 @@ import { v1CommerceRouter } from "./routes/v1CommerceRoutes.ts";
 import { v1LifecycleCrmRouter } from "./routes/v1LifecycleCrmRoutes.ts";
 import { v1CorporateOpsRouter } from "./routes/v1CorporateOpsRoutes.ts";
 import { v1MasterApiRouter } from "./routes/v1MasterApiRoutes.ts";
+import { v1EmailAutomationRouter } from "./routes/v1EmailAutomationRoutes.ts";
+import { emailAutomationStore } from "./db/emailAutomationStore.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -389,6 +391,8 @@ app.use("/api/v1/commerce", v1CommerceRouter);
 app.use("/api/v1/lifecycle", v1LifecycleCrmRouter);
 // Mount Corporate B2B, System Validation, Deployment, Pilot 20 & Continuous Improvement (Phases 096-100)
 app.use("/api/v1/corporate-ops", v1CorporateOpsRouter);
+// Mount Master E-Commerce 245 Email Template & Automation Platform (EM-001 through EM-245)
+app.use("/api/v1/emails", v1EmailAutomationRouter);
 
 // Sliding-window rate limiter for auth & security endpoints
 const rateLimitBuckets = new Map<string, number[]>();
@@ -3783,6 +3787,33 @@ app.post("/order/createOrder", publicSubmissionRateLimiter, optionalAuth, async 
       severity: "INFO",
       details: `Order ${created.OrderID} created for ${Client_Email}.`,
     });
+
+    // Automated Master Email Trigger (EM-026 Order Received & EM-228 New Order Received)
+    try {
+      emailAutomationStore.triggerAutomatedEvent("Order received", {
+        customer_first_name: String(Client_Name).split(" ")[0] || "Valued Client",
+        customer_email: String(Client_Email),
+        order_number: String(created.OrderID || created.id || "ORD"),
+        order_date: new Date().toLocaleDateString(),
+        payment_method: String(req.body.Payment_Method || "Bank Transfer / Card"),
+        currency: "LKR",
+        order_total: String(req.body.Total_Amount || "145,000.00"),
+        delivery_address: String(req.body.Delivery_Address || "Site delivery address confirmed"),
+        estimated_delivery: "Within 3-5 business days",
+      }, String(Client_Email));
+
+      emailAutomationStore.triggerAutomatedEvent("New order received", {
+        customer_full_name: String(Client_Name),
+        customer_email: String(Client_Email),
+        customer_phone: String(Client_Number || ""),
+        order_number: String(created.OrderID || created.id || "ORD"),
+        currency: "LKR",
+        order_total: String(req.body.Total_Amount || "145,000.00"),
+      });
+    } catch {
+      // Non-blocking email automation dispatch
+    }
+
     return res.status(201).json({
       message: "Order placed successfully!",
       order: created,

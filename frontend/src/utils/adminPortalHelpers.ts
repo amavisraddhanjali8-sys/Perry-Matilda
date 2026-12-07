@@ -144,6 +144,12 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     path: "/AdminEnterpriseOps",
     matchPaths: ["/AdminEnterpriseOps"],
   },
+  {
+    key: "emails",
+    label: "Email Studio",
+    path: "/AdminEmails",
+    matchPaths: ["/AdminEmails"],
+  },
 ];
 
 export const ADMIN_SHELL_PATHS: string[] = [
@@ -329,6 +335,13 @@ export function getAdminBreadcrumb(pathname: string): AdminBreadcrumbMeta {
         current: "B2B, Validation & Ops",
         title: "Enterprise Operations & Control",
         subtitle: "",
+      };
+    case "/adminemails":
+      return {
+        parent: "Email Automation",
+        current: "Master Email Studio",
+        title: "Master E-Commerce Email Studio & Automation",
+        subtitle: "Centralized 245-template register (EM-001 - EM-245), responsive HTML layout & automated dispatch rules",
       };
     default:
       return {

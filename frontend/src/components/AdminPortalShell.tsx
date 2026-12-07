@@ -22,6 +22,7 @@ import {
   FiCpu,
   FiArchive,
   FiLock,
+  FiMail,
 } from "react-icons/fi";
 import AxiosConfig from "../Context/AxiosConfig";
 import { useAuth } from "../Context/AuthContext";
@@ -122,6 +123,8 @@ const NAV_ICONS: Record<string, React.ReactNode> = {
   lifecycle: <FiArchive className="text-[13px]" />,
   "crm-comms": <FiMessageSquare className="text-[13px]" />,
   security: <FiShield className="text-[13px]" />,
+  "enterprise-ops": <FiCpu className="text-[13px]" />,
+  emails: <FiMail className="text-[13px]" />,
 };
 
 const DEFAULT_AVATAR = "/assets/about/director.jpg";

@@ -1,0 +1,1346 @@
+Master E-Commerce Email Template & Automation Specification
+
+The e-commerce platform should have a centralized email template management system covering customer accounts, orders, payments, delivery, promotions, rewards, warranties, maintenance, customer support and administration.
+
+All emails should follow a consistent, branded HTML design, with dynamic variables, professional signatures and administrator-controlled configurations.
+
+01. Complete email template register
+
+A. Customer account management
+
+ID	Email template	Trigger
+
+EM-001	Welcome to our store	Successful registration
+EM-002	Email address verification	Account registration
+EM-003	Email OTP verification	Verification requested
+EM-004	Password reset request	Customer forgets password
+EM-005	Password successfully changed	Password updated
+EM-006	Email address changed	Account email updated
+EM-007	Mobile number changed	Mobile number updated
+EM-008	New device login notification	New device detected
+EM-009	Two-factor authentication enabled	2FA activated
+EM-010	Account temporarily suspended	Account restricted
+EM-011	Account reactivated	Account restored
+EM-012	Account deletion confirmation	Deletion requested
+EM-013	Account details updated	Profile updated
+EM-014	Privacy preference confirmation	Consent updated
+EM-015	Inactive account reminder	Configured inactivity period
+
+
+B. Shopping cart and wishlist
+
+ID	Email template	Trigger
+
+EM-016	Shopping cart reminder	Cart inactive
+EM-017	Abandoned cart reminder 1	After 1 hour
+EM-018	Abandoned cart reminder 2	After 24 hours
+EM-019	Abandoned cart promotional offer	Eligible customer
+EM-020	Shopping cart price changed	Product price updated
+EM-021	Cart product back in stock	Inventory replenished
+EM-022	Wishlist price dropped	Price reduction detected
+EM-023	Wishlist product back in stock	Inventory replenished
+EM-024	Wishlist product on sale	Promotion activated
+EM-025	Saved cart reminder	Scheduled reminder
+
+
+C. Order management
+
+ID	Email template	Trigger
+
+EM-026	Order received	Order submitted
+EM-027	Order confirmation	Order accepted
+EM-028	Order processing	Processing started
+EM-029	Order packed	Packing completed
+EM-030	Order ready for dispatch	Dispatch preparation completed
+EM-031	Order dispatched	Shipment created
+EM-032	Order partially dispatched	Partial fulfilment
+EM-033	Order delayed	Delay recorded
+EM-034	Order modification confirmation	Order updated
+EM-035	Order cancellation requested	Customer requests cancellation
+EM-036	Order cancellation approved	Request approved
+EM-037	Order cancellation rejected	Request rejected
+EM-038	Order successfully cancelled	Cancellation completed
+EM-039	Order completed	Order closed
+EM-040	Pre-order confirmation	Pre-order placed
+EM-041	Pre-order availability update	Product available
+EM-042	Backorder confirmation	Backorder accepted
+EM-043	Product substitution request	Product unavailable
+EM-044	Repeat order confirmation	Reorder placed
+EM-045	Custom order confirmation	Custom order accepted
+
+
+D. Payment and financial transactions
+
+ID	Email template
+
+EM-046	Payment successful
+EM-047	Payment failed
+EM-048	Payment pending
+EM-049	Payment verification required
+EM-050	Payment receipt
+EM-051	Tax invoice
+EM-052	Pro forma invoice
+EM-053	Payment reminder
+EM-054	Outstanding balance reminder
+EM-055	Advance payment received
+EM-056	Final payment received
+EM-057	Installment payment confirmation
+EM-058	Upcoming installment reminder
+EM-059	Overdue installment notification
+EM-060	Payment method updated
+EM-061	Bank transfer instructions
+EM-062	Cash-on-delivery confirmation
+EM-063	Credit note issued
+EM-064	Debit note issued
+EM-065	Payment reconciliation completed
+
+
+E. Shipping and delivery
+
+ID	Email template
+
+EM-066	Shipment tracking details
+EM-067	Shipment collected by courier
+EM-068	Shipment in transit
+EM-069	Shipment arrived at delivery facility
+EM-070	Out for delivery
+EM-071	Delivery scheduled
+EM-072	Delivery rescheduled
+EM-073	Delivery successful
+EM-074	Delivery unsuccessful
+EM-075	Delivery address confirmation required
+EM-076	Delivery delayed
+EM-077	Delivery postponed
+EM-078	Partial delivery completed
+EM-079	Ready for collection
+EM-080	Collection reminder
+EM-081	Collection completed
+EM-082	Delivery feedback request
+EM-083	Proof of delivery
+EM-084	Shipping fee adjustment
+EM-085	Free delivery benefit confirmed
+
+
+F. Returns, exchanges and refunds
+
+ID	Email template
+
+EM-086	Return request received
+EM-087	Return request approved
+EM-088	Return request rejected
+EM-089	Return collection scheduled
+EM-090	Returned product received
+EM-091	Returned product inspection
+EM-092	Return successfully completed
+EM-093	Exchange request received
+EM-094	Exchange approved
+EM-095	Exchange product dispatched
+EM-096	Refund requested
+EM-097	Refund approved
+EM-098	Refund processing
+EM-099	Refund successfully completed
+EM-100	Partial refund confirmation
+EM-101	Refund rejected
+EM-102	Store credit issued
+EM-103	Voucher restored following cancellation
+
+
+G. Promotions, vouchers and gifts
+
+ID	Email template
+
+EM-104	Welcome discount voucher
+EM-105	Exclusive promotional voucher
+EM-106	Voucher successfully claimed
+EM-107	Voucher expiry reminder
+EM-108	Voucher successfully redeemed
+EM-109	Free delivery voucher available
+EM-110	Free delivery voucher claimed
+EM-111	Free gift unlocked
+EM-112	Gift box available
+EM-113	Mystery gift revealed
+EM-114	Gift successfully claimed
+EM-115	Digital gift card purchased
+EM-116	Digital gift card received
+EM-117	Gift card balance reminder
+EM-118	Birthday promotional offer
+EM-119	Anniversary promotional offer
+EM-120	Flash sale announcement
+EM-121	Flash sale ending soon
+EM-122	Seasonal sale announcement
+EM-123	Festival promotion
+EM-124	Exclusive product launch
+EM-125	Limited-edition collection
+EM-126	Clearance sale
+EM-127	Buy more, save more campaign
+EM-128	Cashback successfully earned
+EM-129	Cashback expiry reminder
+EM-130	Personalized discount offer
+
+
+H. Loyalty and membership
+
+ID	Email template
+
+EM-131	Loyalty program welcome
+EM-132	Reward points earned
+EM-133	Reward points redeemed
+EM-134	Reward points expiring
+EM-135	Monthly loyalty statement
+EM-136	Membership upgraded
+EM-137	Membership downgraded
+EM-138	Premium membership activated
+EM-139	Membership renewal reminder
+EM-140	Membership expired
+EM-141	Membership successfully renewed
+EM-142	VIP exclusive invitation
+EM-143	Early-access sale invitation
+EM-144	Referral invitation
+EM-145	Successful referral confirmation
+EM-146	Referral reward earned
+EM-147	Shopping milestone achieved
+
+
+I. Product discovery and recommendations
+
+ID	Email template
+
+EM-148	New arrivals announcement
+EM-149	Best-selling products
+EM-150	Trending products
+EM-151	Recommended products
+EM-152	Recently viewed products reminder
+EM-153	Frequently bought together
+EM-154	Back-in-stock notification
+EM-155	Product price-drop alert
+EM-156	Product restocking announcement
+EM-157	New collection announcement
+EM-158	Complementary accessories
+EM-159	Product comparison recommendations
+EM-160	Personalized shopping collection
+EM-161	Complete your room collection
+EM-162	Furniture and interior design recommendations
+
+
+J. Warranty and after-sales services
+
+ID	Email template
+
+EM-163	Warranty registration completed
+EM-164	Warranty certificate issued
+EM-165	Warranty activation confirmation
+EM-166	Warranty expiry reminder
+EM-167	Extended warranty offer
+EM-168	Extended warranty confirmation
+EM-169	Warranty claim received
+EM-170	Warranty claim under review
+EM-171	Warranty claim approved
+EM-172	Warranty claim rejected
+EM-173	Product inspection scheduled
+EM-174	Warranty replacement approved
+EM-175	Warranty service completed
+EM-176	Maintenance reminder
+EM-177	Maintenance request received
+EM-178	Maintenance quotation issued
+EM-179	Maintenance appointment confirmation
+EM-180	Maintenance completed
+
+
+K. Installation and professional services
+
+ID	Email template
+
+EM-181	Installation request received
+EM-182	Installation quotation
+EM-183	Installation booking confirmation
+EM-184	Technician assigned
+EM-185	Technician on the way
+EM-186	Installation appointment reminder
+EM-187	Installation rescheduled
+EM-188	Installation completed
+EM-189	Service cancellation confirmation
+EM-190	Interior design consultation booking
+EM-191	Site inspection confirmation
+EM-192	Site measurement appointment
+EM-193	Design proposal submitted
+EM-194	Design approval request
+EM-195	Project progress update
+EM-196	Project completion confirmation
+
+
+L. Customer service and feedback
+
+ID	Email template
+
+EM-197	Customer inquiry received
+EM-198	Support ticket created
+EM-199	Support ticket assigned
+EM-200	Support ticket response
+EM-201	Support ticket escalated
+EM-202	Support ticket resolved
+EM-203	Support ticket closed
+EM-204	Complaint acknowledged
+EM-205	Complaint investigation update
+EM-206	Complaint resolution
+EM-207	Customer satisfaction survey
+EM-208	Product review request
+EM-209	Review published
+EM-210	Review moderation notification
+EM-211	Customer feedback acknowledgement
+
+
+M. B2B, wholesale and quotations
+
+ID	Email template
+
+EM-212	Business account registration
+EM-213	Business account approved
+EM-214	Wholesale account approved
+EM-215	RFQ acknowledgement
+EM-216	Quotation submitted
+EM-217	Quotation revised
+EM-218	Quotation expiry reminder
+EM-219	Quotation accepted
+EM-220	Quotation rejected
+EM-221	Purchase order acknowledgement
+EM-222	Bulk order confirmation
+EM-223	Negotiated pricing approval
+EM-224	Corporate credit application
+EM-225	Corporate statement of account
+EM-226	Contract approval notification
+
+
+N. Internal administration
+
+ID	Email template
+
+EM-227	New customer registered
+EM-228	New order received
+EM-229	New payment received
+EM-230	Payment failure alert
+EM-231	Low-stock alert
+EM-232	Out-of-stock alert
+EM-233	New supplier registration
+EM-234	New customer complaint
+EM-235	New return request
+EM-236	New refund request
+EM-237	New warranty claim
+EM-238	New quotation request
+EM-239	Overdue order alert
+EM-240	Campaign budget threshold alert
+EM-241	Promotion inventory exhausted
+EM-242	Email delivery failure notification
+EM-243	Daily sales summary
+EM-244	Weekly sales report
+EM-245	Monthly management report
+
+
+Total: 245 core email templates.
+
+
+---
+
+02. Master HTML email design
+
+Every email should inherit a common HTML layout. Individual templates should replace only their subject, content, relevant data tables and call-to-action sections.
+
+<!DOCTYPE html>
+<html lang="{{language}}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+    <title>{{email_subject}}</title>
+</head>
+
+<body style="margin:0;padding:0;background-color:#F4F6F8;
+font-family:Arial,Helvetica,sans-serif;color:#222222;">
+
+<!-- Hidden preview text -->
+<div style="display:none;max-height:0;overflow:hidden;
+opacity:0;font-size:1px;">
+    {{email_preheader}}
+</div>
+
+<table role="presentation" width="100%"
+       cellspacing="0" cellpadding="0"
+       style="background:#F4F6F8;">
+
+<tr>
+<td align="center" style="padding:24px 12px;">
+
+<table role="presentation" width="100%"
+       cellspacing="0" cellpadding="0"
+       style="max-width:600px;background:#FFFFFF;
+       border-radius:12px;overflow:hidden;">
+
+<!-- Brand header -->
+<tr>
+<td align="center"
+    style="padding:30px;background:#FFFFFF;">
+
+<a href="{{website_url}}">
+    <img src="{{company_logo_url}}"
+         alt="{{brand_name}}"
+         width="160"
+         style="display:block;border:0;">
+</a>
+
+</td>
+</tr>
+
+<!-- Accent line -->
+<tr>
+<td style="height:4px;background:{{brand_primary_color}};">
+</td>
+</tr>
+
+<!-- Email title -->
+<tr>
+<td style="padding:30px 30px 10px;">
+
+<h1 style="margin:0;color:#111827;font-size:26px;
+line-height:1.3;">
+    {{email_heading}}
+</h1>
+
+</td>
+</tr>
+
+<!-- Email body -->
+<tr>
+<td style="padding:15px 30px 25px;
+font-size:15px;line-height:1.7;">
+
+<p>Dear {{customer_first_name}},</p>
+
+{{email_body_html}}
+
+</td>
+</tr>
+
+<!-- CTA -->
+<tr>
+<td align="center" style="padding:5px 30px 30px;">
+
+<a href="{{cta_url}}"
+   style="display:inline-block;padding:15px 28px;
+   background:{{brand_primary_color}};
+   color:#FFFFFF;text-decoration:none;
+   border-radius:6px;font-weight:bold;">
+
+    {{cta_text}}
+
+</a>
+
+</td>
+</tr>
+
+<!-- Signature -->
+<tr>
+<td style="padding:15px 30px 30px;
+font-size:14px;line-height:1.6;">
+
+<p style="margin:0 0 8px;">Kind regards,</p>
+
+<strong>{{department_name}}</strong><br>
+
+{{brand_name}}<br>
+
+<a href="mailto:{{support_email}}"
+   style="color:{{brand_primary_color}};">
+    {{support_email}}
+</a><br>
+
+{{support_phone}}
+
+</td>
+</tr>
+
+<!-- Support -->
+<tr>
+<td align="center"
+    style="padding:22px;background:#F8FAFC;
+    font-size:13px;line-height:1.8;">
+
+Need assistance?
+
+<a href="{{customer_support_url}}">
+    Contact Support
+</a>
+
+&nbsp; | &nbsp;
+
+<a href="{{whatsapp_url}}">
+    WhatsApp
+</a>
+
+&nbsp; | &nbsp;
+
+<a href="{{help_center_url}}">
+    Help Centre
+</a>
+
+</td>
+</tr>
+
+<!-- Footer -->
+<tr>
+<td align="center"
+    style="padding:25px;background:#111827;
+    color:#D1D5DB;font-size:12px;line-height:1.8;">
+
+<strong>{{company_legal_name}}</strong><br>
+
+{{company_address}}<br>
+
+{{company_registration_number}}<br><br>
+
+<a href="{{website_url}}" style="color:#FFFFFF;">
+    Visit Website
+</a>
+
+&nbsp; | &nbsp;
+
+<a href="{{privacy_policy_url}}" style="color:#FFFFFF;">
+    Privacy Policy
+</a>
+
+&nbsp; | &nbsp;
+
+<a href="{{email_preferences_url}}" style="color:#FFFFFF;">
+    Preferences
+</a>
+
+{{conditional_unsubscribe_html}}
+
+<br><br>
+
+© {{current_year}} {{brand_name}}.
+All rights reserved.
+
+</td>
+</tr>
+
+</table>
+</td>
+</tr>
+
+</table>
+</body>
+</html>
+
+
+---
+
+03. Individual HTML email templates
+
+The following HTML content blocks should be inserted into the master layout.
+
+Template 01 — Welcome email
+
+Subject: Welcome to {{brand_name}}, {{customer_first_name}}!
+
+Preheader: Discover your new favourite shopping destination.
+
+<p>
+Welcome to <strong>{{brand_name}}</strong>!
+We are delighted to have you as part of our community.
+</p>
+
+<p>
+Explore our latest collections, exclusive offers,
+personalized recommendations and premium customer services.
+</p>
+
+<div style="background:#F3F4F6;padding:20px;
+border-radius:8px;margin:20px 0;">
+
+<h3 style="margin-top:0;">Your Welcome Reward</h3>
+
+<p style="font-size:24px;font-weight:bold;">
+{{welcome_discount}}
+</p>
+
+<p>Voucher code: <strong>{{voucher_code}}</strong></p>
+
+<p>Valid until: {{voucher_expiry_date}}</p>
+
+</div>
+
+<p>We look forward to making your shopping experience exceptional.</p>
+
+CTA: Start Shopping
+
+Signature: Customer Experience Team
+
+Template 02 — Email verification
+
+Subject: Verify your {{brand_name}} account
+
+<p>
+Thank you for creating an account.
+Please verify your email address using the code below.
+</p>
+
+<div style="padding:25px;background:#F3F4F6;
+text-align:center;border-radius:8px;">
+
+<p style="margin:0;font-size:32px;
+font-weight:bold;letter-spacing:8px;">
+{{verification_code}}
+</p>
+
+</div>
+
+<p>This code expires in {{otp_expiry_minutes}} minutes.</p>
+
+<p>
+If you did not request this verification,
+you may safely ignore this message.
+Never share your verification code with anyone.
+</p>
+
+CTA: Verify Email Address
+
+Signature: Account Security Team
+
+Template 03 — Order confirmation
+
+Subject: Order {{order_number}} confirmed
+
+<p>
+Thank you for shopping with {{brand_name}}.
+Your order has been successfully confirmed.
+</p>
+
+<table width="100%" cellpadding="10"
+style="background:#F8FAFC;border-radius:8px;">
+
+<tr>
+<td>Order number</td>
+<td align="right"><strong>{{order_number}}</strong></td>
+</tr>
+
+<tr>
+<td>Order date</td>
+<td align="right">{{order_date}}</td>
+</tr>
+
+<tr>
+<td>Payment method</td>
+<td align="right">{{payment_method}}</td>
+</tr>
+
+<tr>
+<td>Order status</td>
+<td align="right">{{order_status}}</td>
+</tr>
+
+</table>
+
+<h3>Your order items</h3>
+
+{{order_items_table_html}}
+
+<h3>Payment summary</h3>
+
+{{order_financial_summary_html}}
+
+<h3>Delivery address</h3>
+
+<p>{{delivery_address}}</p>
+
+<p>Estimated delivery: <strong>{{estimated_delivery}}</strong></p>
+
+CTA: View Order
+
+Signature: Order Management Team
+
+Template 04 — Payment successful
+
+Subject: Payment received — {{order_number}}
+
+<div style="background:#ECFDF5;padding:20px;
+border-radius:8px;text-align:center;color:#065F46;">
+
+<h2>Payment Successful</h2>
+
+<p style="font-size:30px;font-weight:bold;">
+{{currency}} {{payment_amount}}
+</p>
+
+</div>
+
+<p>We have successfully received your payment.</p>
+
+<p><strong>Transaction ID:</strong> {{transaction_id}}</p>
+
+<p><strong>Payment date:</strong> {{payment_date}}</p>
+
+<p><strong>Order number:</strong> {{order_number}}</p>
+
+<p>Your payment receipt is available in your customer account.</p>
+
+CTA: Download Receipt
+
+Signature: Finance & Payments Team
+
+Template 05 — Shipment dispatched
+
+Subject: Your order {{order_number}} is on its way!
+
+<p>
+Great news! Your order has been dispatched
+and is currently on its way to you.
+</p>
+
+<div style="background:#EFF6FF;padding:20px;border-radius:8px;">
+
+<p><strong>Courier:</strong> {{courier_name}}</p>
+
+<p><strong>Tracking number:</strong> {{tracking_number}}</p>
+
+<p><strong>Estimated delivery:</strong> {{estimated_delivery}}</p>
+
+</div>
+
+{{shipping_timeline_html}}
+
+<p>
+You can follow the delivery status through
+your customer dashboard.
+</p>
+
+CTA: Track Shipment
+
+Signature: Logistics & Delivery Team
+
+Template 06 — Order delivered
+
+Subject: Your order {{order_number}} has been delivered
+
+<div style="background:#ECFDF5;padding:20px;
+border-radius:8px;text-align:center;">
+
+<h2>Successfully Delivered</h2>
+
+<p>{{delivery_date}}</p>
+
+</div>
+
+<p>
+We hope you are enjoying your purchase.
+Thank you for choosing {{brand_name}}.
+</p>
+
+<p>
+You can access your invoice, warranty information
+and after-sales services from your customer account.
+</p>
+
+{{delivered_products_html}}
+
+<p>
+We would love to hear about your shopping experience.
+</p>
+
+CTA: Review Your Purchase
+
+Signature: Customer Experience Team
+
+Template 07 — Promotional voucher
+
+Subject: An exclusive {{discount_value}} reward for you!
+
+<div style="text-align:center;background:#FFF7ED;
+border:2px dashed #EA580C;padding:25px;
+border-radius:12px;">
+
+<h2 style="color:#EA580C;margin:0;">
+{{discount_value}} OFF
+</h2>
+
+<p>{{campaign_name}}</p>
+
+<div style="background:#FFFFFF;padding:12px;
+font-size:24px;font-weight:bold;letter-spacing:3px;">
+
+{{voucher_code}}
+
+</div>
+
+<p>Minimum purchase: {{currency}} {{minimum_purchase}}</p>
+
+<p>Valid until: {{voucher_expiry_date}}</p>
+
+</div>
+
+<p>{{campaign_description}}</p>
+
+<p style="font-size:12px;">{{voucher_terms}}</p>
+
+CTA: Claim Your Voucher
+
+Signature: Marketing & Rewards Team
+
+Template 08 — Free delivery voucher
+
+Subject: Unlock free delivery on your next purchase
+
+<div style="text-align:center;padding:25px;
+background:#ECFDF5;border-radius:10px;">
+
+<h2 style="color:#047857;">FREE DELIVERY</h2>
+
+<p>Enjoy delivery savings on eligible orders.</p>
+
+<p>
+Minimum order:
+<strong>{{currency}} {{delivery_threshold}}</strong>
+</p>
+
+<p>Valid until {{expiry_date}}</p>
+
+</div>
+
+<p>{{delivery_eligibility_description}}</p>
+
+<p style="font-size:12px;">{{delivery_terms}}</p>
+
+CTA: Claim Free Delivery
+
+Signature: Marketing & Rewards Team
+
+Template 09 — Gift box unlocked
+
+Subject: You've unlocked a special gift!
+
+<div style="text-align:center;padding:20px;
+background:#FAF5FF;border-radius:12px;">
+
+<img src="{{gift_box_image_url}}"
+alt="Your special gift"
+width="180"
+style="max-width:100%;height:auto;">
+
+<h2>{{gift_name}}</h2>
+
+<p>You are eligible to receive this special reward.</p>
+
+<p>Claim before {{gift_expiry_date}}</p>
+
+</div>
+
+<p>{{gift_description}}</p>
+
+<p style="font-size:12px;">{{gift_terms}}</p>
+
+CTA: Reveal Your Gift
+
+Signature: Customer Rewards Team
+
+Template 10 — Abandoned cart
+
+Subject: You left something special behind
+
+<p>
+You still have some wonderful products
+waiting in your shopping cart.
+</p>
+
+{{cart_items_table_html}}
+
+<div style="background:#F8FAFC;padding:15px;
+border-radius:8px;">
+
+<p>
+Cart total:
+<strong>{{currency}} {{cart_total}}</strong>
+</p>
+
+{{eligible_rewards_html}}
+
+</div>
+
+<p>
+Product availability and prices may change.
+You can return to your cart at any time.
+</p>
+
+CTA: Return to Your Cart
+
+Signature: Customer Experience Team
+
+Template 11 — Back in stock
+
+Subject: {{product_name}} is back in stock
+
+<p>
+The product you have been waiting for
+is available again.
+</p>
+
+<div style="text-align:center;background:#F9FAFB;
+padding:20px;border-radius:10px;">
+
+<img src="{{product_image_url}}"
+alt="{{product_name}}" width="220"
+style="max-width:100%;height:auto;">
+
+<h2>{{product_name}}</h2>
+
+<p style="font-size:24px;font-weight:bold;">
+{{currency}} {{product_price}}
+</p>
+
+<p style="color:#047857;">Available Now</p>
+
+</div>
+
+CTA: View Product
+
+Signature: Product & Customer Experience Team
+
+Template 12 — Price drop notification
+
+Subject: Good news! The price of {{product_name}} has dropped
+
+<div style="text-align:center;padding:25px;
+background:#FFF7ED;border-radius:8px;">
+
+<img src="{{product_image_url}}"
+alt="{{product_name}}" width="200">
+
+<h3>{{product_name}}</h3>
+
+<p style="color:#777777;text-decoration:line-through;">
+{{currency}} {{previous_price}}
+</p>
+
+<p style="font-size:28px;font-weight:bold;color:#EA580C;">
+{{currency}} {{current_price}}
+</p>
+
+<p>You save {{currency}} {{saving_amount}}</p>
+
+</div>
+
+CTA: Shop Now
+
+Signature: Customer Experience Team
+
+Template 13 — Warranty certificate
+
+Subject: Your warranty certificate — {{warranty_number}}
+
+<p>
+Your product warranty has been successfully registered.
+</p>
+
+<table width="100%" cellpadding="12"
+style="background:#F8FAFC;border-radius:8px;">
+
+<tr>
+<td>Warranty number</td>
+<td>{{warranty_number}}</td>
+</tr>
+
+<tr>
+<td>Product</td>
+<td>{{product_name}}</td>
+</tr>
+
+<tr>
+<td>Serial number</td>
+<td>{{serial_number}}</td>
+</tr>
+
+<tr>
+<td>Activation date</td>
+<td>{{warranty_start_date}}</td>
+</tr>
+
+<tr>
+<td>Expiry date</td>
+<td>{{warranty_expiry_date}}</td>
+</tr>
+
+<tr>
+<td>Coverage</td>
+<td>{{warranty_coverage}}</td>
+</tr>
+
+</table>
+
+<p>
+Please retain your warranty certificate
+and purchase documents for future reference.
+</p>
+
+CTA: Download Warranty Certificate
+
+Signature: Warranty & After-Sales Services Team
+
+Template 14 — Maintenance reminder
+
+Subject: Scheduled maintenance reminder for {{product_name}}
+
+<p>
+This is a friendly reminder that your product
+is approaching its recommended maintenance date.
+</p>
+
+<div style="background:#F8FAFC;padding:20px;
+border-radius:8px;">
+
+<p><strong>Product:</strong> {{product_name}}</p>
+
+<p><strong>Last service:</strong> {{last_service_date}}</p>
+
+<p><strong>Next service:</strong> {{next_service_date}}</p>
+
+<p><strong>Recommended service:</strong> {{service_type}}</p>
+
+</div>
+
+<p>
+Regular maintenance helps maintain product quality
+and performance.
+</p>
+
+CTA: Schedule Maintenance
+
+Signature: Maintenance & Technical Services Team
+
+Template 15 — Refund completed
+
+Subject: Your refund has been completed — {{refund_number}}
+
+<div style="background:#ECFDF5;padding:20px;
+border-radius:8px;text-align:center;">
+
+<h2>Refund Completed</h2>
+
+<p style="font-size:28px;font-weight:bold;">
+{{currency}} {{refund_amount}}
+</p>
+
+</div>
+
+<p><strong>Order number:</strong> {{order_number}}</p>
+
+<p><strong>Refund reference:</strong> {{refund_number}}</p>
+
+<p><strong>Refund method:</strong> {{refund_method}}</p>
+
+<p><strong>Processed date:</strong> {{refund_date}}</p>
+
+<p>
+Your payment provider may require additional time
+to reflect the refund in your account.
+</p>
+
+CTA: View Refund Details
+
+Signature: Finance & Customer Support Team
+
+Template 16 — Quotation submission
+
+Subject: Your quotation {{quotation_number}} is ready
+
+<p>
+Thank you for your interest in our products and services.
+We are pleased to present our quotation for your consideration.
+</p>
+
+<table width="100%" cellpadding="12"
+style="background:#F8FAFC;">
+
+<tr>
+<td>Quotation reference</td>
+<td>{{quotation_number}}</td>
+</tr>
+
+<tr>
+<td>Quotation date</td>
+<td>{{quotation_date}}</td>
+</tr>
+
+<tr>
+<td>Total amount</td>
+<td>{{currency}} {{quotation_total}}</td>
+</tr>
+
+<tr>
+<td>Valid until</td>
+<td>{{quotation_expiry}}</td>
+</tr>
+
+</table>
+
+<p>
+Please contact our team should you require
+any clarifications or amendments.
+</p>
+
+CTA: View Quotation
+
+Signature: Sales & Business Development Team
+
+Template 17 — Customer support acknowledgement
+
+Subject: We have received your inquiry — {{ticket_number}}
+
+<p>
+Thank you for contacting {{brand_name}}.
+Your inquiry has been successfully registered.
+</p>
+
+<div style="background:#F3F4F6;padding:20px;
+border-radius:8px;">
+
+<p><strong>Ticket number:</strong> {{ticket_number}}</p>
+
+<p><strong>Subject:</strong> {{ticket_subject}}</p>
+
+<p><strong>Status:</strong> {{ticket_status}}</p>
+
+<p><strong>Expected response:</strong> {{response_sla}}</p>
+
+</div>
+
+<p>
+Our team will review your inquiry and respond
+as soon as possible.
+</p>
+
+CTA: Track Support Ticket
+
+Signature: Customer Support Team
+
+
+---
+
+04. Professional email signature configurations
+
+Create separate configurable signatures for each department.
+
+Department	Signature name	Sender address
+
+Customer service	Customer Experience Team	care@domain.com
+Orders	Order Management Team	orders@domain.com
+Payments	Finance & Payments Team	payments@domain.com
+Delivery	Logistics & Delivery Team	delivery@domain.com
+Marketing	Marketing & Rewards Team	offers@domain.com
+Sales	Sales & Business Development Team	sales@domain.com
+Warranty	Warranty & After-Sales Team	warranty@domain.com
+Maintenance	Technical Services Team	maintenance@domain.com
+Quotations	Corporate Sales Team	quotations@domain.com
+Account security	Account Security Team	security@domain.com
+General notifications	Notification Services	notifications@domain.com
+
+
+Individual employee signature
+
+<table role="presentation" cellpadding="0"
+cellspacing="0">
+<tr>
+
+<td style="padding-right:15px;border-right:2px solid
+{{brand_primary_color}};">
+
+<img src="{{company_logo_url}}"
+width="100" alt="{{brand_name}}">
+
+</td>
+
+<td style="padding-left:15px;font-family:Arial;
+font-size:13px;line-height:1.6;">
+
+<strong style="font-size:16px;">
+{{employee_name}}
+</strong><br>
+
+{{employee_designation}}<br>
+
+{{department_name}}<br>
+
+<strong>{{company_legal_name}}</strong><br><br>
+
+Email: {{employee_email}}<br>
+
+Telephone: {{office_phone}}<br>
+
+Mobile: {{employee_phone}}<br>
+
+Website:
+<a href="{{website_url}}">{{website_domain}}</a>
+
+</td>
+
+</tr>
+</table>
+
+05. Reusable email UI components
+
+Create an email component library containing:
+
+- Brand logo header.
+- Promotional hero banner.
+- Product recommendation cards.
+- Product comparison tables.
+- Order summary tables.
+- Payment summary cards.
+- Discount voucher cards.
+- Free delivery cards.
+- Gift box cards.
+- Loyalty points summaries.
+- Membership badges.
+- Shipping status timelines.
+- Warranty information cards.
+- Maintenance appointment cards.
+- Invoice download buttons.
+- QR code sections.
+- Product rating sections.
+- Social media icons.
+- Contact support widgets.
+- Department signatures.
+- Legal disclosures.
+- Unsubscribe and preference sections.
+
+Important: Most email clients do not reliably support JavaScript, advanced CSS animations or interactive web components. Use optimized GIF animations where appropriate, with static fallback images. Gift opening, voucher claiming and advanced interactions should happen on the website through email CTA links.
+
+
+---
+
+06. Email administration dashboard
+
+Administrators should be able to configure:
+
+- Email template name and identification code.
+- Email subject.
+- Preview text.
+- HTML content.
+- Plain-text content.
+- Email language.
+- Sender name.
+- Sender email.
+- Reply-to email.
+- Department signature.
+- Header and footer.
+- Brand colours.
+- Images and promotional banners.
+- Dynamic variables.
+- CTA button text and URL.
+- Attachments.
+- Scheduling.
+- Trigger events.
+- Eligibility conditions.
+- Frequency limits.
+- Retry configurations.
+- Campaign audience.
+- Template activation.
+- Template version history.
+- Approval workflow.
+- Test email delivery.
+- Desktop and mobile previews.
+- Delivery analytics.
+
+Integrate a drag-and-drop email template builder with an advanced HTML editor.
+
+07. Email automation thresholds
+
+All thresholds must be editable by administrators.
+
+Automation	Example default threshold
+
+First cart reminder	1 hour
+Second cart reminder	24 hours
+Final cart reminder	72 hours
+Voucher expiry reminder	7 days and 24 hours before expiry
+Warranty expiry reminder	90, 30 and 7 days
+Maintenance reminder	30 and 7 days before service
+Payment reminder	24 hours after invoice
+Quotation expiry reminder	3 days before expiry
+Product review request	7 days after delivery
+Customer reactivation	90 days of inactivity
+Price-drop alert	Minimum 5% reduction
+Loyalty expiry reminder	30 and 7 days
+Marketing email frequency	Maximum 3 per week
+Verification code validity	5 minutes
+Password reset link validity	30 minutes
+Email retry attempts	Maximum 5 for transient failures
+
+
+08. Database structure
+
+email_templates
+email_template_versions
+email_template_categories
+email_template_variables
+email_components
+email_signatures
+email_sender_profiles
+email_trigger_events
+email_automation_rules
+email_schedules
+email_campaigns
+email_campaign_recipients
+email_queue
+email_delivery_logs
+email_attachments
+email_retry_logs
+email_provider_settings
+email_preferences
+email_consents
+email_unsubscribes
+email_bounces
+email_suppression_list
+email_analytics
+email_approval_requests
+email_audit_logs
+
+09. Email automation workflow
+
+flowchart TD
+    A["System event"] --> B["Automation rule engine"]
+    B --> C{"Eligible to send?"}
+    C -->|No| D["Record skipped event"]
+    C -->|Yes| E["Select email template"]
+    E --> F["Populate dynamic variables"]
+    F --> G["Validate and queue"]
+    G --> H["Email delivery provider"]
+    H --> I{"Delivery successful?"}
+    I -->|Yes| J["Update delivery records"]
+    I -->|No| K["Retry or suppress"]
+
+10. Master AI implementation prompt
+
+Copy the following into your development AI:
+
+> Act as a senior software architect, email automation engineer, HTML email designer, CRM developer and full-stack engineer.
+
+Implement a complete enterprise email template and communication management system within the existing e-commerce platform.
+
+Create all 245 email templates identified in the master email register. Every template must have a unique identification code, independently written professional subject, preheader, HTML body, plain-text version, relevant dynamic variables, appropriate CTA buttons, department signature and legal footer.
+
+Implement a reusable, responsive HTML email design system using table-based layouts and inline CSS. Ensure compatibility with major desktop and mobile email clients.
+
+Build reusable email components for orders, products, vouchers, rewards, payments, warranties, maintenance, quotations, delivery and customer support.
+
+Provide a fully configurable administration dashboard with a drag-and-drop builder, HTML editor, template preview, test email function, scheduling, approval workflows, version history and rollback capabilities.
+
+Integrate SMTP and transactional email provider configurations, asynchronous delivery queues, retry mechanisms, authenticated sender domains, SPF, DKIM, DMARC, bounce handling and suppression management.
+
+Separate transactional, security, service-related and promotional emails. Apply appropriate customer consent, subscription preferences and unsubscribe controls.
+
+Implement event-driven automation for all email triggers. Provide configurable time thresholds, financial thresholds, product eligibility, customer segmentation, campaign frequency limits and delivery conditions.
+
+Never send duplicate transactional emails. Use idempotency controls, secure dynamic links, validated template variables and reliable event processing.
+
+Store communication histories in the relevant customer, order, service and administration dashboards.
+
+Provide accurate delivery analytics without generating fabricated open rates, clicks or conversions. Treat open tracking as optional and disclose it appropriately.
+
+Ensure every template is fully functional, accessible, professionally branded, mobile responsive and tested before production deployment. Do not use placeholder emails or non-functional CTA links.

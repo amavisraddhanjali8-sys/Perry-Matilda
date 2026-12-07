@@ -63,6 +63,7 @@ const AdminFinancialControls = lazy(() => import("../pages/Adminpages/AdminFinan
 const AdminLifecycle = lazy(() => import("../pages/Adminpages/AdminLifecycle"));
 const AdminCrmComms = lazy(() => import("../pages/Adminpages/AdminCrmComms"));
 const AdminEnterpriseOps = lazy(() => import("../pages/Adminpages/AdminEnterpriseOps"));
+const AdminEmails = lazy(() => import("../pages/Adminpages/AdminEmails"));
 const Checkout = lazy(() => import("../pages/Checkout"));
 const OrderSuccess = lazy(() => import("../pages/OrderSuccess"));
 const TrackOrder = lazy(() => import("../pages/TrackOrder"));
@@ -171,6 +172,7 @@ function MainContent() {
                 <Route path="/AdminCrmComms" element={<RequireAdminRoute><AdminCrmComms /></RequireAdminRoute>} />
                 <Route path="/AdminSecurity" element={<RequireAdminRoute><AdminSecurityAudit /></RequireAdminRoute>} />
                 <Route path="/AdminEnterpriseOps" element={<RequireAdminRoute><AdminEnterpriseOps /></RequireAdminRoute>} />
+                <Route path="/AdminEmails" element={<RequireAdminRoute><AdminEmails /></RequireAdminRoute>} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>
