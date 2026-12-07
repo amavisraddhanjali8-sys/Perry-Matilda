@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import AxiosConfig from "./AxiosConfig";
 import {
   type FurnitureProduct,
@@ -13,9 +13,109 @@ import {
   type DesignItem,
   type ProductCategory,
 } from "../../../shared/productCatalogHelpers";
+import {
+  DEFAULT_CURRENCY,
+  type CurrencyCode,
+  normalizeCurrency,
+  convertPrice as convertCurrencyPrice,
+  formatPrice as formatCurrencyPrice,
+} from "../../../shared/currencyHelpers";
+import {
+  DEFAULT_APPROVAL_SETTINGS,
+  type ApprovalDelegationSettings,
+  type ProductBundleOffer,
+  type ProductPageDesignConfig,
+} from "../../../shared/productDesignAndBundleHelpers";
+
+const STORAGE_KEY_CURRENCY = "furnish_currency";
+const STORAGE_KEY_CART = "furnish_cart";
+const STORAGE_KEY_WISHLIST = "furnish_wishlist";
+const STORAGE_KEY_DESIGNS = "furnish_product_designs";
+const STORAGE_KEY_APPROVAL_SETTINGS = "furnish_approval_settings";
 
 export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [products] = useState<FurnitureProduct[]>(FURNITURE_CATALOG);
+  // Currency state - default is strictly LKR
+  const [currency, setCurrencyState] = useState<CurrencyCode>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_CURRENCY);
+      return normalizeCurrency(saved || DEFAULT_CURRENCY);
+    } catch {
+      return DEFAULT_CURRENCY;
+    }
+  });
+
+  const setCurrency = useCallback((c: CurrencyCode) => {
+    const valid = normalizeCurrency(c);
+    setCurrencyState(valid);
+    try {
+      localStorage.setItem(STORAGE_KEY_CURRENCY, valid);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const formatPrice = useCallback(
+    (amountInUSD: number, targetCurrency?: CurrencyCode): string => {
+      const active = targetCurrency ? normalizeCurrency(targetCurrency) : currency;
+      return formatCurrencyPrice(amountInUSD, active, "USD");
+    },
+    [currency]
+  );
+
+  const convertPrice = useCallback(
+    (amountInUSD: number, targetCurrency?: CurrencyCode): number => {
+      const active = targetCurrency ? normalizeCurrency(targetCurrency) : currency;
+      return convertCurrencyPrice(amountInUSD, active, "USD");
+    },
+    [currency]
+  );
+
+  // Approval delegation settings
+  const [approvalSettings, setApprovalSettings] = useState<ApprovalDelegationSettings>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_APPROVAL_SETTINGS);
+      return saved ? JSON.parse(saved) : DEFAULT_APPROVAL_SETTINGS;
+    } catch {
+      return DEFAULT_APPROVAL_SETTINGS;
+    }
+  });
+
+  // Product Page custom designs & status
+  const [productDesignConfigs, setProductDesignConfigs] = useState<
+    Record<string, ProductPageDesignConfig>
+  >(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_DESIGNS);
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  // Base catalog + any merged published/approved designs
+  const [baseProducts] = useState<FurnitureProduct[]>(FURNITURE_CATALOG);
+
+  const products = useMemo(() => {
+    return baseProducts.map((prod) => {
+      const design = productDesignConfigs[prod.id];
+      if (!design) return prod;
+
+      // If approved/published, merge hero fields & custom bundle
+      if (design.status === "published") {
+        return {
+          ...prod,
+          tag: design.promotionalRibbon || prod.tag,
+          bundleOffer: design.bundleOffer !== undefined ? (design.bundleOffer || undefined) : prod.bundleOffer,
+          designConfig: design,
+        };
+      }
+      return {
+        ...prod,
+        designConfig: design,
+      };
+    });
+  }, [baseProducts, productDesignConfigs]);
+
   const [designProducts, setDesignProducts] = useState<DesignItem[]>([]);
   const [categories, setCategories] = useState<ProductCategory[]>([]);
   const [promotions, setPromotions] = useState<Promotion[]>([]);
@@ -27,7 +127,7 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
-      const saved = localStorage.getItem("furnish_cart");
+      const saved = localStorage.getItem(STORAGE_KEY_CART);
       return saved
         ? JSON.parse(saved)
         : [
@@ -44,7 +144,7 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const [wishlist, setWishlist] = useState<string[]>(() => {
     try {
-      const saved = localStorage.getItem("furnish_wishlist");
+      const saved = localStorage.getItem(STORAGE_KEY_WISHLIST);
       return saved ? JSON.parse(saved) : ["irul-chair", "white-fabric-sofa"];
     } catch {
       return ["irul-chair"];
@@ -61,11 +161,14 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const refreshCatalog = useCallback(async () => {
     setCatalogLoading(true);
     try {
-      const [prodRes, catRes, promoRes] = await Promise.allSettled([
-        AxiosConfig.get<{ data?: Partial<DesignItem>[] }>("/api/products"),
-        AxiosConfig.get<{ data?: Partial<ProductCategory>[] }>("/products/categories"),
-        AxiosConfig.get<{ promotions?: Promotion[] }>("/api/v1/commerce/promotions?activeOnly=true"),
-      ]);
+      const [prodRes, catRes, promoRes, designConfigsRes, approvalSettingsRes] =
+        await Promise.allSettled([
+          AxiosConfig.get<{ data?: Partial<DesignItem>[] }>("/api/products"),
+          AxiosConfig.get<{ data?: Partial<ProductCategory>[] }>("/products/categories"),
+          AxiosConfig.get<{ promotions?: Promotion[] }>("/api/v1/commerce/promotions?activeOnly=true"),
+          AxiosConfig.get<{ data?: Record<string, ProductPageDesignConfig> }>("/api/v1/products/designs"),
+          AxiosConfig.get<{ data?: ApprovalDelegationSettings }>("/api/v1/products/approvals/settings"),
+        ]);
 
       if (prodRes.status === "fulfilled" && Array.isArray(prodRes.value.data?.data)) {
         setDesignProducts(
@@ -80,6 +183,15 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (promoRes.status === "fulfilled" && Array.isArray(promoRes.value.data?.promotions)) {
         setPromotions(promoRes.value.data.promotions);
       }
+      if (designConfigsRes.status === "fulfilled" && designConfigsRes.value.data?.data) {
+        setProductDesignConfigs((prev) => ({
+          ...prev,
+          ...designConfigsRes.value.data?.data,
+        }));
+      }
+      if (approvalSettingsRes.status === "fulfilled" && approvalSettingsRes.value.data?.data) {
+        setApprovalSettings(approvalSettingsRes.value.data.data);
+      }
     } finally {
       setCatalogLoading(false);
     }
@@ -91,20 +203,39 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   useEffect(() => {
     try {
-      localStorage.setItem("furnish_cart", JSON.stringify(cart));
+      localStorage.setItem(STORAGE_KEY_CART, JSON.stringify(cart));
       window.dispatchEvent(new Event("innovista-cart-updated"));
     } catch {
-      // ignore storage errors
+      // ignore
     }
   }, [cart]);
 
   useEffect(() => {
     try {
-      localStorage.setItem("furnish_wishlist", JSON.stringify(wishlist));
+      localStorage.setItem(STORAGE_KEY_WISHLIST, JSON.stringify(wishlist));
     } catch {
-      // ignore storage errors
+      // ignore
     }
   }, [wishlist]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_DESIGNS, JSON.stringify(productDesignConfigs));
+    } catch {
+      // ignore
+    }
+  }, [productDesignConfigs]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        STORAGE_KEY_APPROVAL_SETTINGS,
+        JSON.stringify(approvalSettings)
+      );
+    } catch {
+      // ignore
+    }
+  }, [approvalSettings]);
 
   const addToCart = (
     product: FurnitureProduct,
@@ -138,6 +269,29 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         },
       ];
     });
+    setIsCartOpen(true);
+  };
+
+  const addBundleToCart = (product: FurnitureProduct, bundle: ProductBundleOffer) => {
+    const chosenColor = product.colors[0]?.name || "Default";
+    const bundleCustomization: ProductCustomizationPayload = {
+      customNotes: `[BUNDLE OFFER: ${bundle.title}] Includes: ${bundle.includedItems.join(", ")}. Condition: ${bundle.conditionDescription}`,
+      totalCustomizationDelta: bundle.bundlePrice - product.price,
+    };
+
+    setCart((prev) => [
+      ...prev,
+      {
+        product: {
+          ...product,
+          name: `${product.name} (Bundle Deal)`,
+          price: bundle.bundlePrice,
+        },
+        quantity: 1,
+        selectedColor: chosenColor,
+        customization: bundleCustomization,
+      },
+    ]);
     setIsCartOpen(true);
   };
 
@@ -189,6 +343,29 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const isInWishlist = (productId: string | number) => wishlist.includes(String(productId));
 
+  const moveAllWishlistToCart = () => {
+    const wishProds = products.filter((p) => wishlist.includes(p.id));
+    if (wishProds.length === 0) return;
+
+    setCart((prev) => {
+      const updated = [...prev];
+      for (const prod of wishProds) {
+        const color = prod.colors[0]?.name || "Default";
+        const idx = updated.findIndex(
+          (c) => c.product.id === prod.id && c.selectedColor === color
+        );
+        if (idx > -1) {
+          updated[idx] = { ...updated[idx], quantity: updated[idx].quantity + 1 };
+        } else {
+          updated.push({ product: prod, quantity: 1, selectedColor: color });
+        }
+      }
+      return updated;
+    });
+
+    setIsCartOpen(true);
+  };
+
   const toggleCompare = (productId: string | number) => {
     const key = String(productId);
     setCompareIds((prev) => {
@@ -214,6 +391,109 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const closeCustomizer = () => {
     setActiveCustomizerProduct(null);
+  };
+
+  // Product Page Design Workflow methods
+  const saveProductDesignDraft = async (config: ProductPageDesignConfig): Promise<boolean> => {
+    const draft: ProductPageDesignConfig = {
+      ...config,
+      status: "draft",
+      submittedAt: new Date().toISOString(),
+    };
+    setProductDesignConfigs((prev) => ({
+      ...prev,
+      [config.productId]: draft,
+    }));
+    try {
+      await AxiosConfig.post(`/api/v1/products/${config.productId}/design`, draft);
+    } catch {
+      // Local fallback in state & storage is preserved
+    }
+    return true;
+  };
+
+  const submitProductDesignForApproval = async (
+    config: ProductPageDesignConfig
+  ): Promise<boolean> => {
+    const pending: ProductPageDesignConfig = {
+      ...config,
+      status: "pending_approval",
+      submittedAt: new Date().toISOString(),
+    };
+    setProductDesignConfigs((prev) => ({
+      ...prev,
+      [config.productId]: pending,
+    }));
+    try {
+      await AxiosConfig.post(`/api/v1/products/${config.productId}/design/submit`, pending);
+    } catch {
+      // Local fallback in state & storage is preserved
+    }
+    return true;
+  };
+
+  const approveProductDesign = async (
+    productId: string,
+    approverEmail?: string
+  ): Promise<boolean> => {
+    const existing = productDesignConfigs[productId];
+    if (!existing) return false;
+
+    const approved: ProductPageDesignConfig = {
+      ...existing,
+      status: "published",
+      approvedBy: approverEmail || "Administrator",
+      approvedAt: new Date().toISOString(),
+      rejectionReason: undefined,
+    };
+    setProductDesignConfigs((prev) => ({
+      ...prev,
+      [productId]: approved,
+    }));
+    try {
+      await AxiosConfig.post(`/api/v1/products/${productId}/design/approve`, {
+        approverEmail,
+      });
+    } catch {
+      // Local fallback in state & storage is preserved
+    }
+    return true;
+  };
+
+  const rejectProductDesign = async (
+    productId: string,
+    reason: string
+  ): Promise<boolean> => {
+    const existing = productDesignConfigs[productId];
+    if (!existing) return false;
+
+    const rejected: ProductPageDesignConfig = {
+      ...existing,
+      status: "rejected",
+      rejectionReason: reason || "Requires revision before publication.",
+    };
+    setProductDesignConfigs((prev) => ({
+      ...prev,
+      [productId]: rejected,
+    }));
+    try {
+      await AxiosConfig.post(`/api/v1/products/${productId}/design/reject`, { reason });
+    } catch {
+      // Local fallback in state & storage is preserved
+    }
+    return true;
+  };
+
+  const updateApprovalSettings = async (
+    newSettings: ApprovalDelegationSettings
+  ): Promise<boolean> => {
+    setApprovalSettings(newSettings);
+    try {
+      await AxiosConfig.post("/api/v1/products/approvals/settings", newSettings);
+    } catch {
+      // Local fallback in state & storage is preserved
+    }
+    return true;
   };
 
   const cartCount = cart.reduce((acc, item) => acc + item.quantity, 0);
@@ -250,10 +530,15 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         searchQuery,
         setSearchQuery,
         filteredProducts,
+        currency,
+        setCurrency,
+        formatPrice,
+        convertPrice,
         cart,
         cartCount,
         cartSubtotal,
         addToCart,
+        addBundleToCart,
         addDesignToQuoteCart,
         removeFromCart,
         updateCartQuantity,
@@ -261,6 +546,7 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         wishlist,
         toggleWishlist,
         isInWishlist,
+        moveAllWishlistToCart,
         compareIds,
         toggleCompare,
         clearCompare,
@@ -276,6 +562,13 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setIsWishlistOpen,
         isMobileDeviceSimulated,
         setIsMobileDeviceSimulated,
+        productDesignConfigs,
+        saveProductDesignDraft,
+        submitProductDesignForApproval,
+        approveProductDesign,
+        rejectProductDesign,
+        approvalSettings,
+        updateApprovalSettings,
       }}
     >
       {children}

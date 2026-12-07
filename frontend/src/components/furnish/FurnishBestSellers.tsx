@@ -46,7 +46,7 @@ const BEST_SELLERS_ITEMS = [
 ];
 
 export default function FurnishBestSellers() {
-  const { products, addToCart, open360View } = useFurniture();
+  const { products, addToCart, open360View, formatPrice } = useFurniture();
   const [startIndex, setStartIndex] = useState(0);
   const [addedId, setAddedId] = useState<string | null>(null);
 
@@ -151,7 +151,7 @@ export default function FurnishBestSellers() {
 
                 <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between">
                   <span className="text-sm sm:text-base font-extrabold text-slate-900 tabular-nums">
-                    ${item.price.toFixed(2)}
+                    {formatPrice(item.price)}
                   </span>
 
                   <button

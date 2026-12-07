@@ -46,6 +46,12 @@ import PageMetadata from "../components/PageMetadata";
 import RequestQuoteButton from "../components/RequestQuoteButton";
 import { buildProductJsonLd } from "../../../shared/seoMetadataHelpers";
 import { DEFAULT_CUSTOMIZATION_OPTIONS } from "../../../shared/commercePlatformHelpers";
+import ProductPageDesignerModal from "../components/furnish/ProductPageDesignerModal";
+import {
+  canAccountDesignProduct,
+  canAccountApproveDesign,
+} from "../../../shared/productDesignAndBundleHelpers";
+import { SUPPORTED_CURRENCY_CODES } from "../../../shared/currencyHelpers";
 import {
   DEFAULT_DESIGNS_CATALOG,
   DEFAULT_PRODUCT_CATEGORIES,
@@ -91,11 +97,21 @@ export default function ProductDetails() {
   const {
     products: furnitureProducts,
     addToCart: addFurnitureToCart,
+    addBundleToCart,
     open360View,
     openCustomizer,
     toggleWishlist,
     isInWishlist,
+    currency,
+    setCurrency,
+    formatPrice,
+    approvalSettings,
+    approveProductDesign,
+    rejectProductDesign,
   } = useFurniture();
+
+  const [designerModalOpen, setDesignerModalOpen] = useState(false);
+  const [bundleAdded, setBundleAdded] = useState(false);
 
   const resolvedId = useMemo(() => {
     if (designId) return designId;
@@ -459,16 +475,118 @@ export default function ProductDetails() {
               </span>
             </div>
 
-            {isOperatorRole(user?.role) && (
-              <Link
-                to="/admin-home?tab=slideshow"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#22577A] hover:text-[#3393B8] border border-slate-200 rounded-lg px-3 py-1.5 no-underline"
-              >
-                <FiSliders className="text-xs" />
-                <span>Manage Hero Pins</span>
-              </Link>
-            )}
+            <div className="flex items-center gap-2.5">
+              {/* Currency Selector (Default LKR) */}
+              <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1">
+                <span className="text-[10px] font-bold text-slate-500 uppercase">Currency:</span>
+                <select
+                  value={currency}
+                  onChange={(e) => setCurrency(e.target.value as typeof currency)}
+                  className="text-xs font-black text-[#0e4b5d] bg-transparent focus:outline-none cursor-pointer"
+                  aria-label="Currency Selection"
+                >
+                  {SUPPORTED_CURRENCY_CODES.map((c) => (
+                    <option key={c} value={c}>
+                      {c} {c === "LKR" ? "(Default)" : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {canAccountDesignProduct(user?.role) && (
+                <button
+                  type="button"
+                  onClick={() => setDesignerModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 border border-teal-200 text-[#0e4b5d] text-xs font-bold cursor-pointer transition-colors shadow-xs"
+                >
+                  <FiSliders className="text-xs" />
+                  <span>🎨 Design Product Page</span>
+                </button>
+              )}
+
+              {isOperatorRole(user?.role) && (
+                <Link
+                  to="/admin-home?tab=slideshow"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#22577A] hover:text-[#3393B8] border border-slate-200 rounded-xl px-3 py-1.5 no-underline"
+                >
+                  <FiSliders className="text-xs" />
+                  <span>Hero Pins</span>
+                </Link>
+              )}
+            </div>
           </div>
+
+          {/* Pending Approval / Published Design Status Banner */}
+          {furnitureMatch.designConfig && (
+            <div className="mb-6">
+              {furnitureMatch.designConfig.status === "pending_approval" ? (
+                <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+                  <div className="flex items-start gap-3">
+                    <span className="text-xl">⚠️</span>
+                    <div>
+                      <h4 className="text-xs sm:text-sm font-bold text-amber-950">
+                        Product Page Design Draft Pending Approval
+                      </h4>
+                      <p className="text-xs text-amber-900/80 mt-0.5">
+                        Designed by{" "}
+                        <strong className="text-amber-950">{furnitureMatch.designConfig.designedBy}</strong> (
+                        {furnitureMatch.designConfig.designerRole}). Requires Admin or Delegated Approver
+                        approval before being published live.
+                      </p>
+                    </div>
+                  </div>
+
+                  {canAccountApproveDesign(user?.role, user?.email, approvalSettings) && (
+                    <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await approveProductDesign(furnitureMatch.id, user?.email);
+                          message.success("Product page design approved & published live!");
+                        }}
+                        className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer shadow-sm transition-colors"
+                      >
+                        ✓ Approve &amp; Publish
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await rejectProductDesign(furnitureMatch.id, "Design rejected by reviewer");
+                          message.info("Product page design rejected.");
+                        }}
+                        className="px-3 py-2 rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-bold cursor-pointer"
+                      >
+                        Reject
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDesignerModalOpen(true)}
+                        className="px-3 py-2 rounded-xl border border-amber-200 text-amber-800 hover:bg-amber-50 text-xs font-bold cursor-pointer"
+                      >
+                        Review / Edit...
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : furnitureMatch.designConfig.status === "published" ? (
+                <div className="p-3 rounded-2xl bg-teal-50/70 border border-teal-200/80 flex items-center justify-between text-xs text-teal-950">
+                  <span className="font-semibold flex items-center gap-1.5">
+                    <FiCheck className="text-teal-700 text-sm" />
+                    <span>Curated Product Page Design (Approved by {furnitureMatch.designConfig.approvedBy || "Admin"})</span>
+                  </span>
+                  {canAccountDesignProduct(user?.role) && (
+                    <button
+                      type="button"
+                      onClick={() => setDesignerModalOpen(true)}
+                      className="font-bold text-teal-800 hover:underline cursor-pointer"
+                    >
+                      Edit Design →
+                    </button>
+                  )}
+                </div>
+              ) : null}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
             {/* Showroom Gallery */}
@@ -549,15 +667,15 @@ export default function ProductDetails() {
 
               <div className="flex items-baseline gap-3">
                 <span className="text-3xl font-extrabold text-[#0e4b5d] tabular-nums">
-                  ${furnitureMatch.price.toFixed(2)}
+                  {formatPrice(furnitureMatch.price)}
                 </span>
                 {furnitureMatch.originalPrice && (
                   <span className="text-base text-slate-400 line-through tabular-nums">
-                    ${furnitureMatch.originalPrice.toFixed(2)}
+                    {formatPrice(furnitureMatch.originalPrice)}
                   </span>
                 )}
                 {discountPct > 0 && (
-                  <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 text-xs font-bold">
+                  <span className="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 text-xs font-extrabold border border-rose-200">
                     Save {discountPct}%
                   </span>
                 )}
@@ -571,8 +689,8 @@ export default function ProductDetails() {
               {furnitureMatch.colors.length > 0 && (
                 <div className="pt-2 border-t border-slate-100">
                   <div className="text-xs font-bold text-slate-700 mb-2">
-                    Finish:{" "}
-                    <span className="text-[#0e4b5d]">
+                    Finish / Color:{" "}
+                    <span className="text-[#0e4b5d] font-extrabold">
                       {activeColor?.name}
                     </span>
                   </div>
@@ -596,6 +714,73 @@ export default function ProductDetails() {
                         <span>{c.name}</span>
                       </button>
                     ))}
+                  </div>
+                </div>
+              )}
+
+              {/* BUNDLE OFFER SECTION (IF AVAILABLE) */}
+              {furnitureMatch.bundleOffer?.enabled && (
+                <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/90 border border-amber-200 text-slate-800 space-y-3 shadow-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-950 uppercase tracking-wider">
+                      <FiLayers className="text-amber-700 text-base" />
+                      <span>{furnitureMatch.bundleOffer.badgeText || "Bundle Offer Available"}</span>
+                    </span>
+                    <span className="text-xs font-extrabold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md">
+                      Special Suite Pricing
+                    </span>
+                  </div>
+
+                  <h3 className="text-sm sm:text-base font-extrabold text-slate-900 m-0">
+                    {furnitureMatch.bundleOffer.title}
+                  </h3>
+
+                  <p className="text-xs text-amber-950/85 leading-relaxed m-0 font-medium">
+                    {furnitureMatch.bundleOffer.conditionDescription}
+                  </p>
+
+                  <div className="space-y-1 text-xs text-slate-700">
+                    <div className="font-bold text-slate-900">Included in this bundle deal:</div>
+                    <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1 pl-1 m-0">
+                      {furnitureMatch.bundleOffer.includedItems.map((item) => (
+                        <li key={item} className="flex items-center gap-1.5 text-xs text-slate-700">
+                          <FiCheck className="text-teal-700 text-xs shrink-0" />
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="pt-2 border-t border-amber-200 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <span className="text-xs text-slate-500 block">Bundle Price:</span>
+                      <span className="text-xl font-extrabold text-slate-900 tabular-nums">
+                        {formatPrice(furnitureMatch.bundleOffer.bundlePrice)}
+                      </span>
+                      {furnitureMatch.bundleOffer.originalBundlePrice > furnitureMatch.bundleOffer.bundlePrice && (
+                        <span className="ml-2 text-xs text-slate-400 line-through tabular-nums">
+                          {formatPrice(furnitureMatch.bundleOffer.originalBundlePrice)}
+                        </span>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!furnitureMatch.bundleOffer) return;
+                        addBundleToCart(furnitureMatch, furnitureMatch.bundleOffer);
+                        setBundleAdded(true);
+                        setTimeout(() => setBundleAdded(false), 2000);
+                      }}
+                      className={`px-5 py-2.5 rounded-xl font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer shadow-sm transition-all ${
+                        bundleAdded
+                          ? "bg-teal-600 text-white"
+                          : "bg-amber-900 hover:bg-amber-950 text-white"
+                      }`}
+                    >
+                      {bundleAdded ? <FiCheck /> : <FiLayers />}
+                      <span>{bundleAdded ? "Bundle Added!" : "Add Complete Bundle to Bag"}</span>
+                    </button>
                   </div>
                 </div>
               )}
@@ -674,6 +859,12 @@ export default function ProductDetails() {
               </div>
             </div>
           </div>
+
+          <ProductPageDesignerModal
+            product={furnitureMatch}
+            isOpen={designerModalOpen}
+            onClose={() => setDesignerModalOpen(false)}
+          />
 
           {/* Related Showroom Pieces */}
           {relatedFurniture.length > 0 && (

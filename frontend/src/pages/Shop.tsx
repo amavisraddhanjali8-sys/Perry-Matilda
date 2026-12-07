@@ -1,16 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   FiArrowRight,
-  FiCheck,
   FiColumns,
-  FiHeart,
   FiRotateCcw,
-  FiRotateCw,
   FiSearch,
   FiShoppingBag,
-  FiSliders,
-  FiStar,
   FiTag,
   FiX,
 } from "react-icons/fi";
@@ -20,12 +15,13 @@ import { useAuth } from "../Context/AuthContext";
 import PageMetadata from "../components/PageMetadata";
 import FurnishCustomizerModal from "../components/furnish/FurnishCustomizerModal";
 import ProductSystemCard from "../components/ProductSystemCard";
-import type { FurnitureProduct } from "../data/furnitureCatalog";
+import ShowroomProductCard from "../components/furnish/ShowroomProductCard";
 import {
   normalizeDesignItem,
   sanitizeDesignImages,
   type DesignItem,
 } from "../../../shared/productCatalogHelpers";
+import { SUPPORTED_CURRENCY_CODES } from "../../../shared/currencyHelpers";
 
 const ROOM_FILTERS = [
   { id: "all", label: "All Spaces" },
@@ -44,7 +40,6 @@ const CATEGORY_FILTERS = [
 ];
 
 export default function Shop() {
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { isLoggedIn } = useAuth();
   const {
@@ -57,11 +52,9 @@ export default function Shop() {
     setSelectedRoom,
     searchQuery,
     setSearchQuery,
-    addToCart,
-    toggleWishlist,
-    isInWishlist,
-    open360View,
-    openCustomizer,
+    currency,
+    setCurrency,
+    formatPrice,
     activeCustomizerProduct,
     closeCustomizer,
     compareIds,
@@ -71,7 +64,6 @@ export default function Shop() {
   const [collectionScope, setCollectionScope] = useState<"all" | "showroom" | "architectural">("all");
   const [sortOrder, setSortOrder] = useState<"featured" | "price-asc" | "price-desc" | "rating">("featured");
   const [maxPrice, setMaxPrice] = useState<number>(600);
-  const [addedId, setAddedId] = useState<string | null>(null);
   const [copiedPromo, setCopiedPromo] = useState(false);
 
   const [recommendations, setRecommendations] = useState<DesignItem[]>([]);
@@ -173,13 +165,6 @@ export default function Shop() {
         (d.Categories || []).some((c) => c.toLowerCase().includes(q))
     );
   }, [apiSearchDesigns, designProducts, searchQuery]);
-
-  const handleQuickAdd = (e: React.MouseEvent, item: FurnitureProduct) => {
-    e.stopPropagation();
-    addToCart(item, 1);
-    setAddedId(item.id);
-    window.setTimeout(() => setAddedId(null), 1600);
-  };
 
   const handleOpenCompare = async () => {
     if (compareIds.length === 0) return;
@@ -350,9 +335,26 @@ export default function Shop() {
                   onChange={(e) => setMaxPrice(Number(e.target.value))}
                   className="accent-[#0e4b5d] w-24 sm:w-28 cursor-pointer"
                 />
-                <span className="font-extrabold text-[#0e4b5d] tabular-nums w-12">
-                  ${maxPrice}
+                <span className="font-extrabold text-[#0e4b5d] tabular-nums whitespace-nowrap">
+                  {formatPrice(maxPrice)}
                 </span>
+              </div>
+
+              {/* Currency Selector */}
+              <div className="flex items-center gap-1">
+                <span className="text-[11px] font-bold text-slate-500 uppercase">Curr:</span>
+                <select
+                  value={currency}
+                  onChange={(e) => setCurrency(e.target.value as typeof currency)}
+                  aria-label="Currency selection"
+                  className="h-9 px-2.5 rounded-xl bg-white border border-slate-200 text-xs font-extrabold text-[#0e4b5d] focus:border-[#0e4b5d] focus:outline-none cursor-pointer"
+                >
+                  {SUPPORTED_CURRENCY_CODES.map((c) => (
+                    <option key={c} value={c}>
+                      {c} {c === "LKR" ? "(Default)" : ""}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <select
@@ -452,120 +454,10 @@ export default function Shop() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredShowroom.map((product) => {
-                const isWish = isInWishlist(product.id);
-                const isJustAdded = addedId === product.id;
-
-                return (
-                  <article
-                    key={product.id}
-                    className="group bg-white rounded-3xl p-5 border border-slate-100 shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)] hover:shadow-[0_14px_34px_-6px_rgba(14,75,93,0.14)] transition-all duration-300 flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2 mb-3">
-                        <span className="text-[11px] font-bold text-teal-800 uppercase tracking-wider">
-                          {product.category} · {product.room}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => toggleWishlist(product.id)}
-                          aria-label={`Save ${product.name} to wishlist`}
-                          className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                            isWish
-                              ? "bg-red-50 text-red-500"
-                              : "bg-slate-50 text-slate-400 hover:text-red-500 hover:bg-red-50"
-                          }`}
-                        >
-                          <FiHeart className={`text-sm ${isWish ? "fill-current" : ""}`} />
-                        </button>
-                      </div>
-
-                      <div
-                        onClick={() => navigate(`/product/${product.id}`)}
-                        className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-slate-50 mb-4 cursor-pointer"
-                      >
-                        <img
-                          src={product.image}
-                          alt={product.name}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                        />
-                        <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              open360View(product);
-                            }}
-                            title="360° Studio View"
-                            className="px-2.5 py-1.5 rounded-xl bg-white/95 hover:bg-white text-slate-900 text-[11px] font-bold shadow-sm inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <FiRotateCw className="text-[#0e4b5d]" />
-                            <span>360°</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openCustomizer(product);
-                            }}
-                            title="Customize materials & dimensions"
-                            className="px-2.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-[#0e4b5d] text-white text-[11px] font-bold shadow-sm inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <FiSliders />
-                            <span>Bespoke</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between text-xs text-slate-400">
-                        <span>{product.designer}</span>
-                        <span className="inline-flex items-center gap-1 font-bold text-amber-500">
-                          <FiStar className="fill-current" />
-                          <span className="text-slate-700 tabular-nums">{product.rating.toFixed(1)}</span>
-                        </span>
-                      </div>
-
-                      <Link
-                        to={`/product/${product.id}`}
-                        className="block mt-1 text-base sm:text-lg font-bold text-slate-900 hover:text-[#0e4b5d] no-underline transition-colors"
-                      >
-                        {product.name}
-                      </Link>
-                      <p className="mt-1 text-xs text-slate-500 line-clamp-2 leading-relaxed">
-                        {product.description}
-                      </p>
-                    </div>
-
-                    <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
-                      <div>
-                        <span className="text-lg font-extrabold text-slate-900 tabular-nums">
-                          ${product.price.toFixed(2)}
-                        </span>
-                        {product.originalPrice && (
-                          <span className="ml-2 text-xs text-slate-400 line-through tabular-nums">
-                            ${product.originalPrice.toFixed(2)}
-                          </span>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={(e) => handleQuickAdd(e, product)}
-                        className={`px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer shadow-xs ${
-                          isJustAdded
-                            ? "bg-teal-600 text-white"
-                            : "bg-[#0e4b5d] hover:bg-[#09323e] text-white"
-                        }`}
-                      >
-                        {isJustAdded ? <FiCheck /> : <FiShoppingBag />}
-                        <span>{isJustAdded ? "Added" : "Add to Bag"}</span>
-                      </button>
-                    </div>
-                  </article>
-                );
-              })}
+            <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-3 gap-2.5 sm:gap-5 md:gap-6">
+              {filteredShowroom.map((product) => (
+                <ShowroomProductCard key={product.id} product={product} />
+              ))}
             </div>
           )}
         </section>

@@ -11,6 +11,7 @@ import {
 } from "react-icons/fi";
 import AdminPortalShell from "../../components/AdminPortalShell";
 import AdApprovalQueuePanel, { AD_APPROVALS_UPDATED_EVENT } from "../../components/AdApprovalQueuePanel";
+import ProductDesignApprovalsPanel from "../../components/ProductDesignApprovalsPanel";
 import { authFetch } from "../../utils/adminPortalHelpers";
 import { Badge, Button, Card, DataTable, Modal } from "../../components/designSystem";
 import type {
@@ -21,7 +22,7 @@ import type {
 
 export default function AdminApprovals() {
   const { message } = AntdApp.useApp();
-  const [activeTab, setActiveTab] = useState<"pending" | "ad-approvals" | "history" | "rules" | "trigger">("pending");
+  const [activeTab, setActiveTab] = useState<"pending" | "ad-approvals" | "product-designs" | "history" | "rules" | "trigger">("pending");
   const [requests, setRequests] = useState<ApprovalRequest[]>([]);
   const [rules, setRules] = useState<ApprovalRule[]>([]);
   const [pendingAdApprovalsCount, setPendingAdApprovalsCount] = useState(0);
@@ -274,6 +275,17 @@ export default function AdminApprovals() {
           </button>
           <button
             type="button"
+            onClick={() => setActiveTab("product-designs")}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 ${
+              activeTab === "product-designs"
+                ? "bg-[#0e4b5d] text-white shadow-xs"
+                : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+            }`}
+          >
+            <span>🎨 Product Designs &amp; Delegation</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setActiveTab("history")}
             className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
               activeTab === "history"
@@ -306,6 +318,11 @@ export default function AdminApprovals() {
             Test Action Dispatch
           </button>
         </div>
+
+        {/* TAB: PRODUCT PAGE DESIGNS & APPROVAL DELEGATION */}
+        {activeTab === "product-designs" && (
+          <ProductDesignApprovalsPanel />
+        )}
 
         {/* TAB: ADS, BANNERS & RIBBON APPROVAL QUEUE */}
         {activeTab === "ad-approvals" && (

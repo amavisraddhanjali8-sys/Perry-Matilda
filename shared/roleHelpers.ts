@@ -4,6 +4,8 @@ export type UserRole =
   | "product_manager"
   | "catalogue_manager"
   | "advertising_manager"
+  | "designer"
+  | "vendor"
   | "customer";
 
 export type OperatorRole =
@@ -36,9 +38,14 @@ export function normalizeUserRole(raw?: string | null): UserRole {
     clean === "staff" ||
     clean === "product_manager" ||
     clean === "catalogue_manager" ||
-    clean === "advertising_manager"
+    clean === "advertising_manager" ||
+    clean === "designer" ||
+    clean === "vendor"
   ) {
     return clean;
+  }
+  if (clean === "lead_designer" || clean === "curator") {
+    return "designer";
   }
   if (clean === "catalog_manager") {
     return "catalogue_manager";
@@ -78,9 +85,14 @@ export function formatRoleLabel(raw?: string | null): string {
       return "Catalogue Manager";
     case "advertising_manager":
       return "Advertising Manager";
+    case "designer":
+      return "Design Curator";
+    case "vendor":
+      return "Showroom Partner";
     case "staff":
       return "Showroom Staff";
     default:
       return "Client";
   }
 }
+

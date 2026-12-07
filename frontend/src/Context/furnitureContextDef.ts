@@ -2,6 +2,12 @@ import { createContext } from "react";
 import type { FurnitureProduct, CartItem } from "../data/furnitureCatalog";
 import type { ProductCustomizationPayload, Promotion } from "../../../shared/commercePlatformHelpers";
 import type { DesignItem, ProductCategory } from "../../../shared/productCatalogHelpers";
+import type { CurrencyCode } from "../../../shared/currencyHelpers";
+import type {
+  ProductBundleOffer,
+  ProductPageDesignConfig,
+  ApprovalDelegationSettings,
+} from "../../../shared/productDesignAndBundleHelpers";
 
 export interface FurnitureContextType {
   products: FurnitureProduct[];
@@ -17,6 +23,14 @@ export interface FurnitureContextType {
   searchQuery: string;
   setSearchQuery: (query: string) => void;
   filteredProducts: FurnitureProduct[];
+
+  // Currency Handling (Default LKR)
+  currency: CurrencyCode;
+  setCurrency: (c: CurrencyCode) => void;
+  formatPrice: (amountInUSD: number, targetCurrency?: CurrencyCode) => string;
+  convertPrice: (amountInUSD: number, targetCurrency?: CurrencyCode) => number;
+
+  // Cart operations
   cart: CartItem[];
   cartCount: number;
   cartSubtotal: number;
@@ -26,28 +40,47 @@ export interface FurnitureContextType {
     color?: string,
     customization?: ProductCustomizationPayload
   ) => void;
+  addBundleToCart: (product: FurnitureProduct, bundle: ProductBundleOffer) => void;
   addDesignToQuoteCart: (designId: string | number) => boolean;
   removeFromCart: (productId: string, color: string) => void;
   updateCartQuantity: (productId: string, color: string, quantity: number) => void;
   clearCart: () => void;
+
+  // Wishlist operations
   wishlist: string[];
   toggleWishlist: (productId: string | number) => void;
   isInWishlist: (productId: string | number) => boolean;
+  moveAllWishlistToCart: () => void;
+
+  // Comparison operations
   compareIds: string[];
   toggleCompare: (productId: string | number) => void;
   clearCompare: () => void;
+
+  // 360 and Bespoke Modals
   active360Product: FurnitureProduct | null;
   open360View: (product: FurnitureProduct) => void;
   close360View: () => void;
   activeCustomizerProduct: FurnitureProduct | null;
   openCustomizer: (product: FurnitureProduct) => void;
   closeCustomizer: () => void;
+
+  // UI Drawers & simulation
   isCartOpen: boolean;
   setIsCartOpen: (open: boolean) => void;
   isWishlistOpen: boolean;
   setIsWishlistOpen: (open: boolean) => void;
   isMobileDeviceSimulated: boolean;
   setIsMobileDeviceSimulated: (sim: boolean) => void;
+
+  // Product Page Design & Approval Workflow
+  productDesignConfigs: Record<string, ProductPageDesignConfig>;
+  saveProductDesignDraft: (config: ProductPageDesignConfig) => Promise<boolean>;
+  submitProductDesignForApproval: (config: ProductPageDesignConfig) => Promise<boolean>;
+  approveProductDesign: (productId: string, approverEmail?: string) => Promise<boolean>;
+  rejectProductDesign: (productId: string, reason: string) => Promise<boolean>;
+  approvalSettings: ApprovalDelegationSettings;
+  updateApprovalSettings: (settings: ApprovalDelegationSettings) => Promise<boolean>;
 }
 
 export const FurnitureContext = createContext<FurnitureContextType | undefined>(undefined);

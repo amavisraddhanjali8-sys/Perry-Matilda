@@ -1,3 +1,5 @@
+import type { ProductBundleOffer, ProductPageDesignConfig } from "../../../shared/productDesignAndBundleHelpers";
+
 export interface FurnitureProduct {
   id: string;
   name: string;
@@ -16,6 +18,8 @@ export interface FurnitureProduct {
   colors: { name: string; hex: string; previewImage?: string }[];
   angles: { label: string; image: string; rotationDeg: number }[];
   tag?: string;
+  bundleOffer?: ProductBundleOffer;
+  designConfig?: ProductPageDesignConfig;
 }
 
 import type { ProductCustomizationPayload } from "../../../shared/commercePlatformHelpers";
@@ -45,6 +49,16 @@ export const FURNITURE_CATALOG: FurnitureProduct[] = [
     image: "/assets/furnish/furnish_irul_chair_1796498690100.jpg",
     isBestSeller: true,
     tag: "Design Award 2026",
+    bundleOffer: {
+      id: "bundle-irul-suite",
+      title: "Irul Executive Lounge Suite",
+      includedItems: ["Irul Leather Swivel Chair", "Matching Terracotta Ottoman", "Artisan Care Kit"],
+      originalBundlePrice: 195.0,
+      bundlePrice: 139.0,
+      conditionDescription: "Includes matching handcrafted Ottoman at 30% bundle savings when ordered together.",
+      badgeText: "Suite Bundle · Save 30%",
+      enabled: true,
+    },
     colors: [
       { name: "Terracotta Cognac", hex: "#c85a32" },
       { name: "Matte Charcoal", hex: "#22252a" },
@@ -72,6 +86,16 @@ export const FURNITURE_CATALOG: FurnitureProduct[] = [
     image: "/assets/furnish/furnish_cyan_lounge_chair_1796498689396.jpg",
     isBestSeller: true,
     tag: "Top Rated",
+    bundleOffer: {
+      id: "bundle-malik-pair",
+      title: "Malik Reading Nook Duo",
+      includedItems: ["Malik Bouclé Armchair", "Pure Merino Wool Throw", "Cylindrical Cushion"],
+      originalBundlePrice: 350.0,
+      bundlePrice: 269.0,
+      conditionDescription: "Includes architectural Merino throw and tailored lumbar pillow.",
+      badgeText: "Nook Bundle · Save 23%",
+      enabled: true,
+    },
     colors: [
       { name: "Cerulean Cyan", hex: "#0e7490" },
       { name: "Sand Bouclé", hex: "#d6c7b2" },
@@ -99,6 +123,16 @@ export const FURNITURE_CATALOG: FurnitureProduct[] = [
     image: "/assets/furnish/hero_furnish_teal_sofa_1796498688500.jpg",
     isBestSeller: true,
     tag: "Most Popular",
+    bundleOffer: {
+      id: "bundle-sofa-haven",
+      title: "Living Room Haven: Sofa + 2 Velvet Cushions + Walnut Tray",
+      includedItems: ["White Fabric 3-Seater Sofa", "2x Emerald Velvet Cushions", "Solid Walnut Arm Tray"],
+      originalBundlePrice: 220.0,
+      bundlePrice: 158.0,
+      conditionDescription: "Pair with custom velvet cushions and arm tray for complete living room styling.",
+      badgeText: "Living Bundle · Save 28%",
+      enabled: true,
+    },
     colors: [
       { name: "Ivory Cream", hex: "#f8f6f0" },
       { name: "Heather Slate", hex: "#64748b" },
@@ -174,6 +208,16 @@ export const FURNITURE_CATALOG: FurnitureProduct[] = [
     image: "/assets/furnish/furnish_pedestal_table_1796498689119.jpg",
     isBestSeller: true,
     tag: "Iconic Design",
+    bundleOffer: {
+      id: "bundle-halo-dining-set",
+      title: "Halo Dining Pavilion: Pedestal Table + 4 Chairs",
+      includedItems: ["Halo Lacquer Pedestal Table", "4x Seto Dining Chairs", "Ceramic Tabletop Protector"],
+      originalBundlePrice: 990.0,
+      bundlePrice: 749.0,
+      conditionDescription: "Complete dining suite deal: Save 24% when ordered together with 4 chairs.",
+      badgeText: "Dining Set · Save 24%",
+      enabled: true,
+    },
     colors: [
       { name: "Glossy Piano Black", hex: "#111827" },
       { name: "Polished Travertine", hex: "#e2d9cc" },
@@ -199,6 +243,16 @@ export const FURNITURE_CATALOG: FurnitureProduct[] = [
     image: "/assets/furnish/furnish_pendant_lamp_1796498689956.jpg",
     isBestSeller: true,
     tag: "Warm Glow 2700K",
+    bundleOffer: {
+      id: "bundle-nordic-lighting-duo",
+      title: "Atmospheric Lighting Duo: Pendant + Wall Sconce",
+      includedItems: ["Luxury Dome Pendant Lamp", "Matching Brass Mini Sconce", "Warm Dimmer 2700K Kit"],
+      originalBundlePrice: 320.0,
+      bundlePrice: 239.0,
+      conditionDescription: "Dual ambient lighting package with smart warm dimmer kit included.",
+      badgeText: "Lighting Duo · Save 25%",
+      enabled: true,
+    },
     colors: [
       { name: "Matte Black & Brass", hex: "#1f2937" },
       { name: "Brushed Champagne", hex: "#d4af37" },

@@ -3108,6 +3108,140 @@ app.delete("/api/products/:id", requireAdminOrStaff, async (req: AuthRequest, re
   }
 });
 
+// ============================================================================
+// PRODUCT PAGE DESIGN WORKFLOW & APPROVAL DELEGATION
+// ============================================================================
+interface StoredDesignPayload {
+  productId: string;
+  status: string;
+  designedBy: string;
+  designerRole: string;
+  submittedAt: string;
+  approvedBy?: string;
+  approvedAt?: string;
+  rejectionReason?: string;
+  [key: string]: unknown;
+}
+
+interface StoredApprovalSettingsPayload {
+  delegationMode: string;
+  allowedRoles: string[];
+  assignedAccounts: string[];
+  requireTwoSignoffs: boolean;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+const storedProductDesigns: Record<string, StoredDesignPayload> = {};
+let storedApprovalSettings: StoredApprovalSettingsPayload = {
+  delegationMode: "ASSIGNED_ROLES",
+  allowedRoles: ["admin", "product_manager", "catalogue_manager"],
+  assignedAccounts: ["admin@innovistafabriconix.lk", "curator@innovistafabriconix.lk"],
+  requireTwoSignoffs: false,
+  updatedAt: new Date().toISOString(),
+  updatedBy: "System",
+};
+
+app.get("/api/v1/products/designs", async (_req: Request, res: Response) => {
+  return res.json({ data: storedProductDesigns });
+});
+
+app.get("/api/v1/products/:id/design", async (req: Request, res: Response) => {
+  const prodId = String(req.params.id);
+  const design = storedProductDesigns[prodId] || null;
+  return res.json({ data: design });
+});
+
+app.post("/api/v1/products/:id/design", async (req: AuthRequest, res: Response) => {
+  const prodId = String(req.params.id);
+  const body = req.body || {};
+  const draft: StoredDesignPayload = {
+    ...body,
+    productId: prodId,
+    status: body.status || "draft",
+    designedBy: body.designedBy || req.user?.email || "Designer",
+    designerRole: body.designerRole || req.user?.role || "designer",
+    submittedAt: new Date().toISOString(),
+  };
+  storedProductDesigns[prodId] = draft;
+  return res.status(200).json({ message: "Design draft saved", data: draft });
+});
+
+app.post("/api/v1/products/:id/design/submit", async (req: AuthRequest, res: Response) => {
+  const prodId = String(req.params.id);
+  const body = req.body || {};
+  const pending: StoredDesignPayload = {
+    ...body,
+    productId: prodId,
+    status: "pending_approval",
+    designedBy: body.designedBy || req.user?.email || "Designer",
+    designerRole: body.designerRole || req.user?.role || "designer",
+    submittedAt: new Date().toISOString(),
+  };
+  storedProductDesigns[prodId] = pending;
+  return res.status(200).json({ message: "Design submitted for approval", data: pending });
+});
+
+app.post("/api/v1/products/:id/design/approve", async (req: AuthRequest, res: Response) => {
+  const prodId = String(req.params.id);
+  const existing = storedProductDesigns[prodId] || {
+    productId: prodId,
+    status: "draft",
+    designedBy: "Designer",
+    designerRole: "designer",
+    submittedAt: new Date().toISOString(),
+  };
+  const approved: StoredDesignPayload = {
+    ...existing,
+    status: "published",
+    approvedBy: req.body?.approverEmail || req.user?.email || "Administrator",
+    approvedAt: new Date().toISOString(),
+    rejectionReason: undefined,
+  };
+  storedProductDesigns[prodId] = approved;
+  return res.json({ message: "Product design approved and published", data: approved });
+});
+
+app.post("/api/v1/products/:id/design/reject", async (req: AuthRequest, res: Response) => {
+  const prodId = String(req.params.id);
+  const existing = storedProductDesigns[prodId] || {
+    productId: prodId,
+    status: "draft",
+    designedBy: "Designer",
+    designerRole: "designer",
+    submittedAt: new Date().toISOString(),
+  };
+  const rejected: StoredDesignPayload = {
+    ...existing,
+    status: "rejected",
+    rejectionReason: req.body?.reason || "Requires revision before publication.",
+  };
+  storedProductDesigns[prodId] = rejected;
+  return res.json({ message: "Product design rejected", data: rejected });
+});
+
+app.get("/api/v1/products/approvals/settings", async (_req: Request, res: Response) => {
+  return res.json({ data: storedApprovalSettings });
+});
+
+app.post("/api/v1/products/approvals/settings", async (req: AuthRequest, res: Response) => {
+  const body = req.body || {};
+  storedApprovalSettings = {
+    ...storedApprovalSettings,
+    ...body,
+    updatedAt: new Date().toISOString(),
+    updatedBy: req.user?.email || "Administrator",
+  };
+  return res.json({ message: "Approval delegation settings saved", data: storedApprovalSettings });
+});
+
+app.get("/api/v1/products/approvals/pending", async (_req: Request, res: Response) => {
+  const pending = Object.values(storedProductDesigns).filter(
+    (d: StoredDesignPayload) => d && d.status === "pending_approval"
+  );
+  return res.json({ data: pending, total: pending.length });
+});
+
 app.get("/designs/all", async (req: Request, res: Response) => {
   try {
     const all = await listProducts();
