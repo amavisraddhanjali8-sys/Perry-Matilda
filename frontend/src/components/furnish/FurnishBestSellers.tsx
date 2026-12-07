@@ -118,7 +118,7 @@ export default function FurnishBestSellers() {
                   products[0];
                 open360View(prod);
               }}
-              className="bg-white rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 border border-slate-100 shadow-[0_4px_16px_-4px_rgba(15,23,42,0.05)] hover:shadow-xl transition-all duration-300 flex flex-col justify-between group cursor-pointer"
+              className="bg-white rounded-xl sm:rounded-2xl p-3.5 sm:p-5 border border-slate-100 shadow-[0_4px_16px_-4px_rgba(15,23,42,0.05)] hover:shadow-xl transition-all duration-300 flex flex-col justify-between group cursor-pointer"
             >
               {/* Product Photo */}
               <div className="aspect-square rounded-xl sm:rounded-2xl overflow-hidden bg-slate-50 mb-3 flex items-center justify-center relative">

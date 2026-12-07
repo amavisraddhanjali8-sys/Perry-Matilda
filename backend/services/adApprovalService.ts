@@ -19,6 +19,11 @@ import {
   normalizeSinglePageAdsConfig,
   type PageAdsCmsPayload,
 } from "../../shared/pageAdsHelpers.ts";
+import {
+  DEFAULT_BENTO_SECTION_CONFIG,
+  normalizeBentoSectionConfig,
+  type BentoSectionConfig,
+} from "../../shared/bentoTilesHelpers.ts";
 import type {
   AdRecord,
   MarketingCampaignRecord,
@@ -182,6 +187,23 @@ async function applySubmissionPayload(
     );
     await setCmsDoc("page_ads_cms", nextCms as unknown as Record<string, unknown>);
     return { pages: nextCms.pages };
+  }
+
+  if (submission.type === "BENTO_TILES_UPDATE") {
+    const current = await getCmsDoc<BentoSectionConfig>(
+      "bento_tiles_cms",
+      DEFAULT_BENTO_SECTION_CONFIG
+    );
+    const next = normalizeBentoSectionConfig(
+      {
+        ...(submission.payload as Partial<BentoSectionConfig>),
+        updatedAt: new Date().toISOString(),
+        updatedBy: reviewerEmail,
+      },
+      current
+    );
+    await setCmsDoc("bento_tiles_cms", next as unknown as Record<string, unknown>);
+    return { bentoSection: next };
   }
 
   if (submission.type === "COMMERCE_AD_CREATE") {

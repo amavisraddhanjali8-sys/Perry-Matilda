@@ -1086,3 +1086,86 @@ button:focus-visible,
     animation: none;
   }
 }
+
+/* =========================================================
+   Bento Tiles — Card Motion Effects, Shimmer & Sliding Ribbons
+   ========================================================= */
+@keyframes bentoMarqueeFlow {
+  0% {
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.bento-sliding-ribbon-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: bentoMarqueeFlow var(--bento-ribbon-duration, 16s) linear infinite;
+}
+
+.bento-sliding-ribbon-container:hover .bento-sliding-ribbon-track {
+  animation-play-state: paused;
+}
+
+@keyframes bentoShimmerSweep {
+  0% {
+    transform: translateX(-150%) skewX(-20deg);
+  }
+  40%, 100% {
+    transform: translateX(250%) skewX(-20deg);
+  }
+}
+
+.bento-shimmer-beam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.18) 50%,
+    transparent 100%
+  );
+  pointer-events: none;
+  animation: bentoShimmerSweep 5s ease-in-out infinite;
+}
+
+@keyframes bentoFloatMotion {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+.bento-motion-float {
+  animation: bentoFloatMotion 4.5s ease-in-out infinite;
+}
+
+@keyframes bentoPulseAura {
+  0%, 100% {
+    box-shadow: 0 0 0 1px rgba(14, 75, 93, 0.12), 0 4px 20px -2px rgba(14, 75, 93, 0.08);
+  }
+  50% {
+    box-shadow: 0 0 0 2.5px rgba(0, 166, 141, 0.38), 0 8px 30px -4px rgba(0, 166, 141, 0.22);
+  }
+}
+
+.bento-motion-pulse {
+  animation: bentoPulseAura 3.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bento-sliding-ribbon-track,
+  .bento-shimmer-beam,
+  .bento-motion-float,
+  .bento-motion-pulse {
+    animation: none;
+  }
+}
+

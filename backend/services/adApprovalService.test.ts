@@ -11,6 +11,7 @@ import { getCmsDoc } from "../db/repositories.ts";
 import { listAds, listPopups, listPromotions } from "../db/advancedCommerceRepositories.ts";
 import { DEFAULT_TOP_RIBBON_CMS, type TopRibbonCmsPayload } from "../../shared/topRibbonHelpers.ts";
 import { DEFAULT_PAGE_ADS_CMS, type PageAdsCmsPayload } from "../../shared/pageAdsHelpers.ts";
+import { DEFAULT_BENTO_SECTION_CONFIG, type BentoSectionConfig } from "../../shared/bentoTilesHelpers.ts";
 import { isAdminPublisherRole, isOperatorRole } from "../../shared/roleHelpers.ts";
 import type { AuthenticatedPrincipal } from "../middleware/auth.ts";
 
@@ -284,3 +285,56 @@ test("rejected and withdrawn submissions stay inactive and cannot be approved af
   const queue = await listAdApprovalSubmissions({ status: "REJECTED" });
   assert.ok(queue.some((item) => item.id === rejectedReq.id));
 });
+
+test("bento craft tiles updates queue and go live upon admin approval", async () => {
+  const currentBento = await getCmsDoc<BentoSectionConfig>(
+    "bento_tiles_cms",
+    DEFAULT_BENTO_SECTION_CONFIG
+  );
+
+  const submission = await queueAdApprovalSubmission({
+    type: "BENTO_TILES_UPDATE",
+    title: "Bento Craft Tiles & Showcase Ads Update",
+    summary: "Updated corner radius to sm (6px) and added promotional ribbon",
+    payload: {
+      ...currentBento,
+      cornerRadius: "sm",
+      tiles: currentBento.tiles.map((t, idx) =>
+        idx === 0
+          ? {
+              ...t,
+              title: "Modern Architectural Tables",
+              slidingRibbon: {
+                enabled: true,
+                text: "FLASH DEAL 20% OFF",
+                speedSec: 15,
+                bgColor: "#0e4b5d",
+                textColor: "#ffffff",
+                position: "top" as const,
+              },
+            }
+          : t
+      ),
+    },
+    actor: AD_MANAGER_ACTOR,
+  });
+
+  assert.equal(submission.status, "PENDING_APPROVAL");
+
+  const res = await approveAdApprovalSubmission({
+    id: submission.id,
+    reviewer: ADMIN_ACTOR,
+    comment: "Approved reduced corner radius and table ribbon",
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.submission?.status, "APPROVED");
+
+  const afterLive = await getCmsDoc<BentoSectionConfig>(
+    "bento_tiles_cms",
+    DEFAULT_BENTO_SECTION_CONFIG
+  );
+  assert.equal(afterLive.cornerRadius, "sm");
+  assert.equal(afterLive.tiles[0].title, "Modern Architectural Tables");
+  assert.equal(afterLive.tiles[0].slidingRibbon?.enabled, true);
+});
+

@@ -11,7 +11,8 @@ export type AdApprovalSubmissionType =
   | "COMMERCE_PROMOTION_UPDATE"
   | "COMMERCE_PROMOTION_DELETE"
   | "COMMERCE_CAMPAIGN_CREATE"
-  | "COMMERCE_CAMPAIGN_UPDATE";
+  | "COMMERCE_CAMPAIGN_UPDATE"
+  | "BENTO_TILES_UPDATE";
 
 export type AdApprovalStatus =
   | "PENDING_APPROVAL"
@@ -64,7 +65,8 @@ function normalizeSubmissionType(raw: unknown): AdApprovalSubmissionType {
     clean === "COMMERCE_PROMOTION_UPDATE" ||
     clean === "COMMERCE_PROMOTION_DELETE" ||
     clean === "COMMERCE_CAMPAIGN_CREATE" ||
-    clean === "COMMERCE_CAMPAIGN_UPDATE"
+    clean === "COMMERCE_CAMPAIGN_UPDATE" ||
+    clean === "BENTO_TILES_UPDATE"
   ) {
     return clean;
   }
@@ -189,6 +191,8 @@ export function formatSubmissionTypeLabel(type: AdApprovalSubmissionType): strin
       return "New Marketing Campaign";
     case "COMMERCE_CAMPAIGN_UPDATE":
       return "Update Marketing Campaign";
+    case "BENTO_TILES_UPDATE":
+      return "Bento Craft Tiles & Ads";
     default:
       return "Advertisement";
   }

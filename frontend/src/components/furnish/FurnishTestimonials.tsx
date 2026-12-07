@@ -117,7 +117,7 @@ export default function FurnishTestimonials() {
         </div>
       </div>
 
-      <div className="bg-gradient-to-br from-[#0c3c4b] to-[#082a35] text-white rounded-3xl p-6 sm:p-10 shadow-xl relative overflow-hidden">
+      <div className="bg-gradient-to-br from-[#0c3c4b] to-[#082a35] text-white rounded-xl sm:rounded-2xl p-6 sm:p-10 shadow-xl relative overflow-hidden">
         <div className="max-w-3xl">
           <div className="flex items-center gap-1 text-amber-400 mb-4">
             {[...Array(current.rating)].map((_, i) => (

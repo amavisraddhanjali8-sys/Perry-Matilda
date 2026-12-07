@@ -33,7 +33,7 @@ export default function FurnishInspirations() {
         {/* Right Gallery Cards matching Image 1 */}
         <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
           {/* Gallery Card 1: Warm Tufted Living Room with Dream Design Tag */}
-          <div className="relative rounded-3xl overflow-hidden aspect-[4/5] sm:aspect-auto sm:h-96 group shadow-lg">
+          <div className="relative rounded-xl sm:rounded-2xl overflow-hidden aspect-[4/5] sm:aspect-auto sm:h-96 group shadow-lg">
             <img
               src="/assets/furnish/furnish_interior_vignette_1796498690440.jpg"
               alt="Living room with tufted sofa and glowing lamps"
@@ -44,7 +44,7 @@ export default function FurnishInspirations() {
 
             {/* "Dream Design" Tag Button matching Image 1 */}
             <div className="absolute bottom-5 left-5 right-5 flex items-center justify-between">
-              <div className="bg-white/95 backdrop-blur-md px-4 py-2 rounded-2xl shadow-md border border-slate-100 flex items-center gap-2">
+              <div className="bg-white/95 backdrop-blur-md px-4 py-2 rounded-lg sm:rounded-xl shadow-md border border-slate-100 flex items-center gap-2">
                 <span className="text-xs font-bold text-slate-900">
                   Dream Design
                 </span>
@@ -64,7 +64,7 @@ export default function FurnishInspirations() {
           </div>
 
           {/* Gallery Card 2: Architectural Arched Gallery */}
-          <div className="relative rounded-3xl overflow-hidden aspect-[4/5] sm:aspect-auto sm:h-96 group shadow-lg">
+          <div className="relative rounded-xl sm:rounded-2xl overflow-hidden aspect-[4/5] sm:aspect-auto sm:h-96 group shadow-lg">
             <img
               src="/assets/furnish/hero_furnish_teal_sofa_1796498688500.jpg"
               alt="Architectural gallery with luxury furniture"

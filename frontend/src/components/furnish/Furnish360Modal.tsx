@@ -88,7 +88,7 @@ export default function Furnish360Modal() {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg min-h-screen sm:min-h-0 bg-[#f4f5f8] sm:rounded-[36px] overflow-hidden shadow-2xl flex flex-col justify-between relative animate-scaleUp"
+        className="w-full max-w-lg min-h-screen sm:min-h-0 bg-[#f4f5f8] sm:rounded-2xl overflow-hidden shadow-2xl flex flex-col justify-between relative animate-scaleUp"
       >
         {/* Top Controls Bar matching Image 2 Screen 2 */}
         <div className="pt-4 px-5 flex items-center justify-between z-20">

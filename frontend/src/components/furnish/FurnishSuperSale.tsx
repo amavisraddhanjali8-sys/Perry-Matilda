@@ -36,7 +36,7 @@ export default function FurnishSuperSale() {
 
   return (
     <section className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 py-8 sm:py-12">
-      <div className="bg-[#f8fafc] rounded-3xl sm:rounded-[36px] p-6 sm:p-10 border border-slate-200/80 shadow-md relative overflow-hidden">
+      <div className="bg-[#f8fafc] rounded-xl sm:rounded-2xl p-6 sm:p-10 border border-slate-200/80 shadow-md relative overflow-hidden">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           {/* Left Column: Countdown & Offer Details */}
           <div className="lg:col-span-5 space-y-4">
@@ -119,11 +119,11 @@ export default function FurnishSuperSale() {
 
           {/* Center Column: Sofa Hero Preview */}
           <div className="lg:col-span-4 flex items-center justify-center">
-            <div className="w-full max-w-sm rounded-3xl overflow-hidden bg-white p-4 shadow-lg border border-slate-100 group">
+            <div className="w-full max-w-sm rounded-xl sm:rounded-2xl overflow-hidden bg-white p-4 shadow-lg border border-slate-100 group">
               <img
                 src="/assets/furnish/hero_furnish_teal_sofa_1796498688500.jpg"
                 alt="Super Sale Sofa"
-                className="w-full h-auto object-cover rounded-2xl group-hover:scale-105 transition-transform duration-500"
+                className="w-full h-auto object-cover rounded-lg sm:rounded-xl group-hover:scale-105 transition-transform duration-500"
                 referrerPolicy="no-referrer"
               />
               <div className="mt-3 text-center">

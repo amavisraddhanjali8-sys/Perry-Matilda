@@ -142,6 +142,11 @@ import {
   type HomeFeaturedProductsCmsPayload,
 } from "../shared/homeTopPicksHelpers.ts";
 import {
+  DEFAULT_BENTO_SECTION_CONFIG,
+  normalizeBentoSectionConfig,
+  type BentoSectionConfig,
+} from "../shared/bentoTilesHelpers.ts";
+import {
   injectSeoIntoHtml,
   resolveDynamicRouteSeo,
   resolveRequestOrigin,
@@ -7433,6 +7438,97 @@ app.delete("/api/home-featured-products/accessories/:id", requireAdminOrStaff, a
   };
   await setCmsDoc("home_featured_products", next as unknown as Record<string, unknown>);
   return res.json({ message: "Accessory ribbon image removed.", data: next });
+});
+
+// ============================================================================
+// BENTO CRAFT TILES, CORNER RADIUS & AD BANNER PROMOTIONS CMS
+// ============================================================================
+app.get("/api/bento-tiles", async (_req: Request, res: Response) => {
+  try {
+    const raw = await getCmsDoc<BentoSectionConfig>(
+      "bento_tiles_cms",
+      DEFAULT_BENTO_SECTION_CONFIG
+    );
+    const data = normalizeBentoSectionConfig(raw, DEFAULT_BENTO_SECTION_CONFIG);
+    return res.json({ data, ...data });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.put("/api/bento-tiles", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const currentRaw = await getCmsDoc<BentoSectionConfig>(
+      "bento_tiles_cms",
+      DEFAULT_BENTO_SECTION_CONFIG
+    );
+    const current = normalizeBentoSectionConfig(currentRaw, DEFAULT_BENTO_SECTION_CONFIG);
+    const next = normalizeBentoSectionConfig(
+      {
+        ...(req.body || {}),
+        updatedAt: new Date().toISOString(),
+        updatedBy: req.user?.email || req.user?.name || "operator",
+      },
+      current
+    );
+
+    const requireApproval = req.query.requireApproval === "true" || req.body?.requireApproval === true;
+    if (requireApproval && !isAdminPublisherRole(req.user?.role)) {
+      const activeAds = next.tiles.filter((t) => t.isPromoAd && t.isPublished).length;
+      const submission = await queueAdApprovalSubmission({
+        type: "BENTO_TILES_UPDATE",
+        title: "Bento Craft Tiles & Showcase Ads Update",
+        summary: `${next.tiles.length} tiles (Radius: ${next.cornerRadius}, ${activeAds} promo ads)`,
+        payload: next as unknown as Record<string, unknown>,
+        actor: req.user,
+      });
+      return res.status(202).json({
+        status: "PENDING_APPROVAL",
+        requiresApproval: true,
+        message: "Bento tiles update submitted for Administrator approval before going live.",
+        submission,
+        data: current,
+        ...current,
+      });
+    }
+
+    await setCmsDoc("bento_tiles_cms", next as unknown as Record<string, unknown>);
+    await recordAuditEvent(req, {
+      action: "BENTO_TILES_UPDATED",
+      category: "MARKETING",
+      status: "SUCCESS",
+      severity: "INFO",
+      details: `${req.user?.name || req.user?.email} (${req.user?.role || "operator"}) published bento craft tiles (Radius: ${next.cornerRadius}, ${next.tiles.length} tiles).`,
+    }).catch(() => null);
+
+    return res.json({
+      status: "PUBLISHED",
+      requiresApproval: false,
+      message: "Bento craft tiles & promotional ads published live",
+      data: next,
+      ...next,
+    });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.post("/api/bento-tiles/reset", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const reset = {
+      ...DEFAULT_BENTO_SECTION_CONFIG,
+      updatedAt: new Date().toISOString(),
+      updatedBy: req.user?.email || req.user?.name || "operator",
+    };
+    await setCmsDoc("bento_tiles_cms", reset as unknown as Record<string, unknown>);
+    return res.json({
+      message: "Bento craft tiles reset to showroom default layout.",
+      data: reset,
+      ...reset,
+    });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
 });
 
 app.use("/api", (_req: Request, res: Response) => {

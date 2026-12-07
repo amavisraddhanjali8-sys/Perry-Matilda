@@ -34,6 +34,7 @@ import PageAdBannerSlideshow, {
   PAGE_ADS_UPDATED_EVENT,
 } from "../../components/PageAdBannerSlideshow";
 import TopRibbonEditor from "../../components/TopRibbonEditor";
+import BentoTilesAdminPanel from "../../components/BentoTilesAdminPanel";
 import AdApprovalQueuePanel, {
   AD_APPROVALS_UPDATED_EVENT,
 } from "../../components/AdApprovalQueuePanel";
@@ -62,8 +63,10 @@ export default function PageAdsAdmin() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialPageParam = searchParams.get("page");
   const initialModeParam = searchParams.get("mode");
-  const [adsMode, setAdsMode] = useState<"ribbon" | "popups">(() =>
-    initialModeParam === "popups" || isValidAdPageKey(initialPageParam)
+  const [adsMode, setAdsMode] = useState<"ribbon" | "popups" | "bento">(() =>
+    initialModeParam === "bento"
+      ? "bento"
+      : initialModeParam === "popups" || isValidAdPageKey(initialPageParam)
       ? "popups"
       : "ribbon"
   );
@@ -747,10 +750,26 @@ export default function PageAdsAdmin() {
         >
           Page Popup &amp; Banner Slideshows ({totalPublishedAds})
         </button>
+        <button
+          type="button"
+          onClick={() => {
+            setAdsMode("bento");
+            setSearchParams({ mode: "bento" });
+          }}
+          className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+            adsMode === "bento"
+              ? "bg-[#0e4b5d] text-white shadow-xs"
+              : "text-slate-700 hover:bg-slate-100"
+          }`}
+        >
+          Craft Bento Tiles &amp; Showcase Promotions
+        </button>
       </div>
 
       {adsMode === "ribbon" ? (
         <TopRibbonEditor />
+      ) : adsMode === "bento" ? (
+        <BentoTilesAdminPanel />
       ) : loading ? (
         <div className="flex items-center justify-center py-20">
           <Spin size="large" />

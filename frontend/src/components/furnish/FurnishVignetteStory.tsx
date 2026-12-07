@@ -22,7 +22,7 @@ export default function FurnishVignetteStory() {
     <section className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 py-6 sm:py-10">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-stretch">
         {/* Left Curated Interior Vignette Photo with Hotspot */}
-        <div className="lg:col-span-5 xl:col-span-5 relative rounded-3xl overflow-hidden bg-slate-900 shadow-xl min-h-[340px] sm:min-h-[440px] lg:min-h-[500px] flex group">
+        <div className="lg:col-span-5 xl:col-span-5 relative rounded-xl sm:rounded-2xl overflow-hidden bg-slate-900 shadow-xl min-h-[340px] sm:min-h-[440px] lg:min-h-[500px] flex group">
           <img
             src="/assets/furnish/furnish_interior_vignette_1796498690440.jpg"
             alt="Warm luxury living room with ambient brass lamps and velvet teal cushions"
@@ -76,7 +76,7 @@ export default function FurnishVignetteStory() {
         </div>
 
         {/* Right Story & Ideas Card */}
-        <div className="lg:col-span-7 xl:col-span-7 bg-white rounded-3xl p-6 sm:p-10 lg:p-12 border border-slate-100 shadow-[0_4px_24px_-4px_rgba(15,23,42,0.06)] flex flex-col justify-center">
+        <div className="lg:col-span-7 xl:col-span-7 bg-white rounded-xl sm:rounded-2xl p-6 sm:p-10 lg:p-12 border border-slate-100 shadow-[0_4px_24px_-4px_rgba(15,23,42,0.06)] flex flex-col justify-center">
           <div className="inline-flex items-center self-start px-3.5 py-1 rounded-full bg-[#0e4b5d]/8 text-[#0e4b5d] text-xs font-bold uppercase tracking-wider mb-4">
             Furniture Design Ideas
           </div>

@@ -82,7 +82,7 @@ export default function FurnishProductGrid() {
             <div
               key={product.id}
               onClick={() => open360View(product)}
-              className="group bg-white rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 border border-slate-100 shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)] hover:shadow-[0_12px_32px_-6px_rgba(14,75,93,0.14)] transition-all duration-300 flex flex-col justify-between cursor-pointer relative"
+              className="group bg-white rounded-xl sm:rounded-2xl p-3.5 sm:p-5 border border-slate-100 shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)] hover:shadow-[0_12px_32px_-6px_rgba(14,75,93,0.14)] transition-all duration-300 flex flex-col justify-between cursor-pointer relative"
             >
               {/* Card Top: Tag + Wishlist heart */}
               <div className="flex items-center justify-between gap-2 mb-2">

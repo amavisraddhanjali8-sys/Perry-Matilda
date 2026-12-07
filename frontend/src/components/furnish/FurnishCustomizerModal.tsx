@@ -134,7 +134,7 @@ export default function FurnishCustomizerModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl bg-white rounded-3xl overflow-hidden shadow-2xl flex flex-col md:flex-row max-h-[92vh] border border-slate-100"
+        className="w-full max-w-4xl bg-white rounded-xl sm:rounded-2xl overflow-hidden shadow-2xl flex flex-col md:flex-row max-h-[92vh] border border-slate-100"
       >
         {/* Left Column: Product Visual Showcase & Spec Summary */}
         <div className="w-full md:w-5/12 bg-slate-900 text-white p-6 sm:p-8 flex flex-col justify-between relative overflow-hidden">

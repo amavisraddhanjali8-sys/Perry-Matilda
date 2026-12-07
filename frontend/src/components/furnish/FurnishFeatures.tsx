@@ -36,7 +36,7 @@ export default function FurnishFeatures() {
           return (
             <div
               key={item.id}
-              className="group bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-100 shadow-[0_4px_20px_-4px_rgba(15,23,42,0.05)] hover:shadow-[0_10px_30px_-5px_rgba(14,75,93,0.12)] transition-all duration-300 flex flex-col items-center text-center"
+              className="group bg-white rounded-xl sm:rounded-2xl p-4 sm:p-5 border border-slate-100 shadow-[0_4px_20px_-4px_rgba(15,23,42,0.05)] hover:shadow-[0_10px_30px_-5px_rgba(14,75,93,0.12)] transition-all duration-300 flex flex-col items-center text-center"
             >
               <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-[#0e4b5d]/8 text-[#0e4b5d] group-hover:bg-[#0e4b5d] group-hover:text-white transition-colors duration-300 flex items-center justify-center mb-3">
                 <Icon className="text-xl sm:text-2xl" />
