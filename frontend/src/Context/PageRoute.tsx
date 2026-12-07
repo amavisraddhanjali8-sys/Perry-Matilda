@@ -63,6 +63,10 @@ const AdminFinancialControls = lazy(() => import("../pages/Adminpages/AdminFinan
 const AdminLifecycle = lazy(() => import("../pages/Adminpages/AdminLifecycle"));
 const AdminCrmComms = lazy(() => import("../pages/Adminpages/AdminCrmComms"));
 const AdminEnterpriseOps = lazy(() => import("../pages/Adminpages/AdminEnterpriseOps"));
+const Checkout = lazy(() => import("../pages/Checkout"));
+const OrderSuccess = lazy(() => import("../pages/OrderSuccess"));
+const TrackOrder = lazy(() => import("../pages/TrackOrder"));
+const Deals = lazy(() => import("../pages/Deals"));
 const NotFound = lazy(() => import("../pages/NotFound"));
 
 function RouteFallback() {
@@ -117,6 +121,11 @@ function MainContent() {
                 <Route path="/" element={<Home />} />
                 <Route path="/about" element={<About />} />
                 <Route path="/shop" element={<Shop />} />
+                <Route path="/deals" element={<Deals />} />
+                <Route path="/checkout" element={<Checkout />} />
+                <Route path="/order-success/:orderId" element={<OrderSuccess />} />
+                <Route path="/track-order" element={<TrackOrder />} />
+                <Route path="/track-order/:orderId" element={<TrackOrder />} />
                 <Route path="/products" element={<Products />} />
                 <Route path="/products/category/:slug" element={<CategoryLanding />} />
                 <Route path="/products/:designId" element={<ProductDetails />} />

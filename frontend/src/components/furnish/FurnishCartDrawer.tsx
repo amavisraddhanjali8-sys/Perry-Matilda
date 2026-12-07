@@ -586,7 +586,10 @@ export default function FurnishCartDrawer() {
               <div className="space-y-2 pt-1">
                 <button
                   type="button"
-                  onClick={() => setStep("checkout")}
+                  onClick={() => {
+                    setIsCartOpen(false);
+                    navigate("/checkout");
+                  }}
                   className="w-full py-3.5 px-4 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white font-bold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md"
                 >
                   <span>Proceed to Checkout</span>
@@ -597,10 +600,17 @@ export default function FurnishCartDrawer() {
                     type="button"
                     disabled={savingBag}
                     onClick={handleSaveBag}
-                    className="flex-1 py-2 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="flex-1 py-2 px-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
                   >
                     <FiBookmark className="text-xs text-[#0e4b5d]" />
-                    <span>{savingBag ? "Saving..." : isLoggedIn ? "Save Bag" : "Sign In to Save"}</span>
+                    <span>{savingBag ? "Saving..." : isLoggedIn ? "Save" : "Sign In to Save"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStep("checkout")}
+                    className="flex-1 py-2 px-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center justify-center cursor-pointer"
+                  >
+                    <span>Express</span>
                   </button>
                   <button
                     type="button"
@@ -608,9 +618,9 @@ export default function FurnishCartDrawer() {
                       setIsCartOpen(false);
                       navigate("/OrderCart");
                     }}
-                    className="flex-1 py-2 px-3 rounded-xl border border-teal-200 bg-teal-50/60 hover:bg-teal-100/70 text-[#0e4b5d] text-xs font-bold cursor-pointer"
+                    className="flex-1 py-2 px-2.5 rounded-xl border border-teal-200 bg-teal-50/60 hover:bg-teal-100/70 text-[#0e4b5d] text-xs font-bold cursor-pointer"
                   >
-                    Full Quote &amp; Trade Cart →
+                    <span>Trade Cart →</span>
                   </button>
                 </div>
                 {savedNotice && (

@@ -9,6 +9,8 @@ import FurnishBestSellers from "../components/furnish/FurnishBestSellers";
 import FurnishInspirations from "../components/furnish/FurnishInspirations";
 import FurnishTestimonials from "../components/furnish/FurnishTestimonials";
 import FurnishMobileShowroom from "../components/furnish/FurnishMobileShowroom";
+import FurnishDailyDealsShelf from "../components/furnish/FurnishDailyDealsShelf";
+import FurnishBrandShowcase from "../components/furnish/FurnishBrandShowcase";
 import { useFurniture } from "../Context/useFurniture";
 import { FiSmartphone, FiMonitor } from "react-icons/fi";
 
@@ -83,6 +85,9 @@ export default function Home() {
             {/* 2. Four Feature Cards (Easy For Shopping, Fast & Free Shipping, 24/7 Support, Money Back Guarantee) */}
             <FurnishFeatures />
 
+            {/* Daily Flash Deals with Countdown Clock & Stock Sold Progress Bar (Image 1, 5, 6) */}
+            <FurnishDailyDealsShelf />
+
             {/* 3. Interior Vignette Photo with Hotspot + "FURNITURE DESIGN IDEAS" Card */}
             <FurnishVignetteStory />
 
@@ -97,6 +102,9 @@ export default function Home() {
 
             {/* 7. Our Best Selling Product Carousel Shelf with Star Ratings */}
             <FurnishBestSellers />
+
+            {/* Certified Brand & Material Partners Showcase (Image 2, 5, 6, 7) */}
+            <FurnishBrandShowcase />
 
             {/* 8. 70+ Unique Furniture Inspirations Living Gallery */}
             <FurnishInspirations />
