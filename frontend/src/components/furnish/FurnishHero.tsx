@@ -288,7 +288,7 @@ export default function FurnishHero() {
 
       {/* Hero Editorial Overlay Copy (Top-Left / Left Anchor) */}
       {currentSlide && (
-        <div className="relative z-20 h-full w-full max-w-[1600px] mx-auto px-6 sm:px-12 lg:px-16 pt-10 sm:pt-14 pb-20 flex flex-col justify-between pointer-events-none">
+        <div className="relative z-20 h-full w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 pt-8 sm:pt-12 pb-16 sm:pb-20 flex flex-col justify-between pointer-events-none">
           <div className="max-w-xl pointer-events-auto">
             {eyebrowText && (
               <span
@@ -300,7 +300,7 @@ export default function FurnishHero() {
             )}
             <h1
               style={{ color: headlineColor }}
-              className="text-3xl sm:text-5xl lg:text-[54px] font-extrabold tracking-tight leading-[1.08] text-balance drop-shadow-[0_2px_12px_rgba(0,0,0,0.45)]"
+              className="text-2xl sm:text-4xl md:text-5xl lg:text-[54px] font-extrabold tracking-tight leading-[1.08] text-balance drop-shadow-[0_2px_12px_rgba(0,0,0,0.45)]"
             >
               {currentSlide.headline}
             </h1>
@@ -451,7 +451,7 @@ export default function FurnishHero() {
             {isOpen && (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className={`absolute ${horizontalClass} ${verticalClass} w-64 sm:w-72 bg-white/95 backdrop-blur-xl rounded-xl p-3.5 shadow-2xl border border-slate-200/80 text-slate-900 z-40 animate-fadeIn`}
+                className={`absolute ${horizontalClass} ${verticalClass} w-64 sm:w-72 max-w-[calc(100vw-32px)] bg-white/95 backdrop-blur-xl rounded-xl p-3.5 shadow-2xl border border-slate-200/80 text-slate-900 z-40 animate-fadeIn`}
               >
                 <button
                   type="button"

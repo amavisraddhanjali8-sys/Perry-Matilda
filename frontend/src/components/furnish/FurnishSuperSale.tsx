@@ -35,7 +35,7 @@ export default function FurnishSuperSale() {
   };
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+    <section className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 py-8 sm:py-12">
       <div className="bg-[#f8fafc] rounded-3xl sm:rounded-[36px] p-6 sm:p-10 border border-slate-200/80 shadow-md relative overflow-hidden">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           {/* Left Column: Countdown & Offer Details */}

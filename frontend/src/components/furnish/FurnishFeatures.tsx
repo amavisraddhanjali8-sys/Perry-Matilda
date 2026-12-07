@@ -29,7 +29,7 @@ const FEATURES = [
 
 export default function FurnishFeatures() {
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
+    <section className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 py-4 sm:py-6">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-5">
         {FEATURES.map((item) => {
           const Icon = item.icon;

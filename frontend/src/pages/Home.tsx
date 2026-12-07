@@ -75,13 +75,8 @@ export default function Home() {
         </div>
       ) : (
         <>
-          {/* On Mobile Screens (< 768px): Render the Native Claymorphic Mobile Experience matching Image 2 */}
-          <div className="block md:hidden">
-            <FurnishMobileShowroom />
-          </div>
-
-          {/* On Tablet & Desktop Screens (>= 768px): Render the Complete Luxury Showroom matching Image 1 */}
-          <div className="hidden md:block bg-white text-slate-900">
+          {/* Complete Luxury Showroom adapted for all device views (mobile, tablet, desktop) */}
+          <div className="w-full bg-white text-slate-900">
             {/* 1. Hero Section ("Discover Your Perfect Space" with curved cutout & hotspots) */}
             <FurnishHero />
 

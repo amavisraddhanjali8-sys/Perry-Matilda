@@ -19,7 +19,7 @@ export default function FurnishBentoCategories() {
   };
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+    <section className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 py-8 sm:py-12">
       <div className="flex items-center justify-between mb-6">
         <div>
           <span className="text-xs font-bold text-teal-800 uppercase tracking-widest">
@@ -58,7 +58,7 @@ export default function FurnishBentoCategories() {
           </div>
 
           {/* Table Product Image with clean crop */}
-          <div className="mt-4 md:mt-0 md:absolute md:right-4 md:bottom-4 md:w-3/5 max-w-[320px] self-center group-hover:scale-105 transition-transform duration-500">
+          <div className="mt-4 md:mt-0 md:absolute md:right-4 md:bottom-4 md:w-3/5 max-w-[320px] lg:max-w-[400px] self-center group-hover:scale-105 transition-transform duration-500">
             <img
               src="/assets/furnish/furnish_pedestal_table_1796498689119.jpg"
               alt="Black glossy pedestal dining table"
@@ -94,7 +94,7 @@ export default function FurnishBentoCategories() {
           </div>
 
           {/* Cyan Lounge Chair Image */}
-          <div className="mt-4 md:mt-0 md:absolute md:right-2 md:bottom-2 md:w-3/5 max-w-[240px] self-end group-hover:scale-105 transition-transform duration-500">
+          <div className="mt-4 md:mt-0 md:absolute md:right-2 md:bottom-2 md:w-3/5 max-w-[240px] lg:max-w-[320px] self-end group-hover:scale-105 transition-transform duration-500">
             <img
               src="/assets/furnish/furnish_cyan_lounge_chair_1796498689396.jpg"
               alt="Cyan fabric lounge armchair"
@@ -130,7 +130,7 @@ export default function FurnishBentoCategories() {
           </div>
 
           {/* Hanging Dome Pendant Lamp */}
-          <div className="mt-4 md:mt-0 md:absolute md:right-6 md:bottom-4 md:w-1/2 max-w-[230px] self-center group-hover:scale-105 transition-transform duration-500">
+          <div className="mt-4 md:mt-0 md:absolute md:right-6 md:bottom-4 md:w-1/2 max-w-[230px] lg:max-w-[300px] self-center group-hover:scale-105 transition-transform duration-500">
             <img
               src="/assets/furnish/furnish_pendant_lamp_1796498689956.jpg"
               alt="Matte black dome pendant light with copper interior"

@@ -222,7 +222,7 @@ export default function Shop() {
       />
 
       {/* Storefront Hero Banner matching Home dark ocean-teal style */}
-      <section className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8">
+      <section className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 pt-6 sm:pt-8">
         <div className="bg-gradient-to-br from-[#0c3c4b] to-[#082a35] text-white rounded-3xl p-6 sm:p-10 shadow-xl relative overflow-hidden">
           <div
             aria-hidden="true"
@@ -312,7 +312,7 @@ export default function Shop() {
       </section>
 
       {/* Filter & Collection Toolbar */}
-      <section className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-8 pb-4">
+      <section className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 pt-8 pb-4">
         <div className="bg-[#f6f7f9] rounded-3xl p-4 sm:p-6 border border-slate-100 space-y-4">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             {/* Scope Switcher */}
@@ -423,7 +423,7 @@ export default function Shop() {
 
       {/* Section 1: Furnish Showroom Pieces */}
       {collectionScope !== "architectural" && (
-        <section className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8">
+        <section className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 py-8">
           <div className="flex items-end justify-between gap-4 mb-6">
             <div>
               <span className="text-xs font-bold text-teal-800 uppercase tracking-widest">
@@ -574,7 +574,7 @@ export default function Shop() {
       {/* Section 2: Architectural Aluminium & Glazing Systems */}
       {collectionScope !== "showroom" && (
         <section className="bg-[#f6f7f9] border-t border-slate-100 py-12">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
               <div>
                 <span className="text-xs font-bold text-teal-800 uppercase tracking-widest">
@@ -610,7 +610,7 @@ export default function Shop() {
 
       {/* Section 3: Recommended Systems from /api/v1/recommendations */}
       {recommendations.length > 0 && (
-        <section className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-12">
+        <section className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 py-12">
           <div className="flex items-end justify-between gap-4 mb-6">
             <div>
               <span className="text-xs font-bold text-teal-800 uppercase tracking-widest">

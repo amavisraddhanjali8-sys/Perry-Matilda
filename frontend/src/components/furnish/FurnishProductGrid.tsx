@@ -38,7 +38,7 @@ export default function FurnishProductGrid() {
   };
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+    <section className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 py-8 sm:py-12">
       {/* Section Header with Room Tabs matching Image 1 */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8">
         <div>
@@ -73,7 +73,7 @@ export default function FurnishProductGrid() {
       </div>
 
       {/* Grid of Product Cards matching Image 1 */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-3 gap-4 sm:gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-3 gap-4 sm:gap-6">
         {displayProducts.slice(0, 6).map((product) => {
           const isWish = isInWishlist(product.id);
           const isJustAdded = addedId === product.id;

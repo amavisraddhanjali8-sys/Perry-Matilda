@@ -6,7 +6,7 @@ export interface InnovistaLoaderProps {
 
 const SIZE_MAP = {
   sm: {
-    container: "px-3.5 py-2.5 rounded-xl min-w-[144px]",
+    container: "min-w-[120px]",
     wordmark: "text-[22px] leading-[0.9]",
     reg: "text-[9px] ml-0.5 self-end mb-0.5",
     tagline: "text-[9.5px] mt-1",
@@ -15,7 +15,7 @@ const SIZE_MAP = {
     showTagline: false,
   },
   md: {
-    container: "px-5 py-3.5 rounded-2xl min-w-[196px]",
+    container: "min-w-[160px]",
     wordmark: "text-[30px] leading-[0.9]",
     reg: "text-[11px] ml-1 self-end mb-1",
     tagline: "text-[11px] mt-1.5",
@@ -24,11 +24,11 @@ const SIZE_MAP = {
     showTagline: true,
   },
   lg: {
-    container: "px-7 py-5 rounded-3xl min-w-[260px]",
+    container: "min-w-[210px]",
     wordmark: "text-[40px] sm:text-[44px] leading-[0.88]",
     reg: "text-[13px] ml-1 self-end mb-1.5",
     tagline: "text-[13.5px] sm:text-[14.5px] mt-2",
-    barWrap: "w-48 sm:w-56 h-[3.5px] mt-3",
+    barWrap: "w-48 sm:w-56 h-[3.5px] mt-3.5",
     labelClass: "text-xs mt-2.5",
     showTagline: true,
   },
@@ -49,7 +49,7 @@ export function InnovistaLoader({
       aria-live="polite"
       aria-label={label}
       data-testid="innovista-loader"
-      className={`inline-flex flex-col items-center justify-center select-none bg-white/95 backdrop-blur-md border border-slate-200/80 shadow-[0_14px_38px_-14px_rgba(14,75,93,0.22)] ${cfg.container} ${className}`}
+      className={`inline-flex flex-col items-center justify-center select-none bg-transparent ${cfg.container} ${className}`}
     >
       {/* Stacked Perry Matilda Wordmark with Typing Motion Reveal */}
       <div

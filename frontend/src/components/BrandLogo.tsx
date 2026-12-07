@@ -82,10 +82,6 @@ export function BrandLogo({
             matilda.
           </text>
         </g>
-
-        {shaded && (
-          <circle cx="56" cy="56" r="54" fill={`url(#${shadeGradId})`} pointerEvents="none" />
-        )}
       </svg>
     );
   }
@@ -197,19 +193,6 @@ export function BrandLogo({
       >
         beautiful homes. beautiful lives
       </text>
-
-      {shaded && (
-        <rect
-          x="0"
-          y="0"
-          width="368"
-          height="148"
-          rx="16"
-          fill={`url(#${shadeGradId})`}
-          opacity="0.32"
-          pointerEvents="none"
-        />
-      )}
     </svg>
   );
 }

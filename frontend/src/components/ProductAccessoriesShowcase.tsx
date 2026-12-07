@@ -128,7 +128,7 @@ export default function ProductAccessoriesShowcase({
         onBlurCapture={() => setIsPaused(false)}
         className="w-full bg-slate-50/75 border-y border-slate-100 py-12 overflow-hidden"
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+        <div className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 space-y-8">
           <AboutTaglineHeading
             kicker="Modular System Hardware"
             heading={heading}
