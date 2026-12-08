@@ -1895,7 +1895,7 @@ export default function ProductDetails() {
           id="product-related"
           className="w-full bg-slate-50/75 border-t border-slate-100 py-14"
         >
-          <div className="max-w-[1640px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10">
+          <div className="max-w-[1800px] mx-auto px-2 sm:px-4 lg:px-6 xl:px-8">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
               <AboutTaglineHeading
                 kicker="Compatible Systems"
@@ -1914,7 +1914,7 @@ export default function ProductDetails() {
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-2 sm:gap-2.5 items-stretch">
               {relatedDesigns.map((rel) => (
                 <ProductSystemCard key={rel.DesignID} design={rel} />
               ))}

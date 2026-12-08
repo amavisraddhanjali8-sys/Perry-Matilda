@@ -5,14 +5,18 @@ import {
   FiRotateCcw,
   FiSearch,
   FiShoppingBag,
+  FiSliders,
   FiTag,
   FiX,
 } from "react-icons/fi";
+import { useAuth } from "../Context/AuthContext";
+import { isOperatorRole } from "../../../shared/roleHelpers";
 import { useFurniture } from "../Context/useFurniture";
 import PageMetadata from "../components/PageMetadata";
 import FurnishCustomizerModal from "../components/furnish/FurnishCustomizerModal";
 import ShopCategorySidebar, { type ShopFilters } from "../components/ShopCategorySidebar";
 import UnifiedProductCard, { type CardSizeOption } from "../components/UnifiedProductCard";
+import ProductCardColorModal from "../components/ProductCardColorModal";
 import {
   getAllUnifiedItems,
   type UnifiedItem,
@@ -21,6 +25,8 @@ import { SUPPORTED_CURRENCY_CODES } from "../../../shared/currencyHelpers";
 
 export default function Shop() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { user } = useAuth();
+  const [cardColorModalOpen, setCardColorModalOpen] = useState(false);
   const {
     products,
     designProducts,
@@ -61,6 +67,7 @@ export default function Shop() {
   const [sortOrder, setSortOrder] = useState<"featured" | "price-asc" | "price-desc" | "rating" | "name-asc">("featured");
   const [cardSize, setCardSize] = useState<CardSizeOption>("default");
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [showDesktopSidebar, setShowDesktopSidebar] = useState(false);
 
   // Sync URL query params with filter state
   useEffect(() => {
@@ -207,13 +214,14 @@ export default function Shop() {
     (filters.has3dOnly ? 1 : 0) +
     (searchQuery.trim() ? 1 : 0);
 
-  // Responsive grid class based on card size selector
-  const gridClass =
-    cardSize === "compact"
-      ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-4 gap-3"
-      : cardSize === "large"
-      ? "grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-2 gap-4"
-      : "grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-3 gap-3.5";
+  // Responsive grid class based on card size and sidebar mode: 8 product cards in a row on PC and desktop!
+  const gridClass = !showDesktopSidebar
+    ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-2 sm:gap-2.5"
+    : cardSize === "compact"
+    ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 2xl:grid-cols-8 gap-2"
+    : cardSize === "large"
+    ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"
+    : "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-8 gap-2.5";
 
   const promoLead = promotions[0];
 
@@ -344,7 +352,35 @@ export default function Shop() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              {/* Card Size Selector (Default sizes, can change size) */}
+              {/* Desktop Filter Sidebar Toggle */}
+              <button
+                type="button"
+                onClick={() => setShowDesktopSidebar((prev) => !prev)}
+                className={`hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold transition-colors cursor-pointer border ${
+                  showDesktopSidebar
+                    ? "bg-[#0e4b5d] text-white border-[#0e4b5d]"
+                    : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
+                }`}
+                title={showDesktopSidebar ? "Switch to 8-card full width view" : "Open filter sidebar"}
+              >
+                <FiFilter className="text-xs" />
+                <span>{showDesktopSidebar ? "8-Card Grid" : "Filters Sidebar"}</span>
+              </button>
+
+              {/* Admin Card Colors Customizer Button */}
+              {isOperatorRole(user?.role) && (
+                <button
+                  type="button"
+                  onClick={() => setCardColorModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-none border border-teal-300 bg-teal-50 hover:bg-teal-100 text-xs font-bold text-[#0e4b5d] cursor-pointer"
+                  title="Customize product card and badge colors"
+                >
+                  <FiSliders className="text-xs" />
+                  <span>Card Colors</span>
+                </button>
+              )}
+
+              {/* Card Size Selector */}
               <div className="flex items-center gap-1">
                 <span className="text-[11px] font-bold text-slate-400 uppercase">Size:</span>
                 {(["compact", "default", "large"] as const).map((sz) => (
@@ -493,24 +529,26 @@ export default function Shop() {
         </div>
       </section>
 
-      {/* MAIN TWO-COLUMN BODY: LEFT SIDEBAR + RIGHT GRID */}
-      <section className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-6 flex-1">
-        <div className="grid grid-cols-12 gap-6 items-start">
-          {/* LEFT SIDEBAR (Desktop) */}
-          <div className="hidden lg:block lg:col-span-3 xl:col-span-3 sticky top-20">
-            <ShopCategorySidebar
-              filters={filters}
-              onChangeFilters={handleFilterChange}
-              onResetFilters={handleResetAllFilters}
-              allItems={allPlatformItems}
-              formatPrice={formatPrice}
-              maxCatalogPrice={maxCatalogPrice}
-              currency={currency}
-            />
-          </div>
+      {/* MAIN BODY: OPTIONAL SIDEBAR + 8-CARD GRID */}
+      <section className="w-full max-w-[1800px] mx-auto px-2 sm:px-4 lg:px-6 xl:px-8 py-6 flex-1">
+        <div className="grid grid-cols-12 gap-4 items-start">
+          {/* LEFT SIDEBAR (Desktop, Collapsible for 8-card grid) */}
+          {showDesktopSidebar && (
+            <div className="hidden lg:block lg:col-span-3 sticky top-20 animate-fadeIn">
+              <ShopCategorySidebar
+                filters={filters}
+                onChangeFilters={handleFilterChange}
+                onResetFilters={handleResetAllFilters}
+                allItems={allPlatformItems}
+                formatPrice={formatPrice}
+                maxCatalogPrice={maxCatalogPrice}
+                currency={currency}
+              />
+            </div>
+          )}
 
-          {/* MAIN PRODUCT GRID (Right) */}
-          <div className="col-span-12 lg:col-span-9 xl:col-span-9 space-y-4">
+          {/* MAIN PRODUCT GRID (Right or Full 8-column width) */}
+          <div className={`col-span-12 ${showDesktopSidebar ? "lg:col-span-9" : "lg:col-span-12"} space-y-4`}>
             {filteredItems.length === 0 ? (
               <div className="bg-white rounded-md border border-slate-200 p-12 text-center space-y-3">
                 <h3 className="text-base font-bold text-slate-800 m-0">
@@ -593,6 +631,14 @@ export default function Shop() {
         product={activeCustomizerProduct}
         onClose={closeCustomizer}
       />
+
+      {/* Admin Card Color Customizer Modal */}
+      {isOperatorRole(user?.role) && (
+        <ProductCardColorModal
+          open={cardColorModalOpen}
+          onClose={() => setCardColorModalOpen(false)}
+        />
+      )}
     </div>
   );
 }

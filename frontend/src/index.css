@@ -194,6 +194,40 @@
   animation: spinSlow 12s linear infinite;
 }
 
+@keyframes parcelHopTurn {
+  0%, 100% {
+    transform: translateY(0) rotate(-7deg) scale(1);
+  }
+  25% {
+    transform: translateY(-5px) rotate(0deg) scale(1.05);
+  }
+  50% {
+    transform: translateY(-9px) rotate(8deg) scale(1.1);
+  }
+  75% {
+    transform: translateY(-3px) rotate(2deg) scale(1.03);
+  }
+}
+
+@keyframes giftBoxFloat {
+  0%, 100% {
+    transform: translateY(0) rotate(0deg) scale(1);
+  }
+  50% {
+    transform: translateY(-5px) rotate(-3deg) scale(1.06);
+  }
+}
+
+.animate-parcel-hop-turn {
+  animation: parcelHopTurn 1.6s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+
+.animate-gift-float {
+  animation: giftBoxFloat 2.2s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+
 .about-section-spacing {
   padding-block: clamp(24px, 6vw, 72px);
 }

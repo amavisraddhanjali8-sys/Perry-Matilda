@@ -32,6 +32,7 @@ import HomeSlideshowEditor from "../../components/HomeSlideshowEditor";
 import HomeServicesEditor from "../../components/HomeServicesEditor";
 import HomeTopPicksEditor from "../../components/HomeTopPicksEditor";
 import PageHeroColorsEditor from "../../components/PageHeroColorsEditor";
+import ProductCardColorModal from "../../components/ProductCardColorModal";
 import {
   validateSiteContactSettings,
   type SiteContactSettings,
@@ -83,6 +84,7 @@ function AdminHome({ defaultMode = "team" }: AdminHomeProps) {
   const [savingContact, setSavingContact] = useState(false);
   const [adminRefresh, setAdminRefresh] = useState(0);
   const [resetModalOpen, setResetModalOpen] = useState(false);
+  const [cardColorModalOpen, setCardColorModalOpen] = useState(false);
   const [stats, setStats] = useState<AdminSummaryStats>({
     admins: 0,
     designs: 0,
@@ -526,7 +528,28 @@ function AdminHome({ defaultMode = "team" }: AdminHomeProps) {
           onCountChange={(count) => setTopPicksCount(count)}
         />
       ) : activeMode === "colors" ? (
-        <PageHeroColorsEditor />
+        <div className="space-y-6">
+          <div className="bg-gradient-to-r from-teal-50 via-cyan-50 to-emerald-50 border border-teal-200 p-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2 text-teal-800 font-bold text-sm">
+                <FiSliders className="text-teal-600" />
+                <span>Product Card &amp; Badge Themes</span>
+              </div>
+              <p className="text-xs text-slate-600 mt-1 max-w-xl">
+                Customize global background, border, button, and animated parcel/gift badge colors for all catalog and deal cards.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCardColorModalOpen(true)}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#0e4b5d] hover:bg-[#093542] text-white text-xs font-bold transition-colors cursor-pointer shrink-0 shadow-xs"
+            >
+              <FiSliders className="text-xs" />
+              <span>Customize Card Colors</span>
+            </button>
+          </div>
+          <PageHeroColorsEditor />
+        </div>
       ) : (
         <form onSubmit={handleSaveContactSettings} className="space-y-4 max-w-2xl">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -616,6 +639,11 @@ function AdminHome({ defaultMode = "team" }: AdminHomeProps) {
       >
         <PasswordReset onSuccess={() => setResetModalOpen(false)} />
       </Modal>
+
+      <ProductCardColorModal
+        open={cardColorModalOpen}
+        onClose={() => setCardColorModalOpen(false)}
+      />
     </AdminPortalShell>
   );
 }

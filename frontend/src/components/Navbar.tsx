@@ -25,6 +25,7 @@ import {
   FiSend,
   FiSettings,
   FiShield,
+  FiSliders,
   FiUser,
   FiX,
 } from "react-icons/fi";
@@ -209,6 +210,12 @@ export default function Navbar() {
             icon: <SettingOutlined />,
             label: "Home Top Picks & Accessories",
             onClick: () => navigate("/admin-home?tab=top-picks"),
+          },
+          {
+            key: "admin-card-colors",
+            icon: <SettingOutlined />,
+            label: "Product Card Colors Customizer",
+            onClick: () => navigate("/admin-home?tab=colors"),
           },
         ]
       : []),
@@ -800,6 +807,17 @@ export default function Navbar() {
                             <span className="flex items-center gap-2">
                               <FiSettings className="shrink-0 text-[#22577A]" />
                               <span>Blogger &amp; Home Blogs</span>
+                            </span>
+                            <FiChevronRight className="text-slate-400" />
+                          </NavLink>
+                          <NavLink
+                            to="/admin-home?tab=colors"
+                            onClick={handleLinkClick}
+                            className="min-h-[42px] px-3 py-2 rounded-xl bg-white border border-slate-200/70 text-slate-700 text-xs font-semibold flex items-center justify-between no-underline"
+                          >
+                            <span className="flex items-center gap-2">
+                              <FiSliders className="shrink-0 text-[#22577A]" />
+                              <span>Card Colors Customizer</span>
                             </span>
                             <FiChevronRight className="text-slate-400" />
                           </NavLink>

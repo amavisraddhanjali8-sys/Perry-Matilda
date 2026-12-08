@@ -1,192 +1,179 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { App as AntdApp } from "antd";
-import gsap from "gsap";
+import { FiEye, FiFileText, FiHeart } from "react-icons/fi";
 import { useAuth } from "../Context/AuthContext";
 import { buildSignupRedirectUrl } from "../utils/authHelpers";
-import styles from "../cssModules/ProductCard.module.css";
 import RequestQuoteModal from "./RequestQuoteModal";
-import TactileActionButton from "./TactileActionButton";
+import { useProductCardTheme } from "../utils/productCardTheme";
+import {
+  GreenParcelBoxBadge,
+  BlueGiftBoxBadge,
+} from "./ProductCardBadges";
 
 type Props = {
   id: string;
   image: string;
   title: string;
   description: string;
+  price?: number;
+  originalPrice?: number;
+  isBundleEligible?: boolean;
+  isGiftEligible?: boolean;
 };
 
-function ProductCard({ id, image, title, description }: Props) {
+function ProductCard({
+  id,
+  image,
+  title,
+  price = 45000,
+  originalPrice = 52000,
+  isBundleEligible = true,
+  isGiftEligible = true,
+}: Props) {
   const { message } = AntdApp.useApp();
   const { isLoggedIn } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const cardTheme = useProductCardTheme();
   const [quoteModalOpen, setQuoteModalOpen] = useState(false);
+  const [isWishlisted, setIsWishlisted] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
-  const imageRef = useRef<HTMLImageElement>(null);
-  const titleRef = useRef<HTMLHeadingElement>(null);
-  const descRef = useRef<HTMLParagraphElement>(null);
-  const buttonsRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const card = cardRef.current;
-    const img = imageRef.current;
-    const titleEl = titleRef.current;
-    const descEl = descRef.current;
-    const buttons = buttonsRef.current;
+  const discountPercent =
+    originalPrice && originalPrice > price
+      ? Math.round(((originalPrice - price) / originalPrice) * 100)
+      : 14;
 
-    gsap.fromTo(
-      card,
-      {
-        opacity: 0,
-        y: 50,
-      },
-      {
-        opacity: 1,
-        y: 0,
-        duration: 0.8,
-        ease: "power3.out",
-      }
-    );
+  const handleOpenDetail = () => {
+    navigate(id ? `/products/${encodeURIComponent(id)}` : "/products");
+  };
 
-    gsap.fromTo(
-      img,
-      {
-        scale: 1.2,
-        opacity: 0,
-      },
-      {
-        scale: 1,
-        opacity: 1,
-        duration: 1,
-        ease: "power2.out",
-        delay: 0.2,
-      }
-    );
-
-    gsap.fromTo(
-      [titleEl, descEl],
-      {
-        opacity: 0,
-        y: 20,
-      },
-      {
-        opacity: 1,
-        y: 0,
-        duration: 0.6,
-        stagger: 0.15,
-        ease: "power2.out",
-        delay: 0.4,
-      }
-    );
-
-    gsap.fromTo(
-      buttons?.children || [],
-      {
-        opacity: 0,
-        scale: 0.8,
-      },
-      {
-        opacity: 1,
-        scale: 1,
-        duration: 0.5,
-        stagger: 0.1,
-        ease: "back.out(1.7)",
-        delay: 0.7,
-      }
-    );
-
-    const handleMouseEnter = () => {
-      gsap.to(img, {
-        scale: 1.1,
-        duration: 0.6,
-        ease: "power2.out",
-      });
-    };
-
-    const handleMouseLeave = () => {
-      gsap.to(img, {
-        scale: 1,
-        duration: 0.6,
-        ease: "power2.out",
-      });
-    };
-
-    card?.addEventListener("mouseenter", handleMouseEnter);
-    card?.addEventListener("mouseleave", handleMouseLeave);
-
-    return () => {
-      card?.removeEventListener("mouseenter", handleMouseEnter);
-      card?.removeEventListener("mouseleave", handleMouseLeave);
-    };
-  }, []);
-
-  const handleButtonClick = (e: React.MouseEvent<HTMLButtonElement>) => {
-    const button = e.currentTarget;
-    
-    gsap.to(button, {
-      scale: 0.95,
-      duration: 0.1,
-      yoyo: true,
-      repeat: 1,
-      ease: "power2.inOut",
-    });
+  const handleQuoteClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!isLoggedIn) {
+      message.info("Please create a customer account to request a quotation.");
+      navigate(
+        buildSignupRedirectUrl(
+          `${location.pathname}${location.search}`,
+          "quote"
+        )
+      );
+      return;
+    }
+    setQuoteModalOpen(true);
   };
 
   return (
-    <div className={styles.cardContainer} ref={cardRef} key={id}>
-      <img
-        ref={imageRef}
-        src={image}
-        alt={title}
-        loading="lazy"
-        decoding="async"
-        referrerPolicy="no-referrer"
-        className={styles.image}
-      />
-      <div className={styles.content}>
-        <h2 ref={titleRef} className={styles.title}>
-          {title}
-        </h2>
-        <p ref={descRef} className={styles.description}>
-          {description}
-        </p>
-      </div>
-      <div ref={buttonsRef} className={styles.buttonContainer}>
-        <TactileActionButton
-          tone="azure"
-          size="sm"
-          fullWidth
-          frameClassName="flex-1"
-          onClick={(e) => {
-            handleButtonClick(e);
-            if (!isLoggedIn) {
-              message.info("Please create a customer account to request a quotation.");
-              navigate(
-                buildSignupRedirectUrl(
-                  `${location.pathname}${location.search}`,
-                  "quote"
-                )
+    <div
+      ref={cardRef}
+      key={id}
+      onClick={handleOpenDetail}
+      style={{
+        backgroundColor: cardTheme.cardBg,
+        borderColor: cardTheme.cardBorder,
+      }}
+      className="group relative flex flex-col w-full max-w-[440px] rounded-none border transition-all duration-200 hover:shadow-lg cursor-pointer overflow-hidden"
+    >
+      {/* 1. Flush Edge-to-Edge Image at Full Top */}
+      <div className="relative w-full aspect-[4/3] bg-slate-100 overflow-hidden rounded-none shrink-0">
+        <img
+          src={image}
+          alt={title}
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          className="w-full h-full object-cover rounded-none transition-transform duration-500 ease-out group-hover:scale-105"
+        />
+
+        {/* Top Badges Overlay */}
+        <div className="absolute top-2 left-2 flex flex-col gap-1 z-10">
+          {discountPercent > 0 && (
+            <span
+              style={{ backgroundColor: cardTheme.discountBadgeBg }}
+              className="px-2 py-0.5 rounded-none text-[11px] font-black text-white uppercase tracking-wider shadow-xs"
+            >
+              {discountPercent}% OFF
+            </span>
+          )}
+        </div>
+
+        {/* Top-Right Badges & Wishlist */}
+        <div className="absolute top-2 right-2 flex items-center gap-1.5 z-10">
+          {isBundleEligible && (
+            <GreenParcelBoxBadge
+              color={cardTheme.parcelBoxColor}
+              tooltip="Bundle Package Eligible"
+            />
+          )}
+          {isGiftEligible && (
+            <BlueGiftBoxBadge
+              color={cardTheme.giftBoxColor}
+              tooltip="Gift Privilege Eligible"
+            />
+          )}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsWishlisted((prev) => !prev);
+              message.success(
+                !isWishlisted ? "Saved to wishlist" : "Removed from wishlist"
               );
-              return;
-            }
-            setQuoteModalOpen(true);
-          }}
-        >
-          Request Quote
-        </TactileActionButton>
-        <TactileActionButton
-          tone="pearl"
-          size="sm"
-          fullWidth
-          frameClassName="flex-1"
-          onClick={(e) => {
-            handleButtonClick(e);
-            navigate(id ? `/products/${encodeURIComponent(id)}` : "/products");
-          }}
-        >
-          View More
-        </TactileActionButton>
+            }}
+            aria-label="Add to wishlist"
+            className="w-7 h-7 rounded-none bg-white/90 backdrop-blur-xs flex items-center justify-center text-slate-600 hover:text-red-500 hover:bg-white shadow-xs cursor-pointer border border-slate-200 transition-colors"
+          >
+            <FiHeart
+              className={`text-xs ${
+                isWishlisted ? "fill-red-500 text-red-500" : ""
+              }`}
+            />
+          </button>
+        </div>
       </div>
+
+      {/* 2. Below Image: Price Only + Action Buttons (Title/desc/dots stripped) */}
+      <div className="p-3 flex flex-col justify-between flex-1 gap-2.5">
+        <div className="flex items-baseline gap-2 pt-0.5">
+          <span
+            style={{ color: cardTheme.priceColor }}
+            className="text-base sm:text-lg font-black tracking-tight"
+          >
+            LKR {price.toLocaleString()}
+          </span>
+          {originalPrice && originalPrice > price && (
+            <span className="text-xs text-slate-400 line-through">
+              LKR {originalPrice.toLocaleString()}
+            </span>
+          )}
+        </div>
+
+        {/* Buttons to Add / Quote or Buy / View */}
+        <div className="grid grid-cols-2 gap-1.5 pt-1">
+          <button
+            type="button"
+            onClick={handleQuoteClick}
+            className="w-full py-2 px-2 rounded-none border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center justify-center gap-1 cursor-pointer transition-colors"
+          >
+            <FiFileText className="text-xs" />
+            <span className="truncate">Quote</span>
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleOpenDetail();
+            }}
+            style={{ backgroundColor: cardTheme.buttonBg }}
+            className="w-full py-2 px-2 rounded-none text-white text-xs font-bold hover:brightness-110 flex items-center justify-center gap-1 cursor-pointer transition-all shadow-xs"
+          >
+            <FiEye className="text-xs" />
+            <span className="truncate">Buy / View</span>
+          </button>
+        </div>
+      </div>
+
       <RequestQuoteModal
         open={quoteModalOpen}
         onClose={() => setQuoteModalOpen(false)}

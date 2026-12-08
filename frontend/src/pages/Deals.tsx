@@ -10,10 +10,14 @@ import {
   FiGift,
   FiZap,
   FiAward,
-  FiStar,
+  FiSliders,
 } from "react-icons/fi";
+import { useAuth } from "../Context/AuthContext";
+import { isOperatorRole } from "../../../shared/roleHelpers";
 import { useFurniture } from "../Context/useFurniture";
 import PageMetadata from "../components/PageMetadata";
+import ShowroomProductCard from "../components/furnish/ShowroomProductCard";
+import ProductCardColorModal from "../components/ProductCardColorModal";
 
 const VOUCHER_CARDS = [
   {
@@ -60,7 +64,9 @@ const VOUCHER_CARDS = [
 
 export default function Deals() {
   const { message } = AntdApp.useApp();
-  const { products, addToCart } = useFurniture();
+  const { user } = useAuth();
+  const [cardColorModalOpen, setCardColorModalOpen] = useState(false);
+  const { products } = useFurniture();
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [activeCategory, setActiveCategory] = useState<string>("all");
 
@@ -278,8 +284,8 @@ export default function Deals() {
         </div>
       </section>
 
-      {/* Flash Sale Product Shelf with Sold Progress Bar (Matching Image 1 & 5 & 6) */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-8 pt-14 space-y-6">
+      {/* Flash Sale Product Shelf with Live Stock Progress Bar */}
+      <section className="max-w-[1800px] w-full mx-auto px-2 sm:px-4 lg:px-6 xl:px-8 pt-10 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <span className="text-xs font-bold uppercase tracking-wider text-[#0e4b5d]">
@@ -311,90 +317,42 @@ export default function Deals() {
                 {tab.label}
               </button>
             ))}
+
+            {isOperatorRole(user?.role) && (
+              <button
+                type="button"
+                onClick={() => setCardColorModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none border border-teal-300 bg-teal-50 hover:bg-teal-100 text-xs font-bold text-[#0e4b5d] cursor-pointer shrink-0"
+                title="Customize product card and badge colors"
+              >
+                <FiSliders className="text-xs" />
+                <span>Card Colors</span>
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Product Cards Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 gap-6">
-          {filteredDeals.slice(0, 6).map((item) => {
-            const originalPrice = Math.round(item.price * (1 + item.discountPercent / 100));
-            const progressPercent = Math.round(
-              (item.soldCount / (item.soldCount + item.availableCount)) * 100
-            );
-
-            return (
-              <div
-                key={item.id}
-                className="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-sm space-y-4 flex flex-col justify-between hover:shadow-lg transition-shadow"
-              >
-                <div className="space-y-3">
-                  {/* Photo Container */}
-                  <div className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-slate-100">
-                    <img
-                      src={item.image}
-                      alt={item.name}
-                      className="w-full h-full object-cover"
-                    />
-                    <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-red-500 text-white text-xs font-extrabold shadow-sm">
-                      {item.discountPercent}% OFF
-                    </span>
-                  </div>
-
-                  <div>
-                    <span className="text-[11px] font-bold text-teal-800 uppercase tracking-wider">
-                      {item.category}
-                    </span>
-                    <h3 className="text-base font-extrabold text-slate-900 m-0 mt-0.5 line-clamp-1">
-                      {item.name}
-                    </h3>
-                    <div className="flex items-center gap-1.5 text-xs text-amber-500 mt-1">
-                      <FiStar className="fill-amber-400 text-amber-400" />
-                      <span className="font-bold text-slate-800">{item.rating}</span>
-                      <span className="text-slate-400">({item.reviewsCount} reviews)</span>
-                    </div>
-                  </div>
-
-                  {/* Price Row */}
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-xl font-black text-[#0e4b5d] tabular-nums">
-                      ${item.price}
-                    </span>
-                    <span className="text-xs text-slate-400 line-through tabular-nums">
-                      ${originalPrice}
-                    </span>
-                  </div>
-
-                  {/* Progress Bar (Matching Image 1 eMarket Available/Sold bar) */}
-                  <div className="space-y-1 text-xs">
-                    <div className="flex justify-between text-slate-500 text-[11px]">
-                      <span>Available: <strong className="text-slate-800">{item.availableCount}</strong></span>
-                      <span>Sold: <strong className="text-slate-800">{item.soldCount}</strong></span>
-                    </div>
-                    <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-teal-500 to-[#c85a32]"
-                        style={{ width: `${progressPercent}%` }}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    addToCart(item, item.colors[0]?.name || "Natural");
-                    message.success(`Added ${item.name} to your shopping bag!`);
-                  }}
-                  className="w-full py-2.5 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-xs"
-                >
-                  <FiShoppingBag />
-                  <span>Add to Bag</span>
-                </button>
-              </div>
-            );
-          })}
+        {/* 8 PRODUCT CARDS IN A ROW ON PC & DESKTOP VIEWS */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-2 sm:gap-2.5">
+          {filteredDeals.slice(0, 16).map((item) => (
+            <ShowroomProductCard
+              key={item.id}
+              product={item}
+              isDeal={true}
+              isSpecial={true}
+              size="compact"
+            />
+          ))}
         </div>
       </section>
+
+      {/* Admin Card Color Customizer Modal */}
+      {isOperatorRole(user?.role) && (
+        <ProductCardColorModal
+          open={cardColorModalOpen}
+          onClose={() => setCardColorModalOpen(false)}
+        />
+      )}
     </div>
   );
 }

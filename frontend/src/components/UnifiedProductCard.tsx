@@ -1,52 +1,90 @@
 import React, { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { App as AntdApp } from "antd";
-import { FiCheck, FiHeart, FiShoppingBag } from "react-icons/fi";
+import {
+  FiCheck,
+  FiHeart,
+  FiShoppingBag,
+  FiArrowRight,
+  FiZap,
+  FiFileText,
+} from "react-icons/fi";
 import { useFurniture } from "../Context/useFurniture";
 import { useAuth } from "../Context/AuthContext";
 import { buildSignupRedirectUrl } from "../utils/authHelpers";
 import RequestQuoteModal from "./RequestQuoteModal";
 import type { UnifiedItem } from "../data/platformTaxonomy";
+import { calculateDiscountPercent } from "../../../shared/currencyHelpers";
+import { useProductCardTheme } from "../utils/productCardTheme";
+import {
+  GreenParcelBoxBadge,
+  BlueGiftBoxBadge,
+} from "./ProductCardBadges";
 
 export type CardSizeOption = "compact" | "default" | "large";
 
 interface UnifiedProductCardProps {
   item: UnifiedItem;
   size?: CardSizeOption;
+  isDeal?: boolean;
+  isSpecial?: boolean;
 }
 
 export default function UnifiedProductCard({
   item,
   size = "default",
+  isDeal = false,
+  isSpecial = false,
 }: UnifiedProductCardProps) {
   const { message } = AntdApp.useApp();
   const navigate = useNavigate();
   const { isLoggedIn } = useAuth();
-  const {
-    formatPrice,
-    addToCart,
-    addDesignToQuoteCart,
-    toggleWishlist,
-    isInWishlist,
-  } = useFurniture();
+  const { formatPrice, addToCart, toggleWishlist, isInWishlist } = useFurniture();
+  const { theme } = useProductCardTheme();
 
-  const [selectedColorIdx, setSelectedColorIdx] = useState(0);
   const [quoteModalOpen, setQuoteModalOpen] = useState(false);
   const [isAdded, setIsAdded] = useState(false);
 
   // Determine wish status from id
-  const wishId = item.department === "architectural"
-    ? item.numericId ?? item.id
-    : item.rawFurniture?.id || item.id;
+  const wishId =
+    item.department === "architectural"
+      ? item.numericId ?? item.id
+      : item.rawFurniture?.id || item.id;
   const isWish = isInWishlist(wishId);
 
-  // Detail link
-  const detailPath = item.department === "architectural"
-    ? `/products/${item.numericId || encodeURIComponent(item.id)}`
-    : `/product/${item.rawFurniture?.id || item.id}`;
+  // Detail link to view completely
+  const detailPath =
+    item.department === "architectural"
+      ? `/products/${item.numericId || encodeURIComponent(item.id)}`
+      : `/product/${item.rawFurniture?.id || item.id}`;
 
-  const activeColor = item.colors[selectedColorIdx] || item.colors[0];
-  const displayImage = activeColor?.previewImage || item.image;
+  const discountPercent =
+    item.originalPrice && item.originalPrice > item.price
+      ? calculateDiscountPercent(item.price, item.originalPrice)
+      : item.isOnSale
+      ? 15
+      : 0;
+
+  const isDealItem =
+    isDeal ||
+    isSpecial ||
+    discountPercent >= 20 ||
+    Boolean(item.rawFurniture?.isSuperSale) ||
+    Boolean(item.rawFurniture?.tag?.toLowerCase().includes("deal"));
+
+  // Check bundle and gift status
+  const hasBundle = Boolean(
+    item.rawFurniture?.bundleOffer?.enabled ??
+    item.rawFurniture?.bundleOffer ??
+    item.department === "architectural"
+  );
+  const hasGift = Boolean(
+    item.rawFurniture?.tag?.toLowerCase().includes("gift") ||
+    item.isBestSeller ||
+    item.price >= 120
+  );
+
+  const displayImage = item.image;
 
   const handlePrimaryAction = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -58,163 +96,186 @@ export default function UnifiedProductCard({
       }
       setQuoteModalOpen(true);
     } else if (item.rawFurniture) {
-      addToCart(item.rawFurniture, 1, activeColor?.name || "Default");
+      const defaultColor = item.rawFurniture.colors[0]?.name || "Default";
+      addToCart(item.rawFurniture, 1, defaultColor);
       setIsAdded(true);
       message.success(`${item.name} added to cart`);
       setTimeout(() => setIsAdded(false), 1600);
     }
   };
 
-  const handleSecondaryAction = (e: React.MouseEvent) => {
+  const handleViewComplete = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (item.department === "architectural") {
-      addDesignToQuoteCart(item.numericId || item.id);
-      setIsAdded(true);
-      message.success(`${item.name} added to quote cart`);
-      setTimeout(() => setIsAdded(false), 1600);
-    } else {
-      navigate(detailPath);
-    }
+    navigate(detailPath);
   };
-
-  // Minimal radius classes: rounded-md for container, elements, buttons
-  const aspectClass =
-    size === "compact"
-      ? "aspect-square"
-      : size === "large"
-      ? "aspect-[16/11]"
-      : "aspect-[4/3]";
 
   return (
     <>
       <article
-        className="group bg-white rounded-md border border-slate-200/90 hover:border-[#0e4b5d] hover:shadow-sm transition-all duration-150 flex flex-col justify-between overflow-hidden p-3"
+        onClick={handleViewComplete}
+        className={`group rounded-none transition-all duration-200 flex flex-col justify-between overflow-hidden relative cursor-pointer border ${
+          size === "compact" ? "text-xs" : ""
+        }`}
+        style={{
+          backgroundColor: isDealItem ? theme.dealBg : theme.cardBg,
+          borderColor: isDealItem ? theme.dealBorder : theme.cardBorder,
+          borderWidth: isDealItem ? "2px" : "1px",
+        }}
       >
-        <div>
-          {/* Top Image Box */}
-          <div className={`relative w-full ${aspectClass} rounded-md bg-slate-100 overflow-hidden cursor-pointer`}>
-            <img
-              src={displayImage}
-              alt={item.name}
-              referrerPolicy="no-referrer"
-              onClick={() => navigate(detailPath)}
-              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-            />
+        {/* Deal Accent Banner on deal/special items */}
+        {isDealItem && (
+          <div
+            className="absolute top-0 inset-x-0 text-white text-[8px] sm:text-[9px] font-black uppercase tracking-wider py-0.5 text-center flex items-center justify-center gap-1 z-20 shadow-xs"
+            style={{
+              background: `linear-gradient(90deg, ${theme.dealBorder} 0%, #dc2626 50%, ${theme.dealBorder} 100%)`,
+            }}
+          >
+            <FiZap className="fill-current text-[8px] animate-pulse" />
+            <span>Special Deal</span>
+          </div>
+        )}
 
-            {/* Top-Left Category Badge (One / Two Words) */}
-            <div className="absolute top-2 left-2 flex items-center gap-1 z-10 pointer-events-none">
-              <span className="text-[10px] font-bold text-slate-800 uppercase tracking-wider bg-white/95 px-2 py-0.5 rounded-sm shadow-xs border border-slate-200/60">
-                {item.category}
-              </span>
-            </div>
+        {/* 1. PRODUCT IMAGE - FITS FULL TOP OF THE CARD WITH ZERO RADIUS */}
+        <div className={`relative w-full aspect-[4/3] bg-slate-100 overflow-hidden rounded-none ${isDealItem ? "mt-3.5" : ""}`}>
+          <img
+            src={displayImage}
+            alt={item.name}
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 rounded-none"
+          />
 
-            {/* Top-Right Wishlist Button */}
-            <div className="absolute top-2 right-2 z-10">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggleWishlist(wishId);
-                }}
-                className={`w-7 h-7 rounded-md flex items-center justify-center transition-colors cursor-pointer shadow-xs border ${
-                  isWish
-                    ? "bg-red-50 text-red-500 border-red-200"
-                    : "bg-white/90 text-slate-500 hover:text-red-500 hover:bg-white border-white/80"
-                }`}
-                aria-label={isWish ? "Remove favorite" : "Save favorite"}
+          {/* Top-Left Badges: Discount % + Deal badge */}
+          <div className="absolute top-1.5 left-1.5 flex flex-col items-start gap-1 z-10 pointer-events-auto">
+            {discountPercent > 0 && (
+              <div
+                title={`${discountPercent}% Discount Applied`}
+                className="px-1.5 py-0.5 rounded-none bg-rose-600 text-white font-black flex items-center justify-center shadow-xs"
               >
-                <FiHeart className={`text-xs ${isWish ? "fill-current" : ""}`} />
-              </button>
-            </div>
-
-            {/* Subcategory Label at bottom-left of image */}
-            {item.subCategory && (
-              <div className="absolute bottom-2 left-2 z-10 pointer-events-none">
-                <span className="text-[9px] font-semibold text-white/95 bg-slate-900/75 px-1.5 py-0.5 rounded-sm backdrop-blur-xs">
-                  {item.subCategory}
+                <span className="text-[9px] sm:text-[10px] font-black leading-none">
+                  {discountPercent}% OFF
                 </span>
               </div>
             )}
-          </div>
 
-          {/* Color variant dots (if multi-color) */}
-          {item.colors.length > 1 && (
-            <div className="flex items-center gap-1 mt-2.5 px-0.5">
-              {item.colors.slice(0, 5).map((col, idx) => (
-                <button
-                  key={`${col.name}-${idx}`}
-                  type="button"
-                  title={col.name}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setSelectedColorIdx(idx);
-                  }}
-                  style={{ backgroundColor: col.hex }}
-                  className={`w-3.5 h-3.5 rounded-sm border transition-transform cursor-pointer ${
-                    selectedColorIdx === idx
-                      ? "border-[#0e4b5d] scale-110 ring-1 ring-[#0e4b5d]/50"
-                      : "border-slate-300 hover:scale-105"
-                  }`}
-                />
-              ))}
-            </div>
-          )}
-
-          {/* Product Title (Simple, Concise) */}
-          <h3 className="mt-2 text-sm font-bold text-slate-900 leading-snug line-clamp-1 group-hover:text-[#0e4b5d] transition-colors">
-            <Link to={detailPath} className="no-underline text-inherit hover:underline">
-              {item.name}
-            </Link>
-          </h3>
-
-          {/* Pricing Row */}
-          <div className="mt-1 flex items-baseline gap-1.5">
-            <span className="text-sm font-extrabold text-[#0e4b5d] tabular-nums">
-              {formatPrice(item.price)}
-            </span>
-            {item.originalPrice && item.originalPrice > item.price && (
-              <span className="text-xs text-slate-400 line-through tabular-nums">
-                {formatPrice(item.originalPrice)}
+            {isDealItem && (
+              <span className="text-[8px] font-black tracking-wide uppercase bg-amber-400 text-amber-950 px-1 py-0.2 rounded-none shadow-xs flex items-center gap-0.5">
+                <FiZap className="text-[8px] fill-current" />
+                <span>Special</span>
               </span>
             )}
           </div>
+
+          {/* Top-Right Badges: Wishlist Heart + Animated Parcel Box / Gift Box */}
+          <div className="absolute top-1.5 right-1.5 z-10 flex flex-col items-end gap-1 pointer-events-auto">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleWishlist(wishId);
+              }}
+              className={`w-6 h-6 sm:w-7 sm:h-7 rounded-none flex items-center justify-center transition-colors cursor-pointer shadow-xs border ${
+                isWish
+                  ? "bg-red-50 text-red-500 border-red-200"
+                  : "bg-white/90 text-slate-500 hover:text-red-500 hover:bg-white border-white/80"
+              }`}
+              aria-label={isWish ? "Remove favorite" : "Save favorite"}
+            >
+              <FiHeart className={`text-xs ${isWish ? "fill-current" : ""}`} />
+            </button>
+
+            {/* GREEN COLOR PARCEL BOX (Animated turning and hopping box if selected for bundle) */}
+            {hasBundle && (
+              <GreenParcelBoxBadge
+                color={theme.parcelColor}
+                onClick={handleViewComplete}
+                title="Bundle Package Available! Click to view completely"
+              />
+            )}
+
+            {/* BLUE COLOR GIFT BOX (If gift is eligible) */}
+            {hasGift && !hasBundle && (
+              <BlueGiftBoxBadge
+                color={theme.giftColor}
+                onClick={handleViewComplete}
+                title="Gift Box Promotion! Click to view completely"
+              />
+            )}
+          </div>
         </div>
 
-        {/* Action Buttons: Minimal Radius, Clean */}
-        <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handlePrimaryAction}
-            className={`flex-1 py-1.5 px-2.5 rounded-md text-xs font-bold text-white transition-colors cursor-pointer text-center ${
-              isAdded
-                ? "bg-teal-600 hover:bg-teal-700"
-                : "bg-[#0e4b5d] hover:bg-[#09323e]"
-            }`}
-          >
-            {isAdded
-              ? "Added"
-              : item.department === "architectural"
-              ? "Request Quote"
-              : "Add to Bag"}
-          </button>
+        {/* 2. PRICE BELOW IMAGE & BUTTONS TO ADD TO CART OR BUY */}
+        <div className={`p-2 sm:p-2.5 flex-1 flex flex-col justify-between ${size === "compact" ? "space-y-1.5" : "space-y-2"}`}>
+          {/* Price Row */}
+          <div className="flex items-baseline justify-between gap-1 flex-wrap">
+            <div className="flex items-baseline gap-1.5">
+              <span
+                className="text-xs sm:text-sm md:text-base font-black tabular-nums tracking-tight"
+                style={{ color: theme.priceColor }}
+              >
+                {item.department === "architectural" ? "From " : ""}
+                {formatPrice(item.price)}
+              </span>
+              {item.originalPrice && item.originalPrice > item.price && (
+                <span className="text-[10px] sm:text-xs text-slate-400 line-through tabular-nums">
+                  {formatPrice(item.originalPrice)}
+                </span>
+              )}
+            </div>
 
-          <button
-            type="button"
-            onClick={handleSecondaryAction}
-            title={item.department === "architectural" ? "Add to Quote Cart" : "View Details"}
-            className="w-8 h-8 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-          >
-            {isAdded ? (
-              <FiCheck className="text-xs text-teal-600" />
-            ) : item.department === "architectural" ? (
-              <FiShoppingBag className="text-xs" />
-            ) : (
-              <span className="text-xs font-bold">→</span>
-            )}
-          </button>
+            {/* View Completely Indicator */}
+            <span className="text-[9px] font-bold text-[#0e4b5d] hover:underline flex items-center gap-0.5">
+              <span>View</span>
+              <FiArrowRight className="text-[8px]" />
+            </span>
+          </div>
+
+          {/* Action Buttons: Add to Cart / Request Quote & Buy / View */}
+          <div className="grid grid-cols-2 gap-1 pt-1 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={handlePrimaryAction}
+              className={`w-full py-1.5 px-1 text-[10px] sm:text-[11px] font-bold rounded-none flex items-center justify-center gap-1 cursor-pointer transition-all shadow-xs ${
+                isAdded
+                  ? "bg-teal-600 text-white"
+                  : "hover:opacity-90 text-white"
+              }`}
+              style={{
+                backgroundColor: isAdded ? undefined : theme.buttonBg,
+                color: isAdded ? undefined : theme.buttonText,
+              }}
+            >
+              {isAdded ? (
+                <>
+                  <FiCheck className="text-[11px]" />
+                  <span className="truncate">Added!</span>
+                </>
+              ) : item.department === "architectural" ? (
+                <>
+                  <FiFileText className="text-[11px]" />
+                  <span className="truncate">Quote</span>
+                </>
+              ) : (
+                <>
+                  <FiShoppingBag className="text-[11px]" />
+                  <span className="truncate">Add to Cart</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleViewComplete}
+              className="w-full py-1.5 px-1 text-[10px] sm:text-[11px] font-bold rounded-none flex items-center justify-center gap-0.5 border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 cursor-pointer transition-colors"
+              title="Click to view full product details, all specifications and options"
+            >
+              <span>Buy / View</span>
+              <FiArrowRight className="text-[10px]" />
+            </button>
+          </div>
         </div>
       </article>
 
+      {/* REQUEST QUOTE MODAL (For Architectural Systems) */}
       {item.department === "architectural" && (
         <RequestQuoteModal
           open={quoteModalOpen}

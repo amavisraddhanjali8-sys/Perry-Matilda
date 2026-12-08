@@ -10,6 +10,7 @@ import PageAdBannerSlideshow from "../components/PageAdBannerSlideshow";
 import PageMetadata from "../components/PageMetadata";
 import CategoryCard, { type CategoryCardSize } from "../components/CategoryCard";
 import UnifiedProductCard, { type CardSizeOption } from "../components/UnifiedProductCard";
+import ProductCardColorModal from "../components/ProductCardColorModal";
 import {
   DEFAULT_DESIGNS_CATALOG,
   DEFAULT_PRODUCT_LANDING_CMS,
@@ -37,6 +38,8 @@ export default function Products() {
   const [categoryCardSize, setCategoryCardSize] = useState<CategoryCardSize>("default");
   // Product card size control
   const [productCardSize, setProductCardSize] = useState<CardSizeOption>("default");
+  // Admin Card Color Customizer modal
+  const [cardColorModalOpen, setCardColorModalOpen] = useState(false);
 
   // Selected Category filter (slug or "all")
   const [selectedCatSlug, setSelectedCatSlug] = useState<string>(
@@ -170,13 +173,13 @@ export default function Products() {
       ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"
       : "grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4";
 
-  // Product cards grid columns class
+  // Product cards grid columns class (8 cards in a row on PC and desktop)
   const productGridClass =
     productCardSize === "compact"
-      ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3"
+      ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-2 sm:gap-2.5"
       : productCardSize === "large"
-      ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-5"
-      : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4";
+      ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5"
+      : "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-2 sm:gap-2.5";
 
   return (
     <div className="w-full bg-[#fafbfc] text-slate-900 flex flex-col min-h-screen">
@@ -331,6 +334,18 @@ export default function Products() {
                 ))}
               </div>
 
+              {isOperatorRole(user?.role) && (
+                <button
+                  type="button"
+                  onClick={() => setCardColorModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-none border border-teal-300 bg-teal-50 hover:bg-teal-100 text-xs font-bold text-[#0e4b5d] cursor-pointer"
+                  title="Customize product card and badge colors"
+                >
+                  <FiSliders className="text-xs" />
+                  <span>Card Colors</span>
+                </button>
+              )}
+
               {(selectedCatSlug !== "all" || selectedSubSlug !== "all") && (
                 <button
                   type="button"
@@ -379,6 +394,14 @@ export default function Products() {
         heading={landingCms.whyChooseHeading}
         items={landingCms.whyChooseUs}
       />
+
+      {/* Admin Card Color Customizer Modal */}
+      {isOperatorRole(user?.role) && (
+        <ProductCardColorModal
+          open={cardColorModalOpen}
+          onClose={() => setCardColorModalOpen(false)}
+        />
+      )}
     </div>
   );
 }
