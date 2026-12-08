@@ -163,13 +163,8 @@ export default function CategoryLanding() {
 
       {/* Category Engineering Summary & Instant Category Switcher */}
       <section className="w-full max-w-[1640px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 pt-8 pb-6">
-        <div className="rounded-2xl border border-slate-200/85 bg-[#F8FAFC] overflow-hidden">
-          <div
-            className="h-1.5 w-full"
-            style={{ background: buildCategoryAccentFillCss(activeCategory.heroTheme) }}
-            aria-hidden="true"
-          />
-          <div className="p-5 sm:p-6 space-y-4">
+        <div className="rounded-md border border-slate-200/85 bg-[#F8FAFC] overflow-hidden">
+          <div className="p-4 sm:p-5 space-y-4">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="space-y-1.5 max-w-3xl">
               <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
@@ -317,26 +312,26 @@ export default function CategoryLanding() {
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {siblingCategories.map((cat) => (
                 <Link
                   key={cat.CategoryID}
                   to={`/products/category/${cat.slug}`}
-                  className="group bg-white rounded-2xl border border-slate-200/85 hover:border-[#3393B8] shadow-[0_1px_3px_rgba(15,23,42,0.04)] overflow-hidden flex flex-col no-underline transition-all"
+                  className="group bg-white rounded-md border border-slate-200/85 hover:border-[#0e4b5d] overflow-hidden flex flex-col no-underline transition-all"
                 >
                   <div className="aspect-[4/3] w-full bg-slate-100 overflow-hidden">
                     <img
                       src={cat.coverImage}
                       alt={cat.name}
                       referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                     />
                   </div>
-                  <div className="p-4 flex items-center justify-between gap-2">
+                  <div className="p-3 flex items-center justify-between gap-2">
                     <div className="text-sm font-bold text-slate-900 truncate group-hover:text-[#0e4b5d]">
                       {cat.name}
                     </div>
-                    <FiArrowRight className="text-[#0e4b5d] shrink-0 transition-transform group-hover:translate-x-1" />
+                    <FiArrowRight className="text-[#0e4b5d] shrink-0 text-xs transition-transform group-hover:translate-x-0.5" />
                   </div>
                 </Link>
               ))}

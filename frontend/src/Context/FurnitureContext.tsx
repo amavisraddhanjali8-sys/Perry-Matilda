@@ -8,6 +8,8 @@ import {
 import { FurnitureContext } from "./furnitureContextDef";
 import type { ProductCustomizationPayload, Promotion } from "../../../shared/commercePlatformHelpers";
 import {
+  DEFAULT_DESIGNS_CATALOG,
+  DEFAULT_PRODUCT_CATEGORIES,
   normalizeDesignItem,
   normalizeProductCategory,
   type DesignItem,
@@ -171,8 +173,8 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
   }, [baseProducts, productDesignConfigs, customProductOverrides]);
 
-  const [designProducts, setDesignProducts] = useState<DesignItem[]>([]);
-  const [categories, setCategories] = useState<ProductCategory[]>([]);
+  const [designProducts, setDesignProducts] = useState<DesignItem[]>(DEFAULT_DESIGNS_CATALOG);
+  const [categories, setCategories] = useState<ProductCategory[]>(DEFAULT_PRODUCT_CATEGORIES);
   const [promotions, setPromotions] = useState<Promotion[]>([]);
   const [catalogLoading, setCatalogLoading] = useState<boolean>(false);
 
@@ -224,12 +226,20 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           AxiosConfig.get<{ data?: ApprovalDelegationSettings }>("/api/v1/products/approvals/settings"),
         ]);
 
-      if (prodRes.status === "fulfilled" && Array.isArray(prodRes.value.data?.data)) {
+      if (
+        prodRes.status === "fulfilled" &&
+        Array.isArray(prodRes.value.data?.data) &&
+        prodRes.value.data.data.length > 0
+      ) {
         setDesignProducts(
           prodRes.value.data.data.map((raw, idx) => normalizeDesignItem(raw, idx))
         );
       }
-      if (catRes.status === "fulfilled" && Array.isArray(catRes.value.data?.data)) {
+      if (
+        catRes.status === "fulfilled" &&
+        Array.isArray(catRes.value.data?.data) &&
+        catRes.value.data.data.length > 0
+      ) {
         setCategories(
           catRes.value.data.data.map((raw, idx) => normalizeProductCategory(raw, idx))
         );

@@ -14,7 +14,6 @@ import {
   FiMaximize2,
   FiMinus,
   FiPlus,
-  FiRotateCw,
   FiSettings,
   FiShoppingBag,
   FiSliders,
@@ -100,7 +99,6 @@ export default function ProductDetails() {
     products: furnitureProducts,
     addToCart: addFurnitureToCart,
     addBundleToCart,
-    open360View,
     openCustomizer,
     toggleWishlist,
     isInWishlist,
@@ -433,10 +431,6 @@ export default function ProductDetails() {
   if (furnitureMatch) {
     const activeColor =
       furnitureMatch.colors[selectedFurnitureColor] || furnitureMatch.colors[0];
-    const activeAngle =
-      furnitureMatch.angles[selectedFurnitureAngle] || furnitureMatch.angles[0];
-    const displayImg =
-      activeColor?.previewImage || activeAngle?.image || furnitureMatch.image;
     const inWish = isInWishlist(furnitureMatch.id);
     const discountPct =
       furnitureMatch.originalPrice && furnitureMatch.originalPrice > furnitureMatch.price

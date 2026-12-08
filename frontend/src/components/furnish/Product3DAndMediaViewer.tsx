@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useMemo } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
@@ -9,12 +9,8 @@ import {
   FiCamera,
   FiCheck,
   FiCompass,
-  FiEye,
-  FiMaximize2,
-  FiMinimize2,
   FiPause,
   FiPlay,
-  FiRefreshCw,
   FiRotateCw,
   FiUploadCloud,
   FiVideo,
@@ -27,7 +23,7 @@ import { uploadProductMediaFile } from "../../utils/productMediaUpload";
 interface Product3DAndMediaViewerProps {
   product: FurnitureProduct;
   selectedColorIndex: number;
-  onSelectColorIndex: (idx: number) => void;
+  onSelectColorIndex?: (idx: number) => void;
   selectedAngleIndex: number;
   onSelectAngleIndex: (idx: number) => void;
   initialMode?: "photo" | "3d" | "video" | "turntable";
@@ -42,7 +38,6 @@ interface Product3DAndMediaViewerProps {
 export default function Product3DAndMediaViewer({
   product,
   selectedColorIndex,
-  onSelectColorIndex,
   selectedAngleIndex,
   onSelectAngleIndex,
   initialMode = "photo",
@@ -73,7 +68,6 @@ export default function Product3DAndMediaViewer({
   const [autoRotate, setAutoRotate] = useState(true);
   const [wireframe, setWireframe] = useState(false);
   const [is3dLoading, setIs3dLoading] = useState(false);
-  const [isFullscreen3D, setIsFullscreen3D] = useState(false);
   const [cameraPreset, setCameraPreset] = useState<"front" | "angle" | "side" | "top">("angle");
 
   // Keep references to Three.js materials so color changes instantly update without rebuilding scene
@@ -419,6 +413,7 @@ export default function Product3DAndMediaViewer({
         container.removeChild(renderer.domElement);
       }
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, product.id, product.model3dUrl]);
 
   // Camera preset transitions

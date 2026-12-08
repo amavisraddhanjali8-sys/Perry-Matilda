@@ -7,8 +7,6 @@ import {
   FiUser,
   FiMenu,
   FiX,
-  FiSmartphone,
-  FiCheck,
   FiArrowRight,
   FiTruck,
   FiChevronDown,

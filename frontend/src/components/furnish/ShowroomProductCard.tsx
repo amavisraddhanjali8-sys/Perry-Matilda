@@ -77,57 +77,54 @@ export default function ShowroomProductCard({
   return (
     <>
       <article
-        className={`group bg-white rounded-2xl sm:rounded-3xl border border-slate-100 shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)] hover:shadow-[0_16px_36px_-6px_rgba(14,75,93,0.16)] transition-all duration-300 flex flex-col justify-between overflow-hidden relative ${
+        className={`group bg-white rounded-md border border-slate-200/90 hover:border-[#0e4b5d] hover:shadow-xs transition-all duration-200 flex flex-col justify-between overflow-hidden relative ${
           featuredMode ? "ring-1 ring-teal-900/10" : ""
         }`}
       >
         {/* TOP IMAGE SECTION - FITS FULL WIDTH/SIZE OF CARD */}
-        <div className="relative w-full aspect-[4/3] sm:aspect-[4/3] bg-slate-100 overflow-hidden cursor-pointer">
+        <div className="relative w-full aspect-[4/3] bg-slate-100 overflow-hidden cursor-pointer">
           <img
             src={activeColor.previewImage || product.image}
             alt={product.name}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
             referrerPolicy="no-referrer"
             onClick={() => navigate(`/product/${product.id}`)}
           />
 
-          {/* Top Left Floating Badges: Discount pop-up circle + Category */}
-          <div className="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 flex items-center gap-1.5 z-10 pointer-events-auto">
+          {/* Top Left Floating Badges: Discount pop-up + Category */}
+          <div className="absolute top-2 left-2 flex items-center gap-1.5 z-10 pointer-events-auto">
             {discountPercent > 0 && (
               <div
                 title={`${discountPercent}% Discount Applied`}
-                className="w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-gradient-to-tr from-rose-600 to-amber-500 text-white font-black flex flex-col items-center justify-center shadow-lg ring-2 ring-white animate-pop-badge hover:scale-110 transition-transform cursor-pointer"
+                className="px-1.5 py-0.5 rounded-sm bg-rose-600 text-white font-extrabold flex items-center justify-center shadow-xs"
               >
-                <span className="text-[10px] sm:text-[11px] font-extrabold leading-none">
+                <span className="text-[10px] font-extrabold leading-none">
                   -{discountPercent}%
-                </span>
-                <span className="text-[7px] sm:text-[8px] font-bold uppercase tracking-tighter opacity-95">
-                  OFF
                 </span>
               </div>
             )}
 
-            <span className="text-[9px] sm:text-[10px] font-bold text-teal-900 uppercase tracking-wider bg-white/90 backdrop-blur-md px-2 py-0.5 rounded-full shadow-xs border border-white/50">
+            <span className="text-[10px] font-bold text-slate-800 uppercase tracking-wider bg-white/95 px-1.5 py-0.5 rounded-sm shadow-xs border border-slate-200/60">
               {product.category}
             </span>
           </div>
 
           {/* Top Right: Wishlist Heart Button */}
-          <div className="absolute top-2.5 right-2.5 sm:top-3 sm:right-3 z-10">
+          <div className="absolute top-2 right-2 z-10">
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 toggleWishlist(product.id);
               }}
-              className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center transition-all cursor-pointer shadow-md backdrop-blur-md ${
+              className={`w-7 h-7 rounded-md flex items-center justify-center transition-all cursor-pointer shadow-xs border ${
                 isWish
-                  ? "bg-red-50 text-red-500 scale-105"
-                  : "bg-white/85 text-slate-500 hover:text-red-500 hover:bg-white"
+                  ? "bg-red-50 text-red-500 border-red-200"
+                  : "bg-white/90 text-slate-500 hover:text-red-500 hover:bg-white border-white/80"
               }`}
               aria-label={isWish ? "Remove from favorites" : "Save to favorites"}
             >
-              <FiHeart className={`text-xs sm:text-sm ${isWish ? "fill-current" : ""}`} />
+              <FiHeart className={`text-xs ${isWish ? "fill-current" : ""}`} />
             </button>
           </div>
 
@@ -162,7 +159,7 @@ export default function ShowroomProductCard({
         </div>
 
         {/* BOTTOM SECTION - STAYS CLEAN CRISP WHITE */}
-        <div className="bg-white p-3 sm:p-4.5 flex-1 flex flex-col justify-between rounded-b-2xl sm:rounded-b-3xl">
+        <div className="bg-white p-3 flex-1 flex flex-col justify-between rounded-b-md">
           <div>
             {/* Designer / Origin + Rating */}
             <div className="flex items-center justify-between gap-2 text-xs mb-1">
@@ -312,9 +309,9 @@ export default function ShowroomProductCard({
                 to={`/product/${product.id}`}
                 aria-label={`View ${product.name} details`}
                 title="View Full Product Page"
-                className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition-colors no-underline cursor-pointer"
+                className="w-7 h-7 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition-colors no-underline cursor-pointer"
               >
-                <FiArrowRight className="text-xs sm:text-sm" />
+                <FiArrowRight className="text-xs" />
               </Link>
 
               <button
@@ -322,16 +319,16 @@ export default function ShowroomProductCard({
                 onClick={handleQuickAdd}
                 aria-label={`Add ${product.name} to Cart`}
                 title="Add to Shopping Bag"
-                className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-all cursor-pointer shadow-sm ${
+                className={`w-7 h-7 rounded-md flex items-center justify-center transition-all cursor-pointer shadow-xs ${
                   isJustAdded
-                    ? "bg-teal-600 text-white scale-105"
-                    : "bg-[#0e4b5d] text-white hover:bg-[#09323e] hover:scale-105 active:scale-95"
+                    ? "bg-teal-600 text-white"
+                    : "bg-[#0e4b5d] text-white hover:bg-[#09323e]"
                 }`}
               >
                 {isJustAdded ? (
-                  <FiCheck className="text-xs sm:text-sm" />
+                  <FiCheck className="text-xs" />
                 ) : (
-                  <FiShoppingBag className="text-xs sm:text-sm" />
+                  <FiShoppingBag className="text-xs" />
                 )}
               </button>
             </div>

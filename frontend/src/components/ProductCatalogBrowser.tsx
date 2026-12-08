@@ -110,7 +110,7 @@ export default function ProductCatalogBrowser({
   return (
     <div className="w-full space-y-6">
       {/* Enhanced Multi-Facet Filter Bar */}
-      <div className="bg-white rounded-2xl border border-slate-200/85 shadow-[0_1px_3px_rgba(15,23,42,0.04)] p-4 sm:p-5 space-y-4">
+      <div className="bg-white rounded-md border border-slate-200/85 p-4 sm:p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="relative flex-1 min-w-0 max-w-xl">
             <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none" />
@@ -122,7 +122,7 @@ export default function ProductCatalogBrowser({
               }
               aria-label="Search architectural designs"
               placeholder="Search aluminium systems, doors, louvers, acoustic glass..."
-              className="w-full h-11 pl-10 pr-20 rounded-xl bg-slate-50 border border-slate-200/90 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#22577A] focus:outline-none transition-colors"
+              className="w-full h-10 pl-10 pr-20 rounded-md bg-slate-50 border border-slate-200/90 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#0e4b5d] focus:outline-none transition-colors"
             />
             {filter.searchQuery && (
               <button
