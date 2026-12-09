@@ -42,13 +42,13 @@ const DEPARTMENTS = [
   },
   {
     name: "Architectural Aluminium Doors",
-    path: "/products",
+    path: "/categories?category=doors",
     count: "12 Systems",
     desc: "Slim-profile sliding glass doors, pivot systems, bi-folds",
   },
   {
     name: "Acoustic Glazing & Partitions",
-    path: "/products",
+    path: "/categories?category=partitions",
     count: "9 Systems",
     desc: "Soundproof conference glass, minimalist steel mullions",
   },
@@ -64,8 +64,8 @@ const PREDICTIVE_SUGGESTIONS = [
   { title: "Bespoke Curved Teal Lounge Sofa", category: "Sofas", link: "/shop?q=sofa" },
   { title: "Bondi Handcrafted Pedestal Table", category: "Dining", link: "/shop?q=table" },
   { title: "Minimalist Irul Wood Accent Chair", category: "Chairs", link: "/shop?q=chair" },
-  { title: "Architectural Aluminium Sliding Doors", category: "Architectural", link: "/products" },
-  { title: "Double Glazed Acoustic Partition Wall", category: "Glazing", link: "/products" },
+  { title: "Architectural Aluminium Sliding Doors", category: "Doors", link: "/categories?category=doors" },
+  { title: "Double Glazed Acoustic Partition Wall", category: "Partitions", link: "/categories?category=partitions" },
   { title: "Brushed Brass Minimalist Pendant Lamp", category: "Lighting", link: "/shop?q=lamp" },
 ];
 
@@ -114,19 +114,16 @@ export default function FurnishNavbar() {
   const navLinks = [
     { label: "Home", to: "/" },
     { label: "Shop", to: "/shop" },
+    { label: "Categories", to: "/categories" },
     { label: "Deals", to: "/deals", badge: "HOT" },
-    { label: "Architectural Systems", to: "/products" },
-    { label: "About Us", to: "/about" },
-    { label: "Contact Us", to: "/contact" },
-    { label: "Blog", to: "/blogs" },
   ];
 
   const handleSearchSubmit = (e: FormEvent) => {
     e.preventDefault();
     const trimmed = searchQuery.trim();
     setIsSearchFocused(false);
-    if (location.pathname === "/products") {
-      navigate(trimmed ? `/products?q=${encodeURIComponent(trimmed)}` : "/products");
+    if (location.pathname === "/categories" || location.pathname === "/products") {
+      navigate(trimmed ? `/categories?q=${encodeURIComponent(trimmed)}` : "/categories");
     } else {
       navigate(trimmed ? `/shop?q=${encodeURIComponent(trimmed)}` : "/shop");
     }

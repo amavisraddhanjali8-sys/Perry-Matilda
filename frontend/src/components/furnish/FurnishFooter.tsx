@@ -106,35 +106,35 @@ export default function FurnishFooter() {
             </ul>
           </div>
 
-          {/* Customer Care */}
+          {/* Customer Care & Company */}
           <div className="space-y-3">
             <h4 className="text-xs font-bold text-slate-200 uppercase tracking-wider">
-              Showroom Care
+              Company &amp; Care
             </h4>
             <ul className="space-y-2 text-sm text-slate-400">
+              <li>
+                <NavLink to="/about" className="hover:text-white transition-colors">
+                  About Us (Our Story &amp; Craft)
+                </NavLink>
+              </li>
+              <li>
+                <NavLink to="/contact" className="hover:text-white transition-colors">
+                  Contact Us &amp; Inquiries
+                </NavLink>
+              </li>
+              <li>
+                <NavLink to="/categories" className="hover:text-white transition-colors">
+                  Categories Catalog
+                </NavLink>
+              </li>
               <li>
                 <NavLink to="/contact" className="hover:text-white transition-colors">
                   Book Site &amp; Studio Visit
                 </NavLink>
               </li>
               <li>
-                <NavLink to="/products" className="hover:text-white transition-colors">
-                  Architectural Systems
-                </NavLink>
-              </li>
-              <li>
-                <NavLink to="/about" className="hover:text-white transition-colors">
-                  Our Craft Legacy
-                </NavLink>
-              </li>
-              <li>
                 <NavLink to="/OrderCart" className="hover:text-white transition-colors">
                   Shopping &amp; Quote Cart
-                </NavLink>
-              </li>
-              <li>
-                <NavLink to="/blogs" className="hover:text-white transition-colors">
-                  Editorial Journal
                 </NavLink>
               </li>
             </ul>
@@ -184,7 +184,16 @@ export default function FurnishFooter() {
           <div>
             © {new Date().getFullYear()} Furnish &amp; Innovista. Architectural and residential showroom.
           </div>
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center gap-4 sm:gap-6">
+            <NavLink to="/about" className="hover:text-slate-300 text-slate-500 no-underline">
+              About Us
+            </NavLink>
+            <NavLink to="/contact" className="hover:text-slate-300 text-slate-500 no-underline">
+              Contact Us
+            </NavLink>
+            <NavLink to="/categories" className="hover:text-slate-300 text-slate-500 no-underline">
+              Categories
+            </NavLink>
             <NavLink to="/resources" className="hover:text-slate-300 text-slate-500 no-underline">
               Technical Resources
             </NavLink>

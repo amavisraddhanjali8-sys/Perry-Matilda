@@ -154,7 +154,7 @@ export default function CategoryLanding() {
         heroTheme={activeCategory.heroTheme}
         ariaLabel={`${activeCategory.name} Category Slideshow`}
         eyebrowText="Product Category Showcase"
-        backLink={{ label: "All Categories", to: "/products" }}
+        backLink={{ label: "All Categories", to: "/categories" }}
         adminManageTo={`/ProductCategoriesAdmin?tab=categories&edit=${encodeURIComponent(
           activeCategory.CategoryID
         )}`}

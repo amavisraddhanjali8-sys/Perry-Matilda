@@ -22,10 +22,8 @@ Spin.setDefaultIndicator(<InnovistaSpinIndicator />);
 
 const Products = lazy(() => import("../pages/Products"));
 const Shop = lazy(() => import("../pages/Shop"));
-const Blogs = lazy(() => import("../pages/Blogs"));
 const Projects = lazy(() => import("../pages/Projects"));
 const About = lazy(() => import("../pages/About"));
-const News = lazy(() => import("../pages/News"));
 const Resources = lazy(() => import("../pages/Resources"));
 const Contact = lazy(() => import("../pages/Contact"));
 const AdminLogin = lazy(() => import("../pages/Adminpages/AdminLogin"));
@@ -126,12 +124,14 @@ function MainContent() {
                 <Route path="/order-success/:orderId" element={<OrderSuccess />} />
                 <Route path="/track-order" element={<TrackOrder />} />
                 <Route path="/track-order/:orderId" element={<TrackOrder />} />
+                <Route path="/categories" element={<Products />} />
+                <Route path="/categories/:slug" element={<CategoryLanding />} />
                 <Route path="/products" element={<Products />} />
                 <Route path="/products/category/:slug" element={<CategoryLanding />} />
                 <Route path="/products/:designId" element={<ProductDetails />} />
                 <Route path="/product/:designId" element={<ProductDetails />} />
-                <Route path="/blogs" element={<Blogs />} />
-                <Route path="/news" element={<News />} />
+                <Route path="/blogs" element={<Navigate to="/" replace />} />
+                <Route path="/news" element={<Navigate to="/" replace />} />
                 <Route path="/resources" element={<Resources />} />
                 <Route path="/contact" element={<Contact />} />
                 <Route path="/projects" element={<Projects />} />

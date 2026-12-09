@@ -77,6 +77,7 @@ export function resolveDesktopNavActiveKey(pathname: string): DesktopNavKey | nu
   if (clean === "/") return "home";
   if (clean.startsWith("/about") || clean.startsWith("/milestones")) return "about";
   if (
+    clean.startsWith("/categories") ||
     clean.startsWith("/products") ||
     clean.startsWith("/product") ||
     clean.startsWith("/designviwe")

@@ -10,6 +10,7 @@ interface CategoryCardProps {
   size?: CategoryCardSize;
   isActive?: boolean;
   onSelect?: (categorySlug: string) => void;
+  onSelectSub?: (categorySlug: string, subSlug: string) => void;
 }
 
 export default function CategoryCard({
@@ -18,6 +19,7 @@ export default function CategoryCard({
   size = "default",
   isActive = false,
   onSelect,
+  onSelectSub,
 }: CategoryCardProps) {
   // Sizing definitions
   const aspectClass =
@@ -53,17 +55,26 @@ export default function CategoryCard({
             </h3>
 
             {/* Linked item count & subcategories preview */}
-            <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+            <div className="mt-1.5 flex items-center gap-1 flex-wrap">
               {itemCount !== undefined && (
-                <span className="text-[10px] font-semibold text-white/90 bg-white/20 backdrop-blur-xs px-1.5 py-0.5 rounded-sm">
-                  {itemCount} {itemCount === 1 ? "Product" : "Products"}
+                <span className="text-[10px] font-bold text-white bg-white/25 backdrop-blur-xs px-1.5 py-0.5 rounded-sm">
+                  {itemCount} {itemCount === 1 ? "Item" : "Items"}
                 </span>
               )}
-              {category.subcategories.length > 0 && (
-                <span className="text-[10px] text-white/75 hidden sm:inline">
-                  {category.subcategories.length} Subcategories
+              {category.subcategories.slice(0, 3).map((sub) => (
+                <span
+                  key={sub.id}
+                  onClick={(e) => {
+                    if (onSelectSub) {
+                      e.stopPropagation();
+                      onSelectSub(category.slug, sub.slug);
+                    }
+                  }}
+                  className="text-[10px] font-medium text-white/85 bg-black/40 hover:bg-white/30 backdrop-blur-xs px-1.5 py-0.5 rounded-sm transition-colors cursor-pointer"
+                >
+                  {sub.name}
                 </span>
-              )}
+              ))}
             </div>
           </div>
 
@@ -77,14 +88,14 @@ export default function CategoryCard({
 
   if (onSelect) {
     return (
-      <div onClick={() => onSelect(category.slug)} role="button" tabIndex={0}>
+      <div onClick={() => onSelect(category.slug)} role="button" tabIndex={0} className="focus:outline-none">
         {content}
       </div>
     );
   }
 
   return (
-    <Link to={`/products/category/${category.slug}`} className="no-underline block">
+    <Link to={`/categories?category=${category.slug}`} className="no-underline block">
       {content}
     </Link>
   );

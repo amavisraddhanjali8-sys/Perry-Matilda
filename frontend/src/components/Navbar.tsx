@@ -64,13 +64,9 @@ interface DesktopNavItem {
 
 const DESKTOP_NAV_ITEMS: DesktopNavItem[] = [
   { key: "home", to: "/", label: "Home" },
-  { key: "about", to: "/about", label: "About Us" },
-  { key: "products", to: "/products", label: "Products", hasDropdown: true },
-  { key: "blogs", to: "/blogs", label: "Blogs" },
-  { key: "news", to: "/news", label: "News" },
+  { key: "products", to: "/categories", label: "Categories", hasDropdown: true },
   { key: "resources", to: "/resources", label: "Resources" },
   { key: "projects", to: "/projects", label: "Projects" },
-  { key: "contact", to: "/contact", label: "Contact" },
 ];
 
 interface DrawerMenuItem {

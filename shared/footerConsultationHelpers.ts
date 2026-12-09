@@ -28,10 +28,10 @@ export const FOOTER_LINK_COLUMNS: FooterLinkColumn[] = [
     items: [
       { label: "Home", to: "/" },
       { label: "About Us", to: "/about" },
+      { label: "Contact Us", to: "/contact" },
+      { label: "Categories", to: "/categories" },
       { label: "Projects", to: "/projects" },
       { label: "Quality & Milestones", to: "/milestones" },
-      { label: "Newsroom", to: "/news" },
-      { label: "Blogs & Insights", to: "/blogs" },
     ],
   },
   {
