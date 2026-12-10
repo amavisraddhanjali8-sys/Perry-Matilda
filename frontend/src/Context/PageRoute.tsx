@@ -1,4 +1,4 @@
-import { Suspense, lazy, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, type ReactNode } from "react";
 import { HashRouter as Router, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { App as AntdApp, ConfigProvider, Spin } from "antd";
 import { MotionConfig, motion } from "framer-motion";
@@ -17,8 +17,6 @@ import FurnishWishlistDrawer from "../components/furnish/FurnishWishlistDrawer";
 import BookingToastContainer from "../components/BookingToastContainer";
 import { isAdminPortalPath } from "../utils/adminPortalHelpers";
 import { isOperatorRole } from "../../../shared/roleHelpers";
-
-Spin.setDefaultIndicator(<InnovistaSpinIndicator />);
 
 const Products = lazy(() => import("../pages/Products"));
 const Shop = lazy(() => import("../pages/Shop"));
@@ -188,6 +186,10 @@ function MainContent() {
 }
 
 function PageRoute() {
+  useEffect(() => {
+    Spin.setDefaultIndicator(<InnovistaSpinIndicator />);
+  }, []);
+
   return (
     <ConfigProvider
       theme={{
