@@ -1,6 +1,6 @@
 import PageMetadata from "../components/PageMetadata";
 import FurnishHero from "../components/furnish/FurnishHero";
-import FurnishFeatures from "../components/furnish/FurnishFeatures";
+import FurnishPromoCouponsShelf from "../components/furnish/FurnishPromoCouponsShelf";
 import FurnishVignetteStory from "../components/furnish/FurnishVignetteStory";
 import FurnishBentoCategories from "../components/furnish/FurnishBentoCategories";
 import FurnishProductGrid from "../components/furnish/FurnishProductGrid";
@@ -38,8 +38,8 @@ export default function Home() {
         {/* 1. Hero Section ("Discover Your Perfect Space" with curved cutout & hotspots) */}
         <FurnishHero />
 
-        {/* 2. Four Feature Cards (Easy For Shopping, Fast & Free Shipping, 24/7 Support, Money Back Guarantee) */}
-        <FurnishFeatures />
+        {/* 2. Client Exclusive Claimable Coupons & Promotional Offers Shelf */}
+        <FurnishPromoCouponsShelf />
 
         {/* Daily Flash Deals with Countdown Clock & Stock Sold Progress Bar */}
         <FurnishDailyDealsShelf />

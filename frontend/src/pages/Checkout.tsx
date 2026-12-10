@@ -60,15 +60,23 @@ export default function Checkout() {
   const [bankRef, setBankRef] = useState("");
 
   // Coupon state
-  const [couponCode, setCouponCode] = useState("FURNISH30");
+  const [couponCode, setCouponCode] = useState(() => localStorage.getItem("applied_coupon") || "FURNISH30");
   const [appliedCoupon, setAppliedCoupon] = useState<{
     code: string;
     description: string;
     discountPercent: number;
-  } | null>({
-    code: "FURNISH30",
-    description: "30% off showroom collection",
-    discountPercent: 30,
+  } | null>(() => {
+    const saved = localStorage.getItem("applied_coupon");
+    if (saved === "INNO20") return { code: "INNO20", description: "20% off architect & trade partner privilege", discountPercent: 20 };
+    if (saved === "FABRIC50") return { code: "FABRIC50", description: "$50 flat discount on customized upholstery orders", discountPercent: 15 };
+    if (saved === "FREESHIP") return { code: "FREESHIP", description: "Free Islandwide Freight & White-Glove Setup", discountPercent: 10 };
+    if (saved === "WELCOME10") return { code: "WELCOME10", description: "10% off new client welcome offer", discountPercent: 10 };
+    if (saved === "SUITE120") return { code: "SUITE120", description: "$120 off signature room suite bundle", discountPercent: 20 };
+    return {
+      code: "FURNISH30",
+      description: "30% off showroom collection",
+      discountPercent: 30,
+    };
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 

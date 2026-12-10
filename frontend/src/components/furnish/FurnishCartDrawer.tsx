@@ -61,6 +61,40 @@ export default function FurnishCartDrawer() {
     if (user?.phone && !clientPhone) setClientPhone(user.phone);
   }, [user, clientName, clientEmail, clientPhone]);
 
+  useEffect(() => {
+    if (!isCartOpen) return;
+    const storedCoupon = localStorage.getItem("applied_coupon");
+    if (storedCoupon && !appliedCoupon && !promoCode) {
+      setPromoCode(storedCoupon);
+      if (cartSubtotal > 0) {
+        setValidatingCoupon(true);
+        AxiosConfig.post<{
+          success: boolean;
+          discountAmount?: number;
+          error?: string;
+          coupon?: { code: string };
+        }>("/api/v1/commerce/coupons/validate", {
+          code: storedCoupon,
+          orderAmount: cartSubtotal,
+          customerId: user?.id || null,
+        })
+          .then((res) => {
+            if (res.data?.success && res.data.coupon) {
+              setAppliedCoupon({
+                code: res.data.coupon.code,
+                discountAmount: Number(res.data.discountAmount || 0),
+              });
+              setPromoFeedback(
+                `Claimed voucher applied: ${res.data.coupon.code} (-$${Number(res.data.discountAmount || 0).toFixed(2)})`
+              );
+            }
+          })
+          .catch(() => {})
+          .finally(() => setValidatingCoupon(false));
+      }
+    }
+  }, [isCartOpen, cartSubtotal, user?.id, appliedCoupon, promoCode]);
+
   if (!isCartOpen) return null;
 
   const freeShippingThreshold = 150;

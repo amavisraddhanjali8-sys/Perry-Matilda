@@ -125,7 +125,7 @@ function OrderCart() {
   const [confirmedArchOrder, setConfirmedArchOrder] = useState<string | null>(null);
 
   // Coupons & Promotions
-  const [couponCode, setCouponCode] = useState("");
+  const [couponCode, setCouponCode] = useState(() => localStorage.getItem("applied_coupon") || "");
   const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
   const [couponLoading, setCouponLoading] = useState(false);
   const [activePromotions, setActivePromotions] = useState<Promotion[]>([]);
