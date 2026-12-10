@@ -192,7 +192,7 @@ export default function ProductCardColorModal({ open, onClose }: ProductCardColo
               </div>
               <div className="space-y-1.5 pt-1">
                 <div className="text-xs font-black tabular-nums" style={{ color: draft.priceColor }}>
-                  $102.00 <span className="text-[10px] text-slate-400 line-through">$145.00</span>
+                  LKR 31,400 <span className="text-[10px] text-slate-400 line-through">LKR 44,600</span>
                 </div>
                 <button
                   type="button"
@@ -223,7 +223,7 @@ export default function ProductCardColorModal({ open, onClose }: ProductCardColo
               </div>
               <div className="space-y-1.5 pt-1">
                 <div className="text-xs font-black tabular-nums" style={{ color: draft.priceColor }}>
-                  $64.00 <span className="text-[10px] text-slate-400 line-through">$128.00</span>
+                  LKR 19,700 <span className="text-[10px] text-slate-400 line-through">LKR 39,400</span>
                 </div>
                 <button
                   type="button"
