@@ -35,7 +35,7 @@ function ProductCard({
   const { isLoggedIn } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const cardTheme = useProductCardTheme();
+  const { theme: cardTheme } = useProductCardTheme();
   const [quoteModalOpen, setQuoteModalOpen] = useState(false);
   const [isWishlisted, setIsWishlisted] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -90,7 +90,7 @@ function ProductCard({
         <div className="absolute top-2 left-2 flex flex-col gap-1 z-10">
           {discountPercent > 0 && (
             <span
-              style={{ backgroundColor: cardTheme.discountBadgeBg }}
+              style={{ backgroundColor: cardTheme.discountBadgeBg || "#ef4444" }}
               className="px-2 py-0.5 rounded-none text-[11px] font-black text-white uppercase tracking-wider shadow-xs"
             >
               {discountPercent}% OFF
@@ -102,14 +102,14 @@ function ProductCard({
         <div className="absolute top-2 right-2 flex items-center gap-1.5 z-10">
           {isBundleEligible && (
             <GreenParcelBoxBadge
-              color={cardTheme.parcelBoxColor}
-              tooltip="Bundle Package Eligible"
+              color={cardTheme.parcelColor}
+              title="Bundle Package Eligible"
             />
           )}
           {isGiftEligible && (
             <BlueGiftBoxBadge
-              color={cardTheme.giftBoxColor}
-              tooltip="Gift Privilege Eligible"
+              color={cardTheme.giftColor}
+              title="Gift Privilege Eligible"
             />
           )}
           <button

@@ -3,6 +3,7 @@ import type { FurnitureProduct, CartItem } from "../data/furnitureCatalog";
 import type { ProductCustomizationPayload, Promotion } from "../../../shared/commercePlatformHelpers";
 import type { DesignItem, ProductCategory } from "../../../shared/productCatalogHelpers";
 import type { CurrencyCode } from "../../../shared/currencyHelpers";
+import type { PromoOfferItem } from "../../../shared/promoHelpers";
 import type {
   ProductBundleOffer,
   ProductPageDesignConfig,
@@ -14,6 +15,7 @@ export interface FurnitureContextType {
   designProducts: DesignItem[];
   categories: ProductCategory[];
   promotions: Promotion[];
+  promoCards: PromoOfferItem[];
   catalogLoading: boolean;
   refreshCatalog: () => Promise<void>;
   selectedCategory: string;

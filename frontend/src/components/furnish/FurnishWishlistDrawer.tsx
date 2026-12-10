@@ -98,7 +98,7 @@ export default function FurnishWishlistDrawer() {
   }, [wishlistFurnish, wishlistDesigns]);
 
   const cumulativeSavings = Math.max(0, cumulativeOriginal - cumulativeSubtotal);
-  const estimatedShippingUsd = cumulativeSubtotal > 150 ? 0 : 12; // Free over $150 (approx LKR 46,200)
+  const estimatedShippingUsd = cumulativeSubtotal > 150 ? 0 : 12; // Free over LKR 46,200
   const estimatedVatUsd = cumulativeSubtotal * 0.08; // 8% VAT
   const cumulativeTotal = cumulativeSubtotal + estimatedShippingUsd + estimatedVatUsd;
 

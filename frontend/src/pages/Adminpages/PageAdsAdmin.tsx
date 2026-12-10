@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Button,
   Input,
@@ -38,6 +38,7 @@ import BentoTilesAdminPanel from "../../components/BentoTilesAdminPanel";
 import AdApprovalQueuePanel, {
   AD_APPROVALS_UPDATED_EVENT,
 } from "../../components/AdApprovalQueuePanel";
+import PromoCardSetupModal from "../../components/PromoCardSetupModal";
 import {
   AD_ASSET_PRESETS,
   AD_PAGE_DEFINITIONS,
@@ -59,7 +60,9 @@ import {
 
 export default function PageAdsAdmin() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const isAdmin = isAdminPublisherRole(user?.role);
+  const [promoCardModalOpen, setPromoCardModalOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const initialPageParam = searchParams.get("page");
   const initialModeParam = searchParams.get("mode");
@@ -688,6 +691,16 @@ export default function PageAdsAdmin() {
         adsMode === "popups"
           ? [
               {
+                label: "Setup Promo Card",
+                icon: <PlusOutlined />,
+                onClick: () => setPromoCardModalOpen(true),
+              },
+              {
+                label: "Promo Cards Hub",
+                icon: <EyeOutlined />,
+                onClick: () => navigate("/AdminCommerce"),
+              },
+              {
                 label: "Reset to Live",
                 icon: <ReloadOutlined />,
                 onClick: () => void fetchAdsCms(),
@@ -699,7 +712,18 @@ export default function PageAdsAdmin() {
                 onClick: handleSaveActivePage,
               },
             ]
-          : []
+          : [
+              {
+                label: "Setup Promo Card",
+                icon: <PlusOutlined />,
+                onClick: () => setPromoCardModalOpen(true),
+              },
+              {
+                label: "Promo Cards Hub",
+                icon: <EyeOutlined />,
+                onClick: () => navigate("/AdminCommerce"),
+              },
+            ]
       }
       primaryAction={
         adsMode === "popups"
@@ -1526,6 +1550,10 @@ export default function PageAdsAdmin() {
           </div>
         </div>
       </Modal>
+      <PromoCardSetupModal
+        open={promoCardModalOpen}
+        onClose={() => setPromoCardModalOpen(false)}
+      />
     </AdminPortalShell>
   );
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { App as AntdApp, Button, Input, Modal, Select, Table, Tag } from "antd";
 import AxiosConfig from "../../Context/AxiosConfig";
+import { formatLkr } from "../../../../shared/currencyHelpers";
 import {
   CORPORATE_SECTORS,
   calculateB2BTradeQuote,
@@ -230,9 +231,9 @@ export default function CustomerCorporateB2BSection() {
               <div className="text-xs text-slate-500">
                 Available Credit:{" "}
                 <strong className="text-slate-900">
-                  ${Math.max(0, account.creditLimit - account.creditUsed).toLocaleString()}
+                  {formatLkr(Math.max(0, account.creditLimit - account.creditUsed))}
                 </strong>{" "}
-                of ${account.creditLimit.toLocaleString()} limit
+                of {formatLkr(account.creditLimit)} limit
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -286,7 +287,7 @@ export default function CustomerCorporateB2BSection() {
                   key: "amt",
                   render: (_, r) => (
                     <div className="text-xs">
-                      <div className="font-bold text-slate-900">${r.netPayableAmount.toLocaleString()}</div>
+                      <div className="font-bold text-slate-900">{formatLkr(r.netPayableAmount)}</div>
                       <div className="text-[10px] text-emerald-700">-{r.tradeDiscountPercent}% trade</div>
                     </div>
                   ),
@@ -352,7 +353,7 @@ export default function CustomerCorporateB2BSection() {
                   <div className="text-right">
                     <Tag>{m.role}</Tag>
                     <div className="text-[10px] text-slate-500 mt-0.5">
-                      Limit: ${m.approvalLimitAmount.toLocaleString()}
+                      Limit: {formatLkr(m.approvalLimitAmount)}
                     </div>
                   </div>
                 </div>
@@ -381,7 +382,7 @@ export default function CustomerCorporateB2BSection() {
                     </div>
                     <div className="text-right">
                       <div className="font-bold text-[#22577A]">
-                        Balance: ${st.closingBalance.toLocaleString()}
+                        Balance: {formatLkr(st.closingBalance)}
                       </div>
                       <Tag color={st.status === "SETTLED" ? "green" : "gold"}>{st.status}</Tag>
                     </div>
@@ -444,7 +445,7 @@ export default function CustomerCorporateB2BSection() {
           />
           <Input
             type="number"
-            placeholder="Spending / Approval Limit (USD)"
+            placeholder="Spending / Approval Limit (LKR)"
             value={memLimit}
             onChange={(e) => setMemLimit(e.target.value)}
           />
@@ -466,21 +467,21 @@ export default function CustomerCorporateB2BSection() {
           <Input placeholder="System / Furniture Item *" value={poProductName} onChange={(e) => setPoProductName(e.target.value)} />
           <div className="grid grid-cols-2 gap-2">
             <Input type="number" min={1} placeholder="Quantity" value={poQty} onChange={(e) => setPoQty(e.target.value)} />
-            <Input type="number" min={1} placeholder="List Unit Price ($)" value={poUnitPrice} onChange={(e) => setPoUnitPrice(e.target.value)} />
+            <Input type="number" min={1} placeholder="List Unit Price (LKR)" value={poUnitPrice} onChange={(e) => setPoUnitPrice(e.target.value)} />
           </div>
           {previewQuote && (
             <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs space-y-1">
               <div className="flex justify-between">
                 <span>Gross List Subtotal:</span>
-                <span>${previewQuote.grossSubtotal.toLocaleString()}</span>
+                <span>{formatLkr(previewQuote.grossSubtotal)}</span>
               </div>
               <div className="flex justify-between text-emerald-700 font-semibold">
                 <span>Trade Discount ({previewQuote.tradeDiscountPercent}%):</span>
-                <span>-${previewQuote.tradeDiscountAmount.toLocaleString()}</span>
+                <span>-{formatLkr(previewQuote.tradeDiscountAmount)}</span>
               </div>
               <div className="flex justify-between font-bold text-slate-900 border-t border-slate-200 pt-1">
                 <span>Net Payable (incl. tax):</span>
-                <span>${previewQuote.netPayableAmount.toLocaleString()}</span>
+                <span>{formatLkr(previewQuote.netPayableAmount)}</span>
               </div>
             </div>
           )}

@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { App as AntdApp, Button, Checkbox, Input, Modal, Select, Table, Tabs, Tag } from "antd";
 import AdminPortalShell from "../../components/AdminPortalShell";
 import AxiosConfig from "../../Context/AxiosConfig";
+import { formatLkr, LKR_RATE_PER_USD } from "../../../../shared/currencyHelpers";
 import {
   ADMIN_CONTROL_AREAS,
   COMMERCIALIZATION_RELEASES,
@@ -16,6 +17,9 @@ import {
   type PilotReadinessMetrics,
   type SystemValidationRunRecord,
 } from "../../../../shared/corporateOpsHelpers";
+
+const fmtLkr = (usd: number | undefined) =>
+  formatLkr(Math.round((Number(usd) || 0) * LKR_RATE_PER_USD));
 
 interface DeploymentOverviewResponse {
   environmentProfile: {
@@ -59,8 +63,8 @@ export default function AdminEnterpriseOps() {
   const [pilotName, setPilotName] = useState("");
   const [pilotEmail, setPilotEmail] = useState("");
   const [pilotOrderNo, setPilotOrderNo] = useState("");
-  const [pilotRevenue, setPilotRevenue] = useState("8500");
-  const [pilotCost, setPilotCost] = useState("5400");
+  const [pilotRevenue, setPilotRevenue] = useState(String(Math.round(8500 * LKR_RATE_PER_USD)));
+  const [pilotCost, setPilotCost] = useState(String(Math.round(5400 * LKR_RATE_PER_USD)));
   const [pilotAdvPaid, setPilotAdvPaid] = useState(true);
   const [pilotWarranty, setPilotWarranty] = useState(true);
   const [pilotInstalled, setPilotInstalled] = useState(true);
@@ -168,8 +172,8 @@ export default function AdminEnterpriseOps() {
         customerName: pilotName.trim(),
         customerEmail: pilotEmail.trim(),
         orderNumber: pilotOrderNo.trim(),
-        revenueAmount: Number(pilotRevenue || 0),
-        actualCostAmount: Number(pilotCost || 0),
+        revenueAmount: Math.round(Number(pilotRevenue || 0) / LKR_RATE_PER_USD),
+        actualCostAmount: Math.round(Number(pilotCost || 0) / LKR_RATE_PER_USD),
         advancePaymentVerified: pilotAdvPaid,
         warrantyIssued: pilotWarranty,
         installationCompleted: pilotInstalled,
@@ -274,7 +278,7 @@ export default function AdminEnterpriseOps() {
                         key: "credit",
                         render: (_, r) => (
                           <span className="text-xs">
-                            ${r.creditUsed.toLocaleString()} / ${r.creditLimit.toLocaleString()}
+                            {fmtLkr(r.creditUsed)} / {fmtLkr(r.creditLimit)}
                           </span>
                         ),
                       },
@@ -327,7 +331,7 @@ export default function AdminEnterpriseOps() {
                         title: "Net Total",
                         dataIndex: "netPayableAmount",
                         key: "net",
-                        render: (v: number) => <strong>${Number(v).toLocaleString()}</strong>,
+                        render: (v: number) => <strong>{fmtLkr(Number(v))}</strong>,
                       },
                       {
                         title: "Status",
@@ -549,7 +553,7 @@ export default function AdminEnterpriseOps() {
                       <div className="text-xl font-extrabold text-emerald-700">
                         {pilotMetrics.weightedMarginPercent}%
                       </div>
-                      <div className="text-[11px] text-slate-500">${pilotMetrics.grossContributionMargin.toLocaleString()} net</div>
+                      <div className="text-[11px] text-slate-500">{fmtLkr(pilotMetrics.grossContributionMargin)} net</div>
                     </div>
                     <div className="rounded-xl border border-slate-200 bg-white p-4">
                       <div className="text-xs text-slate-500">On-Time Delivery</div>
@@ -591,7 +595,7 @@ export default function AdminEnterpriseOps() {
                         key: "rev",
                         render: (_, r) => (
                           <span className="text-xs">
-                            ${r.revenueAmount.toLocaleString()} (<strong>{r.contributionMarginPercent}%</strong>)
+                            {fmtLkr(r.revenueAmount)} (<strong>{r.contributionMarginPercent}%</strong>)
                           </span>
                         ),
                       },
@@ -760,8 +764,8 @@ export default function AdminEnterpriseOps() {
           <Input placeholder="Customer Email *" value={pilotEmail} onChange={(e) => setPilotEmail(e.target.value)} />
           <Input placeholder="Order Number (e.g. ORD-2026-1015) *" value={pilotOrderNo} onChange={(e) => setPilotOrderNo(e.target.value)} />
           <div className="grid grid-cols-2 gap-2">
-            <Input type="number" placeholder="Revenue ($)" value={pilotRevenue} onChange={(e) => setPilotRevenue(e.target.value)} />
-            <Input type="number" placeholder="Actual Cost ($)" value={pilotCost} onChange={(e) => setPilotCost(e.target.value)} />
+            <Input type="number" placeholder="Revenue (LKR)" value={pilotRevenue} onChange={(e) => setPilotRevenue(e.target.value)} />
+            <Input type="number" placeholder="Actual Cost (LKR)" value={pilotCost} onChange={(e) => setPilotCost(e.target.value)} />
           </div>
           <div className="flex flex-wrap gap-3 text-xs">
             <Checkbox checked={pilotAdvPaid} onChange={(e) => setPilotAdvPaid(e.target.checked)}>Advance Payment Verified</Checkbox>

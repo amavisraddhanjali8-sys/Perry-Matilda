@@ -73,6 +73,7 @@ export default function FurnishNavbar() {
   const {
     cartCount,
     cartSubtotal,
+    formatPrice,
     wishlist,
     setIsCartOpen,
     setIsWishlistOpen,
@@ -345,7 +346,7 @@ export default function FurnishNavbar() {
                 )}
               </div>
               <span className="hidden sm:inline text-xs font-bold tabular-nums">
-                ${cartSubtotal.toLocaleString()}
+                {formatPrice(cartSubtotal)}
               </span>
             </button>
 
@@ -524,7 +525,7 @@ export default function FurnishNavbar() {
 
             <div className="text-xs font-medium text-cyan-200/90 flex items-center gap-2">
               <FiTruck className="text-teal-400" />
-              <span>Free Islandwide Delivery on Orders Over $100</span>
+              <span>Free Islandwide Delivery on Orders Over LKR 45,000</span>
             </div>
           </div>
         </div>

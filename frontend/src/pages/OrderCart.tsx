@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { App as AntdApp, Empty, Form, Input, Modal, Select } from "antd";
 import {
   FiArrowRight,
   FiCheckCircle,
   FiClock,
   FiCreditCard,
-  FiDollarSign,
   FiHeart,
   FiMinus,
   FiPercent,
@@ -22,6 +21,20 @@ import { useAuth } from "../Context/AuthContext";
 import { useFurniture } from "../Context/useFurniture";
 import PageMetadata from "../components/PageMetadata";
 import { formatCurrencyLkr } from "../utils/adminPortalHelpers";
+import { formatLkr, LKR_RATE_PER_USD } from "../../../shared/currencyHelpers";
+import {
+  APPLIED_COUPON_KEY,
+  FREE_DELIVERY_THRESHOLD_LKR,
+  JUST_CLAIMED_PROMO_KEY,
+  PENDING_CLAIM_CODE_KEY,
+  PROMO_WALLET_EVENT,
+  STANDARD_DELIVERY_FEE_LKR,
+  evaluateCartPromotions,
+  findPromoOfferByCode,
+  normalizePromoCode,
+  persistClaimedCouponCode,
+  readClaimedCouponCodes,
+} from "../../../shared/promoHelpers";
 import type { Coupon, Promotion } from "../../../shared/commercePlatformHelpers";
 
 interface DesignDetails {
@@ -75,16 +88,18 @@ const DELIVERY_ZONES = [
 
 function OrderCart() {
   const { message } = AntdApp.useApp();
+  const navigate = useNavigate();
   const { isLoggedIn, user } = useAuth();
   const {
     cart: furnishCart,
-    cartSubtotal: furnishSubtotal,
+    formatPrice,
     updateCartQuantity,
     removeFromCart: removeFurnishFromCart,
     clearCart: clearFurnishCart,
     wishlist,
     setIsWishlistOpen,
     promotions: contextPromotions,
+    promoCards,
   } = useFurniture();
 
   // Architectural quotation cart state
@@ -125,7 +140,18 @@ function OrderCart() {
   const [confirmedArchOrder, setConfirmedArchOrder] = useState<string | null>(null);
 
   // Coupons & Promotions
-  const [couponCode, setCouponCode] = useState(() => localStorage.getItem("applied_coupon") || "");
+  const [couponCode, setCouponCode] = useState("");
+  const [preferredClaimedCode, setPreferredClaimedCode] = useState<string | null>(() => {
+    if (!isLoggedIn) return null;
+    try {
+      return localStorage.getItem(APPLIED_COUPON_KEY);
+    } catch {
+      return null;
+    }
+  });
+  const [claimedCodes, setClaimedCodes] = useState<string[]>(() =>
+    isLoggedIn ? readClaimedCouponCodes(user) : []
+  );
   const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
   const [couponLoading, setCouponLoading] = useState(false);
   const [activePromotions, setActivePromotions] = useState<Promotion[]>([]);
@@ -137,6 +163,42 @@ function OrderCart() {
     if (user?.email && !furnishCustomerEmail) setFurnishCustomerEmail(user.email);
     if (user?.phone && !furnishCustomerPhone) setFurnishCustomerPhone(user.phone);
   }, [user, furnishCustomerName, furnishCustomerEmail, furnishCustomerPhone]);
+
+  useEffect(() => {
+    const syncWallet = () => {
+      if (!isLoggedIn || !user) {
+        setClaimedCodes([]);
+        setPreferredClaimedCode(null);
+        return;
+      }
+      const justClaimed = localStorage.getItem(JUST_CLAIMED_PROMO_KEY);
+      const pending = localStorage.getItem(PENDING_CLAIM_CODE_KEY);
+      if (pending) {
+        persistClaimedCouponCode(pending, user);
+        localStorage.removeItem(PENDING_CLAIM_CODE_KEY);
+      }
+      const newlyClaimed = justClaimed || pending;
+      if (newlyClaimed) {
+        const normalized = normalizePromoCode(newlyClaimed);
+        if (justClaimed) {
+          localStorage.removeItem(JUST_CLAIMED_PROMO_KEY);
+        }
+        setPreferredClaimedCode(normalized);
+        message.success(`Claimed voucher "${normalized}" auto-applied in your Shopping Bag!`);
+      } else {
+        try {
+          const stored = localStorage.getItem(APPLIED_COUPON_KEY);
+          if (stored) setPreferredClaimedCode(stored);
+        } catch {
+          // ignore
+        }
+      }
+      setClaimedCodes(readClaimedCouponCodes(user));
+    };
+    syncWallet();
+    window.addEventListener(PROMO_WALLET_EVENT, syncWallet);
+    return () => window.removeEventListener(PROMO_WALLET_EVENT, syncWallet);
+  }, [isLoggedIn, user, message]);
 
   useEffect(() => {
     sessionStorage.setItem("innovista_in_checkout", "true");
@@ -496,30 +558,99 @@ function OrderCart() {
     };
   }, [cardDetails, cartConfigs, deliveryZone, activePromotions, appliedCoupon]);
 
-  const furnishDiscountUsd = useMemo(() => {
-    if (!appliedCoupon || furnishSubtotal <= 0) return 0;
-    if (appliedCoupon.discountType === "percentage") {
-      return Math.round(furnishSubtotal * (appliedCoupon.discountValue / 100));
-    }
-    if (appliedCoupon.discountType === "fixed") {
-      return Math.min(furnishSubtotal, appliedCoupon.discountValue);
-    }
-    return 0;
-  }, [appliedCoupon, furnishSubtotal]);
+  const furnishPromoResult = useMemo(() => {
+    return evaluateCartPromotions({
+      cartItems: furnishCart.map((item) => ({
+        productId: item.product.id,
+        category: item.product.category,
+        priceUsd: item.product.price,
+        customizationDeltaUsd: item.customization?.totalCustomizationDelta || 0,
+        quantity: item.quantity,
+      })),
+      claimedCodes,
+      preferredCode: preferredClaimedCode,
+      user: user
+        ? {
+            id: user.id,
+            email: user.email,
+            role: user.role,
+            company: user.company,
+          }
+        : null,
+      offers: promoCards,
+    });
+  }, [furnishCart, claimedCodes, preferredClaimedCode, user, promoCards]);
 
-  const furnishDeliveryUsd = furnishWhiteGlove && furnishSubtotal > 0 ? 79 : 0;
-  const furnishTotalUsd = Math.max(0, furnishSubtotal - furnishDiscountUsd + furnishDeliveryUsd);
+  const furnishSubtotalLkr = furnishPromoResult.subtotalLkr;
+  const furnishDiscountLkr = useMemo(() => {
+    let disc = furnishPromoResult.totalPromoDiscountLkr;
+    if (appliedCoupon && furnishSubtotalLkr > 0) {
+      const extra =
+        appliedCoupon.discountType === "percentage"
+          ? Math.round(furnishSubtotalLkr * (appliedCoupon.discountValue / 100))
+          : Math.min(furnishSubtotalLkr, appliedCoupon.discountValue);
+      disc = Math.max(disc, extra);
+    }
+    return Math.min(furnishSubtotalLkr, disc);
+  }, [furnishPromoResult.totalPromoDiscountLkr, appliedCoupon, furnishSubtotalLkr]);
+
+  const furnishDeliveryLkr =
+    furnishSubtotalLkr === 0
+      ? 0
+      : !furnishWhiteGlove || furnishPromoResult.freeDeliveryUnlocked || furnishSubtotalLkr >= FREE_DELIVERY_THRESHOLD_LKR
+      ? 0
+      : STANDARD_DELIVERY_FEE_LKR;
+  const furnishTotalLkr = Math.max(0, furnishSubtotalLkr - furnishDiscountLkr + furnishDeliveryLkr);
 
   const handleApplyCoupon = async () => {
-    if (!couponCode.trim()) {
+    const raw = couponCode.trim();
+    if (!raw) {
       message.warning("Please enter a promotional coupon code");
       return;
     }
+
+    const normalized = normalizePromoCode(raw);
+    const localOffer = findPromoOfferByCode(normalized, promoCards);
+
+    if (localOffer) {
+      if (localOffer.claimMode === "AUTOMATIC") {
+        message.info(
+          `"${localOffer.code}" is an automatic promotion — it applies automatically when your bag meets the criteria.`
+        );
+        return;
+      }
+
+      if (!isLoggedIn || !user) {
+        try {
+          localStorage.setItem(PENDING_CLAIM_CODE_KEY, localOffer.code);
+        } catch {
+          // ignore
+        }
+        message.info(`Sign in to claim "${localOffer.code}" into your wallet and apply it.`);
+        navigate("/profile-login?redirect=%2Fordercart");
+        return;
+      }
+
+      const nextClaimed = persistClaimedCouponCode(localOffer.code, user);
+      setClaimedCodes(nextClaimed);
+      setPreferredClaimedCode(localOffer.code);
+      setCouponCode("");
+      if (furnishSubtotalLkr > 0 && furnishSubtotalLkr < localOffer.minSpendLkr) {
+        message.info(
+          `${localOffer.code} claimed! Add ${formatLkr(localOffer.minSpendLkr - furnishSubtotalLkr)} more to unlock.`
+        );
+      } else {
+        message.success(`Promo "${localOffer.code}" claimed & auto-applied in LKR!`);
+      }
+      return;
+    }
+
     setCouponLoading(true);
     try {
+      const orderAmtLkr = subtotal > 0 ? subtotal : furnishSubtotalLkr;
       const res = await AxiosConfig.post("/api/v1/commerce/coupons/validate", {
-        code: couponCode.trim(),
-        orderAmount: subtotal > 0 ? subtotal : furnishSubtotal,
+        code: normalized,
+        orderAmount: orderAmtLkr,
         customerId: user?.id || "guest",
       });
       if (res.data?.success && res.data.coupon) {
@@ -728,23 +859,28 @@ function OrderCart() {
     }
     setSubmitting(true);
     try {
+      const activeCode = furnishPromoResult.activeClaimedPromo?.offer.code || appliedCoupon?.code || undefined;
       const payload = {
         customerName: furnishCustomerName.trim(),
         customerEmail: furnishCustomerEmail.trim(),
         customerPhone: furnishCustomerPhone.trim(),
         shippingAddress: furnishAddress.trim() || "Standard Showroom Delivery",
+        currency: "LKR",
         paymentMethod: "card",
         paymentPlan: furnishPaymentPlan,
         whiteGloveDelivery: furnishWhiteGlove,
-        couponCode: appliedCoupon?.code || undefined,
+        couponCode: activeCode,
+        discountAmountLkr: furnishDiscountLkr,
+        deliveryFeeLkr: furnishDeliveryLkr,
+        totalAmountLkr: furnishTotalLkr,
         items: furnishCart.map((item) => ({
           productId: item.product.id,
           name: item.product.name,
           quantity: item.quantity,
           selectedColor: item.selectedColor,
-          unitPrice:
-            item.product.price +
-            (item.customization?.totalCustomizationDelta || 0),
+          unitPrice: Math.round(
+            (item.product.price + (item.customization?.totalCustomizationDelta || 0)) * LKR_RATE_PER_USD
+          ),
           customization: item.customization,
         })),
       };
@@ -755,17 +891,17 @@ function OrderCart() {
 
       const orderId = res.data?.data?.OrderID || `FRN-${Date.now().toString().slice(-6)}`;
 
-      if (appliedCoupon?.code) {
-        AxiosConfig.post(`/api/v1/commerce/coupons/${appliedCoupon.code}/redeem`, {
+      if (activeCode) {
+        AxiosConfig.post(`/api/v1/commerce/coupons/${activeCode}/redeem`, {
           orderNumber: orderId,
-          discountAmount: furnishDiscountUsd,
+          discountAmount: furnishDiscountLkr,
         }).catch(() => {});
       }
 
       setConfirmedFurnishOrder(orderId);
       clearFurnishCart();
       setIsFurnishCheckoutOpen(false);
-      message.success(`Showroom order ${orderId} confirmed!`);
+      message.success(`Showroom order ${orderId} confirmed in LKR!`);
     } catch {
       message.error("Unable to complete showroom checkout. Please try again.");
     } finally {
@@ -973,17 +1109,17 @@ function OrderCart() {
                               </p>
                               {item.customization && (
                                 <p className="text-[11px] text-[#0e4b5d] font-medium m-0 mt-1">
-                                  Custom Finish &amp; Sizing Applied (+${customDelta})
+                                  Custom Finish &amp; Sizing Applied (+{formatPrice(customDelta)})
                                 </p>
                               )}
                             </div>
 
                             <div className="text-right">
                               <div className="text-lg font-extrabold text-[#0e4b5d] tabular-nums">
-                                ${lineUsd.toLocaleString()}
+                                {formatPrice(lineUsd)}
                               </div>
                               <div className="text-xs text-slate-400 tabular-nums">
-                                ${unitUsd.toLocaleString()} × {item.quantity}
+                                {formatPrice(unitUsd)} × {item.quantity}
                               </div>
                             </div>
                           </div>
@@ -1044,14 +1180,14 @@ function OrderCart() {
                 <div className="space-y-4">
                   <div className="rounded-3xl border border-slate-100 bg-[#f6f7f9] p-6 space-y-4">
                     <h3 className="text-base font-extrabold text-slate-900 m-0 border-b border-slate-200/80 pb-3">
-                      Showroom Order Summary
+                      Showroom Order Summary (LKR)
                     </h3>
 
                     <div className="space-y-2.5 text-xs">
                       <div className="flex justify-between text-slate-600">
                         <span>Pieces Subtotal:</span>
                         <span className="font-bold text-slate-900 tabular-nums">
-                          ${furnishSubtotal.toLocaleString()}
+                          {formatLkr(furnishSubtotalLkr)}
                         </span>
                       </div>
                       <label className="flex items-center justify-between gap-2 text-slate-700 cursor-pointer">
@@ -1065,35 +1201,101 @@ function OrderCart() {
                           <span>White-Glove Room Assembly:</span>
                         </span>
                         <span className="font-bold text-slate-900 tabular-nums">
-                          {furnishWhiteGlove ? "$79" : "FREE"}
+                          {furnishDeliveryLkr === 0 ? "FREE" : formatLkr(furnishDeliveryLkr)}
                         </span>
                       </label>
-                      {furnishDiscountUsd > 0 && (
-                        <div className="flex justify-between text-emerald-700 font-semibold">
-                          <span>Coupon Discount:</span>
+
+                      {/* Automatic Promotions Applied */}
+                      {furnishPromoResult.autoAppliedPromos.map((ap) => (
+                        <div
+                          key={ap.offer.id}
+                          className="flex justify-between text-emerald-700 font-semibold"
+                        >
+                          <span className="truncate pr-2">Auto · {ap.offer.title}:</span>
+                          <span className="tabular-nums shrink-0">
+                            {ap.discountLkr > 0 ? `- ${formatLkr(ap.discountLkr)}` : "FREE SHIP"}
+                          </span>
+                        </div>
+                      ))}
+
+                      {/* Claimed Wallet Voucher Applied */}
+                      {furnishPromoResult.activeClaimedPromo && (
+                        <div className="flex justify-between text-teal-800 font-semibold">
+                          <span>Claimed · {furnishPromoResult.activeClaimedPromo.offer.code}:</span>
                           <span className="tabular-nums">
-                            - ${furnishDiscountUsd.toLocaleString()}
+                            - {formatLkr(furnishPromoResult.activeClaimedPromo.discountLkr)}
                           </span>
                         </div>
                       )}
+
+                      {furnishDiscountLkr > 0 && (
+                        <div className="flex justify-between text-emerald-700 font-bold">
+                          <span>Total Promo Savings:</span>
+                          <span className="tabular-nums">
+                            - {formatLkr(furnishDiscountLkr)}
+                          </span>
+                        </div>
+                      )}
+
                       <div className="border-t border-slate-200/80 pt-3 flex justify-between items-baseline">
                         <span className="text-sm font-bold text-slate-900">
                           Showroom Total:
                         </span>
                         <span className="text-xl font-extrabold text-[#0e4b5d] tabular-nums">
-                          ${furnishTotalUsd.toLocaleString()}
+                          {formatLkr(furnishTotalLkr)}
                         </span>
                       </div>
                     </div>
 
+                    {/* Claimed Wallet Vouchers Chips */}
+                    {furnishPromoResult.claimedWalletPromos.length > 0 && (
+                      <div className="rounded-xl bg-indigo-50/70 border border-indigo-200 p-2.5 space-y-1.5">
+                        <span className="text-[10px] font-black uppercase tracking-wider text-indigo-900 block">
+                          Claimed Wallet Vouchers
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {furnishPromoResult.claimedWalletPromos.map((cw) => {
+                            const isSelected =
+                              furnishPromoResult.activeClaimedPromo?.offer.code === cw.offer.code;
+                            return (
+                              <button
+                                key={cw.offer.code}
+                                type="button"
+                                disabled={!cw.eligible}
+                                onClick={() => {
+                                  setPreferredClaimedCode(cw.offer.code);
+                                  try {
+                                    localStorage.setItem(APPLIED_COUPON_KEY, cw.offer.code);
+                                  } catch {
+                                    // ignore
+                                  }
+                                }}
+                                className={`px-2 py-1 rounded-lg text-[10px] font-bold border cursor-pointer transition-all ${
+                                  isSelected
+                                    ? "bg-indigo-700 text-white border-indigo-700"
+                                    : cw.eligible
+                                    ? "bg-white text-indigo-900 border-indigo-200 hover:bg-indigo-100"
+                                    : "bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed"
+                                }`}
+                                title={cw.ineligibleReason || `Save ${formatLkr(cw.discountLkr)}`}
+                              >
+                                {cw.offer.code} ·{" "}
+                                {cw.eligible ? `-${formatLkr(cw.discountLkr)}` : cw.ineligibleReason}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
                     {/* Coupon Bar */}
                     <div className="pt-2 border-t border-slate-200/80 space-y-2">
                       <label className="text-xs font-semibold text-slate-700 block">
-                        Promo Code (try FURNISH30)
+                        Claim / Apply Promo Card (e.g. FURNISH30)
                       </label>
                       <div className="flex gap-2">
                         <Input
-                          placeholder="e.g. FURNISH30"
+                          placeholder="e.g. FURNISH30, FABRIC15K"
                           value={couponCode}
                           onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
                           prefix={<FiTag className="text-slate-400" />}
@@ -1105,15 +1307,32 @@ function OrderCart() {
                           disabled={couponLoading}
                           className="px-4 py-1.5 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs font-semibold border-0 cursor-pointer disabled:opacity-50"
                         >
-                          {couponLoading ? "..." : "Apply"}
+                          {couponLoading ? "..." : isLoggedIn ? "Apply" : "Claim"}
                         </button>
                       </div>
-                      {appliedCoupon && (
-                        <div className="flex items-center justify-between text-xs text-emerald-700 bg-emerald-50 px-2.5 py-1.5 rounded-xl border border-emerald-200">
-                          <span>✓ {appliedCoupon.code} applied</span>
+                      {!isLoggedIn && (
+                        <div className="flex items-center justify-between gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-1.5 text-[11px] text-amber-900">
+                          <span>Guest: Auto promos apply free. Sign in to claim vouchers.</span>
                           <button
                             type="button"
-                            onClick={() => setAppliedCoupon(null)}
+                            onClick={() => navigate("/profile-login?redirect=%2Fordercart")}
+                            className="font-bold text-[#0e4b5d] underline bg-transparent border-0 cursor-pointer shrink-0"
+                          >
+                            Sign In
+                          </button>
+                        </div>
+                      )}
+                      {(furnishPromoResult.activeClaimedPromo || appliedCoupon) && (
+                        <div className="flex items-center justify-between text-xs text-emerald-700 bg-emerald-50 px-2.5 py-1.5 rounded-xl border border-emerald-200">
+                          <span>
+                            ✓ {furnishPromoResult.activeClaimedPromo?.offer.code || appliedCoupon?.code} active
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAppliedCoupon(null);
+                              setPreferredClaimedCode(null);
+                            }}
                             className="text-red-500 hover:text-red-700 border-0 bg-transparent cursor-pointer font-bold"
                           >
                             ✕
@@ -1127,7 +1346,7 @@ function OrderCart() {
                       onClick={() => setIsFurnishCheckoutOpen(true)}
                       className="w-full min-h-[48px] rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-sm font-semibold border-0 cursor-pointer shadow-sm transition-colors flex items-center justify-center gap-2"
                     >
-                      <span>Checkout Showroom Pieces</span>
+                      <span>Checkout Showroom Pieces ({formatLkr(furnishTotalLkr)})</span>
                       <FiArrowRight />
                     </button>
                   </div>
@@ -1293,7 +1512,7 @@ function OrderCart() {
                                 onClick={() => openOfferDialog(design)}
                                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-[#c85a32]/30 bg-[#fff6ee] hover:bg-orange-100/70 text-xs font-semibold text-[#c85a32] cursor-pointer transition-colors"
                               >
-                                <FiDollarSign />
+                                <FiTag />
                                 <span>Make an Offer</span>
                               </button>
 
@@ -1443,7 +1662,7 @@ function OrderCart() {
         title={
           <div className="flex items-center gap-2 font-bold text-slate-900">
             <FiShoppingBag className="text-[#0e4b5d]" />
-            <span>Showroom Bag Checkout (${furnishTotalUsd.toLocaleString()})</span>
+            <span>Showroom Bag Checkout ({formatLkr(furnishTotalLkr)})</span>
           </div>
         }
         open={isFurnishCheckoutOpen}
@@ -1536,7 +1755,7 @@ function OrderCart() {
           >
             {submitting
               ? "Confirming Order..."
-              : `Confirm Showroom Order ($${furnishTotalUsd.toLocaleString()})`}
+              : `Confirm Showroom Order (${formatLkr(furnishTotalLkr)})`}
           </button>
         </form>
       </Modal>
@@ -1681,7 +1900,7 @@ function OrderCart() {
                       : "border-slate-200 bg-white/70 text-slate-600"
                   }`}
                 >
-                  <FiDollarSign className="text-emerald-600" />
+                  <FiShield className="text-emerald-600" />
                   <span>Direct Bank Wire Transfer</span>
                 </button>
 

@@ -2,6 +2,12 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import type { AccountClassification } from "../components/SecurityAuthWidgets";
 import { isOperatorRole, normalizeUserRole, type UserRole } from "../../../shared/roleHelpers";
+import {
+  JUST_CLAIMED_PROMO_KEY,
+  PENDING_CLAIM_CODE_KEY,
+  normalizePromoCode,
+  persistClaimedCouponCode,
+} from "../../../shared/promoHelpers";
 
 export interface UserProfile {
   id: number | string;
@@ -165,6 +171,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (refreshToken) {
       sessionStorage.setItem("refreshToken", refreshToken);
     }
+    try {
+      const pendingCode = localStorage.getItem(PENDING_CLAIM_CODE_KEY);
+      if (pendingCode) {
+        const normalizedPending = normalizePromoCode(pendingCode);
+        persistClaimedCouponCode(normalizedPending, profile);
+        localStorage.setItem(JUST_CLAIMED_PROMO_KEY, normalizedPending);
+        localStorage.removeItem(PENDING_CLAIM_CODE_KEY);
+      }
+    } catch {
+      // ignore
+    }
     setUser(profile);
   }, []);
 
@@ -206,6 +223,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     sessionStorage.setItem("accessToken", token);
     if (refreshToken) {
       sessionStorage.setItem("refreshToken", refreshToken);
+    }
+    try {
+      const pendingCode = localStorage.getItem(PENDING_CLAIM_CODE_KEY);
+      if (pendingCode) {
+        const normalizedPending = normalizePromoCode(pendingCode);
+        persistClaimedCouponCode(normalizedPending, profile);
+        localStorage.setItem(JUST_CLAIMED_PROMO_KEY, normalizedPending);
+        localStorage.removeItem(PENDING_CLAIM_CODE_KEY);
+      }
+    } catch {
+      // ignore
     }
     setUser(profile);
   }, []);

@@ -3,7 +3,7 @@ import { FiSmartphone, FiShoppingBag, FiCheck } from "react-icons/fi";
 import { useFurniture } from "../../Context/useFurniture";
 
 export default function FurnishSuperSale() {
-  const { products, addToCart, open360View } = useFurniture();
+  const { products, addToCart, open360View, formatPrice } = useFurniture();
   const [timeLeft, setTimeLeft] = useState({
     days: 5,
     hours: 14,
@@ -77,13 +77,13 @@ export default function FurnishSuperSale() {
             {/* Pricing Callout & Action */}
             <div className="pt-2 flex items-baseline gap-3">
               <span className="text-3xl sm:text-4xl font-extrabold text-[#0e4b5d] tabular-nums">
-                $399.00
+                {formatPrice(399)}
               </span>
               <span className="text-lg text-slate-400 line-through tabular-nums">
-                $549.00
+                {formatPrice(549)}
               </span>
               <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
-                Save $150
+                Save {formatPrice(150)}
               </span>
             </div>
 

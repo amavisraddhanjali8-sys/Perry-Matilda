@@ -1,16 +1,16 @@
 import { useState, useEffect, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { App as AntdApp } from "antd";
 import {
   FiTag,
   FiShoppingBag,
   FiCheck,
-  FiCopy,
   FiPercent,
   FiGift,
   FiZap,
   FiAward,
   FiSliders,
+  FiLock,
 } from "react-icons/fi";
 import { useAuth } from "../Context/AuthContext";
 import { isOperatorRole } from "../../../shared/roleHelpers";
@@ -18,56 +18,25 @@ import { useFurniture } from "../Context/useFurniture";
 import PageMetadata from "../components/PageMetadata";
 import ShowroomProductCard from "../components/furnish/ShowroomProductCard";
 import ProductCardColorModal from "../components/ProductCardColorModal";
-
-const VOUCHER_CARDS = [
-  {
-    id: "v-1",
-    code: "FURNISH30",
-    title: "30% Showroom Privilege",
-    desc: "Valid on all curated lounge chairs, sofas, and dining sets above $100.",
-    discount: "30% OFF",
-    minSpend: "$100",
-    badge: "Most Popular",
-    color: "from-teal-600 to-[#0e4b5d]",
-  },
-  {
-    id: "v-2",
-    code: "INNO20",
-    title: "Architectural Studio Discount",
-    desc: "20% off architectural aluminium doors, acoustic partitions, and facades.",
-    discount: "20% OFF",
-    minSpend: "$250",
-    badge: "Trade Exclusive",
-    color: "from-[#0e4b5d] to-[#082a35]",
-  },
-  {
-    id: "v-3",
-    code: "FABRIC50",
-    title: "$50 Custom Upholstery Credit",
-    desc: "Instant $50 rebate on custom velvet, boucle, or linen fabric choices.",
-    discount: "$50 FLAT",
-    minSpend: "$300",
-    badge: "Custom Bespoke",
-    color: "from-[#c85a32] to-[#a34421]",
-  },
-  {
-    id: "v-4",
-    code: "ZEROFEES",
-    title: "Free White-Glove Installation",
-    desc: "Zero handling, zero delivery, and zero room placement fee nationwide.",
-    discount: "FREE SHIP",
-    minSpend: "$199",
-    badge: "Limited Time",
-    color: "from-emerald-600 to-teal-800",
-  },
-];
+import {
+  JUST_CLAIMED_PROMO_KEY,
+  PENDING_CLAIM_CODE_KEY,
+  PROMO_WALLET_EVENT,
+  normalizePromoCode,
+  persistClaimedCouponCode,
+  readClaimedCouponCodes,
+  type PromoOfferItem,
+} from "../../../shared/promoHelpers";
 
 export default function Deals() {
   const { message } = AntdApp.useApp();
-  const { user } = useAuth();
+  const navigate = useNavigate();
+  const { user, isLoggedIn } = useAuth();
   const [cardColorModalOpen, setCardColorModalOpen] = useState(false);
-  const { products } = useFurniture();
-  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const { products, setIsCartOpen, promoCards } = useFurniture();
+  const [claimedCodes, setClaimedCodes] = useState<string[]>(() =>
+    isLoggedIn ? readClaimedCouponCodes(user) : []
+  );
   const [activeCategory, setActiveCategory] = useState<string>("all");
 
   // Live Countdown Clock (Hours : Mins : Secs)
@@ -76,6 +45,36 @@ export default function Deals() {
     minutes: 42,
     seconds: 19,
   });
+
+  const [recentClaimedBanner, setRecentClaimedBanner] = useState<string | null>(null);
+
+  useEffect(() => {
+    const syncWallet = () => {
+      if (!isLoggedIn || !user) {
+        setClaimedCodes([]);
+        return;
+      }
+      const justClaimed = localStorage.getItem(JUST_CLAIMED_PROMO_KEY);
+      const pending = localStorage.getItem(PENDING_CLAIM_CODE_KEY);
+      if (pending) {
+        persistClaimedCouponCode(pending, user);
+        localStorage.removeItem(PENDING_CLAIM_CODE_KEY);
+      }
+      const activeCode = justClaimed || pending;
+      if (activeCode) {
+        const normalized = normalizePromoCode(activeCode);
+        if (justClaimed) {
+          localStorage.removeItem(JUST_CLAIMED_PROMO_KEY);
+        }
+        setRecentClaimedBanner(normalized);
+        message.success(`Promo card "${normalized}" claimed & linked to your Shopping Bag!`);
+      }
+      setClaimedCodes(readClaimedCouponCodes(user));
+    };
+    syncWallet();
+    window.addEventListener(PROMO_WALLET_EVENT, syncWallet);
+    return () => window.removeEventListener(PROMO_WALLET_EVENT, syncWallet);
+  }, [isLoggedIn, user, message]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -93,11 +92,27 @@ export default function Deals() {
     return () => clearInterval(timer);
   }, []);
 
-  const handleCopyCode = (code: string) => {
-    navigator.clipboard?.writeText(code);
-    setCopiedCode(code);
-    message.success(`Coupon code ${code} copied to clipboard!`);
-    setTimeout(() => setCopiedCode(null), 2500);
+  const handleVoucherAction = (v: PromoOfferItem) => {
+    const isAuto = v.claimMode === "AUTOMATIC";
+    if (isAuto) {
+      message.info(`${v.title} applies automatically in your Shopping Bag.`);
+      setIsCartOpen(true);
+      return;
+    }
+    if (!isLoggedIn || !user) {
+      try {
+        localStorage.setItem(PENDING_CLAIM_CODE_KEY, v.code);
+      } catch {
+        // ignore
+      }
+      message.info(`Sign in to claim "${v.code}" into your wallet.`);
+      navigate("/profile-login?redirect=%2Fdeals");
+      return;
+    }
+    const next = persistClaimedCouponCode(v.code, user);
+    setClaimedCodes(next);
+    setRecentClaimedBanner(v.code);
+    message.success(`Promo card "${v.code}" claimed & linked to your Shopping Bag!`);
   };
 
   const dealProducts = useMemo(() => {
@@ -171,17 +186,17 @@ export default function Deals() {
                   Everyday Lowest Price Guarantee
                 </span>
                 <span className="text-xs font-extrabold bg-emerald-500/20 text-emerald-300 px-2.5 py-1 rounded-full border border-emerald-400/30">
-                  ₹0 / $0 Fees
+                  LKR 0 Extra Fees
                 </span>
               </div>
               <ul className="text-xs text-white/90 space-y-2 list-none p-0 m-0">
                 <li className="flex items-center gap-2">
                   <FiCheck className="text-teal-300 shrink-0" />
-                  <span>$0 Handling &amp; Packaging Fees</span>
+                  <span>LKR 0 Handling &amp; Packaging Fees</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <FiCheck className="text-teal-300 shrink-0" />
-                  <span>$0 Delivery on orders above $100</span>
+                  <span>LKR 0 Delivery on orders above LKR 45,000</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <FiCheck className="text-teal-300 shrink-0" />
@@ -202,44 +217,99 @@ export default function Deals() {
         </div>
       </section>
 
-      {/* Claimable Voucher Strip (Matching Image 3 & Image 5) */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-8 -mt-6 relative z-20">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {VOUCHER_CARDS.map((v) => (
-            <div
-              key={v.id}
-              className={`rounded-2xl p-5 bg-gradient-to-br ${v.color} text-white shadow-lg space-y-3 flex flex-col justify-between`}
-            >
-              <div>
-                <div className="flex items-center justify-between gap-1 mb-2">
-                  <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md bg-white/20">
-                    {v.badge}
-                  </span>
-                  <span className="font-extrabold text-lg text-amber-300 tabular-nums">
-                    {v.discount}
-                  </span>
-                </div>
-                <h3 className="font-bold text-sm text-white m-0">{v.title}</h3>
-                <p className="text-[11px] text-white/80 m-0 mt-1 leading-relaxed">
-                  {v.desc}
-                </p>
-              </div>
-
-              <div className="pt-2 border-t border-white/20 flex items-center justify-between">
-                <span className="font-mono text-xs font-bold bg-black/30 px-2 py-1 rounded-md border border-white/10">
-                  {v.code}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleCopyCode(v.code)}
-                  className="px-3 py-1 rounded-lg bg-white text-slate-900 hover:bg-amber-50 text-[11px] font-bold cursor-pointer transition-colors inline-flex items-center gap-1"
-                >
-                  {copiedCode === v.code ? <FiCheck className="text-emerald-600" /> : <FiCopy />}
-                  <span>{copiedCode === v.code ? "Copied" : "Claim"}</span>
-                </button>
-              </div>
+      {/* Minimized Auto & Claimable Voucher Strip */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-8 -mt-5 relative z-20 space-y-2.5">
+        {recentClaimedBanner && (
+          <div className="rounded-xl bg-emerald-600 text-white px-4 py-2.5 shadow-md flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold inline-flex items-center gap-1.5">
+              <FiCheck className="stroke-[3]" />
+              Voucher <strong>{recentClaimedBanner}</strong> claimed &amp; auto-linked to your Shopping Bag.
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsCartOpen(true)}
+                className="px-3 py-1 rounded-lg bg-white text-emerald-900 font-bold text-[11px] cursor-pointer border-0"
+              >
+                Open Bag
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("/checkout")}
+                className="px-3 py-1 rounded-lg bg-emerald-950/50 hover:bg-emerald-950/70 text-white font-bold text-[11px] cursor-pointer border-0"
+              >
+                Checkout &rarr;
+              </button>
             </div>
-          ))}
+          </div>
+        )}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          {promoCards.filter((v) => v.isActive !== false).slice(0, 8).map((v) => {
+            const isAuto = v.claimMode === "AUTOMATIC";
+            const isClaimed = !isAuto && claimedCodes.includes(v.code);
+            return (
+              <div
+                key={v.id}
+                className={`rounded-xl p-2.5 bg-gradient-to-br ${v.palette.bodyGradient} text-white shadow-sm space-y-1.5 flex flex-col justify-between`}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-1 mb-0.5">
+                    <span className="text-[8.5px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-white/20">
+                      {isAuto ? "Auto-Applied" : "Claimable"} · {v.badge}
+                    </span>
+                    <span className="font-extrabold text-xs text-amber-200 tabular-nums">
+                      {v.discountDisplay}
+                    </span>
+                  </div>
+                  <h3 className="font-bold text-[11px] text-white m-0 truncate">{v.title}</h3>
+                  <p className="text-[10px] text-white/85 m-0 mt-0.5 leading-snug line-clamp-2">
+                    {v.description}
+                  </p>
+                </div>
+
+                <div className="pt-1.5 border-t border-white/20 flex items-center justify-between gap-1.5">
+                  <span className="font-mono text-[9.5px] font-bold bg-black/30 px-1.5 py-0.5 rounded border border-white/10">
+                    {v.code}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {(isAuto || isClaimed) && (
+                      <button
+                        type="button"
+                        onClick={() => navigate("/checkout")}
+                        className="px-2 py-0.5 rounded bg-black/25 hover:bg-black/40 text-white text-[9.5px] font-bold cursor-pointer border-0"
+                      >
+                        Checkout
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleVoucherAction(v)}
+                      className="px-2 py-0.5 rounded bg-white text-slate-900 hover:bg-amber-50 text-[9.5px] font-bold cursor-pointer transition-colors inline-flex items-center gap-1 border-0"
+                    >
+                      {isAuto ? (
+                        <>
+                          <FiZap className="text-emerald-600 text-[9.5px]" />
+                          <span>Use in Bag</span>
+                        </>
+                      ) : isClaimed ? (
+                        <>
+                          <FiCheck className="text-emerald-600 text-[9.5px]" />
+                          <span>Claimed</span>
+                        </>
+                      ) : !isLoggedIn ? (
+                        <>
+                          <FiLock className="text-[9.5px]" />
+                          <span>Sign In to Claim</span>
+                        </>
+                      ) : (
+                        <span>Claim</span>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </section>
 

@@ -20,6 +20,20 @@ import { useFurniture } from "../Context/useFurniture";
 import { useAuth } from "../Context/AuthContext";
 import PageMetadata from "../components/PageMetadata";
 import AxiosConfig from "../Context/AxiosConfig";
+import { formatLkr, LKR_RATE_PER_USD } from "../../../shared/currencyHelpers";
+import {
+  APPLIED_COUPON_KEY,
+  EXPRESS_DELIVERY_FEE_LKR,
+  JUST_CLAIMED_PROMO_KEY,
+  PENDING_CLAIM_CODE_KEY,
+  PROMO_WALLET_EVENT,
+  STANDARD_DELIVERY_FEE_LKR,
+  evaluateCartPromotions,
+  findPromoOfferByCode,
+  normalizePromoCode,
+  persistClaimedCouponCode,
+  readClaimedCouponCodes,
+} from "../../../shared/promoHelpers";
 
 type Step = "shipping" | "payment" | "review";
 type PaymentMethod = "card" | "paypal" | "applepay" | "bank" | "cod";
@@ -27,11 +41,12 @@ type PaymentMethod = "card" | "paypal" | "applepay" | "bank" | "cod";
 export default function Checkout() {
   const { message } = AntdApp.useApp();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, isLoggedIn } = useAuth();
   const {
     cart,
-    cartSubtotal,
+    formatPrice,
     clearCart,
+    promoCards,
   } = useFurniture();
 
   const [step, setStep] = useState<Step>("shipping");
@@ -59,25 +74,19 @@ export default function Checkout() {
   });
   const [bankRef, setBankRef] = useState("");
 
-  // Coupon state
-  const [couponCode, setCouponCode] = useState(() => localStorage.getItem("applied_coupon") || "FURNISH30");
-  const [appliedCoupon, setAppliedCoupon] = useState<{
-    code: string;
-    description: string;
-    discountPercent: number;
-  } | null>(() => {
-    const saved = localStorage.getItem("applied_coupon");
-    if (saved === "INNO20") return { code: "INNO20", description: "20% off architect & trade partner privilege", discountPercent: 20 };
-    if (saved === "FABRIC50") return { code: "FABRIC50", description: "$50 flat discount on customized upholstery orders", discountPercent: 15 };
-    if (saved === "FREESHIP") return { code: "FREESHIP", description: "Free Islandwide Freight & White-Glove Setup", discountPercent: 10 };
-    if (saved === "WELCOME10") return { code: "WELCOME10", description: "10% off new client welcome offer", discountPercent: 10 };
-    if (saved === "SUITE120") return { code: "SUITE120", description: "$120 off signature room suite bundle", discountPercent: 20 };
-    return {
-      code: "FURNISH30",
-      description: "30% off showroom collection",
-      discountPercent: 30,
-    };
+  // Coupon & Promo Wallet state (auto + claimed; claimable gated by auth)
+  const [couponCode, setCouponCode] = useState("");
+  const [preferredClaimedCode, setPreferredClaimedCode] = useState<string | null>(() => {
+    if (!isLoggedIn) return null;
+    try {
+      return localStorage.getItem(APPLIED_COUPON_KEY);
+    } catch {
+      return null;
+    }
   });
+  const [claimedCodes, setClaimedCodes] = useState<string[]>(() =>
+    isLoggedIn ? readClaimedCouponCodes(user) : []
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
@@ -92,51 +101,122 @@ export default function Checkout() {
     }
   }, [user, shippingData.fullName]);
 
-  // Calculations
-  const deliveryFee = useMemo(() => {
-    if (shippingData.deliverySpeed === "whiteglove") return 79;
-    if (shippingData.deliverySpeed === "express") return 45;
-    return 0; // Free standard shipping
-  }, [shippingData.deliverySpeed]);
+  useEffect(() => {
+    const syncWallet = () => {
+      if (!isLoggedIn || !user) {
+        setClaimedCodes([]);
+        setPreferredClaimedCode(null);
+        return;
+      }
+      const justClaimed = localStorage.getItem(JUST_CLAIMED_PROMO_KEY);
+      const pending = localStorage.getItem(PENDING_CLAIM_CODE_KEY);
+      if (pending) {
+        persistClaimedCouponCode(pending, user);
+        localStorage.removeItem(PENDING_CLAIM_CODE_KEY);
+      }
+      const newlyClaimed = justClaimed || pending;
+      if (newlyClaimed) {
+        const normalized = normalizePromoCode(newlyClaimed);
+        if (justClaimed) {
+          localStorage.removeItem(JUST_CLAIMED_PROMO_KEY);
+        }
+        setPreferredClaimedCode(normalized);
+        message.success(`Claimed voucher "${normalized}" linked to your Checkout!`);
+      } else {
+        try {
+          const stored = localStorage.getItem(APPLIED_COUPON_KEY);
+          if (stored) setPreferredClaimedCode(stored);
+        } catch {
+          // ignore
+        }
+      }
+      setClaimedCodes(readClaimedCouponCodes(user));
+    };
+    syncWallet();
+    window.addEventListener(PROMO_WALLET_EVENT, syncWallet);
+    return () => window.removeEventListener(PROMO_WALLET_EVENT, syncWallet);
+  }, [isLoggedIn, user, message]);
 
-  const discountAmount = useMemo(() => {
-    if (!appliedCoupon || cartSubtotal <= 0) return 0;
-    return Math.round((cartSubtotal * appliedCoupon.discountPercent) / 100);
-  }, [appliedCoupon, cartSubtotal]);
+  // Evaluate Automatic Promotions & Claimed Vouchers in LKR
+  const promoResult = useMemo(() => {
+    return evaluateCartPromotions({
+      cartItems: cart.map((item) => ({
+        productId: item.product.id,
+        category: item.product.category,
+        priceUsd: item.product.price,
+        customizationDeltaUsd: item.customization?.totalCustomizationDelta || 0,
+        quantity: item.quantity,
+      })),
+      claimedCodes,
+      preferredCode: preferredClaimedCode,
+      user: user
+        ? {
+            id: user.id,
+            email: user.email,
+            role: user.role,
+            company: user.company,
+          }
+        : null,
+      offers: promoCards,
+    });
+  }, [cart, claimedCodes, preferredClaimedCode, user, promoCards]);
 
-  const totalAmount = useMemo(() => {
-    return Math.max(0, cartSubtotal - discountAmount + deliveryFee);
-  }, [cartSubtotal, discountAmount, deliveryFee]);
+  // LKR Calculations
+  const deliveryFeeLkr = useMemo(() => {
+    if (shippingData.deliverySpeed === "express") return EXPRESS_DELIVERY_FEE_LKR;
+    if (shippingData.deliverySpeed === "whiteglove") {
+      return promoResult.freeDeliveryUnlocked ? 0 : STANDARD_DELIVERY_FEE_LKR;
+    }
+    return 0; // Standard delivery is FREE
+  }, [shippingData.deliverySpeed, promoResult.freeDeliveryUnlocked]);
+
+  const subtotalLkr = promoResult.subtotalLkr;
+  const discountAmountLkr = promoResult.totalPromoDiscountLkr;
+
+  const totalAmountLkr = useMemo(() => {
+    return Math.max(0, subtotalLkr - discountAmountLkr + deliveryFeeLkr);
+  }, [subtotalLkr, discountAmountLkr, deliveryFeeLkr]);
 
   const handleApplyCoupon = () => {
-    const code = couponCode.trim().toUpperCase();
-    if (!code) {
-      message.warning("Please enter a coupon code");
+    const clean = couponCode.trim();
+    if (!clean) {
+      message.warning("Please enter a promo code");
       return;
     }
-    if (code === "FURNISH30") {
-      setAppliedCoupon({
-        code: "FURNISH30",
-        description: "30% showroom discount",
-        discountPercent: 30,
-      });
-      message.success("Coupon FURNISH30 applied (-30%)!");
-    } else if (code === "INNO20") {
-      setAppliedCoupon({
-        code: "INNO20",
-        description: "20% trade partner discount",
-        discountPercent: 20,
-      });
-      message.success("Coupon INNO20 applied (-20%)!");
-    } else if (code === "WELCOME10") {
-      setAppliedCoupon({
-        code: "WELCOME10",
-        description: "10% welcome privilege",
-        discountPercent: 10,
-      });
-      message.success("Coupon WELCOME10 applied (-10%)!");
+    const normalized = normalizePromoCode(clean);
+    const matched = findPromoOfferByCode(normalized, promoCards);
+
+    if (!matched) {
+      message.error("Invalid promo code. Try FURNISH30, FABRIC15K, SUITE36K, or WELCOME10.");
+      return;
+    }
+
+    if (matched.claimMode === "AUTOMATIC") {
+      message.info(`${matched.code} applies automatically whenever eligible — no code entry needed.`);
+      return;
+    }
+
+    if (!isLoggedIn || !user) {
+      try {
+        localStorage.setItem(PENDING_CLAIM_CODE_KEY, matched.code);
+      } catch {
+        // ignore
+      }
+      message.warning(`Sign in first to claim "${matched.code}".`);
+      navigate(`/profile-login?redirect=${encodeURIComponent("/checkout")}`);
+      return;
+    }
+
+    const next = persistClaimedCouponCode(matched.code, user);
+    setClaimedCodes(next);
+    setPreferredClaimedCode(matched.code);
+    setCouponCode("");
+    if (subtotalLkr < matched.minSpendLkr) {
+      message.info(
+        `Voucher ${matched.code} claimed! Minimum order of ${formatLkr(matched.minSpendLkr)} required to activate.`
+      );
     } else {
-      message.error("Invalid coupon code. Try FURNISH30");
+      message.success(`Voucher ${matched.code} claimed & auto-applied!`);
     }
   };
 
@@ -145,7 +225,6 @@ export default function Checkout() {
     const orderId = `TN-${Math.floor(100000 + Math.random() * 900000)}`;
 
     try {
-      // Post to backend order endpoint
       await AxiosConfig.post("/api/v1/commerce/orders", {
         orderNumber: orderId,
         customerName: shippingData.fullName,
@@ -153,21 +232,36 @@ export default function Checkout() {
         customerPhone: shippingData.phone,
         shippingAddress: `${shippingData.address}, ${shippingData.city}, ${shippingData.state} ${shippingData.postalCode}`,
         paymentMethod: paymentMethod.toUpperCase(),
-        subtotal: cartSubtotal,
-        discountAmount,
-        deliveryFee,
-        totalAmount,
+        currency: "LKR",
+        subtotal: subtotalLkr,
+        discountAmount: discountAmountLkr,
+        deliveryFee: deliveryFeeLkr,
+        totalAmount: totalAmountLkr,
         items: cart.map((item) => ({
           productId: item.product.id,
           productName: item.product.name,
           quantity: item.quantity,
-          unitPrice: item.product.price + (item.customization?.totalCustomizationDelta || 0),
+          unitPrice: Math.round(
+            (item.product.price + (item.customization?.totalCustomizationDelta || 0)) *
+              LKR_RATE_PER_USD
+          ),
           itemType: "READY_STOCK",
         })),
-        appliedCouponCode: appliedCoupon?.code,
+        appliedCouponCode: promoResult.activeClaimedPromo?.offer.code,
       }).catch(() => {
         // Fallback smooth confirmation if network constraints
       });
+
+      if (promoResult.activeClaimedPromo) {
+        await AxiosConfig.post(
+          `/api/v1/commerce/coupons/${promoResult.activeClaimedPromo.offer.code}/redeem`,
+          {
+            userId: user?.id || 1,
+            orderNumber: orderId,
+            discountAmount: promoResult.claimedDiscountLkr,
+          }
+        ).catch(() => null);
+      }
 
       clearCart();
       message.success("Order placed successfully!");
@@ -442,7 +536,9 @@ export default function Checkout() {
                     >
                       <div className="flex items-center justify-between mb-1">
                         <span className="font-bold text-sm text-slate-900">White-Glove</span>
-                        <span className="text-xs font-bold text-[#0e4b5d]">$79</span>
+                        <span className="text-xs font-bold text-[#0e4b5d]">
+                          {promoResult.freeDeliveryUnlocked ? "FREE" : formatLkr(STANDARD_DELIVERY_FEE_LKR)}
+                        </span>
                       </div>
                       <p className="text-[11px] text-slate-500 m-0">
                         Room placement &amp; assembly
@@ -462,7 +558,7 @@ export default function Checkout() {
                     >
                       <div className="flex items-center justify-between mb-1">
                         <span className="font-bold text-sm text-slate-900">Express Priority</span>
-                        <span className="text-xs font-bold text-[#0e4b5d]">$45</span>
+                        <span className="text-xs font-bold text-[#0e4b5d]">{formatLkr(EXPRESS_DELIVERY_FEE_LKR)}</span>
                       </div>
                       <p className="text-[11px] text-slate-500 m-0">48-hour delivery</p>
                     </button>
@@ -719,7 +815,7 @@ export default function Checkout() {
                     className="px-8 py-3.5 rounded-xl bg-gradient-to-r from-[#0e4b5d] to-[#00A88F] hover:opacity-95 text-white font-extrabold text-sm flex items-center gap-2 cursor-pointer transition-all shadow-md disabled:opacity-50"
                   >
                     <FiLock />
-                    <span>{isSubmitting ? "Processing..." : `Confirm & Pay $${totalAmount}`}</span>
+                    <span>{isSubmitting ? "Processing..." : `Confirm & Pay ${formatLkr(totalAmountLkr)}`}</span>
                   </button>
                 </div>
               </div>
@@ -745,7 +841,7 @@ export default function Checkout() {
               <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
                 {cart.length === 0 ? (
                   <div className="text-xs text-slate-500 py-3 text-center">
-                    No items in bag. Demo catalog items will be populated.
+                    No items in bag. Add pieces from the showroom to proceed.
                   </div>
                 ) : (
                   cart.map((item) => (
@@ -768,7 +864,7 @@ export default function Checkout() {
                       </div>
                       <div className="text-right">
                         <span className="text-xs font-extrabold text-slate-900 tabular-nums">
-                          ${(item.product.price * item.quantity).toLocaleString()}
+                          {formatPrice((item.product.price + (item.customization?.totalCustomizationDelta || 0)) * item.quantity)}
                         </span>
                       </div>
                     </div>
@@ -776,10 +872,82 @@ export default function Checkout() {
                 )}
               </div>
 
+              {/* Automatic Promotions & Claimed Voucher Summary */}
+              {promoResult.autoAppliedPromos.length > 0 && (
+                <div className="rounded-xl bg-teal-50/80 border border-teal-200 p-3 space-y-1 text-xs">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-teal-900 block">
+                    Automatic Promotions Applied
+                  </span>
+                  {promoResult.autoAppliedPromos.map((ap) => (
+                    <div key={ap.offer.id} className="flex items-center justify-between text-teal-900">
+                      <span>{ap.offer.title}</span>
+                      <span className="font-bold">
+                        {ap.offer.discountType === "FREE_DELIVERY" ? "FREE SHIP" : `-${formatLkr(ap.discountLkr)}`}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Claimed Wallet Vouchers */}
+              {promoResult.claimedWalletPromos.length > 0 && (
+                <div className="rounded-xl bg-indigo-50/70 border border-indigo-200 p-3 space-y-1.5">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-indigo-900 block">
+                    Claimed Wallet Vouchers
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {promoResult.claimedWalletPromos.map((cw) => {
+                      const isSelected = promoResult.activeClaimedPromo?.offer.code === cw.offer.code;
+                      return (
+                        <button
+                          key={cw.offer.code}
+                          type="button"
+                          disabled={!cw.eligible}
+                          onClick={() => {
+                            setPreferredClaimedCode(cw.offer.code);
+                            try {
+                              localStorage.setItem(APPLIED_COUPON_KEY, cw.offer.code);
+                            } catch {
+                              // ignore
+                            }
+                          }}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition-all ${
+                            isSelected
+                              ? "bg-indigo-700 text-white border-indigo-700"
+                              : cw.eligible
+                              ? "bg-white text-indigo-900 border-indigo-200 hover:bg-indigo-100"
+                              : "bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed"
+                          }`}
+                          title={cw.ineligibleReason || `Save ${formatLkr(cw.discountLkr)}`}
+                        >
+                          {cw.offer.code} · {cw.eligible ? `-${formatLkr(cw.discountLkr)}` : cw.ineligibleReason}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {!isLoggedIn && (
+                <div className="flex items-center justify-between gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-900">
+                  <span className="flex items-center gap-1.5">
+                    <FiLock className="shrink-0 text-amber-700" />
+                    <span>Sign in to claim &amp; apply wallet vouchers</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => navigate("/profile-login?redirect=%2Fcheckout")}
+                    className="font-bold text-[#0e4b5d] underline bg-transparent border-0 cursor-pointer shrink-0"
+                  >
+                    Sign In
+                  </button>
+                </div>
+              )}
+
               {/* Voucher Input */}
               <div className="pt-2 border-t border-slate-100">
                 <label className="text-xs font-bold text-slate-700 block mb-1.5">
-                  Promotional Voucher / Coupon
+                  Claimed Wallet Voucher
                 </label>
                 <div className="flex gap-2">
                   <div className="relative flex-1">
@@ -797,19 +965,22 @@ export default function Checkout() {
                     onClick={handleApplyCoupon}
                     className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
                   >
-                    Apply
+                    {isLoggedIn ? "Apply" : "Claim"}
                   </button>
                 </div>
 
-                {appliedCoupon && (
+                {promoResult.activeClaimedPromo && (
                   <div className="mt-2 flex items-center justify-between text-xs text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
                     <span className="inline-flex items-center gap-1 font-semibold">
                       <FiCheck />
-                      <span>{appliedCoupon.code} applied (-{appliedCoupon.discountPercent}%)</span>
+                      <span>
+                        {promoResult.activeClaimedPromo.offer.code} applied (-
+                        {formatLkr(promoResult.claimedDiscountLkr)})
+                      </span>
                     </span>
                     <button
                       type="button"
-                      onClick={() => setAppliedCoupon(null)}
+                      onClick={() => setPreferredClaimedCode(null)}
                       className="text-red-500 hover:text-red-700 border-0 bg-transparent cursor-pointer font-bold"
                     >
                       ✕
@@ -818,24 +989,30 @@ export default function Checkout() {
                 )}
               </div>
 
-              {/* Financial Calculation Lines */}
+              {/* Financial Calculation Lines (Strictly LKR) */}
               <div className="pt-3 border-t border-slate-100 space-y-2 text-xs">
                 <div className="flex justify-between text-slate-600">
                   <span>Subtotal:</span>
                   <span className="font-bold text-slate-900 tabular-nums">
-                    ${cartSubtotal.toLocaleString()}
+                    {formatLkr(subtotalLkr)}
                   </span>
                 </div>
-                {discountAmount > 0 && (
+                {promoResult.autoDiscountLkr > 0 && (
+                  <div className="flex justify-between text-teal-700 font-semibold">
+                    <span>Auto Promotions:</span>
+                    <span className="tabular-nums">-{formatLkr(promoResult.autoDiscountLkr)}</span>
+                  </div>
+                )}
+                {promoResult.claimedDiscountLkr > 0 && promoResult.activeClaimedPromo && (
                   <div className="flex justify-between text-emerald-700 font-semibold">
-                    <span>Discount ({appliedCoupon?.code}):</span>
-                    <span className="tabular-nums">-${discountAmount.toLocaleString()}</span>
+                    <span>Claimed ({promoResult.activeClaimedPromo.offer.code}):</span>
+                    <span className="tabular-nums">-{formatLkr(promoResult.claimedDiscountLkr)}</span>
                   </div>
                 )}
                 <div className="flex justify-between text-slate-600">
                   <span>Estimated Delivery:</span>
                   <span className="font-bold text-slate-900 tabular-nums">
-                    {deliveryFee === 0 ? "FREE" : `$${deliveryFee}`}
+                    {deliveryFeeLkr === 0 ? "FREE" : formatLkr(deliveryFeeLkr)}
                   </span>
                 </div>
                 <div className="flex justify-between text-slate-600">
@@ -845,7 +1022,7 @@ export default function Checkout() {
                 <div className="pt-3 border-t border-slate-200 flex justify-between items-baseline">
                   <span className="text-sm font-extrabold text-slate-900">Total Due:</span>
                   <span className="text-2xl font-black text-[#0e4b5d] tabular-nums">
-                    ${totalAmount.toLocaleString()}
+                    {formatLkr(totalAmountLkr)}
                   </span>
                 </div>
               </div>

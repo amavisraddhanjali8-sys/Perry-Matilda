@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { App as AntdApp, Button, Drawer, Input, Modal, Select, Switch, Table, Tabs, Tag } from "antd";
 import AdminPortalShell from "../../components/AdminPortalShell";
 import AxiosConfig from "../../Context/AxiosConfig";
+import { formatLkr, LKR_RATE_PER_USD } from "../../../../shared/currencyHelpers";
 import type {
   BusinessReportingSummary,
   ChannelGovernanceConfig,
@@ -12,6 +13,9 @@ import type {
   NotificationTemplateRecord,
   SuppressionEntryRecord,
 } from "../../../../shared/lifecycleCrmHelpers";
+
+const fmtLkr = (usd: number | undefined) =>
+  formatLkr(Math.round((Number(usd) || 0) * LKR_RATE_PER_USD));
 
 interface CrmCustomerRow {
   id: number;
@@ -190,7 +194,7 @@ export default function AdminCrmComms() {
       sectionTitle="CRM"
       stats={[
         { label: "Total Customers", value: customers.length, tone: "navy" },
-        { label: "Actual Revenue", value: `$${(biReport?.actualRevenue || 0).toLocaleString()}`, tone: "green" },
+        { label: "Actual Revenue", value: fmtLkr(biReport?.actualRevenue), tone: "green" },
         { label: "Messages Delivered", value: biReport?.campaignMetrics.messagesDelivered || 0, tone: "navy" },
         { label: "Quote Acceptance", value: `${biReport?.quoteAcceptanceRate || 0}%`, tone: "green" },
         { label: "Net Margin", value: `${biReport?.contributionMargin.marginPercent || 0}%`, tone: "navy" },
@@ -267,7 +271,7 @@ export default function AdminCrmComms() {
                           <Switch size="small" checked={governance.whatsapp.enabled} onChange={(v) => handleUpdateGov({ whatsapp: { ...governance.whatsapp, enabled: v } })} />
                         </div>
                         <div>Daily Quota: {governance.whatsapp.sentToday} / {governance.whatsapp.dailyLimit}</div>
-                        <div>Monthly Spend: ${governance.whatsapp.spentThisMonthUsd} / ${governance.whatsapp.monthlyBudgetUsd}</div>
+                        <div>Monthly Spend: {fmtLkr(governance.whatsapp.spentThisMonthUsd)} / {fmtLkr(governance.whatsapp.monthlyBudgetUsd)}</div>
                         <div className="text-[11px] text-slate-500">Strict Consent Required: {governance.whatsapp.requireExplicitConsent ? "Enforced" : "Off"}</div>
                       </div>
                       <div className="border border-slate-200 rounded-2xl p-4 bg-slate-50 space-y-2 text-xs">
@@ -275,8 +279,8 @@ export default function AdminCrmComms() {
                           <span>SMS Gateway ({governance.sms.provider})</span>
                           <Switch size="small" checked={governance.sms.enabled} onChange={(v) => handleUpdateGov({ sms: { ...governance.sms, enabled: v } })} />
                         </div>
-                        <div>Sender ID: {governance.sms.senderId} · ${governance.sms.costPerSegmentUsd}/seg</div>
-                        <div>Monthly Usage: {governance.sms.sentThisMonth} / {governance.sms.monthlyLimit} (${governance.sms.totalSpendUsd})</div>
+                        <div>Sender ID: {governance.sms.senderId} · {fmtLkr(governance.sms.costPerSegmentUsd)}/seg</div>
+                        <div>Monthly Usage: {governance.sms.sentThisMonth} / {governance.sms.monthlyLimit} ({fmtLkr(governance.sms.totalSpendUsd)})</div>
                         <div>Weekly Promo Cap: {governance.marketingFrequencyCapPerWeek} msgs/customer</div>
                       </div>
                     </div>
@@ -378,8 +382,8 @@ export default function AdminCrmComms() {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 text-xs">
                   <div className="border border-slate-200 rounded-2xl p-5 bg-slate-50 space-y-2">
                     <div className="font-bold text-sm text-[#22577A]">Revenue &amp; Funnel Conversion</div>
-                    <div className="flex justify-between"><span>Gross Revenue:</span><strong>${biReport.actualRevenue.toLocaleString()}</strong></div>
-                    <div className="flex justify-between"><span>Outstanding Balances:</span><strong>${biReport.outstandingBalances.toLocaleString()}</strong></div>
+                    <div className="flex justify-between"><span>Gross Revenue:</span><strong>{fmtLkr(biReport.actualRevenue)}</strong></div>
+                    <div className="flex justify-between"><span>Outstanding Balances:</span><strong>{fmtLkr(biReport.outstandingBalances)}</strong></div>
                     <div className="flex justify-between"><span>Orders Placed (Paid):</span><strong>{biReport.totalOrdersCount} ({biReport.paidOrdersCount})</strong></div>
                     <div className="flex justify-between"><span>Quote Acceptance Rate:</span><strong>{biReport.quoteAcceptanceRate}%</strong></div>
                     <div className="flex justify-between"><span>Inquiry-to-Order Conversion:</span><strong>{biReport.inquiryToOrderConversionRate}%</strong></div>
@@ -398,13 +402,13 @@ export default function AdminCrmComms() {
                   </div>
                   <div className="border border-slate-200 rounded-2xl p-5 bg-slate-50 space-y-2">
                     <div className="font-bold text-sm text-[#22577A]">Contribution Margin Breakdown</div>
-                    <div className="flex justify-between"><span>Gross Revenue:</span><strong>${biReport.contributionMargin.grossRevenue.toLocaleString()}</strong></div>
-                    <div className="flex justify-between"><span>Procurement &amp; Parts Cost:</span><strong>-${biReport.contributionMargin.procurementAndPartsCost.toLocaleString()}</strong></div>
-                    <div className="flex justify-between"><span>Refunds &amp; Recovery Cost:</span><strong>-${biReport.contributionMargin.refundsAndRecoveryCost.toLocaleString()}</strong></div>
-                    <div className="flex justify-between"><span>WhatsApp &amp; SMS Comms Cost:</span><strong>-${biReport.contributionMargin.commsSpendCost.toLocaleString()}</strong></div>
+                    <div className="flex justify-between"><span>Gross Revenue:</span><strong>{fmtLkr(biReport.contributionMargin.grossRevenue)}</strong></div>
+                    <div className="flex justify-between"><span>Procurement &amp; Parts Cost:</span><strong>-{fmtLkr(biReport.contributionMargin.procurementAndPartsCost)}</strong></div>
+                    <div className="flex justify-between"><span>Refunds &amp; Recovery Cost:</span><strong>-{fmtLkr(biReport.contributionMargin.refundsAndRecoveryCost)}</strong></div>
+                    <div className="flex justify-between"><span>WhatsApp &amp; SMS Comms Cost:</span><strong>-{fmtLkr(biReport.contributionMargin.commsSpendCost)}</strong></div>
                     <div className="pt-2 border-t border-slate-200 flex justify-between text-sm font-bold text-emerald-700">
                       <span>Net Contribution ({biReport.contributionMargin.marginPercent}%):</span>
-                      <span>${biReport.contributionMargin.netContribution.toLocaleString()}</span>
+                      <span>{fmtLkr(biReport.contributionMargin.netContribution)}</span>
                     </div>
                   </div>
                 </div>

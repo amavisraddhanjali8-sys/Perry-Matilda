@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { FiPackage, FiShoppingBag } from "react-icons/fi";
 import type { UnifiedProduct } from "../../../../shared/unifiedProductTypes";
 import { useFurniture } from "../../Context/useFurniture";

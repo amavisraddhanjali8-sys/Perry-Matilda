@@ -66,7 +66,14 @@ import {
 import { optionalAuth, requireAuth, requireAdminOrStaff, type AuthRequest } from "../middleware/auth.ts";
 import { listProducts } from "../db/repositories.ts";
 import { isAdminPublisherRole, isOperatorRole } from "../../shared/roleHelpers.ts";
-import { queueAdApprovalSubmission } from "../services/adApprovalService.ts";
+import { LKR_RATE_PER_USD } from "../../shared/currencyHelpers.ts";
+import {
+  createPromoCard,
+  deletePromoCard,
+  listPromoCards,
+  queueAdApprovalSubmission,
+  updatePromoCard,
+} from "../services/adApprovalService.ts";
 
 export const v1CommerceRouter = express.Router();
 
@@ -280,6 +287,137 @@ v1CommerceRouter.delete("/promotions/:id", requireAdminOrStaff, async (req: Auth
   }
 });
 
+v1CommerceRouter.get("/promo-cards", async (req: Request, res: Response) => {
+  try {
+    const activeOnly = req.query.activeOnly === "true";
+    const cards = await listPromoCards(activeOnly);
+    return res.json({ success: true, data: cards, promoCards: cards });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+v1CommerceRouter.post("/promo-cards", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const body = (req.body || {}) as Record<string, unknown>;
+    if (!isAdminPublisherRole(req.user?.role)) {
+      const title = String(body.title || body.code || "Storefront Promo Card");
+      const claimMode = body.claimMode === "CLAIMABLE" ? "Claimable Card" : "Auto Promo";
+      const submission = await queueAdApprovalSubmission({
+        type: "PROMO_CARD_CREATE",
+        title: `New Promo Card: ${title}`,
+        summary: `${claimMode} · Code ${String(body.code || "AUTO").toUpperCase()} · Min LKR ${Number(body.minSpendLkr || 0).toLocaleString("en-US")}`,
+        payload: {
+          ...body,
+          createdByRole: req.user?.role,
+          createdByEmail: req.user?.email,
+        },
+        actor: req.user,
+      });
+      return res.status(202).json({
+        status: "PENDING_APPROVAL",
+        requiresApproval: true,
+        message: "Promo card submitted for Administrator approval.",
+        submission,
+      });
+    }
+
+    const created = await createPromoCard(body, {
+      role: req.user?.role,
+      email: req.user?.email,
+    });
+    return res.status(201).json({
+      status: "PUBLISHED",
+      requiresApproval: false,
+      message: "Promo card published live in LKR",
+      data: created,
+    });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+v1CommerceRouter.patch("/promo-cards/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const cardId = String(req.params.id || "");
+    const existing = (await listPromoCards(false)).find(
+      (c) => c.id.toLowerCase() === cardId.toLowerCase() || c.code.toLowerCase() === cardId.toLowerCase()
+    );
+    if (!existing) return res.status(404).json({ message: "Promo card not found" });
+
+    if (!isAdminPublisherRole(req.user?.role)) {
+      const body = (req.body || {}) as Record<string, unknown>;
+      const title = String(body.title || existing.title);
+      const submission = await queueAdApprovalSubmission({
+        type: "PROMO_CARD_UPDATE",
+        targetId: existing.id,
+        title: `Update Promo Card: ${title}`,
+        summary: `Update promo card (${existing.code})`,
+        payload: { ...body, id: existing.id },
+        actor: req.user,
+      });
+      return res.status(202).json({
+        status: "PENDING_APPROVAL",
+        requiresApproval: true,
+        message: "Promo card update submitted for Administrator approval.",
+        submission,
+        data: existing,
+      });
+    }
+
+    const updated = await updatePromoCard(existing.id, req.body || {}, {
+      role: req.user?.role,
+      email: req.user?.email,
+    });
+    if (!updated) return res.status(404).json({ message: "Promo card not found" });
+    return res.json({
+      status: "PUBLISHED",
+      requiresApproval: false,
+      message: "Promo card updated live",
+      data: updated,
+    });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+v1CommerceRouter.delete("/promo-cards/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const cardId = String(req.params.id || "");
+    const existing = (await listPromoCards(false)).find(
+      (c) => c.id.toLowerCase() === cardId.toLowerCase() || c.code.toLowerCase() === cardId.toLowerCase()
+    );
+    if (!existing) return res.status(404).json({ message: "Promo card not found" });
+
+    if (!isAdminPublisherRole(req.user?.role)) {
+      const submission = await queueAdApprovalSubmission({
+        type: "PROMO_CARD_DELETE",
+        targetId: existing.id,
+        title: `Remove Promo Card: ${existing.title}`,
+        summary: `Request removal of promo card (${existing.code})`,
+        payload: { id: existing.id },
+        actor: req.user,
+      });
+      return res.status(202).json({
+        status: "PENDING_APPROVAL",
+        requiresApproval: true,
+        message: "Promo card removal submitted for Administrator approval.",
+        submission,
+      });
+    }
+
+    const ok = await deletePromoCard(existing.id);
+    if (!ok) return res.status(404).json({ message: "Promo card not found" });
+    return res.json({
+      status: "PUBLISHED",
+      requiresApproval: false,
+      message: "Promo card deleted live",
+    });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
 v1CommerceRouter.get("/coupons", async (_req: Request, res: Response) => {
   try {
     const coupons = await listCoupons();
@@ -294,14 +432,41 @@ v1CommerceRouter.post("/coupons/validate", async (req: Request, res: Response) =
     const code = String(req.body?.code || "").trim().toUpperCase();
     const orderAmount = Number(req.body?.orderAmount || 0);
     const customerIdNum = Number(req.body?.customerId);
+    const promoCards = await listPromoCards(true);
+    const matchedCard = promoCards.find((c) => c.code.toUpperCase() === code);
+    if (matchedCard && matchedCard.claimMode === "CLAIMABLE") {
+      if (orderAmount < matchedCard.minSpendLkr) {
+        return res.json({
+          success: false,
+          error: `Minimum order of LKR ${matchedCard.minSpendLkr.toLocaleString("en-US")} required.`,
+        });
+      }
+      const discountLkr =
+        matchedCard.discountType === "PERCENTAGE"
+          ? Math.round((orderAmount * matchedCard.discountValue) / 100)
+          : Math.min(orderAmount, matchedCard.discountValue);
+      return res.json({
+        success: true,
+        discountAmount: discountLkr,
+        coupon: {
+          id: matchedCard.id,
+          code: matchedCard.code,
+          description: matchedCard.description,
+          discountType: matchedCard.discountType.toLowerCase(),
+          discountValue: matchedCard.discountValue,
+        },
+      });
+    }
+
     const coupons = await listCoupons();
     const matched = coupons.find((c) => c.code.toUpperCase() === code);
     if (!matched) {
       return res.json({ success: false, error: "Invalid or expired coupon code." });
     }
+    const orderAmountUsd = orderAmount / LKR_RATE_PER_USD;
     const result = validateAndApplyCoupon(
       matched,
-      orderAmount,
+      orderAmountUsd,
       Number.isFinite(customerIdNum) ? customerIdNum : null
     );
     if (!result.valid) {
@@ -309,13 +474,16 @@ v1CommerceRouter.post("/coupons/validate", async (req: Request, res: Response) =
     }
     return res.json({
       success: true,
-      discountAmount: result.discountAmount,
+      discountAmount: Math.round(result.discountAmount * LKR_RATE_PER_USD),
       coupon: {
         id: matched.id,
         code: matched.code,
         description: matched.description,
         discountType: matched.discountType.toLowerCase(),
-        discountValue: matched.discountValue,
+        discountValue:
+          matched.discountType === "FIXED_AMOUNT"
+            ? Math.round(matched.discountValue * LKR_RATE_PER_USD)
+            : matched.discountValue,
       },
     });
   } catch (err) {
@@ -325,8 +493,30 @@ v1CommerceRouter.post("/coupons/validate", async (req: Request, res: Response) =
 
 v1CommerceRouter.post("/coupons", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
+    if (!isAdminPublisherRole(req.user?.role)) {
+      const code = String(req.body?.code || "NEWCOUPON").trim().toUpperCase();
+      const submission = await queueAdApprovalSubmission({
+        type: "COMMERCE_COUPON_CREATE",
+        targetKey: code,
+        title: `New Coupon Voucher: ${code}`,
+        summary: `${String(req.body?.discountType || "PERCENTAGE")} · Value ${Number(req.body?.discountValue || 0)}`,
+        payload: { ...(req.body || {}), code },
+        actor: req.user,
+      });
+      return res.status(202).json({
+        status: "PENDING_APPROVAL",
+        requiresApproval: true,
+        message: "Coupon submitted for Administrator approval.",
+        submission,
+      });
+    }
     const coupon = await createCoupon(req.body);
-    return res.status(201).json({ message: "Coupon created", data: coupon });
+    return res.status(201).json({
+      status: "PUBLISHED",
+      requiresApproval: false,
+      message: "Coupon created live",
+      data: coupon,
+    });
   } catch (err) {
     return res.status(500).json({ message: (err as Error).message });
   }
@@ -334,9 +524,31 @@ v1CommerceRouter.post("/coupons", requireAdminOrStaff, async (req: AuthRequest, 
 
 v1CommerceRouter.patch("/coupons/:code", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
-    const updated = await updateCoupon(String(req.params.code || ""), req.body);
+    const code = String(req.params.code || "").trim().toUpperCase();
+    if (!isAdminPublisherRole(req.user?.role)) {
+      const submission = await queueAdApprovalSubmission({
+        type: "COMMERCE_COUPON_UPDATE",
+        targetKey: code,
+        title: `Update Coupon: ${code}`,
+        summary: `Update coupon status/terms (${code})`,
+        payload: { ...(req.body || {}), code },
+        actor: req.user,
+      });
+      return res.status(202).json({
+        status: "PENDING_APPROVAL",
+        requiresApproval: true,
+        message: "Coupon update submitted for Administrator approval.",
+        submission,
+      });
+    }
+    const updated = await updateCoupon(code, req.body);
     if (!updated) return res.status(404).json({ message: "Coupon not found" });
-    return res.json({ message: "Coupon updated", data: updated });
+    return res.json({
+      status: "PUBLISHED",
+      requiresApproval: false,
+      message: "Coupon updated live",
+      data: updated,
+    });
   } catch (err) {
     return res.status(500).json({ message: (err as Error).message });
   }

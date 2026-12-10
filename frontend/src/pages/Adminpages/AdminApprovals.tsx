@@ -14,6 +14,7 @@ import AdApprovalQueuePanel, { AD_APPROVALS_UPDATED_EVENT } from "../../componen
 import ProductDesignApprovalsPanel from "../../components/ProductDesignApprovalsPanel";
 import { authFetch } from "../../utils/adminPortalHelpers";
 import { Badge, Button, Card, DataTable, Modal } from "../../components/designSystem";
+import { formatLkr, LKR_RATE_PER_USD } from "../../../../shared/currencyHelpers";
 import type {
   ApprovalRequest,
   ApprovalRule,
@@ -36,7 +37,7 @@ export default function AdminApprovals() {
 
   // Trigger test action state
   const [testActionType, setTestActionType] = useState<ApprovalActionType>("LARGE_REFUND");
-  const [testAmount, setTestAmount] = useState<number>(1250);
+  const [testAmount, setTestAmount] = useState<number>(Math.round(1250 * LKR_RATE_PER_USD));
   const [testReason, setTestReason] = useState("Customer requested partial reimbursement for field replacement glass panel");
   const [triggering, setTriggering] = useState(false);
 
@@ -114,9 +115,10 @@ export default function AdminApprovals() {
     try {
       setTriggering(true);
       let endpoint = "/api/v1/finance/refunds";
+      const baseAmount = Math.round(Number(testAmount) / LKR_RATE_PER_USD);
       let payload: Record<string, unknown> = {
         orderId: 1004,
-        amount: testAmount,
+        amount: baseAmount,
         reason: testReason,
       };
 
@@ -134,7 +136,7 @@ export default function AdminApprovals() {
           sku: "ALU-6063-T6",
           itemName: "Extruded Window Frame Profiles",
           quantity: 45,
-          estimatedValue: testAmount,
+          estimatedValue: baseAmount,
           reason: testReason,
         };
       }
@@ -383,7 +385,9 @@ export default function AdminApprovals() {
                   align: "right",
                   render: (r) => (
                     <div className="font-semibold text-slate-800">
-                      {r.thresholdAmount === 0 ? "Mandatory" : `$${r.thresholdAmount.toLocaleString()}`}
+                      {r.thresholdAmount === 0
+                        ? "Mandatory"
+                        : formatLkr(Math.round(r.thresholdAmount * LKR_RATE_PER_USD))}
                     </div>
                   ),
                 },
@@ -508,7 +512,9 @@ export default function AdminApprovals() {
                   header: "Gating Threshold",
                   render: (rule) => (
                     <span className="font-bold text-slate-800">
-                      {rule.thresholdAmount === 0 ? "Any amount (Mandatory 100%)" : `≥ $${rule.thresholdAmount.toLocaleString()}`}
+                      {rule.thresholdAmount === 0
+                        ? "Any amount (Mandatory 100%)"
+                        : `≥ ${formatLkr(Math.round(rule.thresholdAmount * LKR_RATE_PER_USD))}`}
                     </span>
                   ),
                 },
@@ -551,26 +557,30 @@ export default function AdminApprovals() {
                   onChange={(e) => setTestActionType(e.target.value as ApprovalActionType)}
                   className="w-full text-xs p-2.5 rounded-xl border border-slate-200 bg-white focus:ring-2 focus:ring-teal-500/20"
                 >
-                  <option value="LARGE_REFUND">Large Refund (Threshold: $500)</option>
+                  <option value="LARGE_REFUND">
+                    Large Refund (Threshold: {formatLkr(Math.round(500 * LKR_RATE_PER_USD))})
+                  </option>
                   <option value="SUPPLIER_BANK_CHANGE">Supplier Bank Change (Mandatory approval)</option>
-                  <option value="INVENTORY_WRITE_OFF">Inventory Stock Write-Off (Threshold: $400)</option>
+                  <option value="INVENTORY_WRITE_OFF">
+                    Inventory Stock Write-Off (Threshold: {formatLkr(Math.round(400 * LKR_RATE_PER_USD))})
+                  </option>
                 </select>
               </div>
 
               {testActionType !== "SUPPLIER_BANK_CHANGE" && (
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Transaction Amount ($ USD)
+                    Transaction Amount (LKR)
                   </label>
                   <input
                     type="number"
                     value={testAmount}
                     onChange={(e) => setTestAmount(Number(e.target.value))}
                     className="w-full text-xs p-2.5 rounded-xl border border-slate-200 bg-white focus:ring-2 focus:ring-teal-500/20"
-                    placeholder="Enter amount"
+                    placeholder="Enter amount in LKR"
                   />
                   <p className="text-[11px] text-slate-400 mt-1">
-                    Tip: Set amount ≥ $500 to trigger secondary review.
+                    Tip: Set amount ≥ {formatLkr(Math.round(500 * LKR_RATE_PER_USD))} to trigger secondary review.
                   </p>
                 </div>
               )}

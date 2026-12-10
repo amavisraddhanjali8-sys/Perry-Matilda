@@ -10,13 +10,14 @@ import {
 } from "@ant-design/icons";
 import AxiosConfig from "../Context/AxiosConfig";
 import { useAuth } from "../Context/AuthContext";
-import { isAdminPublisherRole } from "../../../shared/roleHelpers";
+import { formatRoleLabel, isAdminPublisherRole } from "../../../shared/roleHelpers";
 import {
   formatSubmissionTypeLabel,
   type AdApprovalSubmission,
 } from "../../../shared/adApprovalHelpers";
 import { TOP_RIBBON_UPDATED_EVENT } from "./furnish/TopPromoRibbon";
 import { PAGE_ADS_UPDATED_EVENT } from "./PageAdBannerSlideshow";
+import { PROMO_CARDS_UPDATED_EVENT } from "../../../shared/promoHelpers";
 
 export const AD_APPROVALS_UPDATED_EVENT = "perry-ad-approvals-updated";
 
@@ -115,6 +116,12 @@ export default function AdApprovalQueuePanel({
             },
           })
         );
+      } else if (
+        submission.type === "PROMO_CARD_CREATE" ||
+        submission.type === "PROMO_CARD_UPDATE" ||
+        submission.type === "PROMO_CARD_DELETE"
+      ) {
+        window.dispatchEvent(new CustomEvent(PROMO_CARDS_UPDATED_EVENT));
       }
       window.dispatchEvent(new CustomEvent(AD_APPROVALS_UPDATED_EVENT));
       onApproved?.(res.data?.data || submission);
@@ -185,12 +192,12 @@ export default function AdApprovalQueuePanel({
             <div className="text-xs font-bold text-slate-900">
               {isAdmin
                 ? "Administrator Direct Publish & Approval Authority"
-                : "Advertising Management Mode — Admin Approval Required"}
+                : `${formatRoleLabel(user?.role)} Mode — Admin Approval Required`}
             </div>
             <p className="text-[11px] text-slate-600 m-0">
               {isAdmin
-                ? "Changes you publish go live immediately. Pending banners, page ads, and ribbon edits from Advertising Management appear below for your approval."
-                : "Changes you submit for the Top Ribbon, Banners, or Page Ads are queued for Administrator approval and will go live once approved."}
+                ? "Changes you publish go live immediately. Pending promo cards, banners, page ads, and ribbon edits from Advertising & Product Management appear below for your approval."
+                : "Promotional cards, voucher codes, banners, and ribbon edits you submit are queued for Administrator approval and go live on storefront & checkout once approved."}
             </p>
           </div>
         </div>

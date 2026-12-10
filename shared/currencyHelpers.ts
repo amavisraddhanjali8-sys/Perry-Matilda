@@ -9,13 +9,14 @@ export interface CurrencyConfig {
 }
 
 export const DEFAULT_CURRENCY: CurrencyCode = "LKR";
+export const LKR_RATE_PER_USD = 308.0;
 
 export const CURRENCY_CONFIGS: Record<CurrencyCode, CurrencyConfig> = {
   LKR: {
     code: "LKR",
     label: "Sri Lankan Rupee (LKR)",
     symbol: "LKR",
-    ratePerUsd: 308.0,
+    ratePerUsd: LKR_RATE_PER_USD,
     decimals: 0,
   },
   USD: {
@@ -94,7 +95,7 @@ export function formatPrice(
   currency: CurrencyCode = DEFAULT_CURRENCY,
   sourceCurrency: CurrencyCode = "USD"
 ): string {
-  if (typeof amount !== "number" || isNaN(amount) || amount < 0) return "0";
+  if (typeof amount !== "number" || isNaN(amount) || amount < 0) return "LKR 0";
   const cfg = CURRENCY_CONFIGS[currency] || CURRENCY_CONFIGS.LKR;
   const converted = convertPrice(amount, currency, sourceCurrency);
 
@@ -112,6 +113,13 @@ export function formatPrice(
   if (currency === "AUD") return `A$${formattedNum}`;
   if (currency === "AED") return `AED ${formattedNum}`;
   return `LKR ${formattedNum}`;
+}
+
+export function formatLkr(amountInLkr: number): string {
+  if (typeof amountInLkr !== "number" || isNaN(amountInLkr) || amountInLkr <= 0) {
+    return "LKR 0";
+  }
+  return `LKR ${Math.round(amountInLkr).toLocaleString("en-US")}`;
 }
 
 export function calculateDiscountPercent(price: number, originalPrice?: number): number {

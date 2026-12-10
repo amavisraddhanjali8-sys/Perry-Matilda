@@ -18,7 +18,6 @@ import {
 import {
   DEFAULT_CURRENCY,
   type CurrencyCode,
-  normalizeCurrency,
   convertPrice as convertCurrencyPrice,
   formatPrice as formatCurrencyPrice,
 } from "../../../shared/currencyHelpers";
@@ -28,6 +27,12 @@ import {
   type ProductBundleOffer,
   type ProductPageDesignConfig,
 } from "../../../shared/productDesignAndBundleHelpers";
+import {
+  PROMO_CARDS_UPDATED_EVENT,
+  PROMO_OFFERS,
+  normalizePromoOfferItem,
+  type PromoOfferItem,
+} from "../../../shared/promoHelpers";
 
 const STORAGE_KEY_CURRENCY = "furnish_currency";
 const STORAGE_KEY_CART = "furnish_cart";
@@ -36,40 +41,37 @@ const STORAGE_KEY_DESIGNS = "furnish_product_designs";
 const STORAGE_KEY_APPROVAL_SETTINGS = "furnish_approval_settings";
 
 export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // Currency state - default is strictly LKR
+  // Currency state - locked strictly to LKR per system-wide currency policy
   const [currency, setCurrencyState] = useState<CurrencyCode>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY_CURRENCY);
-      return normalizeCurrency(saved || DEFAULT_CURRENCY);
+      localStorage.setItem(STORAGE_KEY_CURRENCY, DEFAULT_CURRENCY);
     } catch {
-      return DEFAULT_CURRENCY;
+      // ignore
     }
+    return DEFAULT_CURRENCY;
   });
 
-  const setCurrency = useCallback((c: CurrencyCode) => {
-    const valid = normalizeCurrency(c);
-    setCurrencyState(valid);
+  const setCurrency = useCallback(() => {
+    setCurrencyState(DEFAULT_CURRENCY);
     try {
-      localStorage.setItem(STORAGE_KEY_CURRENCY, valid);
+      localStorage.setItem(STORAGE_KEY_CURRENCY, DEFAULT_CURRENCY);
     } catch {
       // ignore
     }
   }, []);
 
   const formatPrice = useCallback(
-    (amountInUSD: number, targetCurrency?: CurrencyCode): string => {
-      const active = targetCurrency ? normalizeCurrency(targetCurrency) : currency;
-      return formatCurrencyPrice(amountInUSD, active, "USD");
+    (amountInUSD: number): string => {
+      return formatCurrencyPrice(amountInUSD, "LKR", "USD");
     },
-    [currency]
+    []
   );
 
   const convertPrice = useCallback(
-    (amountInUSD: number, targetCurrency?: CurrencyCode): number => {
-      const active = targetCurrency ? normalizeCurrency(targetCurrency) : currency;
-      return convertCurrencyPrice(amountInUSD, active, "USD");
+    (amountInUSD: number): number => {
+      return convertCurrencyPrice(amountInUSD, "LKR", "USD");
     },
-    [currency]
+    []
   );
 
   // Approval delegation settings
@@ -176,6 +178,7 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [designProducts, setDesignProducts] = useState<DesignItem[]>(DEFAULT_DESIGNS_CATALOG);
   const [categories, setCategories] = useState<ProductCategory[]>(DEFAULT_PRODUCT_CATEGORIES);
   const [promotions, setPromotions] = useState<Promotion[]>([]);
+  const [promoCards, setPromoCards] = useState<PromoOfferItem[]>(PROMO_OFFERS);
   const [catalogLoading, setCatalogLoading] = useState<boolean>(false);
 
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
@@ -214,14 +217,29 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isWishlistOpen, setIsWishlistOpen] = useState(false);
 
+  const refreshPromoCards = useCallback(async () => {
+    try {
+      const res = await AxiosConfig.get<{ data?: Partial<PromoOfferItem>[] }>(
+        "/api/v1/commerce/promo-cards?activeOnly=true",
+        { headers: { "x-no-cache": "true" } }
+      );
+      if (Array.isArray(res.data?.data)) {
+        setPromoCards(res.data.data.map((raw, idx) => normalizePromoOfferItem(raw, idx)));
+      }
+    } catch {
+      // keep existing promoCards fallback
+    }
+  }, []);
+
   const refreshCatalog = useCallback(async () => {
     setCatalogLoading(true);
     try {
-      const [prodRes, catRes, promoRes, designConfigsRes, approvalSettingsRes] =
+      const [prodRes, catRes, promoRes, promoCardsRes, designConfigsRes, approvalSettingsRes] =
         await Promise.allSettled([
           AxiosConfig.get<{ data?: Partial<DesignItem>[] }>("/api/products"),
           AxiosConfig.get<{ data?: Partial<ProductCategory>[] }>("/products/categories"),
           AxiosConfig.get<{ promotions?: Promotion[] }>("/api/v1/commerce/promotions?activeOnly=true"),
+          AxiosConfig.get<{ data?: Partial<PromoOfferItem>[] }>("/api/v1/commerce/promo-cards?activeOnly=true"),
           AxiosConfig.get<{ data?: Record<string, ProductPageDesignConfig> }>("/api/v1/products/designs"),
           AxiosConfig.get<{ data?: ApprovalDelegationSettings }>("/api/v1/products/approvals/settings"),
         ]);
@@ -247,6 +265,11 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (promoRes.status === "fulfilled" && Array.isArray(promoRes.value.data?.promotions)) {
         setPromotions(promoRes.value.data.promotions);
       }
+      if (promoCardsRes.status === "fulfilled" && Array.isArray(promoCardsRes.value.data?.data)) {
+        setPromoCards(
+          promoCardsRes.value.data.data.map((raw, idx) => normalizePromoOfferItem(raw, idx))
+        );
+      }
       if (designConfigsRes.status === "fulfilled" && designConfigsRes.value.data?.data) {
         setProductDesignConfigs((prev) => ({
           ...prev,
@@ -263,7 +286,14 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   useEffect(() => {
     refreshCatalog();
-  }, [refreshCatalog]);
+    const handlePromoCardsRefresh = () => {
+      void refreshPromoCards();
+    };
+    window.addEventListener(PROMO_CARDS_UPDATED_EVENT, handlePromoCardsRefresh);
+    return () => {
+      window.removeEventListener(PROMO_CARDS_UPDATED_EVENT, handlePromoCardsRefresh);
+    };
+  }, [refreshCatalog, refreshPromoCards]);
 
   useEffect(() => {
     try {
@@ -588,6 +618,7 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         designProducts,
         categories,
         promotions,
+        promoCards,
         catalogLoading,
         refreshCatalog,
         selectedCategory,

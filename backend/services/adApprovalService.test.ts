@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import {
   approveAdApprovalSubmission,
   listAdApprovalSubmissions,
+  listPromoCards,
   queueAdApprovalSubmission,
   rejectAdApprovalSubmission,
   withdrawAdApprovalSubmission,
 } from "./adApprovalService.ts";
 import { getCmsDoc } from "../db/repositories.ts";
-import { listAds, listPopups, listPromotions } from "../db/advancedCommerceRepositories.ts";
+import { listAds, listCoupons, listPopups, listPromotions } from "../db/advancedCommerceRepositories.ts";
 import { DEFAULT_TOP_RIBBON_CMS, type TopRibbonCmsPayload } from "../../shared/topRibbonHelpers.ts";
 import { DEFAULT_PAGE_ADS_CMS, type PageAdsCmsPayload } from "../../shared/pageAdsHelpers.ts";
 import { DEFAULT_BENTO_SECTION_CONFIG, type BentoSectionConfig } from "../../shared/bentoTilesHelpers.ts";
@@ -21,6 +22,15 @@ const AD_MANAGER_ACTOR: AuthenticatedPrincipal = {
   email: "ads@innovistafabriconix.lk",
   name: "Advertising Manager",
   role: "advertising_manager",
+  mfaVerified: true,
+};
+
+const PRODUCT_MANAGER_ACTOR: AuthenticatedPrincipal = {
+  userId: 102,
+  uid: "PM-001",
+  email: "pm@innovistafabriconix.lk",
+  name: "Product Manager",
+  role: "product_manager",
   mfaVerified: true,
 };
 
@@ -337,4 +347,92 @@ test("bento craft tiles updates queue and go live upon admin approval", async ()
   assert.equal(afterLive.tiles[0].title, "Modern Architectural Tables");
   assert.equal(afterLive.tiles[0].slidingRibbon?.enabled, true);
 });
+
+test("product manager and advertising manager promo card and LKR coupon requests stay queued until admin approves", async () => {
+  const pmPromoCard = await queueAdApprovalSubmission({
+    type: "PROMO_CARD_CREATE",
+    title: "New Promo Card: Teak Door Launch (AUTO-TEAK15)",
+    summary: "AUTOMATIC · 15% OFF · Product-scoped",
+    payload: {
+      id: "promo-pm-teak-test",
+      code: "AUTO-TEAK15",
+      title: "Teak Door Launch Auto",
+      description: "Automatic 15% off architectural doors",
+      discountDisplay: "15%",
+      discountSuffix: "AUTO OFF",
+      ruleType: "ITEM",
+      claimMode: "AUTOMATIC",
+      discountType: "PERCENTAGE",
+      discountValue: 15,
+      minSpendLkr: 0,
+      eligibleCategories: ["door"],
+      eligibleProductIds: ["88"],
+      badge: "PRODUCT AUTO",
+      badgeType: "featured",
+      isActive: true,
+    },
+    actor: PRODUCT_MANAGER_ACTOR,
+  });
+
+  const adsCoupon = await queueAdApprovalSubmission({
+    type: "COMMERCE_COUPON_CREATE",
+    title: "New LKR Coupon: COLOMBO25K",
+    summary: "FIXED LKR 25,000 OFF · Min spend LKR 120,000",
+    payload: {
+      code: "COLOMBO25K",
+      discountType: "FIXED",
+      discountValueLkr: 25000,
+      minOrderLkr: 120000,
+      maxUses: 200,
+      isActive: true,
+    },
+    actor: AD_MANAGER_ACTOR,
+  });
+
+  assert.equal(pmPromoCard.status, "PENDING_APPROVAL");
+  assert.equal(adsCoupon.status, "PENDING_APPROVAL");
+
+  // Neither promo card nor coupon is live prior to Admin approval
+  assert.equal(
+    (await listPromoCards(true)).some((p) => p.code === "AUTO-TEAK15"),
+    false
+  );
+  assert.equal(
+    (await listCoupons()).some((c) => c.code === "COLOMBO25K"),
+    false
+  );
+
+  // Non-admin (product_manager) cannot self-approve
+  const forbidden = await approveAdApprovalSubmission({
+    id: pmPromoCard.id,
+    reviewer: PRODUCT_MANAGER_ACTOR,
+  });
+  assert.equal(forbidden.ok, false);
+  assert.equal(forbidden.statusCode, 403);
+
+  // Admin approves both -> immediately live in promoCards and coupons store
+  const approvedCard = await approveAdApprovalSubmission({
+    id: pmPromoCard.id,
+    reviewer: ADMIN_ACTOR,
+    comment: "Approved product-scoped automatic LKR offer",
+  });
+  assert.equal(approvedCard.ok, true);
+
+  const approvedCoupon = await approveAdApprovalSubmission({
+    id: adsCoupon.id,
+    reviewer: ADMIN_ACTOR,
+    comment: "Approved LKR voucher",
+  });
+  assert.equal(approvedCoupon.ok, true);
+
+  const liveCards = await listPromoCards(true);
+  const createdCard = liveCards.find((p) => p.code === "AUTO-TEAK15");
+  assert.ok(createdCard, "Approved promo card should be returned by listPromoCards(true)");
+  assert.deepEqual(createdCard?.eligibleProductIds, ["88"]);
+  assert.equal(
+    (await listCoupons()).some((c) => c.code === "COLOMBO25K"),
+    true
+  );
+});
+
 

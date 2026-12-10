@@ -1,4 +1,3 @@
-import React from "react";
 import { Link } from "react-router-dom";
 import { FiHeart, FiShoppingBag, FiStar } from "react-icons/fi";
 import type { UnifiedProduct } from "../../../../shared/unifiedProductTypes";

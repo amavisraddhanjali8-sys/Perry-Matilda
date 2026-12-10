@@ -1,4 +1,3 @@
-import React from "react";
 import { FiShoppingBag } from "react-icons/fi";
 import type { UnifiedProduct, UnifiedProductVariant } from "../../../../shared/unifiedProductTypes";
 import { useFurniture } from "../../Context/useFurniture";

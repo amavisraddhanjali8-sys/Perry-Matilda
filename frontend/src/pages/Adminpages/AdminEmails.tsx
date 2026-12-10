@@ -419,9 +419,8 @@ export default function AdminEmails() {
 
   return (
     <AdminPortalShell
-      title="Master E-Commerce Email Studio & Automation"
-      subtitle="Centralized 245-template register (EM-001 through EM-245), responsive HTML layout engine, department signatures & automated dispatch thresholds"
-      activeKey="emails"
+      sectionTitle="Master E-Commerce Email Studio & Automation"
+      sectionSubtitle="Centralized 245-template register (EM-001 through EM-245), responsive HTML layout engine, department signatures & automated dispatch thresholds"
     >
       <div className="space-y-6">
         {/* KPI Analytics Cards */}

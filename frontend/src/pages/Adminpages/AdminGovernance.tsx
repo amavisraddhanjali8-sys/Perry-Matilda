@@ -9,6 +9,7 @@ import {
 import AdminPortalShell from "../../components/AdminPortalShell";
 import { authFetch } from "../../utils/adminPortalHelpers";
 import { Badge, Button, Card, DataTable, Modal } from "../../components/designSystem";
+import { formatLkr, LKR_RATE_PER_USD } from "../../../../shared/currencyHelpers";
 import type {
   BusinessModel,
   FeatureFlag,
@@ -271,7 +272,9 @@ export default function AdminGovernance() {
                   header: "Min Order",
                   render: (m) => (
                     <span className="font-medium text-slate-800">
-                      {m.minOrderValue > 0 ? `$${m.minOrderValue.toLocaleString()}` : "None"}
+                      {m.minOrderValue > 0
+                        ? formatLkr(Math.round(m.minOrderValue * LKR_RATE_PER_USD))
+                        : "None"}
                     </span>
                   ),
                 },
@@ -280,7 +283,9 @@ export default function AdminGovernance() {
                   header: "Secondary Approval",
                   render: (m) => (
                     <Badge tone={m.requiresSecondaryApproval ? "warning" : "neutral"} dot>
-                      {m.requiresSecondaryApproval ? `Threshold $${m.approvalThreshold.toLocaleString()}` : "Standard"}
+                      {m.requiresSecondaryApproval
+                        ? `Threshold ${formatLkr(Math.round(m.approvalThreshold * LKR_RATE_PER_USD))}`
+                        : "Standard"}
                     </Badge>
                   ),
                 },

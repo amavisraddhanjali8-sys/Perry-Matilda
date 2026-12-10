@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { App as AntdApp } from "antd";
 import {
@@ -12,6 +12,12 @@ import { MdOutlineStraighten } from "react-icons/md";
 import { useAuth } from "../Context/AuthContext";
 import { useFurniture } from "../Context/useFurniture";
 import { isOperatorRole } from "../../../shared/roleHelpers";
+import {
+  PENDING_CLAIM_CODE_KEY,
+  PROMO_WALLET_EVENT,
+  persistClaimedCouponCode,
+  readClaimedCouponCodes,
+} from "../../../shared/promoHelpers";
 import PageMetadata from "../components/PageMetadata";
 import RequestQuoteModal from "../components/RequestQuoteModal";
 import UnifiedMediaGallery from "../components/product/UnifiedMediaGallery";
@@ -40,7 +46,7 @@ export default function ProductDetails() {
   const { designId } = useParams<{ designId?: string }>();
   const location = useLocation();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { isLoggedIn, user } = useAuth();
 
   const {
     products: furnitureProducts,
@@ -53,7 +59,9 @@ export default function ProductDetails() {
 
   const [quoteModalOpen, setQuoteModalOpen] = useState(false);
   const [managementModalOpen, setManagementModalOpen] = useState(false);
-  const [claimedVoucherCodes, setClaimedVoucherCodes] = useState<string[]>([]);
+  const [claimedVoucherCodes, setClaimedVoucherCodes] = useState<string[]>(() =>
+    isLoggedIn ? readClaimedCouponCodes(user) : []
+  );
   const [activeMediaMode, setActiveMediaMode] = useState<"photo" | "3d" | "video" | "turntable" | "diagrams">("photo");
 
   // Resolve ID from param or query string
@@ -215,15 +223,35 @@ export default function ProductDetails() {
     message.success(`Complete ${bundle.title} added to your bag at bundle savings!`);
   };
 
-  // Claim Coupon
+  // Sync claimed voucher codes with wallet
+  useEffect(() => {
+    const syncWallet = () => {
+      if (!isLoggedIn || !user) {
+        setClaimedVoucherCodes([]);
+        return;
+      }
+      setClaimedVoucherCodes(readClaimedCouponCodes(user));
+    };
+    syncWallet();
+    window.addEventListener(PROMO_WALLET_EVENT, syncWallet);
+    return () => window.removeEventListener(PROMO_WALLET_EVENT, syncWallet);
+  }, [isLoggedIn, user]);
+
+  // Claim Coupon (requires sign-in for guest users)
   const handleClaimVoucher = (voucher: UnifiedProductVoucher) => {
-    if (claimedVoucherCodes.includes(voucher.code)) return;
-    setClaimedVoucherCodes((prev) => [...prev, voucher.code]);
-    try {
-      localStorage.setItem("applied_coupon", voucher.code);
-    } catch {
-      // ignore
+    if (!isLoggedIn || !user) {
+      try {
+        localStorage.setItem(PENDING_CLAIM_CODE_KEY, voucher.code);
+      } catch {
+        // ignore
+      }
+      message.info(`Sign in to claim "${voucher.code}" — it will automatically apply to your bag!`);
+      navigate(`/profile-login?redirect=${encodeURIComponent(`${location.pathname}${location.search}`)}`);
+      return;
     }
+    if (claimedVoucherCodes.includes(voucher.code)) return;
+    const next = persistClaimedCouponCode(voucher.code, user);
+    setClaimedVoucherCodes(next);
     message.success(`Voucher "${voucher.code}" claimed! ${formatPrice(voucher.discountAmount)} discount will apply at checkout.`);
   };
 

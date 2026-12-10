@@ -53,7 +53,7 @@ const QUICK_TEMPLATES: Array<Omit<TopRibbonItem, "id" | "sortOrder">> = [
   {
     category: "DELIVERY",
     badge: "FREE DELIVERY",
-    message: "Free Islandwide White-Glove Delivery on orders above LKR 150,000 ($450)",
+    message: "Free Islandwide White-Glove Delivery on orders above LKR 150,000",
     ctaLabel: "Shop Now",
     ctaUrl: "/shop",
     isActive: true,
@@ -725,7 +725,7 @@ export default function TopRibbonEditor() {
               maxLength={220}
               value={draftMessage}
               onChange={(e) => setDraftMessage(e.target.value)}
-              placeholder="Complimentary islandwide delivery & setup on orders over LKR 150,000 ($450)"
+              placeholder="Complimentary islandwide delivery & setup on orders over LKR 150,000"
             />
           </div>
 

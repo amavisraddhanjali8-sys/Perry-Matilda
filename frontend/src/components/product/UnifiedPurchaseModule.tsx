@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import { useState, useMemo } from "react";
 import {
   FiCheck,
   FiClock,
@@ -52,7 +52,7 @@ export default function UnifiedPurchaseModule({
   isAdminOrStaff = false,
   onOpenProductManager,
 }: UnifiedPurchaseModuleProps) {
-  const { currency, setCurrency, formatPrice, toggleWishlist, isInWishlist } = useFurniture();
+  const { formatPrice, toggleWishlist, isInWishlist } = useFurniture();
 
   const [quantity, setQuantity] = useState(1);
   const [selectedAddOnIds, setSelectedAddOnIds] = useState<string[]>(() =>
@@ -282,22 +282,10 @@ export default function UnifiedPurchaseModule({
             )}
           </div>
 
-          {/* Currency Selection Dropdown */}
+          {/* Standard System Currency Indicator */}
           <div className="flex items-center gap-1.5 text-xs bg-white px-2.5 py-1 rounded-xl border border-slate-200 shadow-xs">
             <span className="text-[10px] font-bold text-slate-500 uppercase">Currency:</span>
-            <select
-              value={currency}
-              onChange={(e) => setCurrency(e.target.value as typeof currency)}
-              className="font-extrabold text-[#0e4b5d] bg-transparent focus:outline-none cursor-pointer"
-              aria-label="Select currency"
-            >
-              <option value="LKR">LKR (Rs) Default</option>
-              <option value="USD">USD ($)</option>
-              <option value="EUR">EUR (€)</option>
-              <option value="GBP">GBP (£)</option>
-              <option value="AUD">AUD (A$)</option>
-              <option value="AED">AED</option>
-            </select>
+            <span className="font-extrabold text-[#0e4b5d]">LKR (Rs)</span>
           </div>
         </div>
 

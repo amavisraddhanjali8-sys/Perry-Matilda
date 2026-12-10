@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { App as AntdApp, Button, Input, Modal, Select, Switch, Table, Tabs, Tag } from "antd";
 import AdminPortalShell from "../../components/AdminPortalShell";
 import AxiosConfig from "../../Context/AxiosConfig";
+import { formatLkr, LKR_RATE_PER_USD } from "../../../../shared/currencyHelpers";
 import {
   SUPPORTIVE_SERVICE_CATEGORIES,
   type CustomerAssetRecord,
@@ -14,6 +15,9 @@ import {
   type WarrantyClaimRecord,
   type WarrantyRuleRecord,
 } from "../../../../shared/lifecycleCrmHelpers";
+
+const fmtLkr = (usd: number | undefined) =>
+  formatLkr(Math.round((Number(usd) || 0) * LKR_RATE_PER_USD));
 
 export default function AdminLifecycle() {
   const { message } = AntdApp.useApp();
@@ -49,7 +53,7 @@ export default function AdminLifecycle() {
   const [partSku, setPartSku] = useState("");
   const [partName, setPartName] = useState("");
   const [partStock, setPartStock] = useState("15");
-  const [partPrice, setPartPrice] = useState("45");
+  const [partPrice, setPartPrice] = useState(String(Math.round(45 * LKR_RATE_PER_USD)));
 
   // Complaint update modal
   const [activeComplaint, setActiveComplaint] = useState<CustomerComplaintRecord | null>(null);
@@ -185,11 +189,12 @@ export default function AdminLifecycle() {
 
   const handleSavePart = async () => {
     if (!partSku.trim() || !partName.trim()) return;
+    const basePrice = Number((Number(partPrice || Math.round(45 * LKR_RATE_PER_USD)) / LKR_RATE_PER_USD).toFixed(2));
     await AxiosConfig.post("/api/v1/lifecycle/spare-parts", {
       partSku: partSku.trim(),
       name: partName.trim(),
       quantityInStock: Number(partStock || 10),
-      replacementPrice: Number(partPrice || 45),
+      replacementPrice: basePrice,
     });
     message.success("Spare part saved.");
     setPartModal(false);
@@ -200,13 +205,13 @@ export default function AdminLifecycle() {
 
   const handleSaveComplaint = async () => {
     if (!activeComplaint) return;
-    const refundAmt = Number(cmpRefundAmt || 0);
+    const refundAmtUsd = Number((Number(cmpRefundAmt || 0) / LKR_RATE_PER_USD).toFixed(2));
     await AxiosConfig.patch(`/api/v1/lifecycle/complaints/${activeComplaint.id}`, {
       escalationLevel: cmpLevel,
       status: cmpStatus,
       correctiveAction: cmpAction.trim(),
-      refundRecommended: refundAmt > 0,
-      refundAmount: refundAmt,
+      refundRecommended: refundAmtUsd > 0,
+      refundAmount: refundAmtUsd,
     });
     message.success("Complaint & recovery action updated.");
     setActiveComplaint(null);
@@ -371,7 +376,7 @@ export default function AdminLifecycle() {
                         { title: "Category", dataIndex: "serviceCategoryLabel" },
                         { title: "Product", render: (_, r) => `${r.productName}${r.isExternalProduct ? " (External)" : ""}` },
                         { title: "Schedule", render: (_, r) => `${r.preferredDate} · ${r.preferredTimeWindow}` },
-                        { title: "Quote", render: (_, r) => `$${r.quotedAmount} (${r.quoteStatus})` },
+                        { title: "Quote", render: (_, r) => `${fmtLkr(r.quotedAmount)} (${r.quoteStatus})` },
                         { title: "Status", dataIndex: "status", render: (v) => <Tag color="processing" className="border-0 rounded-full text-[11px]">{v}</Tag> },
                         {
                           title: "Dispatch",
@@ -435,7 +440,7 @@ export default function AdminLifecycle() {
                         { title: "Part Name", dataIndex: "name" },
                         { title: "Models", dataIndex: "compatibleModels", render: (m: string[]) => m.join(", ") },
                         { title: "Qty", dataIndex: "quantityInStock" },
-                        { title: "Price / Install", render: (_, r) => `$${r.replacementPrice} / +$${r.installationFee}` },
+                        { title: "Price / Install", render: (_, r) => `${fmtLkr(r.replacementPrice)} / +${fmtLkr(r.installationFee)}` },
                         { title: "Supplier", dataIndex: "supplierAvailability" },
                       ]}
                     />
@@ -463,7 +468,7 @@ export default function AdminLifecycle() {
                                 setCmpLevel(r.escalationLevel);
                                 setCmpStatus(r.status);
                                 setCmpAction(r.correctiveAction || "");
-                                setCmpRefundAmt(String(r.refundAmount || 0));
+                                setCmpRefundAmt(String(Math.round((r.refundAmount || 0) * LKR_RATE_PER_USD)));
                               }}
                             >
                               Update Recovery
@@ -553,7 +558,7 @@ export default function AdminLifecycle() {
           <Input placeholder="Part Name" value={partName} onChange={(e) => setPartName(e.target.value)} />
           <div className="grid grid-cols-2 gap-2">
             <Input type="number" placeholder="Qty In Stock" value={partStock} onChange={(e) => setPartStock(e.target.value)} />
-            <Input type="number" placeholder="Replacement Price ($)" value={partPrice} onChange={(e) => setPartPrice(e.target.value)} />
+            <Input type="number" placeholder="Replacement Price (LKR)" value={partPrice} onChange={(e) => setPartPrice(e.target.value)} />
           </div>
         </div>
       </Modal>
@@ -585,7 +590,7 @@ export default function AdminLifecycle() {
             ]}
           />
           <Input.TextArea rows={3} placeholder="Corrective action taken" value={cmpAction} onChange={(e) => setCmpAction(e.target.value)} />
-          <Input type="number" placeholder="Approved Recovery Refund ($)" value={cmpRefundAmt} onChange={(e) => setCmpRefundAmt(e.target.value)} />
+          <Input type="number" placeholder="Approved Recovery Refund (LKR)" value={cmpRefundAmt} onChange={(e) => setCmpRefundAmt(e.target.value)} />
         </div>
       </Modal>
     </AdminPortalShell>

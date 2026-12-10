@@ -361,7 +361,7 @@ export default function ProductPageDesignerModal({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-semibold text-amber-950 block mb-1">
-                    Bundle Package Price ($ USD base)
+                    Bundle Package Rate (Catalog)
                   </label>
                   <input
                     type="number"
@@ -375,7 +375,7 @@ export default function ProductPageDesignerModal({
                 </div>
                 <div>
                   <label className="text-xs font-semibold text-amber-950 block mb-1">
-                    Original Price ($ USD base)
+                    Original Reference Rate (Catalog)
                   </label>
                   <input
                     type="number"

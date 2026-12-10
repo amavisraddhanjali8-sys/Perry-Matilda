@@ -21,6 +21,7 @@ import {
 import AxiosConfig from "../Context/AxiosConfig";
 import AdminPortalShell from "../components/AdminPortalShell";
 import AdminProductDetailFields from "../components/AdminProductDetailFields";
+import PromoCardSetupModal, { type ProductPromoScope } from "../components/PromoCardSetupModal";
 import SafeImage from "../components/SafeImage";
 import {
   DEFAULT_PRODUCT_CATEGORIES,
@@ -44,6 +45,8 @@ function ViewAllDesigns() {
 
   const [editingDraft, setEditingDraft] = useState<DesignItem | null>(null);
   const [isModalVisible, setIsModalVisible] = useState(false);
+  const [promoScope, setPromoScope] = useState<ProductPromoScope | null>(null);
+  const [promoModalOpen, setPromoModalOpen] = useState(false);
   const [categoryOptions, setCategoryOptions] = useState<{ label: string; value: string }[]>(
     DEFAULT_PRODUCT_CATEGORIES.map((c) => ({ label: c.name, value: c.name }))
   );
@@ -268,6 +271,19 @@ function ViewAllDesigns() {
           </Button>
           <Button
             size="small"
+            onClick={() => {
+              setPromoScope({
+                productId: String(record.DesignID),
+                productName: record.Design_Name,
+                category: record.Categories?.[0],
+              });
+              setPromoModalOpen(true);
+            }}
+          >
+            Promo
+          </Button>
+          <Button
+            size="small"
             type="primary"
             style={{ background: "#22577A", borderColor: "#22577A" }}
             onClick={() => handleEdit(record)}
@@ -299,6 +315,14 @@ function ViewAllDesigns() {
         { label: "Sync", value: "Products", tone: "navy" },
       ]}
       actions={[
+        {
+          label: "Promo Cards",
+          icon: <FiPlus className="text-[13px]" />,
+          onClick: () => {
+            setPromoScope(null);
+            setPromoModalOpen(true);
+          },
+        },
         {
           label: "Store",
           icon: <FiEye className="text-[13px]" />,
@@ -380,6 +404,15 @@ function ViewAllDesigns() {
           </div>
         )}
       </Modal>
+
+      <PromoCardSetupModal
+        open={promoModalOpen}
+        onClose={() => {
+          setPromoModalOpen(false);
+          setPromoScope(null);
+        }}
+        defaultProductScope={promoScope}
+      />
     </AdminPortalShell>
   );
 }

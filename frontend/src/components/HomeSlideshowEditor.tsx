@@ -27,6 +27,7 @@ import {
 } from "react-icons/fi";
 import AxiosConfig from "../Context/AxiosConfig";
 import { FURNITURE_CATALOG } from "../data/furnitureCatalog";
+import { formatLkr, LKR_RATE_PER_USD } from "../../../shared/currencyHelpers";
 import {
   DEFAULT_DESIGNS_CATALOG,
   normalizeDesignItem,
@@ -987,7 +988,7 @@ export default function HomeSlideshowEditor({
                                 .filter((o) => o.group === "Showroom Furniture")
                                 .map((o) => (
                                   <option key={o.id} value={o.id}>
-                                    {o.title} (${o.price.toFixed(0)})
+                                    {o.title} ({formatLkr(Math.round(o.price * LKR_RATE_PER_USD))})
                                   </option>
                                 ))}
                             </optgroup>
@@ -1039,7 +1040,7 @@ export default function HomeSlideshowEditor({
                         <div className="grid grid-cols-2 gap-2">
                           <div>
                             <label className="block text-[10px] font-bold text-slate-600 mb-1">
-                              Price ($)
+                              Base Price ({formatLkr(Math.round((selectedHotspot.price || 0) * LKR_RATE_PER_USD))})
                             </label>
                             <input
                               type="number"

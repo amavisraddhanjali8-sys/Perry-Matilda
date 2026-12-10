@@ -20,7 +20,8 @@ export type SellingActionType =
   | "CUSTOM_DIMENSIONS"
   | "ORDER_SAMPLE"
   | "PREORDER"
-  | "NOTIFY_ME";
+  | "NOTIFY_ME"
+  | "BOOK_SITE_VISIT";
 
 export type SecondaryActionType =
   | "REQUEST_QUOTE"

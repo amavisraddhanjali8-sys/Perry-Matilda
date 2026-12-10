@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import {
   FiArrowDown,
   FiArrowUp,
@@ -22,6 +22,7 @@ import type {
 } from "../../../../shared/unifiedProductTypes";
 import { saveProductOverride, clearProductOverride } from "../../../../shared/unifiedProductTypes";
 import { useFurniture } from "../../Context/useFurniture";
+import PromoCardSetupModal from "../PromoCardSetupModal";
 
 interface UnifiedProductManagementModalProps {
   product: UnifiedProduct;
@@ -52,6 +53,7 @@ export default function UnifiedProductManagementModal({
   const [activeTab, setActiveTab] = useState<ManagementTab>("info");
   const [previewMode, setPreviewMode] = useState<"none" | "desktop" | "mobile">("none");
   const [saveFeedback, setSaveFeedback] = useState("");
+  const [promoSetupOpen, setPromoSetupOpen] = useState(false);
 
   // Form State initialized from product
   const [title, setTitle] = useState(product.title);
@@ -757,7 +759,7 @@ export default function UnifiedProductManagementModal({
                         </div>
                       </div>
                       <div>
-                        <label className="font-bold text-slate-600">Price (USD)</label>
+                        <label className="font-bold text-slate-600">Variant Catalog Rate</label>
                         <input
                           type="number"
                           value={v.price}
@@ -846,7 +848,7 @@ export default function UnifiedProductManagementModal({
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs font-bold text-slate-700">Standard Price (USD base)</label>
+                  <label className="text-xs font-bold text-slate-700">Standard Catalog Rate</label>
                   <input
                     type="number"
                     value={price}
@@ -854,17 +856,20 @@ export default function UnifiedProductManagementModal({
                     className="w-full mt-1 px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none"
                   />
                   <span className="text-[11px] text-slate-500 mt-0.5 block">
-                    Displays as ~{formatPrice(price)} in LKR
+                    Displays to customers as {formatPrice(price)}
                   </span>
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-slate-700">Comparison Original Price (USD)</label>
+                  <label className="text-xs font-bold text-slate-700">Comparison Original Rate</label>
                   <input
                     type="number"
                     value={comparePrice}
                     onChange={(e) => setComparePrice(Number(e.target.value))}
                     className="w-full mt-1 px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none"
                   />
+                  <span className="text-[11px] text-slate-500 mt-0.5 block">
+                    Displays as {formatPrice(comparePrice)}
+                  </span>
                 </div>
               </div>
 
@@ -930,7 +935,7 @@ export default function UnifiedProductManagementModal({
                             />
                           </div>
                           <div>
-                            <span className="text-[10px] text-slate-500 block">Unit Price (USD)</span>
+                            <span className="text-[10px] text-slate-500 block">Unit Rate ({formatPrice(tier.unitPrice)})</span>
                             <input
                               type="number"
                               value={tier.unitPrice}
@@ -990,7 +995,7 @@ export default function UnifiedProductManagementModal({
                       />
                     </div>
                     <div>
-                      <label className="font-bold text-slate-600">Bundle Price (USD)</label>
+                      <label className="font-bold text-slate-600">Bundle Price ({formatPrice(bundlePrice)})</label>
                       <input
                         type="number"
                         value={bundlePrice}
@@ -999,7 +1004,7 @@ export default function UnifiedProductManagementModal({
                       />
                     </div>
                     <div>
-                      <label className="font-bold text-slate-600">Original Total (USD)</label>
+                      <label className="font-bold text-slate-600">Original Total ({formatPrice(originalBundlePrice)})</label>
                       <input
                         type="number"
                         value={originalBundlePrice}
@@ -1009,6 +1014,25 @@ export default function UnifiedProductManagementModal({
                     </div>
                   </div>
                 )}
+              </div>
+
+              {/* Product-Scoped Promo Card Launcher */}
+              <div className="p-4 rounded-2xl bg-sky-50/70 border border-sky-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <span className="text-xs font-extrabold text-[#0e4b5d] block">
+                    Item / Category Promo Card &amp; Auto-Promotion (LKR)
+                  </span>
+                  <span className="text-[11px] text-slate-600 block mt-0.5">
+                    Create an automatic item/timeframe/account-tier discount or a claimable voucher card linked to this product or its category.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPromoSetupOpen(true)}
+                  className="px-4 py-2 rounded-xl bg-[#0e4b5d] hover:bg-[#082a35] text-white text-xs font-bold shrink-0 cursor-pointer border-0"
+                >
+                  + Setup Promo Card (LKR)
+                </button>
               </div>
             </div>
           )}
@@ -1123,8 +1147,17 @@ export default function UnifiedProductManagementModal({
               <p className="text-xs text-slate-600">
                 Cross-sell related pieces, replacement hardware, and room collection items automatically based on taxonomy and custom links.
               </p>
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
-                Currently linked products: {product.relatedProductIds?.join(", ") || "Auto-resolved from category."}
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <span>
+                  Currently linked products: {product.relatedProductIds?.join(", ") || "Auto-resolved from category."}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPromoSetupOpen(true)}
+                  className="px-3.5 py-2 rounded-xl bg-[#0e4b5d] hover:bg-[#082a35] text-white text-xs font-bold shrink-0 cursor-pointer border-0"
+                >
+                  + Create Promo Card for Item
+                </button>
               </div>
             </div>
           )}
@@ -1191,6 +1224,20 @@ export default function UnifiedProductManagementModal({
           </div>
         </div>
       </div>
+
+      <PromoCardSetupModal
+        open={promoSetupOpen}
+        onClose={() => setPromoSetupOpen(false)}
+        defaultProductScope={{
+          productId: product.id,
+          productName: title || product.title,
+          category: category || product.category,
+        }}
+        onSaved={({ message }) => {
+          setSaveFeedback(message);
+          setTimeout(() => setSaveFeedback(""), 5000);
+        }}
+      />
     </div>
   );
 }

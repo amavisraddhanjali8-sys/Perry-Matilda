@@ -25,7 +25,7 @@ export default function FurnishCustomizerModal({
   product,
   onClose,
 }: FurnishCustomizerModalProps) {
-  const { addToCart } = useFurniture();
+  const { addToCart, formatPrice } = useFurniture();
 
   const [optionGroups, setOptionGroups] = useState<CustomizationOptionGroup[]>(
     DEFAULT_CUSTOMIZATION_OPTION_GROUPS
@@ -183,7 +183,7 @@ export default function FurnishCustomizerModal({
                 </span>
                 <span className="font-semibold text-white">
                   {selectedFinish?.name}
-                  {finishDelta > 0 && ` (+$${finishDelta})`}
+                  {finishDelta > 0 && ` (+${formatPrice(finishDelta)})`}
                 </span>
               </div>
               <div className="flex items-center justify-between text-slate-300">
@@ -192,7 +192,7 @@ export default function FurnishCustomizerModal({
                 </span>
                 <span className="font-semibold text-white">
                   {selectedFabric?.name}
-                  {fabricDelta > 0 && ` (+$${fabricDelta})`}
+                  {fabricDelta > 0 && ` (+${formatPrice(fabricDelta)})`}
                 </span>
               </div>
               <div className="flex items-center justify-between text-slate-300">
@@ -201,7 +201,7 @@ export default function FurnishCustomizerModal({
                 </span>
                 <span className="font-semibold text-white">
                   {selectedHardware?.name}
-                  {hardwareDelta > 0 && ` (+$${hardwareDelta})`}
+                  {hardwareDelta > 0 && ` (+${formatPrice(hardwareDelta)})`}
                 </span>
               </div>
               <div className="flex items-center justify-between text-slate-300">
@@ -210,7 +210,7 @@ export default function FurnishCustomizerModal({
                 </span>
                 <span className="font-semibold text-white">
                   {selectedDimension?.name}
-                  {dimensionDelta > 0 && ` (+$${dimensionDelta})`}
+                  {dimensionDelta > 0 && ` (+${formatPrice(dimensionDelta)})`}
                 </span>
               </div>
             </div>
@@ -221,12 +221,12 @@ export default function FurnishCustomizerModal({
             <div className="flex items-baseline justify-between mb-1">
               <span className="text-xs text-slate-400">Total Custom Price</span>
               <span className="text-2xl font-black text-teal-300 tabular-nums">
-                ${totalPrice.toFixed(2)}
+                {formatPrice(totalPrice)}
               </span>
             </div>
             <div className="text-[11px] text-slate-400 space-y-0.5">
-              <p>• 50% Milestone Advance: <strong className="text-slate-200">${deposit50.toFixed(2)}</strong></p>
-              <p>• 30% Fabrication Deposit: <strong className="text-slate-200">${deposit30.toFixed(2)}</strong></p>
+              <p>• 50% Milestone Advance: <strong className="text-slate-200">{formatPrice(deposit50)}</strong></p>
+              <p>• 30% Fabrication Deposit: <strong className="text-slate-200">{formatPrice(deposit30)}</strong></p>
             </div>
           </div>
         </div>
@@ -285,7 +285,7 @@ export default function FurnishCustomizerModal({
                         <div className="mt-1 flex items-center justify-between text-[11px]">
                           <span className="text-slate-500 truncate max-w-[130px]">{opt.description}</span>
                           <span className="font-semibold text-slate-700">
-                            {opt.priceDelta === 0 ? "Included" : `+$${opt.priceDelta}`}
+                            {opt.priceDelta === 0 ? "Included" : `+${formatPrice(opt.priceDelta)}`}
                           </span>
                         </div>
                       </button>
@@ -327,7 +327,7 @@ export default function FurnishCustomizerModal({
                         <div className="mt-1 flex items-center justify-between text-[11px]">
                           <span className="text-slate-500 truncate max-w-[130px]">{opt.description}</span>
                           <span className="font-semibold text-slate-700">
-                            {opt.priceDelta === 0 ? "Included" : `+$${opt.priceDelta}`}
+                            {opt.priceDelta === 0 ? "Included" : `+${formatPrice(opt.priceDelta)}`}
                           </span>
                         </div>
                       </button>
@@ -364,7 +364,7 @@ export default function FurnishCustomizerModal({
                       >
                         <span className="block text-xs font-bold text-slate-900">{opt.name}</span>
                         <span className="block text-[10px] text-slate-500 mt-0.5">
-                          {opt.priceDelta === 0 ? "Included" : `+$${opt.priceDelta}`}
+                          {opt.priceDelta === 0 ? "Included" : `+${formatPrice(opt.priceDelta)}`}
                         </span>
                       </button>
                     );
@@ -404,7 +404,7 @@ export default function FurnishCustomizerModal({
                         </div>
                         <p className="text-[11px] text-slate-500 mt-1 line-clamp-1">{opt.description}</p>
                         <p className="text-[11px] font-semibold text-slate-800 mt-1">
-                          {opt.priceDelta === 0 ? "Included" : `+$${opt.priceDelta}`}
+                          {opt.priceDelta === 0 ? "Included" : `+${formatPrice(opt.priceDelta)}`}
                         </p>
                       </button>
                     );
@@ -466,7 +466,7 @@ export default function FurnishCustomizerModal({
               ) : (
                 <>
                   <FiShoppingBag className="text-base" />
-                  <span>Add Custom Piece (${totalPrice.toFixed(2)})</span>
+                  <span>Add Custom Piece ({formatPrice(totalPrice)})</span>
                 </>
               )}
             </button>

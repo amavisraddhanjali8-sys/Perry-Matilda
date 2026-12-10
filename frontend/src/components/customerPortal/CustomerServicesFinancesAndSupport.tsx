@@ -11,6 +11,7 @@ import {
   UploadOutlined,
 } from "@ant-design/icons";
 import AxiosConfig from "../../Context/AxiosConfig";
+import { formatLkr, LKR_RATE_PER_USD } from "../../../../shared/currencyHelpers";
 import {
   SUPPORTIVE_SERVICE_CATEGORIES,
   type CustomerAssetRecord,
@@ -261,7 +262,7 @@ export default function CustomerServicesFinancesAndSupport({
               <span>Outstanding Balance</span>
               <DollarOutlined />
             </div>
-            <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">${outstandingBalance.toLocaleString()}</div>
+            <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{formatLkr(outstandingBalance)}</div>
             <div className="text-[11px] text-slate-500 mt-0.5">Across orders &amp; milestone schedules</div>
           </div>
           <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50">
@@ -294,7 +295,7 @@ export default function CustomerServicesFinancesAndSupport({
                     </Tag>
                   </div>
                   <div className="text-xs font-bold text-[#22577A] tabular-nums">
-                    Paid ${eo.financials.amountPaid.toLocaleString()} / ${eo.financials.totalOrderAmount.toLocaleString()} · Due ${eo.financials.balanceDue.toLocaleString()}
+                    Paid {formatLkr(eo.financials.amountPaid)} / {formatLkr(eo.financials.totalOrderAmount)} · Due {formatLkr(eo.financials.balanceDue)}
                   </div>
                 </div>
                 {eo.delivery && (
@@ -352,7 +353,7 @@ export default function CustomerServicesFinancesAndSupport({
               }`}
             >
               <div className="truncate">{cat.name}</div>
-              <div className="text-[10px] opacity-75 mt-0.5">From ${cat.basePrice}</div>
+              <div className="text-[10px] opacity-75 mt-0.5">From {formatLkr(Math.round(cat.basePrice * LKR_RATE_PER_USD))}</div>
             </button>
           ))}
         </div>
@@ -449,7 +450,7 @@ export default function CustomerServicesFinancesAndSupport({
                   <Tag color="blue" className="border-0 rounded-full text-[11px]">{sb.serviceCategoryLabel}</Tag>
                   <Tag color={sb.status === "COMPLETED" ? "success" : "processing"} className="border-0 rounded-full text-[11px]">{sb.status}</Tag>
                 </div>
-                <div className="text-xs font-bold text-slate-800">Quote: ${sb.quotedAmount} ({sb.quoteStatus})</div>
+                <div className="text-xs font-bold text-slate-800">Quote: {formatLkr(sb.quotedAmount)} ({sb.quoteStatus})</div>
               </div>
               <div className="text-xs text-slate-700 font-semibold">{sb.productName} · {sb.serviceLocation} · {sb.preferredDate} ({sb.preferredTimeWindow})</div>
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -482,8 +483,10 @@ export default function CustomerServicesFinancesAndSupport({
                   <div className="text-[11px] text-slate-500">Fits: {sp.compatibleModels.join(", ")} · Stock: {sp.quantityInStock}</div>
                 </div>
                 <div className="text-right shrink-0">
-                  <div className="font-bold text-[#22577A]">${sp.replacementPrice}</div>
-                  <div className="text-[10px] text-slate-500">{sp.installationAvailable ? `+$${sp.installationFee} install` : "Parts only"}</div>
+                  <div className="font-bold text-[#22577A]">{formatLkr(Math.round(sp.replacementPrice * LKR_RATE_PER_USD))}</div>
+                  <div className="text-[10px] text-slate-500">
+                    {sp.installationAvailable ? `+${formatLkr(Math.round(sp.installationFee * LKR_RATE_PER_USD))} install` : "Parts only"}
+                  </div>
                 </div>
               </div>
             ))}
@@ -538,7 +541,7 @@ export default function CustomerServicesFinancesAndSupport({
               <div key={String(rec.DesignID || idx)} className="border border-slate-200 rounded-2xl p-3.5 bg-white space-y-2">
                 <div className="font-bold text-xs text-slate-900 truncate">{rec.Design_Name}</div>
                 <div className="text-[11px] text-slate-500">
-                  {rec.price ? `From $${rec.price}` : "Custom BOQ"} · {rec.stockStatus || "IN_STOCK"}
+                  {rec.price ? `From ${formatLkr(rec.price)}` : "Custom BOQ"} · {rec.stockStatus || "IN_STOCK"}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   <Button size="small" onClick={() => handleSaveDesign(rec)} className="rounded-lg text-[11px]">Save</Button>
@@ -591,7 +594,7 @@ export default function CustomerServicesFinancesAndSupport({
               {cmp.correctiveAction && (
                 <div className="text-xs bg-emerald-50 text-emerald-900 rounded-lg px-3 py-2">
                   <strong>Corrective Action:</strong> {cmp.correctiveAction}
-                  {cmp.refundRecommended && cmp.refundAmount > 0 ? ` · Refund Approved: $${cmp.refundAmount}` : ""}
+                  {cmp.refundRecommended && cmp.refundAmount > 0 ? ` · Refund Approved: ${formatLkr(cmp.refundAmount)}` : ""}
                 </div>
               )}
               <div className="flex items-center gap-3 pt-1">

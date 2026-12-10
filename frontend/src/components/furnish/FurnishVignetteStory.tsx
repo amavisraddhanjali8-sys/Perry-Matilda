@@ -5,7 +5,7 @@ import { useFurniture } from "../../Context/useFurniture";
 
 export default function FurnishVignetteStory() {
   const navigate = useNavigate();
-  const { products, addToCart } = useFurniture();
+  const { products, addToCart, formatPrice } = useFurniture();
   const [lampHotspotOpen, setLampHotspotOpen] = useState(false);
   const [added, setAdded] = useState(false);
 
@@ -55,7 +55,7 @@ export default function FurnishVignetteStory() {
                   Heritage Brass Table Lamp
                 </p>
                 <p className="text-sm font-extrabold text-[#0e4b5d] mt-1 tabular-nums">
-                  $180.00
+                  {formatPrice(180)}
                 </p>
                 <button
                   type="button"
@@ -67,7 +67,7 @@ export default function FurnishVignetteStory() {
                       <FiCheck /> Added to Bag
                     </>
                   ) : (
-                    "Quick Add · $180"
+                    `Quick Add · ${formatPrice(180)}`
                   )}
                 </button>
               </div>

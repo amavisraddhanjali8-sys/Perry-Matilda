@@ -159,7 +159,7 @@ export default function BentoTilesEditorModal({
       motionEffect: "float",
       slidingRibbon: {
         enabled: false,
-        text: "⚡ SPECIAL PROMOTION • FREE DELIVERY ON ORDERS OVER $500",
+        text: "⚡ SPECIAL PROMOTION • FREE DELIVERY ON ORDERS OVER LKR 45,000",
         speedSec: 16,
         bgColor: "#0e4b5d",
         textColor: "#ffffff",

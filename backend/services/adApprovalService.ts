@@ -26,16 +26,27 @@ import {
 } from "../../shared/bentoTilesHelpers.ts";
 import type {
   AdRecord,
+  CouponRecord,
   MarketingCampaignRecord,
   PopupRecord,
   PromotionRecord,
 } from "../../shared/commercePlatformHelpers.ts";
+import {
+  DEFAULT_PROMO_CARDS_DOC,
+  isOfferInTimeframe,
+  normalizePromoCode,
+  normalizePromoCardsDoc,
+  normalizePromoOfferItem,
+  type PromoCardsCmsDoc,
+  type PromoOfferItem,
+} from "../../shared/promoHelpers.ts";
 import { isAdminPublisherRole } from "../../shared/roleHelpers.ts";
 import type { AuthenticatedPrincipal } from "../middleware/auth.ts";
 import { createAuditLog, createNotificationRecord, getCmsDoc, setCmsDoc } from "../db/repositories.ts";
 import {
   createAd,
   createCampaign,
+  createCoupon,
   createPopup,
   createPromotion,
   deleteAd,
@@ -43,9 +54,90 @@ import {
   deletePromotion,
   updateAd,
   updateCampaign,
+  updateCoupon,
   updatePopup,
   updatePromotion,
 } from "../db/advancedCommerceRepositories.ts";
+
+const PROMO_CARDS_DOC_KEY = "promo_cards_cms";
+
+export async function listPromoCards(activeOnly = false): Promise<PromoOfferItem[]> {
+  const raw = await getCmsDoc<PromoCardsCmsDoc>(PROMO_CARDS_DOC_KEY, DEFAULT_PROMO_CARDS_DOC);
+  const doc = normalizePromoCardsDoc(raw);
+  if (!activeOnly) return doc.items;
+  const now = new Date();
+  return doc.items.filter((item) => item.isActive !== false && isOfferInTimeframe(item, now));
+}
+
+export async function createPromoCard(
+  input: Partial<PromoOfferItem>,
+  actor?: { role?: string; email?: string }
+): Promise<PromoOfferItem> {
+  const existing = await listPromoCards(false);
+  const candidate = normalizePromoOfferItem(
+    {
+      ...input,
+      id: input.id || `promo-card-${Date.now().toString(36).toLowerCase()}`,
+      createdByRole: actor?.role || input.createdByRole,
+      createdByEmail: actor?.email || input.createdByEmail,
+      updatedAt: new Date().toISOString(),
+    },
+    existing.length
+  );
+
+  const normalizedCode = normalizePromoCode(candidate.code);
+  const duplicateIdx = existing.findIndex((item) => item.code.toUpperCase() === normalizedCode);
+  let nextItems: PromoOfferItem[];
+  if (duplicateIdx >= 0) {
+    nextItems = existing.map((item, idx) =>
+      idx === duplicateIdx ? { ...candidate, id: item.id } : item
+    );
+  } else {
+    nextItems = [candidate, ...existing];
+  }
+
+  await setCmsDoc(PROMO_CARDS_DOC_KEY, { items: nextItems } as unknown as Record<string, unknown>);
+  return candidate;
+}
+
+export async function updatePromoCard(
+  idOrCode: string,
+  patch: Partial<PromoOfferItem>,
+  actor?: { role?: string; email?: string }
+): Promise<PromoOfferItem | null> {
+  const existing = await listPromoCards(false);
+  const targetClean = idOrCode.trim().toLowerCase();
+  const idx = existing.findIndex(
+    (item) => item.id.toLowerCase() === targetClean || item.code.toLowerCase() === targetClean
+  );
+  if (idx === -1) return null;
+
+  const updated = normalizePromoOfferItem(
+    {
+      ...existing[idx],
+      ...patch,
+      id: existing[idx].id,
+      createdByRole: existing[idx].createdByRole || actor?.role,
+      createdByEmail: existing[idx].createdByEmail || actor?.email,
+      updatedAt: new Date().toISOString(),
+    },
+    idx
+  );
+  const nextItems = existing.map((item, i) => (i === idx ? updated : item));
+  await setCmsDoc(PROMO_CARDS_DOC_KEY, { items: nextItems } as unknown as Record<string, unknown>);
+  return updated;
+}
+
+export async function deletePromoCard(idOrCode: string): Promise<boolean> {
+  const existing = await listPromoCards(false);
+  const targetClean = idOrCode.trim().toLowerCase();
+  const nextItems = existing.filter(
+    (item) => item.id.toLowerCase() !== targetClean && item.code.toLowerCase() !== targetClean
+  );
+  if (nextItems.length === existing.length) return false;
+  await setCmsDoc(PROMO_CARDS_DOC_KEY, { items: nextItems } as unknown as Record<string, unknown>);
+  return true;
+}
 
 const QUEUE_DOC_KEY = "ad_approval_queue";
 
@@ -301,6 +393,51 @@ async function applySubmissionPayload(
       throw new Error("Target campaign no longer exists.");
     }
     return { campaign: updated };
+  }
+
+  if (submission.type === "PROMO_CARD_CREATE") {
+    const created = await createPromoCard(submission.payload as Partial<PromoOfferItem>, {
+      role: submission.submittedByRole,
+      email: submission.submittedByEmail,
+    });
+    return { promoCard: created };
+  }
+
+  if (submission.type === "PROMO_CARD_UPDATE") {
+    const cardId = submission.targetId || String(submission.payload.id || submission.payload.code || "");
+    const updated = await updatePromoCard(cardId, submission.payload as Partial<PromoOfferItem>, {
+      role: submission.submittedByRole,
+      email: submission.submittedByEmail,
+    });
+    if (!updated) {
+      throw new Error("Target promo card no longer exists.");
+    }
+    return { promoCard: updated };
+  }
+
+  if (submission.type === "PROMO_CARD_DELETE") {
+    const cardId = submission.targetId || String(submission.payload.id || "");
+    const deleted = await deletePromoCard(cardId);
+    if (!deleted) {
+      throw new Error("Target promo card was already removed.");
+    }
+    return { deletedPromoCardId: cardId };
+  }
+
+  if (submission.type === "COMMERCE_COUPON_CREATE") {
+    const created = await createCoupon(
+      submission.payload as Omit<CouponRecord, "id" | "currentRedemptions" | "usageHistory">
+    );
+    return { coupon: created };
+  }
+
+  if (submission.type === "COMMERCE_COUPON_UPDATE") {
+    const code = submission.targetKey || submission.targetId || String(submission.payload.code || "");
+    const updated = await updateCoupon(code, submission.payload as Partial<CouponRecord>);
+    if (!updated) {
+      throw new Error("Target coupon no longer exists.");
+    }
+    return { coupon: updated };
   }
 
   throw new Error("Unsupported approval submission type.");

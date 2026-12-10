@@ -15,8 +15,8 @@ import {
 import AdminPortalShell from "../../components/AdminPortalShell";
 import { authFetch } from "../../utils/adminPortalHelpers";
 import { Badge, Button, Card, DataTable, Modal } from "../../components/designSystem";
+import { formatLkr, LKR_RATE_PER_USD } from "../../../../shared/currencyHelpers";
 import {
-  formatCurrencyUsd,
   type EnterpriseOrderRecord,
   type BankTransferRecord,
   type InvoiceRecord,
@@ -29,6 +29,9 @@ import {
   DEFAULT_REFUNDS,
   DEFAULT_FINANCIAL_LEDGER,
 } from "../../../../shared/commercePlatformHelpers";
+
+const fmtLkr = (usd: number | string | undefined) =>
+  formatLkr(Math.round((Number(usd) || 0) * LKR_RATE_PER_USD));
 
 export default function AdminFinancialControls() {
   const { message } = AntdApp.useApp();
@@ -48,7 +51,7 @@ export default function AdminFinancialControls() {
   // Gateway Callback Simulator State
   const [simProvider, setSimProvider] = useState<"STRIPE" | "COMMERCIAL_BANK_IPG" | "PAYHERE">("COMMERCIAL_BANK_IPG");
   const [simOrderNumber, setSimOrderNumber] = useState("ORD-2026-9001");
-  const [simAmount, setSimAmount] = useState<number>(417.24);
+  const [simAmount, setSimAmount] = useState<number>(Math.round(417.24 * LKR_RATE_PER_USD));
   const [simulatingCallback, setSimulatingCallback] = useState(false);
 
   // Bank Transfer Review Modal
@@ -110,7 +113,7 @@ export default function AdminFinancialControls() {
           eventId,
           transactionReference: txnRef,
           orderNumber: simOrderNumber,
-          amount: Number(simAmount),
+          amount: Number((Number(simAmount) / LKR_RATE_PER_USD).toFixed(2)),
           signature: `sig_sha256_${Date.now()}`,
           status: "SUCCESS",
         }),
@@ -201,7 +204,10 @@ export default function AdminFinancialControls() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           status,
-          approvedAmount: status === "APPROVED" ? refundApprovedAmount : 0,
+          approvedAmount:
+            status === "APPROVED"
+              ? Number((Number(refundApprovedAmount) / LKR_RATE_PER_USD).toFixed(2))
+              : 0,
           reviewNotes: refundNotes,
         }),
       });
@@ -239,7 +245,7 @@ export default function AdminFinancialControls() {
             <div>
               <p className="text-xs font-medium text-slate-500 uppercase">Total Collected</p>
               <p className="text-2xl font-extrabold text-teal-800 mt-1">
-                {formatCurrencyUsd(reconciliation?.totalCollected || 12850.0)}
+                {fmtLkr(reconciliation?.totalCollected || 12850.0)}
               </p>
               <p className="text-[11px] text-slate-500 mt-0.5">Authoritative ledger inflows</p>
             </div>
@@ -249,7 +255,7 @@ export default function AdminFinancialControls() {
             <div>
               <p className="text-xs font-medium text-slate-500 uppercase">Advance Deposits</p>
               <p className="text-2xl font-extrabold text-sky-800 mt-1">
-                {formatCurrencyUsd(reconciliation?.totalDeposits || 4250.0)}
+                {fmtLkr(reconciliation?.totalDeposits || 4250.0)}
               </p>
               <p className="text-[11px] text-slate-500 mt-0.5">Preorders & custom fabrication</p>
             </div>
@@ -259,7 +265,7 @@ export default function AdminFinancialControls() {
             <div>
               <p className="text-xs font-medium text-slate-500 uppercase">Outstanding Receivables</p>
               <p className="text-2xl font-extrabold text-amber-800 mt-1">
-                {formatCurrencyUsd(reconciliation?.totalOutstandingBalances || 18450.0)}
+                {fmtLkr(reconciliation?.totalOutstandingBalances || 18450.0)}
               </p>
               <p className="text-[11px] text-slate-500 mt-0.5">Balance due on milestones</p>
             </div>
@@ -269,7 +275,7 @@ export default function AdminFinancialControls() {
             <div>
               <p className="text-xs font-medium text-slate-500 uppercase">Net Reconciliation</p>
               <p className="text-2xl font-extrabold text-emerald-800 mt-1">
-                {formatCurrencyUsd(reconciliation?.netCashFlow || 5420.0)}
+                {fmtLkr(reconciliation?.netCashFlow || 5420.0)}
               </p>
               <p className="text-[11px] text-slate-500 mt-0.5">Append-only verified ledger</p>
             </div>
@@ -343,9 +349,9 @@ export default function AdminFinancialControls() {
                   header: "Financials",
                   render: (o) => (
                     <div className="text-xs">
-                      <div className="font-bold text-slate-900">Total: {formatCurrencyUsd(o.financials.totalOrderAmount)}</div>
-                      <div className="text-teal-700">Dep: {formatCurrencyUsd(o.financials.depositRequired)}</div>
-                      <div className="text-slate-400">Bal: {formatCurrencyUsd(o.financials.balanceRemaining)}</div>
+                      <div className="font-bold text-slate-900">Total: {fmtLkr(o.financials.totalOrderAmount)}</div>
+                      <div className="text-teal-700">Dep: {fmtLkr(o.financials.depositRequired)}</div>
+                      <div className="text-slate-400">Bal: {fmtLkr(o.financials.balanceRemaining)}</div>
                     </div>
                   ),
                 },
@@ -405,7 +411,7 @@ export default function AdminFinancialControls() {
                     <span className="font-bold text-slate-900">Stripe Elements</span>
                     <Badge tone="success" dot>ACTIVE</Badge>
                   </div>
-                  <p className="text-xs text-slate-500 mt-1">Cross-border USD/EUR architectural transactions</p>
+                  <p className="text-xs text-slate-500 mt-1">Cross-border LKR &amp; international architectural transactions</p>
                   <p className="text-[11px] font-mono text-slate-400 mt-2">Webhooks: Cryptographic SHA256 verified</p>
                 </div>
 
@@ -454,7 +460,7 @@ export default function AdminFinancialControls() {
                   </div>
 
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Callback Amount (USD)</label>
+                    <label className="block font-semibold text-slate-700 mb-1">Callback Amount (LKR)</label>
                     <input
                       type="number"
                       value={simAmount}
@@ -506,7 +512,7 @@ export default function AdminFinancialControls() {
                 {
                   key: "amount",
                   header: "Amount",
-                  render: (t) => <span className="font-bold text-slate-900">{formatCurrencyUsd(t.transferAmount)}</span>,
+                  render: (t) => <span className="font-bold text-slate-900">{fmtLkr(t.transferAmount)}</span>,
                 },
                 {
                   key: "status",
@@ -573,14 +579,16 @@ export default function AdminFinancialControls() {
             subtitle="Bank partner 0% plans, processing fees, payment milestones, due dates, and overdue alerts"
           >
             <div className="mb-4">
-              <p className="text-xs font-semibold text-slate-700 uppercase mb-2">Approved Banking Partners & Terms (Example: $1,250 Order)</p>
+              <p className="text-xs font-semibold text-slate-700 uppercase mb-2">
+                Approved Banking Partners &amp; Terms (Example: {fmtLkr(1250)} Order)
+              </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 {computeInstallmentPlans(1250).map((plan, i) => (
                   <div key={i} className="p-3.5 rounded-xl border border-slate-200 bg-white text-xs">
                     <p className="font-bold text-slate-900">{plan.provider}</p>
-                    <p className="text-sm font-extrabold text-teal-800 mt-1">{formatCurrencyUsd(plan.monthlyAmount)} / mo</p>
+                    <p className="text-sm font-extrabold text-teal-800 mt-1">{fmtLkr(plan.monthlyAmount)} / mo</p>
                     <p className="text-slate-500 mt-0.5">{plan.tenureMonths} monthly payments</p>
-                    <p className="text-[11px] text-slate-400 mt-1">Processing fee: ${plan.processingFee}</p>
+                    <p className="text-[11px] text-slate-400 mt-1">Processing fee: {fmtLkr(plan.processingFee)}</p>
                   </div>
                 ))}
               </div>
@@ -653,9 +661,9 @@ export default function AdminFinancialControls() {
                   header: "Financial Totals",
                   render: (i) => (
                     <div className="text-xs">
-                      <div className="font-bold text-slate-900">{formatCurrencyUsd(i.totalAmount)}</div>
-                      <div className="text-teal-700">Paid: {formatCurrencyUsd(i.paidAmount)}</div>
-                      <div className="text-slate-400">Balance: {formatCurrencyUsd(i.balanceDue)}</div>
+                      <div className="font-bold text-slate-900">{fmtLkr(i.totalAmount)}</div>
+                      <div className="text-teal-700">Paid: {fmtLkr(i.paidAmount)}</div>
+                      <div className="text-slate-400">Balance: {fmtLkr(i.balanceDue)}</div>
                     </div>
                   ),
                 },
@@ -706,9 +714,9 @@ export default function AdminFinancialControls() {
                   header: "Requested / Approved",
                   render: (r) => (
                     <div className="text-xs">
-                      <div className="font-semibold text-slate-900">Req: {formatCurrencyUsd(r.requestedAmount)}</div>
+                      <div className="font-semibold text-slate-900">Req: {fmtLkr(r.requestedAmount)}</div>
                       {r.approvedAmount !== undefined && (
-                        <div className="font-bold text-emerald-700">Appr: {formatCurrencyUsd(r.approvedAmount)}</div>
+                        <div className="font-bold text-emerald-700">Appr: {fmtLkr(r.approvedAmount)}</div>
                       )}
                     </div>
                   ),
@@ -741,7 +749,7 @@ export default function AdminFinancialControls() {
                       variant="outline"
                       onClick={() => {
                         setSelectedRefund(r);
-                        setRefundApprovedAmount(r.requestedAmount);
+                        setRefundApprovedAmount(Math.round((r.requestedAmount || 0) * LKR_RATE_PER_USD));
                         setRefundNotes(r.reviewNotes || "");
                       }}
                     >
@@ -800,7 +808,7 @@ export default function AdminFinancialControls() {
                         l.amount > 0 ? "text-emerald-700" : "text-rose-700"
                       }`}
                     >
-                      {l.amount > 0 ? `+${formatCurrencyUsd(l.amount)}` : `-${formatCurrencyUsd(Math.abs(l.amount))}`}
+                      {l.amount > 0 ? `+${fmtLkr(l.amount)}` : `-${fmtLkr(Math.abs(l.amount))}`}
                     </span>
                   ),
                 },
@@ -827,7 +835,7 @@ export default function AdminFinancialControls() {
         open={Boolean(selectedTransfer)}
         onClose={() => setSelectedTransfer(null)}
         title={`Audit Bank Transfer: ${selectedTransfer?.transferNumber}`}
-        subtitle={`Order: ${selectedTransfer?.orderNumber} · Amount: ${formatCurrencyUsd(selectedTransfer?.transferAmount)}`}
+        subtitle={`Order: ${selectedTransfer?.orderNumber} · Amount: ${fmtLkr(selectedTransfer?.transferAmount)}`}
         footer={
           <div className="flex items-center justify-between w-full">
             <Button
@@ -911,7 +919,7 @@ export default function AdminFinancialControls() {
           <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
             <div className="flex justify-between py-1">
               <span className="text-slate-500">Requested Amount:</span>
-              <span className="font-bold text-slate-800">{formatCurrencyUsd(selectedRefund?.requestedAmount)}</span>
+              <span className="font-bold text-slate-800">{fmtLkr(selectedRefund?.requestedAmount)}</span>
             </div>
             <div className="py-1">
               <span className="text-slate-500">Reason:</span>
@@ -920,7 +928,7 @@ export default function AdminFinancialControls() {
           </div>
 
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">Approved Reimbursement Amount (USD)</label>
+            <label className="block font-semibold text-slate-700 mb-1">Approved Reimbursement Amount (LKR)</label>
             <input
               type="number"
               value={refundApprovedAmount}
