@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   FiArrowDown,
   FiArrowUp,
   FiCheck,
+  FiEdit2,
   FiEye,
   FiPlus,
   FiRotateCcw,
@@ -21,6 +22,13 @@ import type {
   WholesaleTier,
 } from "../../../../shared/unifiedProductTypes";
 import { saveProductOverride, clearProductOverride } from "../../../../shared/unifiedProductTypes";
+import {
+  PROMO_CARDS_UPDATED_EVENT,
+  normalizePromoOfferItem,
+  type PromoOfferItem,
+} from "../../../../shared/promoHelpers";
+import { formatLkr } from "../../../../shared/currencyHelpers";
+import { authFetch } from "../../utils/adminPortalHelpers";
 import { useFurniture } from "../../Context/useFurniture";
 import PromoCardSetupModal from "../PromoCardSetupModal";
 
@@ -54,6 +62,8 @@ export default function UnifiedProductManagementModal({
   const [previewMode, setPreviewMode] = useState<"none" | "desktop" | "mobile">("none");
   const [saveFeedback, setSaveFeedback] = useState("");
   const [promoSetupOpen, setPromoSetupOpen] = useState(false);
+  const [editingPromoCard, setEditingPromoCard] = useState<PromoOfferItem | null>(null);
+  const [allPromoCards, setAllPromoCards] = useState<PromoOfferItem[]>([]);
 
   // Form State initialized from product
   const [title, setTitle] = useState(product.title);
@@ -122,7 +132,42 @@ export default function UnifiedProductManagementModal({
   const [warrantySummary, setWarrantySummary] = useState(product.warrantySummary);
   const [returnPolicyDays, setReturnPolicyDays] = useState(product.returnPolicyDays || 30);
 
+  const loadPromoCards = useCallback(async () => {
+    try {
+      const res = await authFetch("/api/v1/commerce/promo-cards?activeOnly=false");
+      if (res.ok) {
+        const raw = (await res.json()).data;
+        if (Array.isArray(raw)) {
+          setAllPromoCards(
+            raw.map((c: Partial<PromoOfferItem>, idx: number) => normalizePromoOfferItem(c, idx))
+          );
+        }
+      }
+    } catch {
+      // ignore fetch errors inside modal
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    void loadPromoCards();
+    const handleSync = () => void loadPromoCards();
+    window.addEventListener(PROMO_CARDS_UPDATED_EVENT, handleSync);
+    return () => window.removeEventListener(PROMO_CARDS_UPDATED_EVENT, handleSync);
+  }, [isOpen, loadPromoCards]);
+
   if (!isOpen) return null;
+
+  const productPromoCards = allPromoCards.filter((card) => {
+    const prodMatch = card.eligibleProductIds?.some(
+      (pid) => String(pid).toLowerCase() === String(product.id).toLowerCase()
+    );
+    const catLower = (category || product.category || "").toLowerCase();
+    const catMatch =
+      Boolean(catLower) &&
+      card.eligibleItemCategories?.some((c) => c.toLowerCase() === catLower);
+    return Boolean(prodMatch || catMatch);
+  });
 
   // Section order moving
   const moveSection = (idx: number, direction: "up" | "down") => {
@@ -1016,23 +1061,67 @@ export default function UnifiedProductManagementModal({
                 )}
               </div>
 
-              {/* Product-Scoped Promo Card Launcher */}
-              <div className="p-4 rounded-2xl bg-sky-50/70 border border-sky-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <span className="text-xs font-extrabold text-[#0e4b5d] block">
-                    Item / Category Promo Card &amp; Auto-Promotion (LKR)
-                  </span>
-                  <span className="text-[11px] text-slate-600 block mt-0.5">
-                    Create an automatic item/timeframe/account-tier discount or a claimable voucher card linked to this product or its category.
-                  </span>
+              {/* Product-Scoped Promo Card Launcher & Existing Cards */}
+              <div className="p-4 rounded-2xl bg-sky-50/70 border border-sky-200 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <span className="text-xs font-extrabold text-[#0e4b5d] block">
+                      Item / Category Promo Card &amp; Auto-Promotion (LKR)
+                    </span>
+                    <span className="text-[11px] text-slate-600 block mt-0.5">
+                      Create or edit an automatic item/timeframe/account-tier discount or a claimable voucher card linked to this product or its category.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingPromoCard(null);
+                      setPromoSetupOpen(true);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-[#0e4b5d] hover:bg-[#082a35] text-white text-xs font-bold shrink-0 cursor-pointer border-0"
+                  >
+                    + Setup Promo Card (LKR)
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setPromoSetupOpen(true)}
-                  className="px-4 py-2 rounded-xl bg-[#0e4b5d] hover:bg-[#082a35] text-white text-xs font-bold shrink-0 cursor-pointer border-0"
-                >
-                  + Setup Promo Card (LKR)
-                </button>
+
+                {productPromoCards.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                    {productPromoCards.map((card) => (
+                      <div
+                        key={card.id}
+                        className="flex items-center justify-between gap-2 rounded-xl bg-white border border-sky-200/80 px-3 py-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono font-bold text-[11px] text-[#0e4b5d]">
+                              {card.code}
+                            </span>
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                              {card.discountDisplay}
+                            </span>
+                          </div>
+                          <div className="text-[11px] font-semibold text-slate-800 truncate">
+                            {card.title}
+                          </div>
+                          <div className="text-[10px] text-slate-500">
+                            Min {formatLkr(card.minSpendLkr)} · {card.claimMode === "AUTOMATIC" ? "Auto" : "Claimable"}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingPromoCard(card);
+                            setPromoSetupOpen(true);
+                          }}
+                          className="px-2.5 py-1 rounded-lg border border-slate-200 hover:border-[#0e4b5d] bg-slate-50 text-slate-700 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                        >
+                          <FiEdit2 className="w-3 h-3" />
+                          <span>Edit</span>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -1153,7 +1242,10 @@ export default function UnifiedProductManagementModal({
                 </span>
                 <button
                   type="button"
-                  onClick={() => setPromoSetupOpen(true)}
+                  onClick={() => {
+                    setEditingPromoCard(null);
+                    setPromoSetupOpen(true);
+                  }}
                   className="px-3.5 py-2 rounded-xl bg-[#0e4b5d] hover:bg-[#082a35] text-white text-xs font-bold shrink-0 cursor-pointer border-0"
                 >
                   + Create Promo Card for Item
@@ -1226,8 +1318,13 @@ export default function UnifiedProductManagementModal({
       </div>
 
       <PromoCardSetupModal
+        key={editingPromoCard?.id || `product-promo-${product.id}`}
         open={promoSetupOpen}
-        onClose={() => setPromoSetupOpen(false)}
+        onClose={() => {
+          setPromoSetupOpen(false);
+          setEditingPromoCard(null);
+        }}
+        editingCard={editingPromoCard}
         defaultProductScope={{
           productId: product.id,
           productName: title || product.title,
@@ -1235,6 +1332,7 @@ export default function UnifiedProductManagementModal({
         }}
         onSaved={({ message }) => {
           setSaveFeedback(message);
+          void loadPromoCards();
           setTimeout(() => setSaveFeedback(""), 5000);
         }}
       />

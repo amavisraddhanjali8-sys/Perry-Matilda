@@ -9,6 +9,7 @@ export interface ModalProps {
   children: React.ReactNode;
   footer?: React.ReactNode;
   maxWidth?: "sm" | "md" | "lg" | "xl" | "2xl";
+  zIndexClass?: string;
 }
 
 const MAX_WIDTH_CLASSES = {
@@ -27,6 +28,7 @@ export function Modal({
   children,
   footer,
   maxWidth = "md",
+  zIndexClass = "z-50",
 }: ModalProps) {
   useEffect(() => {
     if (!open) return;
@@ -43,7 +45,7 @@ export function Modal({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-fadeIn"
+      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-fadeIn`}
     >
       <div
         className={`bg-white rounded-2xl border border-slate-200 shadow-xl w-full ${MAX_WIDTH_CLASSES[maxWidth]} flex flex-col max-h-[90vh] overflow-hidden animate-scaleUp`}

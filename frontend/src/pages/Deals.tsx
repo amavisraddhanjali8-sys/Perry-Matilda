@@ -11,6 +11,8 @@ import {
   FiAward,
   FiSliders,
   FiLock,
+  FiEdit2,
+  FiPlus,
 } from "react-icons/fi";
 import { useAuth } from "../Context/AuthContext";
 import { isOperatorRole } from "../../../shared/roleHelpers";
@@ -18,6 +20,7 @@ import { useFurniture } from "../Context/useFurniture";
 import PageMetadata from "../components/PageMetadata";
 import ShowroomProductCard from "../components/furnish/ShowroomProductCard";
 import ProductCardColorModal from "../components/ProductCardColorModal";
+import PromoCardSetupModal from "../components/PromoCardSetupModal";
 import {
   JUST_CLAIMED_PROMO_KEY,
   PENDING_CLAIM_CODE_KEY,
@@ -33,6 +36,8 @@ export default function Deals() {
   const navigate = useNavigate();
   const { user, isLoggedIn } = useAuth();
   const [cardColorModalOpen, setCardColorModalOpen] = useState(false);
+  const [promoEditorOpen, setPromoEditorOpen] = useState(false);
+  const [editingPromoCard, setEditingPromoCard] = useState<PromoOfferItem | null>(null);
   const { products, setIsCartOpen, promoCards } = useFurniture();
   const [claimedCodes, setClaimedCodes] = useState<string[]>(() =>
     isLoggedIn ? readClaimedCouponCodes(user) : []
@@ -272,6 +277,21 @@ export default function Deals() {
                     {v.code}
                   </span>
                   <div className="flex items-center gap-1">
+                    {isOperatorRole(user?.role) && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditingPromoCard(v);
+                          setPromoEditorOpen(true);
+                        }}
+                        aria-label={`Edit promo card ${v.code}`}
+                        title="Edit promo card"
+                        className="px-1.5 py-0.5 rounded bg-black/25 hover:bg-black/45 text-white text-[9.5px] font-bold cursor-pointer border-0 inline-flex items-center gap-0.5"
+                      >
+                        <FiEdit2 className="text-[9px]" />
+                      </button>
+                    )}
                     {(isAuto || isClaimed) && (
                       <button
                         type="button"
@@ -389,15 +409,29 @@ export default function Deals() {
             ))}
 
             {isOperatorRole(user?.role) && (
-              <button
-                type="button"
-                onClick={() => setCardColorModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none border border-teal-300 bg-teal-50 hover:bg-teal-100 text-xs font-bold text-[#0e4b5d] cursor-pointer shrink-0"
-                title="Customize product card and badge colors"
-              >
-                <FiSliders className="text-xs" />
-                <span>Card Colors</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingPromoCard(null);
+                    setPromoEditorOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none border border-teal-300 bg-teal-50 hover:bg-teal-100 text-xs font-bold text-[#0e4b5d] cursor-pointer shrink-0"
+                  title="Create a new LKR promo card"
+                >
+                  <FiPlus className="text-xs" />
+                  <span>New Promo</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCardColorModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none border border-teal-300 bg-teal-50 hover:bg-teal-100 text-xs font-bold text-[#0e4b5d] cursor-pointer shrink-0"
+                  title="Customize product card and badge colors"
+                >
+                  <FiSliders className="text-xs" />
+                  <span>Card Colors</span>
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -418,10 +452,21 @@ export default function Deals() {
 
       {/* Admin Card Color Customizer Modal */}
       {isOperatorRole(user?.role) && (
-        <ProductCardColorModal
-          open={cardColorModalOpen}
-          onClose={() => setCardColorModalOpen(false)}
-        />
+        <>
+          <ProductCardColorModal
+            open={cardColorModalOpen}
+            onClose={() => setCardColorModalOpen(false)}
+          />
+          <PromoCardSetupModal
+            key={editingPromoCard?.id || "deals-new-promo"}
+            open={promoEditorOpen}
+            editingCard={editingPromoCard}
+            onClose={() => {
+              setPromoEditorOpen(false);
+              setEditingPromoCard(null);
+            }}
+          />
+        </>
       )}
     </div>
   );

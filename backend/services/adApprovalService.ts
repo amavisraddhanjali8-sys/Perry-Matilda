@@ -1,4 +1,7 @@
 import { randomBytes } from "node:crypto";
+import { asc, desc, eq, or } from "drizzle-orm";
+import { db, isMemoryFallbackActive, markDatabaseOffline } from "../db/index.ts";
+import { adApprovalSubmissions, promoCards } from "../db/schema.ts";
 import {
   DEFAULT_AD_APPROVAL_QUEUE,
   normalizeAdApprovalQueue,
@@ -33,6 +36,7 @@ import type {
 } from "../../shared/commercePlatformHelpers.ts";
 import {
   DEFAULT_PROMO_CARDS_DOC,
+  PROMO_BADGE_PALETTES,
   isOfferInTimeframe,
   normalizePromoCode,
   normalizePromoCardsDoc,
@@ -50,6 +54,8 @@ import {
   createPopup,
   createPromotion,
   deleteAd,
+  deleteCampaign,
+  deleteCoupon,
   deletePopup,
   deletePromotion,
   updateAd,
@@ -61,12 +67,115 @@ import {
 
 const PROMO_CARDS_DOC_KEY = "promo_cards_cms";
 
+function mapPromoCardRow(row: typeof promoCards.$inferSelect, idx: number): PromoOfferItem {
+  return normalizePromoOfferItem(
+    {
+      id: row.cardKey,
+      code: row.code,
+      claimMode: row.claimMode as PromoOfferItem["claimMode"],
+      ruleType: row.ruleType as PromoOfferItem["ruleType"],
+      badge: row.badge,
+      badgeType: row.badgeType as PromoOfferItem["badgeType"],
+      title: row.title,
+      discountDisplay: row.discountDisplay,
+      discountSuffix: row.discountSuffix,
+      discountType: row.discountType as PromoOfferItem["discountType"],
+      discountValue: row.discountValue,
+      conditionSnippet: row.conditionSnippet,
+      description: row.description,
+      minSpendLkr: row.minSpendLkr,
+      validFrom: row.validFrom,
+      validUntil: row.validUntil,
+      eligibleCategory: row.eligibleCategory,
+      eligibleItemCategories: Array.isArray(row.eligibleItemCategories) ? row.eligibleItemCategories : [],
+      eligibleProductIds: Array.isArray(row.eligibleProductIds) ? row.eligibleProductIds : [],
+      eligibleAccountRoles: Array.isArray(row.eligibleAccountRoles) ? row.eligibleAccountRoles : [],
+      barcodeNumber: row.barcodeNumber,
+      dealRoute: row.dealRoute,
+      dealLabel: row.dealLabel,
+      perUserLimit: row.perUserLimit,
+      tradeOnly: row.tradeOnly,
+      isActive: row.isActive,
+      createdByRole: row.createdByRole || undefined,
+      createdByEmail: row.createdByEmail || undefined,
+      updatedAt: row.updatedAt.toISOString(),
+      terms: Array.isArray(row.terms) ? row.terms : [],
+      palette: (row.palette as PromoOfferItem["palette"]) || undefined,
+    },
+    idx
+  );
+}
+
+async function syncPromoCardsToCmsDoc(items: PromoOfferItem[]): Promise<void> {
+  await setCmsDoc(PROMO_CARDS_DOC_KEY, { items } as unknown as Record<string, unknown>).catch(() => null);
+}
+
 export async function listPromoCards(activeOnly = false): Promise<PromoOfferItem[]> {
+  const filterActive = (items: PromoOfferItem[]) => {
+    if (!activeOnly) return items;
+    const now = new Date();
+    return items.filter((item) => item.isActive !== false && isOfferInTimeframe(item, now));
+  };
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      const rows = await db
+        .select()
+        .from(promoCards)
+        .orderBy(asc(promoCards.sortOrder), desc(promoCards.updatedAt));
+      if (rows.length > 0) {
+        return filterActive(rows.map((r, idx) => mapPromoCardRow(r, idx)));
+      }
+      // If Postgres table is empty, migrate/seed from cmsDoc/default once
+      const cmsRaw = await getCmsDoc<PromoCardsCmsDoc>(PROMO_CARDS_DOC_KEY, DEFAULT_PROMO_CARDS_DOC);
+      const cmsDoc = normalizePromoCardsDoc(cmsRaw);
+      for (const [idx, c] of cmsDoc.items.entries()) {
+        await db
+          .insert(promoCards)
+          .values({
+            cardKey: c.id,
+            code: c.code,
+            claimMode: c.claimMode,
+            ruleType: c.ruleType,
+            badge: c.badge,
+            badgeType: c.badgeType,
+            title: c.title,
+            discountDisplay: c.discountDisplay,
+            discountSuffix: c.discountSuffix,
+            discountType: c.discountType,
+            discountValue: c.discountValue,
+            conditionSnippet: c.conditionSnippet,
+            description: c.description,
+            minSpendLkr: c.minSpendLkr,
+            validFrom: c.validFrom,
+            validUntil: c.validUntil,
+            eligibleCategory: c.eligibleCategory,
+            eligibleItemCategories: c.eligibleItemCategories || [],
+            eligibleProductIds: c.eligibleProductIds || [],
+            eligibleAccountRoles: c.eligibleAccountRoles || [],
+            barcodeNumber: c.barcodeNumber,
+            dealRoute: c.dealRoute,
+            dealLabel: c.dealLabel,
+            perUserLimit: c.perUserLimit,
+            tradeOnly: Boolean(c.tradeOnly),
+            isActive: c.isActive !== false,
+            createdByRole: c.createdByRole || "",
+            createdByEmail: c.createdByEmail || "",
+            terms: c.terms || [],
+            palette: c.palette as unknown as Record<string, string>,
+            sortOrder: idx,
+          })
+          .onConflictDoNothing();
+      }
+      return filterActive(cmsDoc.items);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
   const raw = await getCmsDoc<PromoCardsCmsDoc>(PROMO_CARDS_DOC_KEY, DEFAULT_PROMO_CARDS_DOC);
   const doc = normalizePromoCardsDoc(raw);
-  if (!activeOnly) return doc.items;
-  const now = new Date();
-  return doc.items.filter((item) => item.isActive !== false && isOfferInTimeframe(item, now));
+  return filterActive(doc.items);
 }
 
 export async function createPromoCard(
@@ -87,17 +196,97 @@ export async function createPromoCard(
 
   const normalizedCode = normalizePromoCode(candidate.code);
   const duplicateIdx = existing.findIndex((item) => item.code.toUpperCase() === normalizedCode);
-  let nextItems: PromoOfferItem[];
-  if (duplicateIdx >= 0) {
-    nextItems = existing.map((item, idx) =>
-      idx === duplicateIdx ? { ...candidate, id: item.id } : item
-    );
-  } else {
-    nextItems = [candidate, ...existing];
+  const resolvedId = duplicateIdx >= 0 ? existing[duplicateIdx].id : candidate.id;
+  const savedCard: PromoOfferItem = { ...candidate, id: resolvedId };
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [inserted] = await db
+        .insert(promoCards)
+        .values({
+          cardKey: savedCard.id,
+          code: savedCard.code,
+          claimMode: savedCard.claimMode,
+          ruleType: savedCard.ruleType,
+          badge: savedCard.badge,
+          badgeType: savedCard.badgeType,
+          title: savedCard.title,
+          discountDisplay: savedCard.discountDisplay,
+          discountSuffix: savedCard.discountSuffix,
+          discountType: savedCard.discountType,
+          discountValue: savedCard.discountValue,
+          conditionSnippet: savedCard.conditionSnippet,
+          description: savedCard.description,
+          minSpendLkr: savedCard.minSpendLkr,
+          validFrom: savedCard.validFrom,
+          validUntil: savedCard.validUntil,
+          eligibleCategory: savedCard.eligibleCategory,
+          eligibleItemCategories: savedCard.eligibleItemCategories || [],
+          eligibleProductIds: savedCard.eligibleProductIds || [],
+          eligibleAccountRoles: savedCard.eligibleAccountRoles || [],
+          barcodeNumber: savedCard.barcodeNumber,
+          dealRoute: savedCard.dealRoute,
+          dealLabel: savedCard.dealLabel,
+          perUserLimit: savedCard.perUserLimit,
+          tradeOnly: Boolean(savedCard.tradeOnly),
+          isActive: savedCard.isActive !== false,
+          createdByRole: savedCard.createdByRole || "",
+          createdByEmail: savedCard.createdByEmail || "",
+          terms: savedCard.terms || [],
+          palette: savedCard.palette as unknown as Record<string, string>,
+          sortOrder: duplicateIdx >= 0 ? duplicateIdx : 0,
+        })
+        .onConflictDoUpdate({
+          target: promoCards.cardKey,
+          set: {
+            code: savedCard.code,
+            claimMode: savedCard.claimMode,
+            ruleType: savedCard.ruleType,
+            badge: savedCard.badge,
+            badgeType: savedCard.badgeType,
+            title: savedCard.title,
+            discountDisplay: savedCard.discountDisplay,
+            discountSuffix: savedCard.discountSuffix,
+            discountType: savedCard.discountType,
+            discountValue: savedCard.discountValue,
+            conditionSnippet: savedCard.conditionSnippet,
+            description: savedCard.description,
+            minSpendLkr: savedCard.minSpendLkr,
+            validFrom: savedCard.validFrom,
+            validUntil: savedCard.validUntil,
+            eligibleCategory: savedCard.eligibleCategory,
+            eligibleItemCategories: savedCard.eligibleItemCategories || [],
+            eligibleProductIds: savedCard.eligibleProductIds || [],
+            eligibleAccountRoles: savedCard.eligibleAccountRoles || [],
+            barcodeNumber: savedCard.barcodeNumber,
+            dealRoute: savedCard.dealRoute,
+            dealLabel: savedCard.dealLabel,
+            perUserLimit: savedCard.perUserLimit,
+            tradeOnly: Boolean(savedCard.tradeOnly),
+            isActive: savedCard.isActive !== false,
+            terms: savedCard.terms || [],
+            palette: savedCard.palette as unknown as Record<string, string>,
+            updatedAt: new Date(),
+          },
+        })
+        .returning();
+      if (inserted) {
+        const mapped = mapPromoCardRow(inserted, 0);
+        const all = await listPromoCards(false);
+        await syncPromoCardsToCmsDoc(all);
+        return mapped;
+      }
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
   }
 
-  await setCmsDoc(PROMO_CARDS_DOC_KEY, { items: nextItems } as unknown as Record<string, unknown>);
-  return candidate;
+  const nextItems =
+    duplicateIdx >= 0
+      ? existing.map((item, idx) => (idx === duplicateIdx ? savedCard : item))
+      : [savedCard, ...existing];
+  await syncPromoCardsToCmsDoc(nextItems);
+  return savedCard;
 }
 
 export async function updatePromoCard(
@@ -112,42 +301,216 @@ export async function updatePromoCard(
   );
   if (idx === -1) return null;
 
-  const updated = normalizePromoOfferItem(
-    {
-      ...existing[idx],
-      ...patch,
-      id: existing[idx].id,
-      createdByRole: existing[idx].createdByRole || actor?.role,
-      createdByEmail: existing[idx].createdByEmail || actor?.email,
-      updatedAt: new Date().toISOString(),
-    },
-    idx
+  const current = existing[idx];
+  const mergedDraft: Partial<PromoOfferItem> = {
+    ...current,
+    ...patch,
+    id: current.id,
+    createdByRole: current.createdByRole || actor?.role,
+    createdByEmail: current.createdByEmail || actor?.email,
+    updatedAt: new Date().toISOString(),
+  };
+
+  // Recompute derived display strings and palette automatically if core pricing/mode fields changed without explicit overrides
+  if (
+    patch.discountDisplay === undefined &&
+    (patch.discountValue !== undefined || patch.discountType !== undefined)
+  ) {
+    delete mergedDraft.discountDisplay;
+  }
+  if (
+    patch.discountSuffix === undefined &&
+    (patch.discountType !== undefined || patch.claimMode !== undefined)
+  ) {
+    delete mergedDraft.discountSuffix;
+  }
+  if (
+    patch.conditionSnippet === undefined &&
+    (patch.minSpendLkr !== undefined || patch.claimMode !== undefined)
+  ) {
+    delete mergedDraft.conditionSnippet;
+  }
+  if (patch.palette === undefined && patch.badgeType !== undefined) {
+    mergedDraft.palette = PROMO_BADGE_PALETTES[patch.badgeType];
+  }
+
+  const updated = normalizePromoOfferItem(mergedDraft, idx);
+
+  const duplicateCodeOwner = existing.find(
+    (item) => item.id !== current.id && item.code.toLowerCase() === updated.code.toLowerCase()
   );
+  if (duplicateCodeOwner) {
+    throw new Error(`A promo card with code "${updated.code}" already exists.`);
+  }
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [row] = await db
+        .update(promoCards)
+        .set({
+          code: updated.code,
+          claimMode: updated.claimMode,
+          ruleType: updated.ruleType,
+          badge: updated.badge,
+          badgeType: updated.badgeType,
+          title: updated.title,
+          discountDisplay: updated.discountDisplay,
+          discountSuffix: updated.discountSuffix,
+          discountType: updated.discountType,
+          discountValue: updated.discountValue,
+          conditionSnippet: updated.conditionSnippet,
+          description: updated.description,
+          minSpendLkr: updated.minSpendLkr,
+          validFrom: updated.validFrom,
+          validUntil: updated.validUntil,
+          eligibleCategory: updated.eligibleCategory,
+          eligibleItemCategories: updated.eligibleItemCategories || [],
+          eligibleProductIds: updated.eligibleProductIds || [],
+          eligibleAccountRoles: updated.eligibleAccountRoles || [],
+          barcodeNumber: updated.barcodeNumber,
+          dealRoute: updated.dealRoute,
+          dealLabel: updated.dealLabel,
+          perUserLimit: updated.perUserLimit,
+          tradeOnly: Boolean(updated.tradeOnly),
+          isActive: updated.isActive !== false,
+          terms: updated.terms || [],
+          palette: updated.palette as unknown as Record<string, string>,
+          updatedAt: new Date(),
+        })
+        .where(eq(promoCards.cardKey, current.id))
+        .returning();
+      if (row) {
+        const mapped = mapPromoCardRow(row, idx);
+        const nextItems = existing.map((item, i) => (i === idx ? mapped : item));
+        await syncPromoCardsToCmsDoc(nextItems);
+        return mapped;
+      }
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
   const nextItems = existing.map((item, i) => (i === idx ? updated : item));
-  await setCmsDoc(PROMO_CARDS_DOC_KEY, { items: nextItems } as unknown as Record<string, unknown>);
+  await syncPromoCardsToCmsDoc(nextItems);
   return updated;
 }
 
 export async function deletePromoCard(idOrCode: string): Promise<boolean> {
   const existing = await listPromoCards(false);
   const targetClean = idOrCode.trim().toLowerCase();
-  const nextItems = existing.filter(
-    (item) => item.id.toLowerCase() !== targetClean && item.code.toLowerCase() !== targetClean
+  const target = existing.find(
+    (item) => item.id.toLowerCase() === targetClean || item.code.toLowerCase() === targetClean
   );
-  if (nextItems.length === existing.length) return false;
-  await setCmsDoc(PROMO_CARDS_DOC_KEY, { items: nextItems } as unknown as Record<string, unknown>);
+  if (!target) return false;
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      await db
+        .delete(promoCards)
+        .where(or(eq(promoCards.cardKey, target.id), eq(promoCards.code, target.code)));
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
+  const nextItems = existing.filter((item) => item.id !== target.id);
+  await syncPromoCardsToCmsDoc(nextItems);
   return true;
 }
 
 const QUEUE_DOC_KEY = "ad_approval_queue";
 
+function mapApprovalRow(r: typeof adApprovalSubmissions.$inferSelect): AdApprovalSubmission {
+  return normalizeAdApprovalSubmission({
+    id: r.submissionKey,
+    submissionNumber: r.submissionNumber,
+    type: r.type as AdApprovalSubmissionType,
+    title: r.title,
+    summary: r.summary,
+    targetKey: r.targetKey || undefined,
+    targetId: r.targetId || undefined,
+    payload: r.payload,
+    status: r.status as AdApprovalSubmission["status"],
+    submittedByUserId: r.submittedByUserId ?? null,
+    submittedByEmail: r.submittedByEmail,
+    submittedByName: r.submittedByName,
+    submittedByRole: r.submittedByRole,
+    submittedAt: r.submittedAt.toISOString(),
+    reviewedByUserId: r.reviewedByUserId ?? null,
+    reviewedByEmail: r.reviewedByEmail || undefined,
+    reviewedByName: r.reviewedByName || undefined,
+    reviewedAt: r.reviewedAt ? r.reviewedAt.toISOString() : undefined,
+    reviewComment: r.reviewComment || undefined,
+  });
+}
+
 async function readQueue(): Promise<AdApprovalQueueDoc> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const rows = await db
+        .select()
+        .from(adApprovalSubmissions)
+        .orderBy(desc(adApprovalSubmissions.submittedAt))
+        .limit(200);
+      if (rows.length > 0) {
+        return { items: rows.map(mapApprovalRow) };
+      }
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   const raw = await getCmsDoc<AdApprovalQueueDoc>(QUEUE_DOC_KEY, DEFAULT_AD_APPROVAL_QUEUE);
   return normalizeAdApprovalQueue(raw);
 }
 
-async function writeQueue(doc: AdApprovalQueueDoc): Promise<AdApprovalQueueDoc> {
+async function upsertApprovalSubmissionRow(sub: AdApprovalSubmission): Promise<void> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      await db
+        .insert(adApprovalSubmissions)
+        .values({
+          submissionKey: sub.id,
+          submissionNumber: sub.submissionNumber,
+          type: sub.type,
+          title: sub.title,
+          summary: sub.summary,
+          targetKey: sub.targetKey || "",
+          targetId: sub.targetId || "",
+          payload: sub.payload,
+          status: sub.status,
+          submittedByUserId: sub.submittedByUserId ?? null,
+          submittedByEmail: sub.submittedByEmail,
+          submittedByName: sub.submittedByName,
+          submittedByRole: sub.submittedByRole,
+          submittedAt: new Date(sub.submittedAt),
+          reviewedByUserId: sub.reviewedByUserId ?? null,
+          reviewedByEmail: sub.reviewedByEmail || "",
+          reviewedByName: sub.reviewedByName || "",
+          reviewedAt: sub.reviewedAt ? new Date(sub.reviewedAt) : null,
+          reviewComment: sub.reviewComment || "",
+        })
+        .onConflictDoUpdate({
+          target: adApprovalSubmissions.submissionKey,
+          set: {
+            status: sub.status,
+            reviewedByUserId: sub.reviewedByUserId ?? null,
+            reviewedByEmail: sub.reviewedByEmail || "",
+            reviewedByName: sub.reviewedByName || "",
+            reviewedAt: sub.reviewedAt ? new Date(sub.reviewedAt) : null,
+            reviewComment: sub.reviewComment || "",
+          },
+        });
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+}
+
+async function writeQueue(doc: AdApprovalQueueDoc, changed?: AdApprovalSubmission): Promise<AdApprovalQueueDoc> {
   const normalized = normalizeAdApprovalQueue(doc);
+  if (changed) {
+    await upsertApprovalSubmissionRow(changed);
+  }
   await setCmsDoc(QUEUE_DOC_KEY, normalized as unknown as Record<string, unknown>);
   return normalized;
 }
@@ -199,9 +562,12 @@ export async function queueAdApprovalSubmission(params: {
     submittedAt: new Date().toISOString(),
   });
 
-  await writeQueue({
-    items: [submission, ...queue.items].slice(0, 200),
-  });
+  await writeQueue(
+    {
+      items: [submission, ...queue.items].slice(0, 200),
+    },
+    submission
+  );
 
   await createAuditLog({
     eventId: `EVT-ADQ-${Date.now().toString(36).toUpperCase()}`,
@@ -395,6 +761,15 @@ async function applySubmissionPayload(
     return { campaign: updated };
   }
 
+  if (submission.type === "COMMERCE_CAMPAIGN_DELETE") {
+    const campaignId = submission.targetId || String(submission.payload.id || "");
+    const deleted = await deleteCampaign(campaignId);
+    if (!deleted) {
+      throw new Error("Target campaign was already removed.");
+    }
+    return { deletedCampaignId: campaignId };
+  }
+
   if (submission.type === "PROMO_CARD_CREATE") {
     const created = await createPromoCard(submission.payload as Partial<PromoOfferItem>, {
       role: submission.submittedByRole,
@@ -438,6 +813,15 @@ async function applySubmissionPayload(
       throw new Error("Target coupon no longer exists.");
     }
     return { coupon: updated };
+  }
+
+  if (submission.type === "COMMERCE_COUPON_DELETE") {
+    const code = submission.targetKey || submission.targetId || String(submission.payload.code || "");
+    const deleted = await deleteCoupon(code);
+    if (!deleted) {
+      throw new Error("Target coupon was already removed.");
+    }
+    return { deletedCouponCode: code };
   }
 
   throw new Error("Unsupported approval submission type.");
@@ -492,7 +876,7 @@ export async function approveAdApprovalSubmission(params: {
   };
 
   const nextItems = queue.items.map((item, i) => (i === idx ? updated : item));
-  await writeQueue({ items: nextItems });
+  await writeQueue({ items: nextItems }, updated);
 
   await createAuditLog({
     eventId: `EVT-ADAPP-${Date.now().toString(36).toUpperCase()}`,
@@ -565,7 +949,7 @@ export async function rejectAdApprovalSubmission(params: {
   };
 
   const nextItems = queue.items.map((item, i) => (i === idx ? updated : item));
-  await writeQueue({ items: nextItems });
+  await writeQueue({ items: nextItems }, updated);
 
   await createAuditLog({
     eventId: `EVT-ADREJ-${Date.now().toString(36).toUpperCase()}`,
@@ -625,9 +1009,12 @@ export async function withdrawAdApprovalSubmission(params: {
     reviewedAt: new Date().toISOString(),
     reviewComment: "Withdrawn by submitter.",
   };
-  await writeQueue({
-    items: queue.items.map((item, i) => (i === idx ? updated : item)),
-  });
+  await writeQueue(
+    {
+      items: queue.items.map((item, i) => (i === idx ? updated : item)),
+    },
+    updated
+  );
 
   return {
     ok: true,

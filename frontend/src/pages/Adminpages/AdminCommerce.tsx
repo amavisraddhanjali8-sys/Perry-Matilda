@@ -83,21 +83,40 @@ export default function AdminCommerce() {
   const [editingPromoCard, setEditingPromoCard] = useState<PromoOfferItem | null>(null);
 
   const [couponModalOpen, setCouponModalOpen] = useState(false);
+  const [editingCoupon, setEditingCoupon] = useState<CouponRecord | null>(null);
   const [newCouponCode, setNewCouponCode] = useState("");
   const [newCouponDesc, setNewCouponDesc] = useState("");
-  const [newCouponType, setNewCouponType] = useState<"PERCENTAGE" | "FIXED_AMOUNT">("PERCENTAGE");
+  const [newCouponType, setNewCouponType] = useState<"PERCENTAGE" | "FIXED">("PERCENTAGE");
   const [newCouponValue, setNewCouponValue] = useState(15);
   const [newCouponMinSpendLkr, setNewCouponMinSpendLkr] = useState(30000);
   const [newCouponMaxUses, setNewCouponMaxUses] = useState(100);
+  const [newCouponIsActive, setNewCouponIsActive] = useState(true);
 
   const [selectedOffer, setSelectedOffer] = useState<NegotiatedOfferRecord | null>(null);
   const [counterPrice, setCounterPrice] = useState<number>(0);
   const [counterNotes, setCounterNotes] = useState<string>("");
 
   const [newPromoModal, setNewPromoModal] = useState(false);
+  const [editingPromo, setEditingPromo] = useState<PromotionRecord | null>(null);
   const [newPromoTitle, setNewPromoTitle] = useState("");
+  const [newPromoDesc, setNewPromoDesc] = useState("");
   const [newPromoType, setNewPromoType] = useState<PromotionRecord["promoType"]>("PERCENTAGE_DISCOUNT");
   const [newPromoValue, setNewPromoValue] = useState(10);
+  const [newPromoMinSpendLkr, setNewPromoMinSpendLkr] = useState(0);
+  const [newPromoPriority, setNewPromoPriority] = useState(5);
+  const [newPromoStackable, setNewPromoStackable] = useState(true);
+  const [newPromoIsActive, setNewPromoIsActive] = useState(true);
+
+  // Campaign Modal State
+  const [campaignModalOpen, setCampaignModalOpen] = useState(false);
+  const [editingCampaign, setEditingCampaign] = useState<MarketingCampaignRecord | null>(null);
+  const [campName, setCampName] = useState("");
+  const [campSlug, setCampSlug] = useState("");
+  const [campTagline, setCampTagline] = useState("");
+  const [campTargetSegment, setCampTargetSegment] = useState("All Customers");
+  const [campBadgeText, setCampBadgeText] = useState("");
+  const [campBudgetLkr, setCampBudgetLkr] = useState(150000);
+  const [campStatus, setCampStatus] = useState<MarketingCampaignRecord["status"]>("ACTIVE");
 
   // Storefront Banner Ad Modal State
   const [adModalOpen, setAdModalOpen] = useState(false);
@@ -165,6 +184,13 @@ export default function AdminCommerce() {
 
   useEffect(() => {
     void fetchCommerceData();
+    const handleRefresh = () => void fetchCommerceData();
+    window.addEventListener(PROMO_CARDS_UPDATED_EVENT, handleRefresh);
+    window.addEventListener(AD_APPROVALS_UPDATED_EVENT, handleRefresh);
+    return () => {
+      window.removeEventListener(PROMO_CARDS_UPDATED_EVENT, handleRefresh);
+      window.removeEventListener(AD_APPROVALS_UPDATED_EVENT, handleRefresh);
+    };
   }, [fetchCommerceData]);
 
   const handleTogglePromoCard = async (card: PromoOfferItem) => {
@@ -215,7 +241,39 @@ export default function AdminCommerce() {
     }
   };
 
-  const handleCreateCoupon = async () => {
+  const openCouponModal = (coupon?: CouponRecord) => {
+    if (coupon) {
+      setEditingCoupon(coupon);
+      setNewCouponCode(coupon.code);
+      setNewCouponDesc(coupon.description || "");
+      const isFixed =
+        coupon.discountType === "FIXED" ||
+        (coupon.discountType as string) === "FIXED_AMOUNT";
+      setNewCouponType(isFixed ? "FIXED" : "PERCENTAGE");
+      setNewCouponValue(
+        isFixed
+          ? Math.round((Number(coupon.discountValue) || 0) * LKR_RATE_PER_USD)
+          : Number(coupon.discountValue) || 10
+      );
+      setNewCouponMinSpendLkr(
+        Math.round((Number(coupon.minPurchaseAmount) || 0) * LKR_RATE_PER_USD)
+      );
+      setNewCouponMaxUses(Number(coupon.maxRedemptions) || 100);
+      setNewCouponIsActive(coupon.isActive !== false);
+    } else {
+      setEditingCoupon(null);
+      setNewCouponCode("");
+      setNewCouponDesc("");
+      setNewCouponType("PERCENTAGE");
+      setNewCouponValue(15);
+      setNewCouponMinSpendLkr(30000);
+      setNewCouponMaxUses(100);
+      setNewCouponIsActive(true);
+    }
+    setCouponModalOpen(true);
+  };
+
+  const handleSaveCoupon = async () => {
     const cleanCode = newCouponCode.trim().toUpperCase();
     if (!cleanCode) {
       message.warning("Coupon code is required");
@@ -223,12 +281,15 @@ export default function AdminCommerce() {
     }
     try {
       const valueUsd =
-        newCouponType === "FIXED_AMOUNT"
+        newCouponType === "FIXED"
           ? Math.round((Number(newCouponValue) / LKR_RATE_PER_USD) * 100) / 100
           : Math.max(1, Number(newCouponValue));
       const minUsd = Math.round((Number(newCouponMinSpendLkr) / LKR_RATE_PER_USD) * 100) / 100;
-      const res = await authFetch("/api/v1/commerce/coupons", {
-        method: "POST",
+      const endpoint = editingCoupon
+        ? `/api/v1/commerce/coupons/${encodeURIComponent(editingCoupon.code)}`
+        : "/api/v1/commerce/coupons";
+      const res = await authFetch(endpoint, {
+        method: editingCoupon ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           code: cleanCode,
@@ -239,10 +300,10 @@ export default function AdminCommerce() {
           discountValue: valueUsd,
           minPurchaseAmount: minUsd,
           maxRedemptions: Math.max(1, Number(newCouponMaxUses) || 50),
-          perUserLimit: 2,
-          validFrom: new Date().toISOString(),
-          validUntil: new Date(Date.now() + 180 * 86400_000).toISOString(),
-          isActive: true,
+          perUserLimit: editingCoupon?.perUserLimit ?? 2,
+          validFrom: editingCoupon?.validFrom || new Date().toISOString(),
+          validUntil: editingCoupon?.validUntil || new Date(Date.now() + 180 * 86400_000).toISOString(),
+          isActive: newCouponIsActive,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -250,21 +311,21 @@ export default function AdminCommerce() {
         window.dispatchEvent(new CustomEvent(AD_APPROVALS_UPDATED_EVENT));
         message.info(data?.message || "Coupon submitted for Administrator approval.");
         setCouponModalOpen(false);
-        setNewCouponCode("");
-        setNewCouponDesc("");
+        setEditingCoupon(null);
         return;
       }
       if (res.ok) {
-        message.success(data?.message || "Coupon created live");
+        message.success(
+          data?.message || (editingCoupon ? "Coupon updated live" : "Coupon created live")
+        );
         setCouponModalOpen(false);
-        setNewCouponCode("");
-        setNewCouponDesc("");
+        setEditingCoupon(null);
         void fetchCommerceData();
       } else {
-        message.error(data?.message || "Failed to create coupon");
+        message.error(data?.message || "Failed to save coupon");
       }
     } catch {
-      message.error("Error creating coupon");
+      message.error("Error saving coupon");
     }
   };
 
@@ -284,9 +345,33 @@ export default function AdminCommerce() {
       if (res.ok) {
         message.success(!coupon.isActive ? "Coupon activated" : "Coupon paused");
         void fetchCommerceData();
+      } else {
+        message.error(data?.message || "Failed to update coupon");
       }
     } catch {
       message.error("Error updating coupon");
+    }
+  };
+
+  const handleDeleteCoupon = async (couponCode: string) => {
+    try {
+      const res = await authFetch(`/api/v1/commerce/coupons/${encodeURIComponent(couponCode)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 202 || data?.requiresApproval) {
+        window.dispatchEvent(new CustomEvent(AD_APPROVALS_UPDATED_EVENT));
+        message.info(data?.message || "Coupon deletion submitted for Admin approval.");
+        return;
+      }
+      if (res.ok) {
+        message.success("Coupon deleted live");
+        void fetchCommerceData();
+      } else {
+        message.error(data?.message || "Failed to delete coupon");
+      }
+    } catch {
+      message.error("Error deleting coupon");
     }
   };
 
@@ -319,46 +404,105 @@ export default function AdminCommerce() {
     }
   };
 
-  const handleCreatePromo = async () => {
+  const openPromoModal = (promo?: PromotionRecord) => {
+    if (promo) {
+      const isPercent =
+        promo.promoType === "PERCENTAGE_DISCOUNT" ||
+        promo.promoType === "FIRST_ORDER" ||
+        promo.promoType === "QUANTITY_DISCOUNT" ||
+        promo.promoType === "BUNDLE_DISCOUNT";
+      setEditingPromo(promo);
+      setNewPromoTitle(promo.title);
+      setNewPromoDesc(promo.description || "");
+      setNewPromoType(promo.promoType);
+      setNewPromoValue(
+        isPercent
+          ? Number(promo.discountValue) || 10
+          : Math.round((Number(promo.discountValue) || 0) * LKR_RATE_PER_USD)
+      );
+      setNewPromoMinSpendLkr(
+        Math.round((Number(promo.minPurchaseAmount) || 0) * LKR_RATE_PER_USD)
+      );
+      setNewPromoPriority(Number(promo.priority) || 5);
+      setNewPromoStackable(promo.allowStacking !== false);
+      setNewPromoIsActive(promo.isActive !== false);
+    } else {
+      setEditingPromo(null);
+      setNewPromoTitle("");
+      setNewPromoDesc("");
+      setNewPromoType("PERCENTAGE_DISCOUNT");
+      setNewPromoValue(10);
+      setNewPromoMinSpendLkr(0);
+      setNewPromoPriority(5);
+      setNewPromoStackable(true);
+      setNewPromoIsActive(true);
+    }
+    setNewPromoModal(true);
+  };
+
+  const handleSavePromo = async () => {
     if (!newPromoTitle.trim()) {
       message.warning("Title is required");
       return;
     }
+    const isPercent =
+      newPromoType === "PERCENTAGE_DISCOUNT" ||
+      newPromoType === "FIRST_ORDER" ||
+      newPromoType === "QUANTITY_DISCOUNT" ||
+      newPromoType === "BUNDLE_DISCOUNT";
+    const storedDiscountValue = isPercent
+      ? Number(newPromoValue)
+      : Math.round((Number(newPromoValue) / LKR_RATE_PER_USD) * 100) / 100;
+    const storedMinUsd =
+      Math.round((Number(newPromoMinSpendLkr) / LKR_RATE_PER_USD) * 100) / 100;
+
     try {
-      const res = await authFetch("/api/v1/commerce/promotions", {
-        method: "POST",
+      const endpoint = editingPromo
+        ? `/api/v1/commerce/promotions/${encodeURIComponent(editingPromo.id)}`
+        : "/api/v1/commerce/promotions";
+      const res = await authFetch(endpoint, {
+        method: editingPromo ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: newPromoTitle.trim(),
-          description: `Architectural promotional rule: ${newPromoTitle.trim()}`,
+          description:
+            newPromoDesc.trim() || `Architectural promotional rule: ${newPromoTitle.trim()}`,
           promoType: newPromoType,
-          discountValue: Number(newPromoValue),
-          priority: 5,
-          allowStacking: true,
-          isExclusive: false,
-          startDate: new Date().toISOString(),
-          endDate: new Date(Date.now() + 90 * 24 * 3600_000).toISOString(),
-          isActive: true,
+          discountValue: storedDiscountValue,
+          minPurchaseAmount: storedMinUsd,
+          priority: Math.max(1, Number(newPromoPriority) || 5),
+          allowStacking: newPromoStackable,
+          isExclusive: !newPromoStackable,
+          startDate: editingPromo?.startDate || new Date().toISOString(),
+          endDate:
+            editingPromo?.endDate ||
+            new Date(Date.now() + 90 * 24 * 3600_000).toISOString(),
+          isActive: newPromoIsActive,
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 202 || data?.requiresApproval) {
         window.dispatchEvent(new CustomEvent(AD_APPROVALS_UPDATED_EVENT));
-        message.info(data?.message || "Promotional rule submitted for Administrator approval.");
+        message.info(
+          data?.message || "Promotional rule submitted for Administrator approval."
+        );
         setNewPromoModal(false);
-        setNewPromoTitle("");
+        setEditingPromo(null);
         return;
       }
       if (res.ok) {
-        message.success(data?.message || "Promotion published live");
+        message.success(
+          data?.message ||
+            (editingPromo ? "Promotion updated live" : "Promotion published live")
+        );
         setNewPromoModal(false);
-        setNewPromoTitle("");
+        setEditingPromo(null);
         void fetchCommerceData();
       } else {
-        message.error(data?.message || "Failed to publish promotion");
+        message.error(data?.message || "Failed to save promotion");
       }
     } catch {
-      message.error("Error creating promotion");
+      message.error("Error saving promotion");
     }
   };
 
@@ -405,6 +549,135 @@ export default function AdminCommerce() {
       }
     } catch {
       message.error("Error deleting promotion");
+    }
+  };
+
+  const openCampaignModal = (camp?: MarketingCampaignRecord) => {
+    if (camp) {
+      setEditingCampaign(camp);
+      setCampName(camp.name);
+      setCampSlug(camp.slug);
+      setCampTagline(camp.tagline || "");
+      setCampTargetSegment(camp.targetSegment || "All Customers");
+      setCampBadgeText(camp.discountBadgeText || "");
+      setCampBudgetLkr(Math.round((Number(camp.budget) || 0) * LKR_RATE_PER_USD));
+      setCampStatus(camp.status);
+    } else {
+      setEditingCampaign(null);
+      setCampName("");
+      setCampSlug("");
+      setCampTagline("");
+      setCampTargetSegment("All Customers");
+      setCampBadgeText("Seasonal LKR Event");
+      setCampBudgetLkr(150000);
+      setCampStatus("ACTIVE");
+    }
+    setCampaignModalOpen(true);
+  };
+
+  const handleSaveCampaign = async () => {
+    if (!campName.trim()) {
+      message.warning("Campaign name is required");
+      return;
+    }
+    const cleanSlug = (
+      campSlug.trim() ||
+      campName
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9-]+/g, "-")
+        .replace(/^-|-$/g, "")
+    );
+    const budgetUsd = Math.round((Number(campBudgetLkr) / LKR_RATE_PER_USD) * 100) / 100;
+
+    try {
+      const endpoint = editingCampaign
+        ? `/api/v1/commerce/campaigns/${encodeURIComponent(editingCampaign.id)}`
+        : "/api/v1/commerce/campaigns";
+      const res = await authFetch(endpoint, {
+        method: editingCampaign ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: campName.trim(),
+          slug: cleanSlug,
+          tagline: campTagline.trim() || campName.trim(),
+          targetSegment: campTargetSegment.trim() || "All Customers",
+          discountBadgeText: campBadgeText.trim(),
+          budget: budgetUsd,
+          status: campStatus,
+          startDate: editingCampaign?.startDate || new Date().toISOString(),
+          endDate:
+            editingCampaign?.endDate ||
+            new Date(Date.now() + 90 * 24 * 3600_000).toISOString(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 202 || data?.requiresApproval) {
+        window.dispatchEvent(new CustomEvent(AD_APPROVALS_UPDATED_EVENT));
+        message.info(data?.message || "Campaign submitted for Administrator approval.");
+        setCampaignModalOpen(false);
+        setEditingCampaign(null);
+        return;
+      }
+      if (res.ok) {
+        message.success(
+          data?.message || (editingCampaign ? "Campaign updated live" : "Campaign launched live")
+        );
+        setCampaignModalOpen(false);
+        setEditingCampaign(null);
+        void fetchCommerceData();
+      } else {
+        message.error(data?.message || "Failed to save campaign");
+      }
+    } catch {
+      message.error("Error saving campaign");
+    }
+  };
+
+  const handleToggleCampaign = async (camp: MarketingCampaignRecord) => {
+    const nextStatus = camp.status === "ACTIVE" ? "PAUSED" : "ACTIVE";
+    try {
+      const res = await authFetch(`/api/v1/commerce/campaigns/${encodeURIComponent(camp.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 202 || data?.requiresApproval) {
+        window.dispatchEvent(new CustomEvent(AD_APPROVALS_UPDATED_EVENT));
+        message.info(data?.message || "Campaign status change submitted for Admin approval.");
+        return;
+      }
+      if (res.ok) {
+        message.success(nextStatus === "ACTIVE" ? "Campaign activated live" : "Campaign paused");
+        void fetchCommerceData();
+      } else {
+        message.error(data?.message || "Failed to update campaign");
+      }
+    } catch {
+      message.error("Error updating campaign");
+    }
+  };
+
+  const handleDeleteCampaign = async (campaignId: string) => {
+    try {
+      const res = await authFetch(`/api/v1/commerce/campaigns/${encodeURIComponent(campaignId)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 202 || data?.requiresApproval) {
+        window.dispatchEvent(new CustomEvent(AD_APPROVALS_UPDATED_EVENT));
+        message.info(data?.message || "Campaign removal submitted for Admin approval.");
+        return;
+      }
+      if (res.ok) {
+        message.success("Campaign deleted live");
+        void fetchCommerceData();
+      } else {
+        message.error(data?.message || "Failed to delete campaign");
+      }
+    } catch {
+      message.error("Error deleting campaign");
     }
   };
 
@@ -839,7 +1112,8 @@ export default function AdminCommerce() {
                           }}
                           title="Edit promo card"
                         >
-                          <FiEdit2 className="w-3.5 h-3.5" />
+                          <FiEdit2 className="w-3.5 h-3.5 mr-1" />
+                          Edit
                         </Button>
                         <Button
                           size="sm"
@@ -872,7 +1146,7 @@ export default function AdminCommerce() {
               title="Configurable Promotions & Discount Rules"
               subtitle="Percentage, fixed, volume bulk discounts, room bundle discounts, and clearance offers"
               action={
-                <Button size="sm" variant="primary" onClick={() => setNewPromoModal(true)}>
+                <Button size="sm" variant="primary" onClick={() => openPromoModal()}>
                   <FiPlus className="w-3.5 h-3.5 mr-1" />{" "}
                   {isAdmin ? "New Promotion" : "Submit Promotion"}
                 </Button>
@@ -902,7 +1176,10 @@ export default function AdminCommerce() {
                   header: "Discount",
                   render: (p) => (
                     <span className="font-bold text-slate-800">
-                      {p.promoType === "PERCENTAGE_DISCOUNT" || p.promoType === "FIRST_ORDER" || p.promoType === "QUANTITY_DISCOUNT"
+                      {p.promoType === "PERCENTAGE_DISCOUNT" ||
+                      p.promoType === "FIRST_ORDER" ||
+                      p.promoType === "QUANTITY_DISCOUNT" ||
+                      p.promoType === "BUNDLE_DISCOUNT"
                         ? `${p.discountValue}%`
                         : formatLkr(Math.round(p.discountValue * LKR_RATE_PER_USD))}
                     </span>
@@ -935,6 +1212,15 @@ export default function AdminCommerce() {
                       <Button
                         size="sm"
                         variant="outline"
+                        onClick={() => openPromoModal(p)}
+                        title="Edit promotion"
+                      >
+                        <FiEdit2 className="w-3.5 h-3.5 mr-1" />
+                        Edit
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
                         onClick={() => void handleTogglePromo(p)}
                         title={p.isActive ? "Pause promotion" : "Activate promotion"}
                       >
@@ -963,7 +1249,7 @@ export default function AdminCommerce() {
             title="Coupon Management & Redemption History"
             subtitle="Usage limits, customer eligibility restrictions, minimum thresholds, and redemption audit"
             action={
-              <Button size="sm" variant="primary" onClick={() => setCouponModalOpen(true)}>
+              <Button size="sm" variant="primary" onClick={() => openCouponModal()}>
                 <FiPlus className="w-3.5 h-3.5 mr-1" />{" "}
                 {isAdmin ? "New Coupon" : "Submit Coupon"}
               </Button>
@@ -1020,14 +1306,33 @@ export default function AdminCommerce() {
                   header: "Actions",
                   align: "right",
                   render: (c) => (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => void handleToggleCoupon(c)}
-                      title={c.isActive ? "Pause coupon" : "Activate coupon"}
-                    >
-                      {c.isActive ? <FiPauseCircle className="w-3.5 h-3.5" /> : <FiPlayCircle className="w-3.5 h-3.5" />}
-                    </Button>
+                    <div className="flex items-center justify-end gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openCouponModal(c)}
+                        title="Edit coupon"
+                      >
+                        <FiEdit2 className="w-3.5 h-3.5 mr-1" />
+                        Edit
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void handleToggleCoupon(c)}
+                        title={c.isActive ? "Pause coupon" : "Activate coupon"}
+                      >
+                        {c.isActive ? <FiPauseCircle className="w-3.5 h-3.5" /> : <FiPlayCircle className="w-3.5 h-3.5" />}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        onClick={() => void handleDeleteCoupon(c.code)}
+                        title="Delete coupon"
+                      >
+                        <FiTrash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
                   ),
                 },
               ]}
@@ -1337,6 +1642,12 @@ export default function AdminCommerce() {
           <Card
             title="Marketing Campaign Management (Phase 049)"
             subtitle="Landing pages, customer segmentation, UTM parameters, and ROI conversion reports"
+            action={
+              <Button size="sm" variant="primary" onClick={() => openCampaignModal()}>
+                <FiPlus className="w-3.5 h-3.5 mr-1" />{" "}
+                {isAdmin ? "New Campaign" : "Submit Campaign"}
+              </Button>
+            }
           >
             <DataTable<MarketingCampaignRecord>
               data={campaigns}
@@ -1373,6 +1684,40 @@ export default function AdminCommerce() {
                   key: "status",
                   header: "Status",
                   render: (c) => <Badge tone={c.status === "ACTIVE" ? "success" : "neutral"} dot>{c.status}</Badge>,
+                },
+                {
+                  key: "actions",
+                  header: "Actions",
+                  align: "right",
+                  render: (c) => (
+                    <div className="flex items-center justify-end gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openCampaignModal(c)}
+                        title="Edit campaign"
+                      >
+                        <FiEdit2 className="w-3.5 h-3.5 mr-1" />
+                        Edit
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void handleToggleCampaign(c)}
+                        title={c.status === "ACTIVE" ? "Pause campaign" : "Activate campaign"}
+                      >
+                        {c.status === "ACTIVE" ? <FiPauseCircle className="w-3.5 h-3.5" /> : <FiPlayCircle className="w-3.5 h-3.5" />}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        onClick={() => void handleDeleteCampaign(c.id)}
+                        title="Delete campaign"
+                      >
+                        <FiTrash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  ),
                 },
               ]}
             />
@@ -1520,26 +1865,49 @@ export default function AdminCommerce() {
         </div>
       </Modal>
 
-      {/* New Promotion Modal */}
+      {/* Create / Edit Promotion Modal */}
       <Modal
         open={newPromoModal}
-        onClose={() => setNewPromoModal(false)}
-        title={isAdmin ? "Publish Promotional Rule" : "Submit Promotional Rule for Approval"}
+        onClose={() => {
+          setNewPromoModal(false);
+          setEditingPromo(null);
+        }}
+        title={
+          editingPromo
+            ? isAdmin
+              ? `Edit Promotional Rule (${editingPromo.title})`
+              : `Submit Promotion Update (${editingPromo.title})`
+            : isAdmin
+            ? "Publish Promotional Rule"
+            : "Submit Promotional Rule for Approval"
+        }
         subtitle={
           isAdmin
-            ? "Publishes immediately to storefront checkout and cart rules"
+            ? "Publishes immediately to storefront checkout and cart rules (LKR)"
             : "Queued for Administrator approval before becoming active on storefront"
         }
         footer={
           <div className="flex items-center justify-end gap-2 w-full">
-            <Button variant="outline" onClick={() => setNewPromoModal(false)}>Cancel</Button>
-            <Button variant="primary" onClick={handleCreatePromo}>
-              {isAdmin ? "Publish Promotion Live" : "Submit for Admin Approval"}
+            <Button
+              variant="outline"
+              onClick={() => {
+                setNewPromoModal(false);
+                setEditingPromo(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button variant="primary" onClick={() => void handleSavePromo()}>
+              {isAdmin
+                ? editingPromo
+                  ? "Save & Publish Live"
+                  : "Publish Promotion Live"
+                : "Submit for Admin Approval"}
             </Button>
           </div>
         }
       >
-        <div className="flex flex-col gap-4 text-xs">
+        <div className="flex flex-col gap-3 text-xs">
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Promotion Title</label>
             <input
@@ -1551,30 +1919,92 @@ export default function AdminCommerce() {
             />
           </div>
 
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">Promotion Type</label>
-            <select
-              value={newPromoType}
-              onChange={(e) => setNewPromoType(e.target.value as PromotionRecord["promoType"])}
-              className="w-full p-2.5 rounded-xl border border-slate-200 bg-white"
-            >
-              <option value="PERCENTAGE_DISCOUNT">Percentage Discount (%)</option>
-              <option value="FIXED_DISCOUNT">Fixed Discount (LKR)</option>
-              <option value="FREE_DELIVERY">Free Delivery</option>
-              <option value="QUANTITY_DISCOUNT">Volume / Quantity Discount</option>
-              <option value="BUNDLE_DISCOUNT">Room Bundle Discount</option>
-              <option value="FIRST_ORDER">First Order Welcome Privilege</option>
-            </select>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Promotion Type</label>
+              <select
+                value={newPromoType}
+                onChange={(e) => setNewPromoType(e.target.value as PromotionRecord["promoType"])}
+                className="w-full p-2.5 rounded-xl border border-slate-200 bg-white"
+              >
+                <option value="PERCENTAGE_DISCOUNT">Percentage Discount (%)</option>
+                <option value="FIXED_DISCOUNT">Fixed Discount (LKR)</option>
+                <option value="FREE_DELIVERY">Free Delivery</option>
+                <option value="QUANTITY_DISCOUNT">Volume / Quantity Discount (%)</option>
+                <option value="BUNDLE_DISCOUNT">Room Bundle Discount (%)</option>
+                <option value="FIRST_ORDER">First Order Welcome Privilege (%)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">
+                {newPromoType === "FIXED_DISCOUNT" || newPromoType === "FREE_DELIVERY"
+                  ? "Discount Value (LKR)"
+                  : "Discount Value (%)"}
+              </label>
+              <input
+                type="number"
+                value={newPromoValue}
+                onChange={(e) => setNewPromoValue(Number(e.target.value))}
+                className="w-full p-2.5 rounded-xl border border-slate-200 bg-white"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Min Order Threshold (LKR)</label>
+              <input
+                type="number"
+                min={0}
+                step={500}
+                value={newPromoMinSpendLkr}
+                onChange={(e) => setNewPromoMinSpendLkr(Number(e.target.value))}
+                className="w-full p-2.5 rounded-xl border border-slate-200 bg-white"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Rule Priority</label>
+              <input
+                type="number"
+                min={1}
+                max={20}
+                value={newPromoPriority}
+                onChange={(e) => setNewPromoPriority(Number(e.target.value))}
+                className="w-full p-2.5 rounded-xl border border-slate-200 bg-white"
+              />
+            </div>
           </div>
 
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">Discount Value (% or LKR)</label>
+            <label className="block font-semibold text-slate-700 mb-1">Description</label>
             <input
-              type="number"
-              value={newPromoValue}
-              onChange={(e) => setNewPromoValue(Number(e.target.value))}
+              type="text"
+              value={newPromoDesc}
+              onChange={(e) => setNewPromoDesc(e.target.value)}
+              placeholder="Auto-generated if left blank"
               className="w-full p-2.5 rounded-xl border border-slate-200 bg-white"
             />
+          </div>
+
+          <div className="flex flex-wrap gap-4 pt-1">
+            <label className="inline-flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={newPromoStackable}
+                onChange={(e) => setNewPromoStackable(e.target.checked)}
+              />
+              <span>Allow Stacking with Coupons</span>
+            </label>
+            <label className="inline-flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={newPromoIsActive}
+                onChange={(e) => setNewPromoIsActive(e.target.checked)}
+              />
+              <span>Active on Storefront</span>
+            </label>
           </div>
         </div>
       </Modal>
@@ -1818,6 +2248,7 @@ export default function AdminCommerce() {
       </Modal>
 
       <PromoCardSetupModal
+        key={editingPromoCard?.id || "new-promo-card"}
         open={promoCardModalOpen}
         onClose={() => {
           setPromoCardModalOpen(false);
@@ -1829,18 +2260,41 @@ export default function AdminCommerce() {
 
       <Modal
         open={couponModalOpen}
-        onClose={() => setCouponModalOpen(false)}
-        title={isAdmin ? "Create Coupon Voucher" : "Submit Coupon Voucher for Approval"}
+        onClose={() => {
+          setCouponModalOpen(false);
+          setEditingCoupon(null);
+        }}
+        title={
+          editingCoupon
+            ? isAdmin
+              ? `Edit Coupon Voucher (${editingCoupon.code})`
+              : `Submit Coupon Update (${editingCoupon.code})`
+            : isAdmin
+            ? "Create Coupon Voucher"
+            : "Submit Coupon Voucher for Approval"
+        }
         subtitle={
           isAdmin
-            ? "Creates a redeemable voucher validated in LKR"
+            ? "Creates or updates a redeemable voucher validated in LKR"
             : "Queued for Administrator approval before becoming active"
         }
         footer={
           <div className="flex items-center justify-end gap-2 w-full">
-            <Button variant="outline" onClick={() => setCouponModalOpen(false)}>Cancel</Button>
-            <Button variant="primary" onClick={() => void handleCreateCoupon()}>
-              {isAdmin ? "Publish Coupon Live" : "Submit for Admin Approval"}
+            <Button
+              variant="outline"
+              onClick={() => {
+                setCouponModalOpen(false);
+                setEditingCoupon(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button variant="primary" onClick={() => void handleSaveCoupon()}>
+              {isAdmin
+                ? editingCoupon
+                  ? "Save & Publish Coupon"
+                  : "Publish Coupon Live"
+                : "Submit for Admin Approval"}
             </Button>
           </div>
         }
@@ -1861,11 +2315,11 @@ export default function AdminCommerce() {
               <label className="block font-semibold text-slate-700 mb-1">Discount Type</label>
               <select
                 value={newCouponType}
-                onChange={(e) => setNewCouponType(e.target.value as "PERCENTAGE" | "FIXED_AMOUNT")}
+                onChange={(e) => setNewCouponType(e.target.value as "PERCENTAGE" | "FIXED")}
                 className="w-full p-2 rounded-xl border border-slate-200 bg-white"
               >
                 <option value="PERCENTAGE">Percentage (%)</option>
-                <option value="FIXED_AMOUNT">Fixed Amount (LKR)</option>
+                <option value="FIXED">Fixed Amount (LKR)</option>
               </select>
             </div>
           </div>
@@ -1911,6 +2365,132 @@ export default function AdminCommerce() {
               value={newCouponDesc}
               onChange={(e) => setNewCouponDesc(e.target.value)}
               placeholder="e.g. LKR 15,000 off showroom living orders"
+              className="w-full p-2 rounded-xl border border-slate-200 bg-white"
+            />
+          </div>
+          <label className="inline-flex items-center gap-2 font-semibold text-slate-700 pt-1 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={newCouponIsActive}
+              onChange={(e) => setNewCouponIsActive(e.target.checked)}
+            />
+            <span>Active coupon voucher</span>
+          </label>
+        </div>
+      </Modal>
+
+      <Modal
+        open={campaignModalOpen}
+        onClose={() => {
+          setCampaignModalOpen(false);
+          setEditingCampaign(null);
+        }}
+        title={
+          editingCampaign
+            ? isAdmin
+              ? `Edit Campaign (${editingCampaign.name})`
+              : `Submit Campaign Update (${editingCampaign.name})`
+            : isAdmin
+            ? "Launch Marketing Campaign"
+            : "Submit Campaign for Approval"
+        }
+        subtitle="Manage seasonal LKR campaigns, UTM slugs, and audience segments"
+        footer={
+          <div className="flex items-center justify-end gap-2 w-full">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setCampaignModalOpen(false);
+                setEditingCampaign(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button variant="primary" onClick={() => void handleSaveCampaign()}>
+              {isAdmin
+                ? editingCampaign
+                  ? "Save Campaign"
+                  : "Launch Campaign"
+                : "Submit for Admin Approval"}
+            </Button>
+          </div>
+        }
+      >
+        <div className="flex flex-col gap-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Campaign Name</label>
+              <input
+                type="text"
+                value={campName}
+                onChange={(e) => setCampName(e.target.value)}
+                placeholder="e.g. Colombo Monsoon Suite Sale"
+                className="w-full p-2 rounded-xl border border-slate-200 bg-white"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">URL Slug</label>
+              <input
+                type="text"
+                value={campSlug}
+                onChange={(e) => setCampSlug(e.target.value)}
+                placeholder="colombo-monsoon-sale"
+                className="w-full p-2 rounded-xl border border-slate-200 bg-white font-mono"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Tagline</label>
+            <input
+              type="text"
+              value={campTagline}
+              onChange={(e) => setCampTagline(e.target.value)}
+              placeholder="Up to 20% LKR privilege on bespoke interiors"
+              className="w-full p-2 rounded-xl border border-slate-200 bg-white"
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Target Segment</label>
+              <input
+                type="text"
+                value={campTargetSegment}
+                onChange={(e) => setCampTargetSegment(e.target.value)}
+                className="w-full p-2 rounded-xl border border-slate-200 bg-white"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Budget (LKR)</label>
+              <input
+                type="number"
+                min={0}
+                step={5000}
+                value={campBudgetLkr}
+                onChange={(e) => setCampBudgetLkr(Number(e.target.value))}
+                className="w-full p-2 rounded-xl border border-slate-200 bg-white"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Status</label>
+              <select
+                value={campStatus}
+                onChange={(e) => setCampStatus(e.target.value as MarketingCampaignRecord["status"])}
+                className="w-full p-2 rounded-xl border border-slate-200 bg-white"
+              >
+                <option value="ACTIVE">Active</option>
+                <option value="PAUSED">Paused</option>
+                <option value="DRAFT">Draft</option>
+                <option value="ENDED">Ended</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Promo Badge Label</label>
+            <input
+              type="text"
+              value={campBadgeText}
+              onChange={(e) => setCampBadgeText(e.target.value)}
+              placeholder="Seasonal LKR Event"
               className="w-full p-2 rounded-xl border border-slate-200 bg-white"
             />
           </div>

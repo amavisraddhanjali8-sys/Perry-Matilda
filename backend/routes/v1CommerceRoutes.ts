@@ -17,6 +17,7 @@ import {
   listCoupons,
   createCoupon,
   updateCoupon,
+  deleteCoupon,
   recordCouponRedemption,
   listNegotiatedOffers,
   createNegotiatedOffer,
@@ -39,6 +40,7 @@ import {
   getCampaignBySlug,
   createCampaign,
   updateCampaign,
+  deleteCampaign,
   listContentGuides,
   getContentGuideBySlug,
   upsertContentGuide,
@@ -143,11 +145,11 @@ v1CommerceRouter.delete("/cart/saved/:id", requireAuth, async (req: AuthRequest,
 
 v1CommerceRouter.post("/cart/merge", (req: Request, res: Response) => {
   try {
-    const { guestItems, userItems } = req.body;
+    const { guestItems, userItems } = req.body || {};
     const merged = mergeGuestCartIntoUserCart(guestItems || [], userItems || []);
     return res.json({ data: merged });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -158,7 +160,7 @@ v1CommerceRouter.post("/checkout/validate", async (req: Request, res: Response) 
     const result = validateCheckoutPayload(req.body, coupons, promotions);
     return res.json({ data: result });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -180,19 +182,25 @@ v1CommerceRouter.get("/promotions", async (req: Request, res: Response) => {
     }));
     return res.json({ success: true, data: promos, promotions: normalizedPromotions });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
 v1CommerceRouter.post("/promotions", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const rawTitle = String(body.title ?? body.name ?? "").trim();
+    if (!rawTitle) {
+      return res.status(400).json({ message: "Promotion title is required." });
+    }
+    const payload = { ...body, title: rawTitle };
+
     if (!isAdminPublisherRole(req.user?.role)) {
-      const title = String(req.body?.title || "New Promotional Rule");
       const submission = await queueAdApprovalSubmission({
         type: "COMMERCE_PROMOTION_CREATE",
-        title: `New Promotion: ${title}`,
-        summary: `${String(req.body?.promoType || "PROMO").replace(/_/g, " ")} · Value ${Number(req.body?.discountValue || 0)}`,
-        payload: (req.body || {}) as Record<string, unknown>,
+        title: `New Promotion: ${rawTitle}`,
+        summary: `${String(payload.promoType || "PROMO").replace(/_/g, " ")} · Value ${Number(payload.discountValue || 0)}`,
+        payload,
         actor: req.user,
       });
       return res.status(202).json({
@@ -202,7 +210,7 @@ v1CommerceRouter.post("/promotions", requireAdminOrStaff, async (req: AuthReques
         submission,
       });
     }
-    const promo = await createPromotion(req.body);
+    const promo = await createPromotion(payload as unknown as Parameters<typeof createPromotion>[0]);
     return res.status(201).json({
       status: "PUBLISHED",
       requiresApproval: false,
@@ -210,11 +218,11 @@ v1CommerceRouter.post("/promotions", requireAdminOrStaff, async (req: AuthReques
       data: promo,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
-v1CommerceRouter.patch("/promotions/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+async function handleUpdatePromotion(req: AuthRequest, res: Response) {
   try {
     const promoId = String(req.params.id || "");
     const existing = (await listPromotions(false)).find((item) => item.id === promoId);
@@ -239,7 +247,7 @@ v1CommerceRouter.patch("/promotions/:id", requireAdminOrStaff, async (req: AuthR
       });
     }
 
-    const updated = await updatePromotion(promoId, req.body);
+    const updated = await updatePromotion(promoId, req.body || {});
     if (!updated) return res.status(404).json({ message: "Promotion not found" });
     return res.json({
       status: "PUBLISHED",
@@ -248,9 +256,12 @@ v1CommerceRouter.patch("/promotions/:id", requireAdminOrStaff, async (req: AuthR
       data: updated,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
-});
+}
+
+v1CommerceRouter.patch("/promotions/:id", requireAdminOrStaff, handleUpdatePromotion);
+v1CommerceRouter.put("/promotions/:id", requireAdminOrStaff, handleUpdatePromotion);
 
 v1CommerceRouter.delete("/promotions/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
@@ -283,7 +294,7 @@ v1CommerceRouter.delete("/promotions/:id", requireAdminOrStaff, async (req: Auth
       message: "Promotion deleted live",
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -293,20 +304,26 @@ v1CommerceRouter.get("/promo-cards", async (req: Request, res: Response) => {
     const cards = await listPromoCards(activeOnly);
     return res.json({ success: true, data: cards, promoCards: cards });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
 v1CommerceRouter.post("/promo-cards", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
     const body = (req.body || {}) as Record<string, unknown>;
+    const rawTitle = String(body.title || "").trim();
+    const rawCode = String(body.code || "").trim();
+    if (!rawTitle && !rawCode) {
+      return res.status(400).json({ message: "Promo card title or promo code is required." });
+    }
+
     if (!isAdminPublisherRole(req.user?.role)) {
-      const title = String(body.title || body.code || "Storefront Promo Card");
+      const title = rawTitle || rawCode || "Storefront Promo Card";
       const claimMode = body.claimMode === "CLAIMABLE" ? "Claimable Card" : "Auto Promo";
       const submission = await queueAdApprovalSubmission({
         type: "PROMO_CARD_CREATE",
         title: `New Promo Card: ${title}`,
-        summary: `${claimMode} · Code ${String(body.code || "AUTO").toUpperCase()} · Min LKR ${Number(body.minSpendLkr || 0).toLocaleString("en-US")}`,
+        summary: `${claimMode} · Code ${String(rawCode || "AUTO").toUpperCase()} · Min LKR ${Number(body.minSpendLkr || 0).toLocaleString("en-US")}`,
         payload: {
           ...body,
           createdByRole: req.user?.role,
@@ -333,11 +350,11 @@ v1CommerceRouter.post("/promo-cards", requireAdminOrStaff, async (req: AuthReque
       data: created,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
-v1CommerceRouter.patch("/promo-cards/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+async function handleUpdatePromoCard(req: AuthRequest, res: Response) {
   try {
     const cardId = String(req.params.id || "");
     const existing = (await listPromoCards(false)).find(
@@ -377,9 +394,16 @@ v1CommerceRouter.patch("/promo-cards/:id", requireAdminOrStaff, async (req: Auth
       data: updated,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    const msg = safeCommerceErr(err);
+    if (/already exists/i.test(msg)) {
+      return res.status(409).json({ message: msg });
+    }
+    return res.status(500).json({ message: msg });
   }
-});
+}
+
+v1CommerceRouter.patch("/promo-cards/:id", requireAdminOrStaff, handleUpdatePromoCard);
+v1CommerceRouter.put("/promo-cards/:id", requireAdminOrStaff, handleUpdatePromoCard);
 
 v1CommerceRouter.delete("/promo-cards/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
@@ -414,7 +438,7 @@ v1CommerceRouter.delete("/promo-cards/:id", requireAdminOrStaff, async (req: Aut
       message: "Promo card deleted live",
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -423,7 +447,7 @@ v1CommerceRouter.get("/coupons", async (_req: Request, res: Response) => {
     const coupons = await listCoupons();
     return res.json({ data: coupons });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -481,26 +505,31 @@ v1CommerceRouter.post("/coupons/validate", async (req: Request, res: Response) =
         description: matched.description,
         discountType: matched.discountType.toLowerCase(),
         discountValue:
-          matched.discountType === "FIXED_AMOUNT"
+          matched.discountType === "FIXED" || (matched.discountType as string) === "FIXED_AMOUNT"
             ? Math.round(matched.discountValue * LKR_RATE_PER_USD)
             : matched.discountValue,
       },
     });
   } catch (err) {
-    return res.status(500).json({ success: false, message: (err as Error).message });
+    return res.status(500).json({ success: false, message: safeCommerceErr(err) });
   }
 });
 
 v1CommerceRouter.post("/coupons", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
+    const code = String(req.body?.code || "").trim().toUpperCase();
+    if (!code) {
+      return res.status(400).json({ message: "Coupon code is required." });
+    }
+    const payload = { ...(req.body || {}), code };
+
     if (!isAdminPublisherRole(req.user?.role)) {
-      const code = String(req.body?.code || "NEWCOUPON").trim().toUpperCase();
       const submission = await queueAdApprovalSubmission({
         type: "COMMERCE_COUPON_CREATE",
         targetKey: code,
         title: `New Coupon Voucher: ${code}`,
-        summary: `${String(req.body?.discountType || "PERCENTAGE")} · Value ${Number(req.body?.discountValue || 0)}`,
-        payload: { ...(req.body || {}), code },
+        summary: `${String(payload.discountType || "PERCENTAGE")} · Value ${Number(payload.discountValue || 0)}`,
+        payload,
         actor: req.user,
       });
       return res.status(202).json({
@@ -510,7 +539,7 @@ v1CommerceRouter.post("/coupons", requireAdminOrStaff, async (req: AuthRequest, 
         submission,
       });
     }
-    const coupon = await createCoupon(req.body);
+    const coupon = await createCoupon(payload);
     return res.status(201).json({
       status: "PUBLISHED",
       requiresApproval: false,
@@ -518,20 +547,26 @@ v1CommerceRouter.post("/coupons", requireAdminOrStaff, async (req: AuthRequest, 
       data: coupon,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
-v1CommerceRouter.patch("/coupons/:code", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+async function handleUpdateCoupon(req: AuthRequest, res: Response) {
   try {
     const code = String(req.params.code || "").trim().toUpperCase();
+    const existing = (await listCoupons()).find(
+      (c) => c.code.toUpperCase() === code || c.id.toUpperCase() === code
+    );
+    if (!existing) return res.status(404).json({ message: "Coupon not found" });
+
     if (!isAdminPublisherRole(req.user?.role)) {
       const submission = await queueAdApprovalSubmission({
         type: "COMMERCE_COUPON_UPDATE",
-        targetKey: code,
-        title: `Update Coupon: ${code}`,
-        summary: `Update coupon status/terms (${code})`,
-        payload: { ...(req.body || {}), code },
+        targetKey: existing.code,
+        targetId: existing.id,
+        title: `Update Coupon: ${existing.code}`,
+        summary: `Update coupon status/terms (${existing.code})`,
+        payload: { ...(req.body || {}), code: req.body?.code || existing.code },
         actor: req.user,
       });
       return res.status(202).json({
@@ -539,9 +574,10 @@ v1CommerceRouter.patch("/coupons/:code", requireAdminOrStaff, async (req: AuthRe
         requiresApproval: true,
         message: "Coupon update submitted for Administrator approval.",
         submission,
+        data: existing,
       });
     }
-    const updated = await updateCoupon(code, req.body);
+    const updated = await updateCoupon(existing.code, req.body || {});
     if (!updated) return res.status(404).json({ message: "Coupon not found" });
     return res.json({
       status: "PUBLISHED",
@@ -550,7 +586,48 @@ v1CommerceRouter.patch("/coupons/:code", requireAdminOrStaff, async (req: AuthRe
       data: updated,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
+  }
+}
+
+v1CommerceRouter.patch("/coupons/:code", requireAdminOrStaff, handleUpdateCoupon);
+v1CommerceRouter.put("/coupons/:code", requireAdminOrStaff, handleUpdateCoupon);
+
+v1CommerceRouter.delete("/coupons/:code", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const code = String(req.params.code || "").trim().toUpperCase();
+    const existing = (await listCoupons()).find(
+      (c) => c.code.toUpperCase() === code || c.id.toUpperCase() === code
+    );
+    if (!existing) return res.status(404).json({ message: "Coupon not found" });
+
+    if (!isAdminPublisherRole(req.user?.role)) {
+      const submission = await queueAdApprovalSubmission({
+        type: "COMMERCE_COUPON_DELETE",
+        targetKey: existing.code,
+        targetId: existing.id,
+        title: `Remove Coupon: ${existing.code}`,
+        summary: `Request removal of coupon voucher (${existing.code})`,
+        payload: { code: existing.code, id: existing.id },
+        actor: req.user,
+      });
+      return res.status(202).json({
+        status: "PENDING_APPROVAL",
+        requiresApproval: true,
+        message: "Coupon deletion submitted for Administrator approval.",
+        submission,
+      });
+    }
+
+    const ok = await deleteCoupon(existing.code);
+    if (!ok) return res.status(404).json({ message: "Coupon not found" });
+    return res.json({
+      status: "PUBLISHED",
+      requiresApproval: false,
+      message: "Coupon deleted live",
+    });
+  } catch (err) {
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -565,7 +642,7 @@ v1CommerceRouter.post("/coupons/:code/redeem", async (req: Request, res: Respons
     if (!ok) return res.status(400).json({ message: "Coupon cannot be redeemed (limit reached or expired)" });
     return res.json({ message: "Coupon redeemed successfully", data: ok });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -625,7 +702,7 @@ v1CommerceRouter.patch("/offers/:id/decide", requireAdminOrStaff, async (req: Au
     if (!decided) return res.status(404).json({ message: "Offer not found" });
     return res.json({ message: `Offer marked as ${decided.status}`, data: decided });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -638,7 +715,7 @@ v1CommerceRouter.get("/auctions", async (req: Request, res: Response) => {
     const items = await listAuctions(status);
     return res.json({ data: items });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -648,7 +725,7 @@ v1CommerceRouter.get("/auctions/:id", async (req: Request, res: Response) => {
     if (!item) return res.status(404).json({ message: "Auction item not found" });
     return res.json({ data: item });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -663,7 +740,7 @@ v1CommerceRouter.post("/auctions/:id/bid", requireAuth, async (req: AuthRequest,
     }
     return res.json({ message: "Bid accepted as current leading bid!", data: result.auction });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -674,7 +751,7 @@ v1CommerceRouter.post("/auctions/:id/review", requireAdminOrStaff, async (req: A
     if (!result) return res.status(404).json({ message: "Auction not found" });
     return res.json({ message: "Auction winner status updated", data: result });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -688,14 +765,17 @@ v1CommerceRouter.get("/ads", async (req: Request, res: Response) => {
     const ads = await listAds(placement, activeOnly);
     return res.json({ data: ads });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
 v1CommerceRouter.post("/ads", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
+    const headline = String(req.body?.headline || req.body?.title || "").trim();
+    if (!headline) {
+      return res.status(400).json({ message: "Advertisement headline or title is required." });
+    }
     if (!isAdminPublisherRole(req.user?.role)) {
-      const headline = String(req.body?.headline || req.body?.title || "New Advertisement");
       const placement = String(req.body?.placement || "HOMEPAGE_BANNER").replace(/_/g, " ");
       const submission = await queueAdApprovalSubmission({
         type: "COMMERCE_AD_CREATE",
@@ -719,11 +799,11 @@ v1CommerceRouter.post("/ads", requireAdminOrStaff, async (req: AuthRequest, res:
       data: ad,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
-v1CommerceRouter.patch("/ads/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+async function handleUpdateAd(req: AuthRequest, res: Response) {
   try {
     const adId = String(req.params.id || "");
     const existing = (await listAds()).find((item) => item.id === adId);
@@ -748,7 +828,7 @@ v1CommerceRouter.patch("/ads/:id", requireAdminOrStaff, async (req: AuthRequest,
       });
     }
 
-    const ad = await updateAd(adId, req.body);
+    const ad = await updateAd(adId, req.body || {});
     if (!ad) return res.status(404).json({ message: "Ad not found" });
     return res.json({
       status: "PUBLISHED",
@@ -757,9 +837,12 @@ v1CommerceRouter.patch("/ads/:id", requireAdminOrStaff, async (req: AuthRequest,
       data: ad,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
-});
+}
+
+v1CommerceRouter.patch("/ads/:id", requireAdminOrStaff, handleUpdateAd);
+v1CommerceRouter.put("/ads/:id", requireAdminOrStaff, handleUpdateAd);
 
 v1CommerceRouter.delete("/ads/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
@@ -792,7 +875,7 @@ v1CommerceRouter.delete("/ads/:id", requireAdminOrStaff, async (req: AuthRequest
       message: "Ad deleted live",
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -802,7 +885,7 @@ v1CommerceRouter.post("/ads/:id/event", async (req: Request, res: Response) => {
     await recordAdInteraction(String(req.params.id || ""), eventType || "impression");
     return res.json({ status: "ok" });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -815,14 +898,17 @@ v1CommerceRouter.get("/popups", async (req: Request, res: Response) => {
     const popups = await listPopups(activeOnly);
     return res.json({ data: popups });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
 v1CommerceRouter.post("/popups", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
+    const title = String(req.body?.headline || req.body?.title || "").trim();
+    if (!title) {
+      return res.status(400).json({ message: "Popup title or headline is required." });
+    }
     if (!isAdminPublisherRole(req.user?.role)) {
-      const title = String(req.body?.headline || req.body?.title || "New Interactive Popup");
       const submission = await queueAdApprovalSubmission({
         type: "COMMERCE_POPUP_CREATE",
         title: `New Popup: ${title}`,
@@ -845,11 +931,11 @@ v1CommerceRouter.post("/popups", requireAdminOrStaff, async (req: AuthRequest, r
       data: popup,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
-v1CommerceRouter.patch("/popups/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+async function handleUpdatePopup(req: AuthRequest, res: Response) {
   try {
     const popupId = String(req.params.id || "");
     const existing = (await listPopups(false)).find((item) => item.id === popupId);
@@ -874,7 +960,7 @@ v1CommerceRouter.patch("/popups/:id", requireAdminOrStaff, async (req: AuthReque
       });
     }
 
-    const popup = await updatePopup(popupId, req.body);
+    const popup = await updatePopup(popupId, req.body || {});
     if (!popup) return res.status(404).json({ message: "Popup not found" });
     return res.json({
       status: "PUBLISHED",
@@ -883,9 +969,12 @@ v1CommerceRouter.patch("/popups/:id", requireAdminOrStaff, async (req: AuthReque
       data: popup,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
-});
+}
+
+v1CommerceRouter.patch("/popups/:id", requireAdminOrStaff, handleUpdatePopup);
+v1CommerceRouter.put("/popups/:id", requireAdminOrStaff, handleUpdatePopup);
 
 v1CommerceRouter.delete("/popups/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
@@ -918,7 +1007,7 @@ v1CommerceRouter.delete("/popups/:id", requireAdminOrStaff, async (req: AuthRequ
       message: "Popup deleted live",
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -928,7 +1017,7 @@ v1CommerceRouter.post("/popups/:id/event", async (req: Request, res: Response) =
     await recordPopupInteraction(String(req.params.id || ""), eventType || "impression");
     return res.json({ status: "ok" });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -940,7 +1029,7 @@ v1CommerceRouter.get("/campaigns", async (_req: Request, res: Response) => {
     const campaigns = await listCampaigns();
     return res.json({ data: campaigns });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -950,19 +1039,23 @@ v1CommerceRouter.get("/campaigns/:slug", async (req: Request, res: Response) => 
     if (!campaign) return res.status(404).json({ message: "Campaign not found" });
     return res.json({ data: campaign });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
 v1CommerceRouter.post("/campaigns", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
+    const name = String(req.body?.name || req.body?.title || "").trim();
+    if (!name) {
+      return res.status(400).json({ message: "Campaign name is required." });
+    }
+    const payload = { ...(req.body || {}), name };
     if (!isAdminPublisherRole(req.user?.role)) {
-      const name = String(req.body?.name || "New Marketing Campaign");
       const submission = await queueAdApprovalSubmission({
         type: "COMMERCE_CAMPAIGN_CREATE",
         title: `New Campaign: ${name}`,
-        summary: `Slug: /${String(req.body?.slug || "campaign")} · Target: ${String(req.body?.targetSegment || "All Customers")}`,
-        payload: (req.body || {}) as Record<string, unknown>,
+        summary: `Slug: /${String(payload.slug || "campaign")} · Target: ${String(payload.targetSegment || "All Customers")}`,
+        payload,
         actor: req.user,
       });
       return res.status(202).json({
@@ -972,7 +1065,7 @@ v1CommerceRouter.post("/campaigns", requireAdminOrStaff, async (req: AuthRequest
         submission,
       });
     }
-    const camp = await createCampaign(req.body);
+    const camp = await createCampaign(payload as unknown as Parameters<typeof createCampaign>[0]);
     return res.status(201).json({
       status: "PUBLISHED",
       requiresApproval: false,
@@ -980,24 +1073,26 @@ v1CommerceRouter.post("/campaigns", requireAdminOrStaff, async (req: AuthRequest
       data: camp,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
-v1CommerceRouter.patch("/campaigns/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+async function handleUpdateCampaign(req: AuthRequest, res: Response) {
   try {
     const campaignId = String(req.params.id || "");
-    const existing = (await listCampaigns()).find((item) => item.id === campaignId);
+    const existing = (await listCampaigns()).find(
+      (item) => item.id === campaignId || item.slug === campaignId
+    );
     if (!existing) return res.status(404).json({ message: "Campaign not found" });
 
     if (!isAdminPublisherRole(req.user?.role)) {
       const name = String(req.body?.name || existing.name);
       const submission = await queueAdApprovalSubmission({
         type: "COMMERCE_CAMPAIGN_UPDATE",
-        targetId: campaignId,
+        targetId: existing.id,
         title: `Update Campaign: ${name}`,
         summary: `Update marketing campaign (${String(req.body?.status || existing.status)})`,
-        payload: { ...(req.body || {}), id: campaignId } as Record<string, unknown>,
+        payload: { ...(req.body || {}), id: existing.id } as Record<string, unknown>,
         actor: req.user,
       });
       return res.status(202).json({
@@ -1009,7 +1104,7 @@ v1CommerceRouter.patch("/campaigns/:id", requireAdminOrStaff, async (req: AuthRe
       });
     }
 
-    const camp = await updateCampaign(campaignId, req.body);
+    const camp = await updateCampaign(existing.id, req.body || {});
     if (!camp) return res.status(404).json({ message: "Campaign not found" });
     return res.json({
       status: "PUBLISHED",
@@ -1018,7 +1113,47 @@ v1CommerceRouter.patch("/campaigns/:id", requireAdminOrStaff, async (req: AuthRe
       data: camp,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
+  }
+}
+
+v1CommerceRouter.patch("/campaigns/:id", requireAdminOrStaff, handleUpdateCampaign);
+v1CommerceRouter.put("/campaigns/:id", requireAdminOrStaff, handleUpdateCampaign);
+
+v1CommerceRouter.delete("/campaigns/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const campaignId = String(req.params.id || "");
+    const existing = (await listCampaigns()).find(
+      (item) => item.id === campaignId || item.slug === campaignId
+    );
+    if (!existing) return res.status(404).json({ message: "Campaign not found" });
+
+    if (!isAdminPublisherRole(req.user?.role)) {
+      const submission = await queueAdApprovalSubmission({
+        type: "COMMERCE_CAMPAIGN_DELETE",
+        targetId: existing.id,
+        title: `Remove Campaign: ${existing.name}`,
+        summary: `Request removal of marketing campaign (${existing.slug})`,
+        payload: { id: existing.id },
+        actor: req.user,
+      });
+      return res.status(202).json({
+        status: "PENDING_APPROVAL",
+        requiresApproval: true,
+        message: "Campaign removal submitted for Administrator approval.",
+        submission,
+      });
+    }
+
+    const ok = await deleteCampaign(existing.id);
+    if (!ok) return res.status(404).json({ message: "Campaign not found" });
+    return res.json({
+      status: "PUBLISHED",
+      requiresApproval: false,
+      message: "Campaign deleted live",
+    });
+  } catch (err) {
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -1028,7 +1163,7 @@ v1CommerceRouter.get("/guides", async (req: Request, res: Response) => {
     const guides = await listContentGuides(type);
     return res.json({ data: guides });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -1038,7 +1173,7 @@ v1CommerceRouter.get("/guides/:slug", async (req: Request, res: Response) => {
     if (!guide) return res.status(404).json({ message: "Guide not found" });
     return res.json({ data: guide });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -1047,7 +1182,7 @@ v1CommerceRouter.post("/guides", requireAdminOrStaff, async (req: AuthRequest, r
     const guide = await upsertContentGuide(req.body);
     return res.json({ message: "Content guide saved", data: guide });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -1075,7 +1210,7 @@ v1CommerceRouter.get("/sitemap", async (_req: Request, res: Response) => {
 
     return res.json({ data: urls, generatedAt: new Date().toISOString() });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -1389,7 +1524,7 @@ v1CommerceRouter.patch("/orders/:id/status", requireAdminOrStaff, async (req: Au
     if (!updated) return res.status(404).json({ message: "Order not found" });
     return res.json({ message: `Order status set to ${status}`, data: updated });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -1400,7 +1535,7 @@ v1CommerceRouter.post("/orders/:id/documents", requireAdminOrStaff, async (req: 
     if (!updated) return res.status(404).json({ message: "Order not found" });
     return res.json({ message: "Document attached to order", data: updated });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -1418,7 +1553,7 @@ v1CommerceRouter.post("/orders/:id/notes", requireAuth, async (req: AuthRequest,
     if (!updated) return res.status(404).json({ message: "Order not found" });
     return res.json({ message: "Note added to order timeline", data: updated });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -1430,7 +1565,7 @@ v1CommerceRouter.post("/payments/initiate", async (req: Request, res: Response) 
     const response = await initiatePaymentTransaction(req.body);
     return res.json({ data: response });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -1450,7 +1585,7 @@ v1CommerceRouter.post("/payments/callback", async (req: Request, res: Response) 
     });
     return res.json({ data: result });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -1623,7 +1758,7 @@ v1CommerceRouter.patch("/refunds/:id/review", requireAdminOrStaff, async (req: A
     if (!updated) return res.status(404).json({ message: "Refund request not found" });
     return res.json({ message: `Refund request marked as ${status}`, data: updated });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -1637,7 +1772,7 @@ v1CommerceRouter.get("/finance/ledger", requireAdminOrStaff, async (req: AuthReq
     const entries = await listFinancialLedger({ entryType, orderNumber });
     return res.json({ data: entries });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -1649,7 +1784,7 @@ v1CommerceRouter.post("/finance/ledger", requireAdminOrStaff, async (req: AuthRe
     });
     return res.status(201).json({ message: "Append-only ledger entry recorded", data: entry });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
@@ -1658,6 +1793,6 @@ v1CommerceRouter.get("/finance/reconciliation", requireAdminOrStaff, async (_req
     const summary = await getFinancialReconciliationReport();
     return res.json({ data: summary });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });

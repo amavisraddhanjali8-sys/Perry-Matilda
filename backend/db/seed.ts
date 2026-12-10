@@ -3,22 +3,31 @@ import { db } from "./index.ts";
 import {
   adminSecretConfigs,
   appointmentSlots,
+  auctions,
   blogPosts,
   categories,
   chatbotFaqs,
   chatbotWorkflows,
   cmsDocuments,
+  contentGuides,
+  coupons,
   customerFeedbacks,
   marketingAutomations,
+  marketingCampaigns,
   mediaAssets,
+  negotiatedOffers,
   notificationTemplates,
   productCategories,
   productImages,
   products,
   projectImages,
   projects,
+  promoCards,
+  promotions,
   relatedPortals,
   spareParts,
+  storefrontAds,
+  storefrontPopups,
   technicians,
   users,
   warrantyRules,
@@ -62,6 +71,17 @@ import {
   normalizeTopRibbonCms,
 } from "../../shared/topRibbonHelpers.ts";
 import { DEFAULT_AD_APPROVAL_QUEUE } from "../../shared/adApprovalHelpers.ts";
+import { DEFAULT_PROMO_CARDS_DOC } from "../../shared/promoHelpers.ts";
+import {
+  DEFAULT_ADS,
+  DEFAULT_AUCTIONS,
+  DEFAULT_CAMPAIGNS,
+  DEFAULT_CONTENT_GUIDES,
+  DEFAULT_COUPONS,
+  DEFAULT_OFFERS,
+  DEFAULT_POPUPS,
+  DEFAULT_PROMOTIONS,
+} from "../../shared/commercePlatformHelpers.ts";
 import {
   RELATED_PORTALS,
   NEWS_ARTICLES,
@@ -706,6 +726,10 @@ async function runSeed(): Promise<void> {
       key: "ad_approval_queue",
       payload: DEFAULT_AD_APPROVAL_QUEUE as unknown as Record<string, unknown>,
     },
+    {
+      key: "promo_cards_cms",
+      payload: DEFAULT_PROMO_CARDS_DOC as unknown as Record<string, unknown>,
+    },
   ];
 
   for (const entry of cmsSeedEntries) {
@@ -863,6 +887,275 @@ async function runSeed(): Promise<void> {
           isActive: wf.isActive,
           triggeredCount: wf.triggeredCount,
           convertedCount: wf.convertedCount,
+        })
+        .onConflictDoNothing();
+    }
+  }
+
+  // 12. Seed Commerce Promo Cards, Promotions, Coupons, Ads, Popups & Campaigns
+  const [{ value: existingPromoCardsCount }] = await db.select({ value: count() }).from(promoCards);
+  if (Number(existingPromoCardsCount) === 0) {
+    for (const [idx, c] of DEFAULT_PROMO_CARDS_DOC.items.entries()) {
+      await db
+        .insert(promoCards)
+        .values({
+          cardKey: c.id,
+          code: c.code,
+          claimMode: c.claimMode,
+          ruleType: c.ruleType,
+          badge: c.badge,
+          badgeType: c.badgeType,
+          title: c.title,
+          discountDisplay: c.discountDisplay,
+          discountSuffix: c.discountSuffix,
+          discountType: c.discountType,
+          discountValue: c.discountValue,
+          conditionSnippet: c.conditionSnippet,
+          description: c.description,
+          minSpendLkr: c.minSpendLkr,
+          validFrom: c.validFrom,
+          validUntil: c.validUntil,
+          eligibleCategory: c.eligibleCategory,
+          eligibleItemCategories: c.eligibleItemCategories || [],
+          eligibleProductIds: c.eligibleProductIds || [],
+          eligibleAccountRoles: c.eligibleAccountRoles || [],
+          barcodeNumber: c.barcodeNumber,
+          dealRoute: c.dealRoute,
+          dealLabel: c.dealLabel,
+          perUserLimit: c.perUserLimit,
+          tradeOnly: Boolean(c.tradeOnly),
+          isActive: c.isActive !== false,
+          createdByRole: c.createdByRole || "admin",
+          createdByEmail: c.createdByEmail || "admin@innovistafabriconix.lk",
+          terms: c.terms || [],
+          palette: c.palette as unknown as Record<string, string>,
+          sortOrder: idx,
+        })
+        .onConflictDoNothing();
+    }
+  }
+
+  const [{ value: existingPromotionsCount }] = await db.select({ value: count() }).from(promotions);
+  if (Number(existingPromotionsCount) === 0) {
+    for (const p of DEFAULT_PROMOTIONS) {
+      await db
+        .insert(promotions)
+        .values({
+          promoKey: p.id,
+          code: p.code || "",
+          title: p.title,
+          description: p.description,
+          promoType: p.promoType,
+          discountValue: String(p.discountValue),
+          minPurchaseAmount: String(p.minPurchaseAmount ?? 0),
+          minQuantity: p.minQuantity ?? 1,
+          eligibleCategoryIds: p.eligibleCategoryIds || [],
+          eligibleProductIds: p.eligibleProductIds || [],
+          eligibleTiers: p.eligibleTiers || [],
+          bundleProductIds: p.bundleProductIds || [],
+          priority: p.priority,
+          allowStacking: p.allowStacking,
+          isExclusive: p.isExclusive,
+          startDate: p.startDate,
+          endDate: p.endDate,
+          isActive: p.isActive,
+        })
+        .onConflictDoNothing();
+    }
+  }
+
+  const [{ value: existingCouponsCount }] = await db.select({ value: count() }).from(coupons);
+  if (Number(existingCouponsCount) === 0) {
+    for (const c of DEFAULT_COUPONS) {
+      await db
+        .insert(coupons)
+        .values({
+          couponKey: c.id,
+          code: c.code,
+          description: c.description,
+          discountType: c.discountType,
+          discountValue: String(c.discountValue),
+          validFrom: c.validFrom,
+          validUntil: c.validUntil,
+          maxRedemptions: c.maxRedemptions,
+          currentRedemptions: c.currentRedemptions,
+          perUserLimit: c.perUserLimit,
+          minPurchaseAmount: String(c.minPurchaseAmount),
+          eligibleCustomerTiers: c.eligibleCustomerTiers || [],
+          restrictedProductIds: c.restrictedProductIds || [],
+          isActive: c.isActive,
+          usageHistory: c.usageHistory as unknown as Array<Record<string, unknown>>,
+        })
+        .onConflictDoNothing();
+    }
+  }
+
+  const [{ value: existingOffersCount }] = await db.select({ value: count() }).from(negotiatedOffers);
+  if (Number(existingOffersCount) === 0) {
+    for (const o of DEFAULT_OFFERS) {
+      await db
+        .insert(negotiatedOffers)
+        .values({
+          offerKey: o.id,
+          offerNumber: o.offerNumber,
+          productId: o.productId,
+          productName: o.productName,
+          catalogPrice: String(o.catalogPrice),
+          customerOfferedPrice: String(o.customerOfferedPrice),
+          quantity: o.quantity,
+          customerUserId: o.customerUserId ?? null,
+          customerName: o.customerName,
+          customerEmail: o.customerEmail,
+          customerPhone: o.customerPhone || "",
+          minimumMarginFloor: String(o.minimumMarginFloor),
+          counterOfferedPrice: o.counterOfferedPrice != null ? String(o.counterOfferedPrice) : null,
+          status: o.status,
+          adminNotes: o.adminNotes || "",
+          requiresSeniorApproval: o.requiresSeniorApproval,
+          expiresAt: o.expiresAt,
+        })
+        .onConflictDoNothing();
+    }
+  }
+
+  const [{ value: existingAuctionsCount }] = await db.select({ value: count() }).from(auctions);
+  if (Number(existingAuctionsCount) === 0) {
+    for (const a of DEFAULT_AUCTIONS) {
+      await db
+        .insert(auctions)
+        .values({
+          auctionKey: a.id,
+          auctionCode: a.auctionCode,
+          productId: a.productId,
+          productName: a.productName,
+          productImage: a.productImage,
+          conditionDescription: a.conditionDescription,
+          startingBid: String(a.startingBid),
+          reservePrice: String(a.reservePrice),
+          currentLeadingBid: String(a.currentLeadingBid),
+          minimumBidIncrement: String(a.minimumBidIncrement),
+          totalBidsCount: a.totalBidsCount,
+          leadingBidderId: a.leadingBidderId ?? null,
+          leadingBidderName: a.leadingBidderName ?? null,
+          openingTime: a.openingTime,
+          closingTime: a.closingTime,
+          status: a.status,
+          publishedConditions: a.publishedConditions as unknown as Record<string, unknown>,
+          reviewNotes: a.reviewNotes || "",
+          bidHistory: a.bidHistory as unknown as Array<Record<string, unknown>>,
+        })
+        .onConflictDoNothing();
+    }
+  }
+
+  const [{ value: existingAdsCount }] = await db.select({ value: count() }).from(storefrontAds);
+  if (Number(existingAdsCount) === 0) {
+    for (const ad of DEFAULT_ADS) {
+      await db
+        .insert(storefrontAds)
+        .values({
+          adKey: ad.id,
+          title: ad.title,
+          campaignId: ad.campaignId || "",
+          placement: ad.placement,
+          headline: ad.headline,
+          subheadline: ad.subheadline || "",
+          ctaText: ad.ctaText,
+          ctaUrl: ad.ctaUrl,
+          mediaUrl: ad.mediaUrl,
+          mediaType: ad.mediaType,
+          backgroundColor: ad.backgroundColor || "#22577a",
+          textColor: ad.textColor || "#ffffff",
+          isActive: ad.isActive,
+          startAt: ad.startAt,
+          endAt: ad.endAt,
+          impressions: ad.impressions,
+          clicks: ad.clicks,
+          conversions: ad.conversions,
+          priority: ad.priority,
+        })
+        .onConflictDoNothing();
+    }
+  }
+
+  const [{ value: existingPopupsCount }] = await db.select({ value: count() }).from(storefrontPopups);
+  if (Number(existingPopupsCount) === 0) {
+    for (const pop of DEFAULT_POPUPS) {
+      await db
+        .insert(storefrontPopups)
+        .values({
+          popupKey: pop.id,
+          title: pop.title,
+          headline: pop.headline,
+          bodyText: pop.bodyText,
+          imageUrl: pop.imageUrl || "",
+          displayLocation: pop.displayLocation,
+          triggerTiming: pop.triggerTiming,
+          customerSegment: pop.customerSegment,
+          frequency: pop.frequency,
+          dismissalBehavior: pop.dismissalBehavior,
+          promotionCode: pop.promotionCode || "",
+          actionUrl: pop.actionUrl || "/shop",
+          actionButtonText: pop.actionButtonText,
+          expiresAt: pop.expiresAt,
+          isActive: pop.isActive,
+          isCheckoutSuppressed: true,
+          impressionsCount: pop.impressionsCount,
+          dismissalsCount: pop.dismissalsCount,
+          clicksCount: pop.clicksCount,
+        })
+        .onConflictDoNothing();
+    }
+  }
+
+  const [{ value: existingCampaignsCount }] = await db.select({ value: count() }).from(marketingCampaigns);
+  if (Number(existingCampaignsCount) === 0) {
+    for (const camp of DEFAULT_CAMPAIGNS) {
+      await db
+        .insert(marketingCampaigns)
+        .values({
+          campaignKey: camp.id,
+          slug: camp.slug,
+          name: camp.name,
+          tagline: camp.tagline,
+          heroBannerUrl: camp.heroBannerUrl,
+          description: camp.description,
+          targetSegment: camp.targetSegment,
+          promotionalProductIds: camp.promotionalProductIds,
+          discountBadgeText: camp.discountBadgeText || "",
+          trackingParameters: camp.trackingParameters,
+          inquiriesCount: camp.inquiriesCount,
+          ordersCount: camp.ordersCount,
+          conversions: camp.conversions ?? 0,
+          totalRevenue: String(camp.totalRevenue),
+          budget: String(camp.budget),
+          startDate: camp.startDate,
+          endDate: camp.endDate,
+          status: camp.status,
+        })
+        .onConflictDoNothing();
+    }
+  }
+
+  const [{ value: existingGuidesCount }] = await db.select({ value: count() }).from(contentGuides);
+  if (Number(existingGuidesCount) === 0) {
+    for (const g of DEFAULT_CONTENT_GUIDES) {
+      await db
+        .insert(contentGuides)
+        .values({
+          guideKey: g.id,
+          slug: g.slug,
+          guideType: g.guideType,
+          title: g.title,
+          subtitle: g.subtitle,
+          heroImage: g.heroImage,
+          author: g.author,
+          readTimeMinutes: g.readTimeMinutes,
+          tags: g.tags,
+          canonicalUrl: g.canonicalUrl,
+          metaDescription: g.metaDescription,
+          sections: g.sections as unknown as Array<Record<string, unknown>>,
+          linkedProductIds: g.linkedProductIds || [],
         })
         .onConflictDoNothing();
     }

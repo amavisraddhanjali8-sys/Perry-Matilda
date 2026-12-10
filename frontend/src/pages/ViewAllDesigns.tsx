@@ -11,18 +11,31 @@ import {
   Popconfirm,
 } from "antd";
 import {
+  FiEdit2,
   FiExternalLink,
   FiEye,
   FiFolder,
   FiLink,
+  FiPercent,
   FiPlus,
   FiSearch,
+  FiTrash2,
 } from "react-icons/fi";
 import AxiosConfig from "../Context/AxiosConfig";
+import { useAuth } from "../Context/AuthContext";
 import AdminPortalShell from "../components/AdminPortalShell";
 import AdminProductDetailFields from "../components/AdminProductDetailFields";
+import { AD_APPROVALS_UPDATED_EVENT } from "../components/AdApprovalQueuePanel";
 import PromoCardSetupModal, { type ProductPromoScope } from "../components/PromoCardSetupModal";
 import SafeImage from "../components/SafeImage";
+import { authFetch } from "../utils/adminPortalHelpers";
+import { formatLkr } from "../../../shared/currencyHelpers";
+import { isAdminPublisherRole } from "../../../shared/roleHelpers";
+import {
+  PROMO_CARDS_UPDATED_EVENT,
+  normalizePromoOfferItem,
+  type PromoOfferItem,
+} from "../../../shared/promoHelpers";
 import {
   DEFAULT_PRODUCT_CATEGORIES,
   normalizeDesignItem,
@@ -32,6 +45,8 @@ import {
 
 function ViewAllDesigns() {
   const { message } = AntdApp.useApp();
+  const { user } = useAuth();
+  const isAdmin = isAdminPublisherRole(user?.role);
   const navigate = useNavigate();
   const [designs, setDesigns] = useState<DesignItem[]>([]);
   const [allDesignsForLinking, setAllDesignsForLinking] = useState<DesignItem[]>([]);
@@ -46,7 +61,12 @@ function ViewAllDesigns() {
   const [editingDraft, setEditingDraft] = useState<DesignItem | null>(null);
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [promoScope, setPromoScope] = useState<ProductPromoScope | null>(null);
+  const [promoCards, setPromoCards] = useState<PromoOfferItem[]>([]);
+  const [loadingPromos, setLoadingPromos] = useState(false);
+  const [promoListModalOpen, setPromoListModalOpen] = useState(false);
+  const [showAllPromoCards, setShowAllPromoCards] = useState(true);
   const [promoModalOpen, setPromoModalOpen] = useState(false);
+  const [editingPromoCard, setEditingPromoCard] = useState<PromoOfferItem | null>(null);
   const [categoryOptions, setCategoryOptions] = useState<{ label: string; value: string }[]>(
     DEFAULT_PRODUCT_CATEGORIES.map((c) => ({ label: c.name, value: c.name }))
   );
@@ -78,8 +98,30 @@ function ViewAllDesigns() {
     }
   }, [message]);
 
+  const fetchPromoCards = useCallback(async () => {
+    setLoadingPromos(true);
+    try {
+      const res = await authFetch("/api/v1/commerce/promo-cards?activeOnly=false");
+      if (res.ok) {
+        const json = (await res.json()) as { data?: PromoOfferItem[] };
+        setPromoCards(Array.isArray(json.data) ? json.data.map(normalizePromoOfferItem) : []);
+      }
+    } catch {
+      // ignore background fetch error
+    } finally {
+      setLoadingPromos(false);
+    }
+  }, []);
+
   useEffect(() => {
     fetchDesigns(1, 10);
+    void fetchPromoCards();
+    const handleSync = () => {
+      void fetchPromoCards();
+    };
+    window.addEventListener(PROMO_CARDS_UPDATED_EVENT, handleSync);
+    window.addEventListener(AD_APPROVALS_UPDATED_EVENT, handleSync);
+
     AxiosConfig.get<{ data?: ProductCategory[] } | ProductCategory[]>(
       "/products/categories"
     )
@@ -98,7 +140,60 @@ function ViewAllDesigns() {
       .catch(() => {
         // default already set
       });
-  }, [fetchDesigns]);
+
+    return () => {
+      window.removeEventListener(PROMO_CARDS_UPDATED_EVENT, handleSync);
+      window.removeEventListener(AD_APPROVALS_UPDATED_EVENT, handleSync);
+    };
+  }, [fetchDesigns, fetchPromoCards]);
+
+  const handleTogglePromoCard = async (card: PromoOfferItem) => {
+    try {
+      const res = await authFetch(`/api/v1/commerce/promo-cards/${encodeURIComponent(card.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isActive: card.isActive === false }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { message?: string; requiresApproval?: boolean };
+      if (!res.ok) {
+        message.error(json.message || "Failed to update promo card.");
+        return;
+      }
+      const queued = json.requiresApproval === true || res.status === 202;
+      message.success(
+        json.message ||
+          (queued ? "Promo status change queued for Admin approval." : "Promo card updated.")
+      );
+      window.dispatchEvent(new CustomEvent(PROMO_CARDS_UPDATED_EVENT));
+      if (queued) window.dispatchEvent(new CustomEvent(AD_APPROVALS_UPDATED_EVENT));
+      await fetchPromoCards();
+    } catch {
+      message.error("Network error updating promo card.");
+    }
+  };
+
+  const handleDeletePromoCard = async (card: PromoOfferItem) => {
+    try {
+      const res = await authFetch(`/api/v1/commerce/promo-cards/${encodeURIComponent(card.id)}`, {
+        method: "DELETE",
+      });
+      const json = (await res.json().catch(() => ({}))) as { message?: string; requiresApproval?: boolean };
+      if (!res.ok) {
+        message.error(json.message || "Failed to delete promo card.");
+        return;
+      }
+      const queued = json.requiresApproval === true || res.status === 202;
+      message.success(
+        json.message ||
+          (queued ? "Promo removal queued for Admin approval." : "Promo card deleted.")
+      );
+      window.dispatchEvent(new CustomEvent(PROMO_CARDS_UPDATED_EVENT));
+      if (queued) window.dispatchEvent(new CustomEvent(AD_APPROVALS_UPDATED_EVENT));
+      await fetchPromoCards();
+    } catch {
+      message.error("Network error deleting promo card.");
+    }
+  };
 
   const handleDelete = async (designId: number | string) => {
     try {
@@ -271,13 +366,16 @@ function ViewAllDesigns() {
           </Button>
           <Button
             size="small"
+            icon={<FiPercent />}
             onClick={() => {
               setPromoScope({
                 productId: String(record.DesignID),
                 productName: record.Design_Name,
                 category: record.Categories?.[0],
               });
-              setPromoModalOpen(true);
+              setShowAllPromoCards(false);
+              setPromoListModalOpen(true);
+              void fetchPromoCards();
             }}
           >
             Promo
@@ -316,11 +414,13 @@ function ViewAllDesigns() {
       ]}
       actions={[
         {
-          label: "Promo Cards",
-          icon: <FiPlus className="text-[13px]" />,
+          label: `Promo Cards (${promoCards.length})`,
+          icon: <FiPercent className="text-[13px]" />,
           onClick: () => {
             setPromoScope(null);
-            setPromoModalOpen(true);
+            setShowAllPromoCards(true);
+            setPromoListModalOpen(true);
+            void fetchPromoCards();
           },
         },
         {
@@ -405,13 +505,164 @@ function ViewAllDesigns() {
         )}
       </Modal>
 
-      <PromoCardSetupModal
-        open={promoModalOpen}
-        onClose={() => {
-          setPromoModalOpen(false);
+      <Modal
+        title={
+          <div className="flex items-center justify-between pr-6">
+            <span className="font-bold text-slate-900">
+              {promoScope?.productName
+                ? `Promo Cards · ${promoScope.productName}`
+                : "Discount Promo Cards (LKR)"}
+            </span>
+          </div>
+        }
+        open={promoListModalOpen}
+        width="min(880px, calc(100vw - 24px))"
+        footer={null}
+        onCancel={() => {
+          setPromoListModalOpen(false);
           setPromoScope(null);
         }}
-        defaultProductScope={promoScope}
+      >
+        <div className="space-y-3 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+            <div className="flex items-center gap-2 text-xs text-slate-600">
+              {promoScope && (
+                <Button
+                  size="small"
+                  onClick={() => setShowAllPromoCards((prev) => !prev)}
+                >
+                  {showAllPromoCards ? "Filter to This Product" : "Show All Promo Cards"}
+                </Button>
+              )}
+              <span>{promoCards.length} total cards</span>
+            </div>
+            <Button
+              type="primary"
+              size="small"
+              icon={<FiPlus />}
+              style={{ background: "#22577A", borderColor: "#22577A" }}
+              onClick={() => {
+                setEditingPromoCard(null);
+                setPromoModalOpen(true);
+              }}
+            >
+              New Promo Card
+            </Button>
+          </div>
+
+          {loadingPromos ? (
+            <div className="py-8 text-center text-xs text-slate-500">Loading promo cards...</div>
+          ) : (() => {
+            const scopedList =
+              promoScope && !showAllPromoCards
+                ? promoCards.filter((c) => {
+                    const pid = promoScope.productId ? String(promoScope.productId) : "";
+                    const cat = promoScope.category ? promoScope.category.toLowerCase() : "";
+                    const idMatch =
+                      pid &&
+                      Array.isArray(c.eligibleProductIds) &&
+                      c.eligibleProductIds.some((id) => String(id) === pid);
+                    const catMatch =
+                      cat &&
+                      Array.isArray(c.eligibleItemCategories) &&
+                      c.eligibleItemCategories.some((itemCat) => itemCat.toLowerCase() === cat);
+                    return idMatch || catMatch;
+                  })
+                : promoCards;
+
+            if (scopedList.length === 0) {
+              return (
+                <div className="py-8 text-center space-y-2">
+                  <p className="text-xs text-slate-500 m-0">
+                    {promoScope && !showAllPromoCards
+                      ? "No promo cards are specifically targeted to this product yet."
+                      : "No promo cards found."}
+                  </p>
+                  <Button
+                    size="small"
+                    type="primary"
+                    style={{ background: "#22577A", borderColor: "#22577A" }}
+                    onClick={() => {
+                      setEditingPromoCard(null);
+                      setPromoModalOpen(true);
+                    }}
+                  >
+                    Create Targeted Promo Card
+                  </Button>
+                </div>
+              );
+            }
+
+            return (
+              <div className="space-y-2 max-h-[60vh] overflow-y-auto pr-1">
+                {scopedList.map((card) => (
+                  <div
+                    key={card.id}
+                    className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-xs font-extrabold text-[#22577A] bg-white px-2 py-0.5 rounded border border-slate-200">
+                          {card.code}
+                        </span>
+                        <Tag color={card.claimMode === "AUTOMATIC" ? "green" : "blue"} style={{ margin: 0 }}>
+                          {card.claimMode === "AUTOMATIC" ? "Auto-Apply" : "Claimable"}
+                        </Tag>
+                        <Tag color={card.isActive === false ? "default" : "cyan"} style={{ margin: 0 }}>
+                          {card.isActive === false ? "Paused" : "Active"}
+                        </Tag>
+                        <span className="text-xs font-bold text-slate-900 truncate">{card.title}</span>
+                      </div>
+                      <p className="text-[11px] text-slate-600 m-0 mt-1">
+                        {card.discountDisplay} {card.discountSuffix} · Min {formatLkr(card.minSpendLkr)} · {card.conditionSnippet}
+                      </p>
+                    </div>
+
+                    <Space size="small" className="shrink-0">
+                      <Button
+                        size="small"
+                        icon={<FiEdit2 />}
+                        onClick={() => {
+                          setEditingPromoCard(card);
+                          setPromoModalOpen(true);
+                        }}
+                      >
+                        Edit
+                      </Button>
+                      <Button
+                        size="small"
+                        onClick={() => void handleTogglePromoCard(card)}
+                      >
+                        {card.isActive === false ? "Activate" : "Pause"}
+                      </Button>
+                      <Popconfirm
+                        title={`Delete promo card "${card.code}"?`}
+                        okText={isAdmin ? "Delete" : "Queue Delete"}
+                        onConfirm={() => void handleDeletePromoCard(card)}
+                      >
+                        <Button size="small" danger icon={<FiTrash2 />} />
+                      </Popconfirm>
+                    </Space>
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
+        </div>
+      </Modal>
+
+      <PromoCardSetupModal
+        key={editingPromoCard?.id || "designs-new-promo"}
+        open={promoModalOpen}
+        editingCard={editingPromoCard}
+        onClose={() => {
+          setPromoModalOpen(false);
+          setEditingPromoCard(null);
+        }}
+        defaultProductScope={editingPromoCard ? null : promoScope}
+        onSaved={() => {
+          void fetchPromoCards();
+        }}
       />
     </AdminPortalShell>
   );

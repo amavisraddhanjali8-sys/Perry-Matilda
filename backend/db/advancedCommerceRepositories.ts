@@ -1,3 +1,16 @@
+import { asc, desc, eq, or } from "drizzle-orm";
+import { db, isMemoryFallbackActive, markDatabaseOffline } from "./index.ts";
+import {
+  auctions,
+  contentGuides,
+  coupons,
+  marketingCampaigns,
+  negotiatedOffers,
+  promotions,
+  savedCarts,
+  storefrontAds,
+  storefrontPopups,
+} from "./schema.ts";
 import { getMemoryStore } from "./memoryStore.ts";
 import {
   type CartItem,
@@ -5,8 +18,11 @@ import {
   type SavedCartRecord,
   type PromotionRecord,
   type CouponRecord,
+  type CouponUsageRecord,
   type NegotiatedOfferRecord,
   type AuctionItemRecord,
+  type AuctionBidRecord,
+  type AdPlacement,
   type AdRecord,
   type PopupRecord,
   type MarketingCampaignRecord,
@@ -30,10 +46,236 @@ import {
 } from "../../shared/commercePlatformHelpers.ts";
 import { createAuditLog } from "./repositories.ts";
 
+function normalizeCouponDiscountType(raw: unknown): "PERCENTAGE" | "FIXED" {
+  const s = typeof raw === "string" ? raw.trim().toUpperCase() : "";
+  if (s === "FIXED" || s === "FIXED_AMOUNT") return "FIXED";
+  return "PERCENTAGE";
+}
+
+function mapSavedCartRow(r: typeof savedCarts.$inferSelect): SavedCartRecord {
+  return {
+    id: r.cartKey,
+    userId: r.userId ?? null,
+    sessionId: r.sessionId || undefined,
+    title: r.title,
+    items: (Array.isArray(r.items) ? r.items : []) as unknown as CartItem[],
+    subtotal: Number(r.subtotal || 0),
+    createdAt: r.createdAt.toISOString(),
+    updatedAt: r.updatedAt.toISOString(),
+  };
+}
+
+function mapPromotionRow(r: typeof promotions.$inferSelect): PromotionRecord {
+  return {
+    id: r.promoKey,
+    title: r.title,
+    code: r.code || undefined,
+    description: r.description,
+    promoType: r.promoType as PromotionRecord["promoType"],
+    discountValue: Number(r.discountValue || 0),
+    minPurchaseAmount: r.minPurchaseAmount != null ? Number(r.minPurchaseAmount) : undefined,
+    minQuantity: r.minQuantity ?? undefined,
+    eligibleCategoryIds: Array.isArray(r.eligibleCategoryIds) ? r.eligibleCategoryIds : [],
+    eligibleProductIds: Array.isArray(r.eligibleProductIds) ? r.eligibleProductIds : [],
+    eligibleTiers: Array.isArray(r.eligibleTiers) ? (r.eligibleTiers as BusinessTier[]) : [],
+    bundleProductIds: Array.isArray(r.bundleProductIds) ? r.bundleProductIds : [],
+    priority: r.priority,
+    allowStacking: r.allowStacking,
+    isExclusive: r.isExclusive,
+    startDate: r.startDate,
+    endDate: r.endDate,
+    isActive: r.isActive,
+  };
+}
+
+function mapCouponRow(r: typeof coupons.$inferSelect): CouponRecord {
+  return {
+    id: r.couponKey,
+    code: r.code,
+    description: r.description,
+    discountType: normalizeCouponDiscountType(r.discountType),
+    discountValue: Number(r.discountValue || 0),
+    validFrom: r.validFrom,
+    validUntil: r.validUntil,
+    maxRedemptions: r.maxRedemptions,
+    currentRedemptions: r.currentRedemptions,
+    perUserLimit: r.perUserLimit,
+    minPurchaseAmount: Number(r.minPurchaseAmount || 0),
+    eligibleCustomerTiers: Array.isArray(r.eligibleCustomerTiers)
+      ? (r.eligibleCustomerTiers as BusinessTier[])
+      : undefined,
+    restrictedProductIds: Array.isArray(r.restrictedProductIds)
+      ? r.restrictedProductIds
+      : undefined,
+    isActive: r.isActive,
+    usageHistory: (Array.isArray(r.usageHistory)
+      ? r.usageHistory
+      : []) as unknown as CouponUsageRecord[],
+  };
+}
+
+function mapOfferRow(r: typeof negotiatedOffers.$inferSelect): NegotiatedOfferRecord {
+  return {
+    id: r.offerKey,
+    offerNumber: r.offerNumber,
+    productId: r.productId,
+    productName: r.productName,
+    catalogPrice: Number(r.catalogPrice || 0),
+    customerOfferedPrice: Number(r.customerOfferedPrice || 0),
+    quantity: r.quantity,
+    customerUserId: r.customerUserId ?? null,
+    customerName: r.customerName,
+    customerEmail: r.customerEmail,
+    customerPhone: r.customerPhone || undefined,
+    minimumMarginFloor: Number(r.minimumMarginFloor || 0),
+    counterOfferedPrice: r.counterOfferedPrice != null ? Number(r.counterOfferedPrice) : null,
+    status: r.status as NegotiatedOfferRecord["status"],
+    adminNotes: r.adminNotes || undefined,
+    requiresSeniorApproval: r.requiresSeniorApproval,
+    expiresAt: r.expiresAt,
+    createdAt: r.createdAt.toISOString(),
+    updatedAt: r.updatedAt.toISOString(),
+  };
+}
+
+function mapAuctionRow(r: typeof auctions.$inferSelect): AuctionItemRecord {
+  return {
+    id: r.auctionKey,
+    auctionCode: r.auctionCode,
+    productId: r.productId,
+    productName: r.productName,
+    productImage: r.productImage,
+    conditionDescription: r.conditionDescription,
+    startingBid: Number(r.startingBid || 0),
+    reservePrice: Number(r.reservePrice || 0),
+    currentLeadingBid: Number(r.currentLeadingBid || 0),
+    minimumBidIncrement: Number(r.minimumBidIncrement || 0),
+    totalBidsCount: r.totalBidsCount,
+    leadingBidderId: r.leadingBidderId ?? null,
+    leadingBidderName: r.leadingBidderName ?? null,
+    openingTime: r.openingTime,
+    closingTime: r.closingTime,
+    status: r.status as AuctionItemRecord["status"],
+    publishedConditions: (r.publishedConditions || {
+      buyersPremiumPercent: 5,
+      inspectionPeriodDays: 3,
+      asIsClause: "",
+      depositRequiredOnWinPercent: 50,
+    }) as AuctionItemRecord["publishedConditions"],
+    reviewNotes: r.reviewNotes || undefined,
+    bidHistory: (Array.isArray(r.bidHistory) ? r.bidHistory : []) as unknown as AuctionBidRecord[],
+  };
+}
+
+function mapAdRow(r: typeof storefrontAds.$inferSelect): AdRecord {
+  return {
+    id: r.adKey,
+    title: r.title,
+    campaignId: r.campaignId || undefined,
+    placement: r.placement as AdPlacement,
+    headline: r.headline,
+    subheadline: r.subheadline || undefined,
+    ctaText: r.ctaText,
+    ctaUrl: r.ctaUrl,
+    mediaUrl: r.mediaUrl,
+    mediaType: (r.mediaType === "VIDEO" ? "VIDEO" : "IMAGE"),
+    backgroundColor: r.backgroundColor || undefined,
+    textColor: r.textColor || undefined,
+    isActive: r.isActive,
+    startAt: r.startAt,
+    endAt: r.endAt,
+    impressions: r.impressions,
+    clicks: r.clicks,
+    conversions: r.conversions,
+    priority: r.priority,
+  };
+}
+
+function mapPopupRow(r: typeof storefrontPopups.$inferSelect): PopupRecord {
+  return {
+    id: r.popupKey,
+    title: r.title,
+    headline: r.headline,
+    bodyText: r.bodyText,
+    imageUrl: r.imageUrl || undefined,
+    displayLocation: r.displayLocation as PopupRecord["displayLocation"],
+    triggerTiming: r.triggerTiming as PopupRecord["triggerTiming"],
+    customerSegment: r.customerSegment as PopupRecord["customerSegment"],
+    frequency: r.frequency as PopupRecord["frequency"],
+    dismissalBehavior: r.dismissalBehavior as PopupRecord["dismissalBehavior"],
+    promotionCode: r.promotionCode || undefined,
+    actionUrl: r.actionUrl || undefined,
+    actionButtonText: r.actionButtonText,
+    expiresAt: r.expiresAt,
+    isActive: r.isActive,
+    isCheckoutSuppressed: true,
+    impressionsCount: r.impressionsCount,
+    dismissalsCount: r.dismissalsCount,
+    clicksCount: r.clicksCount,
+  };
+}
+
+function mapCampaignRow(r: typeof marketingCampaigns.$inferSelect): MarketingCampaignRecord {
+  const tp = (r.trackingParameters || {}) as Record<string, string>;
+  return {
+    id: r.campaignKey,
+    slug: r.slug,
+    name: r.name,
+    tagline: r.tagline,
+    heroBannerUrl: r.heroBannerUrl,
+    description: r.description,
+    targetSegment: r.targetSegment,
+    promotionalProductIds: Array.isArray(r.promotionalProductIds) ? r.promotionalProductIds : [],
+    discountBadgeText: r.discountBadgeText || undefined,
+    trackingParameters: {
+      utmSource: tp.utmSource || "innovista",
+      utmMedium: tp.utmMedium || "showcase",
+      utmCampaign: tp.utmCampaign || r.slug,
+    },
+    inquiriesCount: r.inquiriesCount,
+    ordersCount: r.ordersCount,
+    conversions: r.conversions,
+    totalRevenue: Number(r.totalRevenue || 0),
+    budget: Number(r.budget || 0),
+    startDate: r.startDate,
+    endDate: r.endDate,
+    status: r.status as MarketingCampaignRecord["status"],
+  };
+}
+
+function mapGuideRow(r: typeof contentGuides.$inferSelect): ContentGuideItem {
+  return {
+    id: r.guideKey,
+    slug: r.slug,
+    guideType: r.guideType as ContentGuideItem["guideType"],
+    title: r.title,
+    subtitle: r.subtitle,
+    heroImage: r.heroImage,
+    author: r.author,
+    readTimeMinutes: r.readTimeMinutes,
+    tags: Array.isArray(r.tags) ? r.tags : [],
+    canonicalUrl: r.canonicalUrl,
+    metaDescription: r.metaDescription,
+    sections: (Array.isArray(r.sections) ? r.sections : []) as ContentGuideItem["sections"],
+    linkedProductIds: Array.isArray(r.linkedProductIds) ? r.linkedProductIds : undefined,
+    updatedAt: r.updatedAt.toISOString(),
+  };
+}
+
 // ============================================================================
 // PHASE 041: SHOPPING CART & SAVED CARTS
 // ============================================================================
 export async function listSavedCarts(userId?: number | null): Promise<SavedCartRecord[]> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const rows = userId
+        ? await db.select().from(savedCarts).where(eq(savedCarts.userId, userId)).orderBy(desc(savedCarts.createdAt))
+        : await db.select().from(savedCarts).orderBy(desc(savedCarts.createdAt));
+      return rows.map(mapSavedCartRow);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   const store = getMemoryStore();
   return store.savedCarts.filter((c) => (userId ? c.userId === userId : true));
 }
@@ -44,25 +286,59 @@ export async function saveCartRecord(input: {
   title: string;
   items: CartItem[];
 }): Promise<SavedCartRecord> {
-  const store = getMemoryStore();
   const id = `cart-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
-  const subtotal = input.items.reduce((acc, it) => acc + (it.unitPrice || 0) * it.quantity, 0);
-  const now = new Date().toISOString();
+  const subtotal = Math.round(
+    input.items.reduce((acc, it) => acc + (it.unitPrice || 0) * it.quantity, 0) * 100
+  ) / 100;
+  const nowIso = new Date().toISOString();
+  const title = input.title || `Saved Architectural Cart (${nowIso.slice(0, 10)})`;
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [inserted] = await db
+        .insert(savedCarts)
+        .values({
+          cartKey: id,
+          userId: input.userId ?? null,
+          sessionId: input.sessionId || "",
+          title,
+          items: input.items as unknown as Array<Record<string, unknown>>,
+          subtotal: String(subtotal),
+        })
+        .returning();
+      if (inserted) return mapSavedCartRow(inserted);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
+  const store = getMemoryStore();
   const record: SavedCartRecord = {
     id,
     userId: input.userId ?? null,
     sessionId: input.sessionId,
-    title: input.title || `Saved Architectural Cart (${now.slice(0, 10)})`,
+    title,
     items: input.items,
-    subtotal: Math.round(subtotal * 100) / 100,
-    createdAt: now,
-    updatedAt: now,
+    subtotal,
+    createdAt: nowIso,
+    updatedAt: nowIso,
   };
   store.savedCarts.unshift(record);
   return record;
 }
 
 export async function deleteSavedCart(id: string): Promise<boolean> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const deleted = await db
+        .delete(savedCarts)
+        .where(eq(savedCarts.cartKey, id))
+        .returning({ cartKey: savedCarts.cartKey });
+      if (deleted.length > 0) return true;
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   const store = getMemoryStore();
   const idx = store.savedCarts.findIndex((c) => c.id === id);
   if (idx >= 0) {
@@ -76,34 +352,148 @@ export async function deleteSavedCart(id: string): Promise<boolean> {
 // PHASE 043: PROMOTIONS ENGINE
 // ============================================================================
 export async function listPromotions(activeOnly = false): Promise<PromotionRecord[]> {
-  const store = getMemoryStore();
   const now = new Date();
-  return store.promotions.filter((p) => {
+  const filterFn = (p: PromotionRecord) => {
     if (!activeOnly) return true;
     return p.isActive && new Date(p.startDate) <= now && new Date(p.endDate) >= now;
-  });
+  };
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      const rows = await db.select().from(promotions).orderBy(desc(promotions.priority), desc(promotions.createdAt));
+      return rows.map(mapPromotionRow).filter(filterFn);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+  const store = getMemoryStore();
+  return store.promotions.filter(filterFn);
 }
 
 export async function createPromotion(promo: Omit<PromotionRecord, "id">): Promise<PromotionRecord> {
-  const store = getMemoryStore();
   const id = `PROMO-${Date.now().toString(36).toUpperCase()}`;
-  const record: PromotionRecord = { ...promo, id };
-  store.promotions.unshift(record);
-  return record;
+  const nowIso = new Date().toISOString();
+  const endDefault = new Date(Date.now() + 90 * 86400_000).toISOString();
+  const normalized: PromotionRecord = {
+    ...promo,
+    id,
+    title: String(promo.title || "Promotional Rule").trim(),
+    description: String(promo.description || "").trim(),
+    promoType: promo.promoType || "PERCENTAGE_DISCOUNT",
+    discountValue: Number(promo.discountValue ?? 10),
+    minPurchaseAmount: promo.minPurchaseAmount !== undefined ? Number(promo.minPurchaseAmount) : 0,
+    minQuantity: promo.minQuantity !== undefined ? Number(promo.minQuantity) : 1,
+    priority: Number(promo.priority ?? 5),
+    allowStacking: promo.allowStacking !== false,
+    isExclusive: Boolean(promo.isExclusive),
+    startDate: promo.startDate || nowIso,
+    endDate: promo.endDate || endDefault,
+    isActive: promo.isActive !== false,
+  };
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [inserted] = await db
+        .insert(promotions)
+        .values({
+          promoKey: normalized.id,
+          code: normalized.code || "",
+          title: normalized.title,
+          description: normalized.description,
+          promoType: normalized.promoType,
+          discountValue: String(normalized.discountValue),
+          minPurchaseAmount: String(normalized.minPurchaseAmount ?? 0),
+          minQuantity: normalized.minQuantity ?? 1,
+          eligibleCategoryIds: normalized.eligibleCategoryIds || [],
+          eligibleProductIds: normalized.eligibleProductIds || [],
+          eligibleTiers: (normalized.eligibleTiers || []) as string[],
+          bundleProductIds: normalized.bundleProductIds || [],
+          priority: normalized.priority,
+          allowStacking: normalized.allowStacking,
+          isExclusive: normalized.isExclusive,
+          startDate: normalized.startDate,
+          endDate: normalized.endDate,
+          isActive: normalized.isActive,
+        })
+        .returning();
+      if (inserted) return mapPromotionRow(inserted);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
+  const store = getMemoryStore();
+  store.promotions.unshift(normalized);
+  return normalized;
 }
 
 export async function updatePromotion(
   id: string,
   patch: Partial<PromotionRecord>
 ): Promise<PromotionRecord | null> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [existing] = await db.select().from(promotions).where(eq(promotions.promoKey, id)).limit(1);
+      if (existing) {
+        const updateSet: Partial<typeof promotions.$inferInsert> = { updatedAt: new Date() };
+        if (patch.title !== undefined) updateSet.title = String(patch.title).trim();
+        if (patch.code !== undefined) updateSet.code = String(patch.code).trim();
+        if (patch.description !== undefined) updateSet.description = String(patch.description);
+        if (patch.promoType !== undefined) updateSet.promoType = patch.promoType;
+        if (patch.discountValue !== undefined) updateSet.discountValue = String(Number(patch.discountValue));
+        if (patch.minPurchaseAmount !== undefined) {
+          updateSet.minPurchaseAmount = String(Number(patch.minPurchaseAmount));
+        }
+        if (patch.minQuantity !== undefined) updateSet.minQuantity = Number(patch.minQuantity);
+        if (patch.eligibleCategoryIds !== undefined) {
+          updateSet.eligibleCategoryIds = patch.eligibleCategoryIds;
+        }
+        if (patch.eligibleProductIds !== undefined) {
+          updateSet.eligibleProductIds = patch.eligibleProductIds;
+        }
+        if (patch.eligibleTiers !== undefined) updateSet.eligibleTiers = patch.eligibleTiers as string[];
+        if (patch.bundleProductIds !== undefined) updateSet.bundleProductIds = patch.bundleProductIds;
+        if (patch.priority !== undefined) updateSet.priority = Number(patch.priority);
+        if (patch.allowStacking !== undefined) updateSet.allowStacking = Boolean(patch.allowStacking);
+        if (patch.isExclusive !== undefined) updateSet.isExclusive = Boolean(patch.isExclusive);
+        if (patch.startDate !== undefined) updateSet.startDate = patch.startDate;
+        if (patch.endDate !== undefined) updateSet.endDate = patch.endDate;
+        if (patch.isActive !== undefined) updateSet.isActive = Boolean(patch.isActive);
+
+        const [updated] = await db
+          .update(promotions)
+          .set(updateSet)
+          .where(eq(promotions.promoKey, id))
+          .returning();
+        if (updated) return mapPromotionRow(updated);
+      } else {
+        return null;
+      }
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
   const store = getMemoryStore();
   const promo = store.promotions.find((p) => p.id === id);
   if (!promo) return null;
-  Object.assign(promo, patch);
+  Object.assign(promo, patch, { id: promo.id });
   return promo;
 }
 
 export async function deletePromotion(id: string): Promise<boolean> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const deleted = await db
+        .delete(promotions)
+        .where(eq(promotions.promoKey, id))
+        .returning({ promoKey: promotions.promoKey });
+      if (deleted.length > 0) return true;
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
   const store = getMemoryStore();
   const idx = store.promotions.findIndex((p) => p.id === id);
   if (idx >= 0) {
@@ -117,44 +507,242 @@ export async function deletePromotion(id: string): Promise<boolean> {
 // PHASE 044: COUPON MANAGEMENT
 // ============================================================================
 export async function listCoupons(): Promise<CouponRecord[]> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const rows = await db.select().from(coupons).orderBy(desc(coupons.createdAt));
+      return rows.map(mapCouponRow);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   const store = getMemoryStore();
   return store.coupons;
 }
 
 export async function createCoupon(
-  coupon: Omit<CouponRecord, "id" | "currentRedemptions" | "usageHistory">
+  coupon: Omit<CouponRecord, "id" | "currentRedemptions" | "usageHistory"> & {
+    discountType?: string;
+    discountValueLkr?: number;
+    minOrderLkr?: number;
+    maxUses?: number;
+  }
 ): Promise<CouponRecord> {
-  const store = getMemoryStore();
-  const id = `COUPON-${coupon.code.toUpperCase()}`;
+  const cleanCode = String(coupon.code || "").trim().toUpperCase();
+  const id = `COUPON-${cleanCode || Date.now().toString(36).toUpperCase()}`;
+  const discountType = normalizeCouponDiscountType(coupon.discountType);
+  const nowIso = new Date().toISOString();
+  const defaultUntil = new Date(Date.now() + 180 * 86400_000).toISOString();
   const record: CouponRecord = {
-    ...coupon,
     id,
-    code: coupon.code.trim().toUpperCase(),
+    code: cleanCode,
+    description: String(coupon.description || `Promotional voucher ${cleanCode}`).trim(),
+    discountType,
+    discountValue: Number(coupon.discountValue ?? coupon.discountValueLkr ?? 10),
+    validFrom: coupon.validFrom || nowIso,
+    validUntil: coupon.validUntil || defaultUntil,
+    maxRedemptions: Math.max(1, Number(coupon.maxRedemptions ?? coupon.maxUses ?? 100)),
     currentRedemptions: 0,
+    perUserLimit: Math.max(1, Number(coupon.perUserLimit ?? 2)),
+    minPurchaseAmount: Math.max(0, Number(coupon.minPurchaseAmount ?? coupon.minOrderLkr ?? 0)),
+    eligibleCustomerTiers: coupon.eligibleCustomerTiers,
+    restrictedProductIds: coupon.restrictedProductIds,
+    isActive: coupon.isActive !== false,
     usageHistory: [],
   };
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [inserted] = await db
+        .insert(coupons)
+        .values({
+          couponKey: record.id,
+          code: record.code,
+          description: record.description,
+          discountType: record.discountType,
+          discountValue: String(record.discountValue),
+          validFrom: record.validFrom,
+          validUntil: record.validUntil,
+          maxRedemptions: record.maxRedemptions,
+          currentRedemptions: 0,
+          perUserLimit: record.perUserLimit,
+          minPurchaseAmount: String(record.minPurchaseAmount),
+          eligibleCustomerTiers: (record.eligibleCustomerTiers || []) as string[],
+          restrictedProductIds: record.restrictedProductIds || [],
+          isActive: record.isActive,
+          usageHistory: [],
+        })
+        .onConflictDoUpdate({
+          target: coupons.code,
+          set: {
+            description: record.description,
+            discountType: record.discountType,
+            discountValue: String(record.discountValue),
+            validFrom: record.validFrom,
+            validUntil: record.validUntil,
+            maxRedemptions: record.maxRedemptions,
+            perUserLimit: record.perUserLimit,
+            minPurchaseAmount: String(record.minPurchaseAmount),
+            isActive: record.isActive,
+            updatedAt: new Date(),
+          },
+        })
+        .returning();
+      if (inserted) return mapCouponRow(inserted);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
+  const store = getMemoryStore();
+  const existingIdx = store.coupons.findIndex((c) => c.code.toUpperCase() === record.code);
+  if (existingIdx >= 0) {
+    store.coupons[existingIdx] = {
+      ...record,
+      id: store.coupons[existingIdx].id,
+      currentRedemptions: store.coupons[existingIdx].currentRedemptions,
+      usageHistory: store.coupons[existingIdx].usageHistory,
+    };
+    return store.coupons[existingIdx];
+  }
   store.coupons.unshift(record);
   return record;
 }
 
 export async function updateCoupon(
-  code: string,
-  patch: Partial<CouponRecord>
+  codeOrId: string,
+  patch: Partial<CouponRecord> & { discountType?: string }
 ): Promise<CouponRecord | null> {
+  const cleanTarget = codeOrId.trim().toUpperCase();
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [existing] = await db
+        .select()
+        .from(coupons)
+        .where(or(eq(coupons.code, cleanTarget), eq(coupons.couponKey, codeOrId.trim())))
+        .limit(1);
+      if (!existing) return null;
+
+      const nextCode =
+        patch.code !== undefined && patch.code.trim()
+          ? patch.code.trim().toUpperCase()
+          : existing.code;
+
+      const updateSet: Partial<typeof coupons.$inferInsert> = { updatedAt: new Date() };
+      if (nextCode !== existing.code) updateSet.code = nextCode;
+      if (patch.description !== undefined) updateSet.description = String(patch.description);
+      if (patch.discountType !== undefined) {
+        updateSet.discountType = normalizeCouponDiscountType(patch.discountType);
+      }
+      if (patch.discountValue !== undefined) updateSet.discountValue = String(Number(patch.discountValue));
+      if (patch.validFrom !== undefined) updateSet.validFrom = patch.validFrom;
+      if (patch.validUntil !== undefined) updateSet.validUntil = patch.validUntil;
+      if (patch.maxRedemptions !== undefined) {
+        updateSet.maxRedemptions = Math.max(1, Number(patch.maxRedemptions));
+      }
+      if (patch.perUserLimit !== undefined) updateSet.perUserLimit = Math.max(1, Number(patch.perUserLimit));
+      if (patch.minPurchaseAmount !== undefined) {
+        updateSet.minPurchaseAmount = String(Math.max(0, Number(patch.minPurchaseAmount)));
+      }
+      if (patch.eligibleCustomerTiers !== undefined) {
+        updateSet.eligibleCustomerTiers = patch.eligibleCustomerTiers as string[];
+      }
+      if (patch.restrictedProductIds !== undefined) {
+        updateSet.restrictedProductIds = patch.restrictedProductIds;
+      }
+      if (patch.isActive !== undefined) updateSet.isActive = Boolean(patch.isActive);
+
+      const [updated] = await db
+        .update(coupons)
+        .set(updateSet)
+        .where(eq(coupons.id, existing.id))
+        .returning();
+      if (updated) return mapCouponRow(updated);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
   const store = getMemoryStore();
-  const coupon = store.coupons.find((c) => c.code.toUpperCase() === code.trim().toUpperCase());
+  const coupon = store.coupons.find(
+    (c) => c.code.toUpperCase() === cleanTarget || c.id.toUpperCase() === cleanTarget
+  );
   if (!coupon) return null;
-  Object.assign(coupon, patch);
+  const normalizedPatch: Partial<CouponRecord> = { ...patch };
+  if (patch.discountType !== undefined) {
+    normalizedPatch.discountType = normalizeCouponDiscountType(patch.discountType);
+  }
+  if (patch.code !== undefined && patch.code.trim()) {
+    normalizedPatch.code = patch.code.trim().toUpperCase();
+  }
+  Object.assign(coupon, normalizedPatch, { id: coupon.id });
   return coupon;
+}
+
+export async function deleteCoupon(codeOrId: string): Promise<boolean> {
+  const cleanTarget = codeOrId.trim().toUpperCase();
+  if (!isMemoryFallbackActive()) {
+    try {
+      const deleted = await db
+        .delete(coupons)
+        .where(or(eq(coupons.code, cleanTarget), eq(coupons.couponKey, codeOrId.trim())))
+        .returning({ code: coupons.code });
+      if (deleted.length > 0) return true;
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
+  const store = getMemoryStore();
+  const idx = store.coupons.findIndex(
+    (c) => c.code.toUpperCase() === cleanTarget || c.id.toUpperCase() === cleanTarget
+  );
+  if (idx >= 0) {
+    store.coupons.splice(idx, 1);
+    return true;
+  }
+  return false;
 }
 
 export async function recordCouponRedemption(
   code: string,
   redemption: { userId: number | null; orderNumber: string; discountAmount: number }
 ): Promise<boolean> {
+  const cleanCode = code.trim().toUpperCase();
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [coupon] = await db.select().from(coupons).where(eq(coupons.code, cleanCode)).limit(1);
+      if (!coupon || !coupon.isActive || coupon.currentRedemptions >= coupon.maxRedemptions) {
+        return false;
+      }
+      const history = Array.isArray(coupon.usageHistory) ? coupon.usageHistory : [];
+      const nextHistory = [
+        {
+          userId: redemption.userId,
+          orderNumber: redemption.orderNumber,
+          discountAmount: redemption.discountAmount,
+          usedAt: new Date().toISOString(),
+        },
+        ...history,
+      ];
+      await db
+        .update(coupons)
+        .set({
+          currentRedemptions: coupon.currentRedemptions + 1,
+          usageHistory: nextHistory,
+          updatedAt: new Date(),
+        })
+        .where(eq(coupons.id, coupon.id));
+      return true;
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
   const store = getMemoryStore();
-  const coupon = store.coupons.find((c) => c.code.toUpperCase() === code.trim().toUpperCase());
-  if (!coupon) return false;
+  const coupon = store.coupons.find((c) => c.code.toUpperCase() === cleanCode);
+  if (!coupon || !coupon.isActive || coupon.currentRedemptions >= coupon.maxRedemptions) {
+    return false;
+  }
   coupon.currentRedemptions += 1;
   coupon.usageHistory.unshift({
     userId: redemption.userId,
@@ -169,6 +757,20 @@ export async function recordCouponRedemption(
 // PHASE 045: NEGOTIATED PRODUCT OFFERS
 // ============================================================================
 export async function listNegotiatedOffers(customerUserId?: number): Promise<NegotiatedOfferRecord[]> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const rows = customerUserId
+        ? await db
+            .select()
+            .from(negotiatedOffers)
+            .where(eq(negotiatedOffers.customerUserId, customerUserId))
+            .orderBy(desc(negotiatedOffers.createdAt))
+        : await db.select().from(negotiatedOffers).orderBy(desc(negotiatedOffers.createdAt));
+      return rows.map(mapOfferRow);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   const store = getMemoryStore();
   return store.negotiatedOffers.filter((o) =>
     customerUserId ? o.customerUserId === customerUserId : true
@@ -187,7 +789,6 @@ export async function createNegotiatedOffer(input: {
   customerPhone?: string;
   minimumMarginFloor?: number;
 }): Promise<NegotiatedOfferRecord> {
-  const store = getMemoryStore();
   const now = new Date();
   const offerNumber = `OFF-${now.getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
   const floor = input.minimumMarginFloor || Math.round(input.catalogPrice * 0.75 * 100) / 100;
@@ -204,7 +805,7 @@ export async function createNegotiatedOffer(input: {
     status = "REJECTED";
   }
 
-  const record: NegotiatedOfferRecord = {
+  let record: NegotiatedOfferRecord = {
     id: offerNumber,
     offerNumber,
     productId: input.productId,
@@ -226,7 +827,45 @@ export async function createNegotiatedOffer(input: {
     updatedAt: now.toISOString(),
   };
 
-  store.negotiatedOffers.unshift(record);
+  let persisted = false;
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [inserted] = await db
+        .insert(negotiatedOffers)
+        .values({
+          offerKey: record.id,
+          offerNumber: record.offerNumber,
+          productId: record.productId,
+          productName: record.productName,
+          catalogPrice: String(record.catalogPrice),
+          customerOfferedPrice: String(record.customerOfferedPrice),
+          quantity: record.quantity,
+          customerUserId: record.customerUserId ?? null,
+          customerName: record.customerName,
+          customerEmail: record.customerEmail,
+          customerPhone: record.customerPhone || "",
+          minimumMarginFloor: String(record.minimumMarginFloor),
+          counterOfferedPrice:
+            record.counterOfferedPrice != null ? String(record.counterOfferedPrice) : null,
+          status: record.status,
+          adminNotes: record.adminNotes || "",
+          requiresSeniorApproval: record.requiresSeniorApproval,
+          expiresAt: record.expiresAt,
+        })
+        .returning();
+      if (inserted) {
+        record = mapOfferRow(inserted);
+        persisted = true;
+      }
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
+  if (!persisted) {
+    const store = getMemoryStore();
+    store.negotiatedOffers.unshift(record);
+  }
 
   await createAuditLog({
     eventId: `EVT-OFFER-${Date.now()}`,
@@ -236,7 +875,7 @@ export async function createNegotiatedOffer(input: {
     category: "COMMERCE",
     status: status === "REJECTED" ? "FAILURE" : "SUCCESS",
     severity: evaluation.requiresSeniorApproval ? "WARNING" : "INFO",
-    details: `Offer ${offerNumber} submitted for ${input.productName}: $${input.customerOfferedPrice} (Catalog: $${input.catalogPrice})`,
+    details: `Offer ${offerNumber} submitted for ${input.productName}: ${input.customerOfferedPrice} (Catalog: ${input.catalogPrice})`,
     metadata: { offerNumber, status, evaluation },
   }).catch(() => null);
 
@@ -252,6 +891,35 @@ export async function decideNegotiatedOffer(
     adminUserId?: number;
   }
 ): Promise<NegotiatedOfferRecord | null> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [existing] = await db
+        .select()
+        .from(negotiatedOffers)
+        .where(or(eq(negotiatedOffers.offerKey, id), eq(negotiatedOffers.offerNumber, id)))
+        .limit(1);
+      if (!existing) return null;
+      const updateSet: Partial<typeof negotiatedOffers.$inferInsert> = {
+        status: decision.status,
+        updatedAt: new Date(),
+      };
+      if (decision.counterOfferedPrice !== undefined) {
+        updateSet.counterOfferedPrice = String(decision.counterOfferedPrice);
+      }
+      if (decision.adminNotes !== undefined) {
+        updateSet.adminNotes = decision.adminNotes;
+      }
+      const [updated] = await db
+        .update(negotiatedOffers)
+        .set(updateSet)
+        .where(eq(negotiatedOffers.id, existing.id))
+        .returning();
+      if (updated) return mapOfferRow(updated);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
   const store = getMemoryStore();
   const offer = store.negotiatedOffers.find((o) => o.id === id || o.offerNumber === id);
   if (!offer) return null;
@@ -270,11 +938,33 @@ export async function decideNegotiatedOffer(
 // PHASE 046: CONTROLLED BIDDING & AUCTION ENGINE
 // ============================================================================
 export async function listAuctions(status?: string): Promise<AuctionItemRecord[]> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const rows = status
+        ? await db.select().from(auctions).where(eq(auctions.status, status)).orderBy(desc(auctions.createdAt))
+        : await db.select().from(auctions).orderBy(desc(auctions.createdAt));
+      return rows.map(mapAuctionRow);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   const store = getMemoryStore();
   return store.auctions.filter((a) => (status ? a.status === status : true));
 }
 
 export async function getAuctionById(id: string): Promise<AuctionItemRecord | null> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [row] = await db
+        .select()
+        .from(auctions)
+        .where(or(eq(auctions.auctionKey, id), eq(auctions.auctionCode, id)))
+        .limit(1);
+      return row ? mapAuctionRow(row) : null;
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   const store = getMemoryStore();
   return store.auctions.find((a) => a.id === id || a.auctionCode === id) || null;
 }
@@ -285,8 +975,7 @@ export async function placeAuctionBidAction(
   bidderName: string,
   bidAmount: number
 ): Promise<{ success: boolean; error?: string; auction?: AuctionItemRecord }> {
-  const store = getMemoryStore();
-  const auction = store.auctions.find((a) => a.id === auctionId || a.auctionCode === auctionId);
+  const auction = await getAuctionById(auctionId);
   if (!auction) return { success: false, error: "Auction not found" };
 
   const res = placeAuctionBid(auction, userId, bidderName, bidAmount);
@@ -294,9 +983,37 @@ export async function placeAuctionBidAction(
     return { success: false, error: res.error };
   }
 
-  const idx = store.auctions.findIndex((a) => a.id === auction.id);
-  if (idx >= 0) {
-    store.auctions[idx] = res.updatedAuction;
+  let savedAuction = res.updatedAuction;
+  let persisted = false;
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [updated] = await db
+        .update(auctions)
+        .set({
+          currentLeadingBid: String(savedAuction.currentLeadingBid),
+          leadingBidderId: savedAuction.leadingBidderId ?? null,
+          leadingBidderName: savedAuction.leadingBidderName ?? null,
+          totalBidsCount: savedAuction.totalBidsCount,
+          bidHistory: savedAuction.bidHistory as unknown as Array<Record<string, unknown>>,
+          updatedAt: new Date(),
+        })
+        .where(eq(auctions.auctionKey, auction.id))
+        .returning();
+      if (updated) {
+        savedAuction = mapAuctionRow(updated);
+        persisted = true;
+      }
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
+  if (!persisted) {
+    const store = getMemoryStore();
+    const idx = store.auctions.findIndex((a) => a.id === auction.id);
+    if (idx >= 0) {
+      store.auctions[idx] = savedAuction;
+    }
   }
 
   await createAuditLog({
@@ -308,11 +1025,11 @@ export async function placeAuctionBidAction(
     category: "COMMERCE",
     status: "SUCCESS",
     severity: "INFO",
-    details: `Bid of $${bidAmount} placed on ${auction.productName} (${auction.auctionCode})`,
+    details: `Bid of ${bidAmount} placed on ${auction.productName} (${auction.auctionCode})`,
     metadata: { auctionId: auction.id, bidAmount },
   }).catch(() => null);
 
-  return { success: true, auction: res.updatedAuction };
+  return { success: true, auction: savedAuction };
 }
 
 export async function reviewAuctionWinnerAction(
@@ -320,10 +1037,28 @@ export async function reviewAuctionWinnerAction(
   approved: boolean,
   notes?: string
 ): Promise<AuctionItemRecord | null> {
+  const nextStatus = approved ? "WINNER_APPROVED" : "CLOSED";
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [updated] = await db
+        .update(auctions)
+        .set({
+          status: nextStatus,
+          ...(notes ? { reviewNotes: notes } : {}),
+          updatedAt: new Date(),
+        })
+        .where(or(eq(auctions.auctionKey, auctionId), eq(auctions.auctionCode, auctionId)))
+        .returning();
+      if (updated) return mapAuctionRow(updated);
+      return null;
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   const store = getMemoryStore();
   const auction = store.auctions.find((a) => a.id === auctionId || a.auctionCode === auctionId);
   if (!auction) return null;
-  auction.status = approved ? "WINNER_APPROVED" : "CLOSED";
+  auction.status = nextStatus;
   if (notes) {
     auction.reviewNotes = notes;
   }
@@ -334,42 +1069,149 @@ export async function reviewAuctionWinnerAction(
 // PHASE 047: ADVERTISEMENT MANAGEMENT
 // ============================================================================
 export async function listAds(placement?: string, activeOnly = false): Promise<AdRecord[]> {
-  const store = getMemoryStore();
   const now = new Date();
-  return store.ads.filter((a) => {
+  const filterFn = (a: AdRecord) => {
     if (placement && a.placement !== placement) return false;
     if (activeOnly) {
       return a.isActive && new Date(a.startAt) <= now && new Date(a.endAt) >= now;
     }
     return true;
-  });
+  };
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      const rows = await db
+        .select()
+        .from(storefrontAds)
+        .orderBy(desc(storefrontAds.priority), desc(storefrontAds.createdAt));
+      return rows.map(mapAdRow).filter(filterFn);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
+  const store = getMemoryStore();
+  return store.ads.filter(filterFn);
 }
 
 export async function createAd(
   ad: Omit<AdRecord, "id" | "impressions" | "clicks" | "conversions">
 ): Promise<AdRecord> {
-  const store = getMemoryStore();
   const id = `AD-${Date.now().toString(36).toUpperCase()}`;
+  const nowIso = new Date().toISOString();
+  const defaultEnd = new Date(Date.now() + 180 * 86400_000).toISOString();
   const record: AdRecord = {
     ...ad,
     id,
+    title: String(ad.title || ad.headline || "Storefront Banner").trim(),
+    headline: String(ad.headline || ad.title || "Architectural Offer").trim(),
+    placement: ad.placement || "HOMEPAGE_BANNER",
+    ctaText: ad.ctaText || "Explore Offer",
+    ctaUrl: ad.ctaUrl || "/shop",
+    mediaUrl: ad.mediaUrl || "",
+    mediaType: ad.mediaType === "VIDEO" ? "VIDEO" : "IMAGE",
+    isActive: ad.isActive !== false,
+    startAt: ad.startAt || nowIso,
+    endAt: ad.endAt || defaultEnd,
+    priority: Number(ad.priority ?? 5),
     impressions: 0,
     clicks: 0,
     conversions: 0,
   };
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [inserted] = await db
+        .insert(storefrontAds)
+        .values({
+          adKey: record.id,
+          title: record.title,
+          campaignId: record.campaignId || "",
+          placement: record.placement,
+          headline: record.headline,
+          subheadline: record.subheadline || "",
+          ctaText: record.ctaText,
+          ctaUrl: record.ctaUrl,
+          mediaUrl: record.mediaUrl,
+          mediaType: record.mediaType,
+          backgroundColor: record.backgroundColor || "#22577a",
+          textColor: record.textColor || "#ffffff",
+          isActive: record.isActive,
+          startAt: record.startAt,
+          endAt: record.endAt,
+          impressions: 0,
+          clicks: 0,
+          conversions: 0,
+          priority: record.priority,
+        })
+        .returning();
+      if (inserted) return mapAdRow(inserted);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
+  const store = getMemoryStore();
   store.ads.unshift(record);
   return record;
 }
 
 export async function updateAd(id: string, patch: Partial<AdRecord>): Promise<AdRecord | null> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [existing] = await db
+        .select()
+        .from(storefrontAds)
+        .where(eq(storefrontAds.adKey, id))
+        .limit(1);
+      if (!existing) return null;
+      const updateSet: Partial<typeof storefrontAds.$inferInsert> = { updatedAt: new Date() };
+      if (patch.title !== undefined) updateSet.title = String(patch.title);
+      if (patch.campaignId !== undefined) updateSet.campaignId = patch.campaignId;
+      if (patch.placement !== undefined) updateSet.placement = patch.placement;
+      if (patch.headline !== undefined) updateSet.headline = String(patch.headline);
+      if (patch.subheadline !== undefined) updateSet.subheadline = String(patch.subheadline);
+      if (patch.ctaText !== undefined) updateSet.ctaText = String(patch.ctaText);
+      if (patch.ctaUrl !== undefined) updateSet.ctaUrl = String(patch.ctaUrl);
+      if (patch.mediaUrl !== undefined) updateSet.mediaUrl = String(patch.mediaUrl);
+      if (patch.mediaType !== undefined) updateSet.mediaType = patch.mediaType;
+      if (patch.backgroundColor !== undefined) updateSet.backgroundColor = patch.backgroundColor;
+      if (patch.textColor !== undefined) updateSet.textColor = patch.textColor;
+      if (patch.isActive !== undefined) updateSet.isActive = Boolean(patch.isActive);
+      if (patch.startAt !== undefined) updateSet.startAt = patch.startAt;
+      if (patch.endAt !== undefined) updateSet.endAt = patch.endAt;
+      if (patch.priority !== undefined) updateSet.priority = Number(patch.priority);
+
+      const [updated] = await db
+        .update(storefrontAds)
+        .set(updateSet)
+        .where(eq(storefrontAds.id, existing.id))
+        .returning();
+      if (updated) return mapAdRow(updated);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
   const store = getMemoryStore();
   const ad = store.ads.find((a) => a.id === id);
   if (!ad) return null;
-  Object.assign(ad, patch);
+  Object.assign(ad, patch, { id: ad.id });
   return ad;
 }
 
 export async function deleteAd(id: string): Promise<boolean> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const deleted = await db
+        .delete(storefrontAds)
+        .where(eq(storefrontAds.adKey, id))
+        .returning({ adKey: storefrontAds.adKey });
+      if (deleted.length > 0) return true;
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   const store = getMemoryStore();
   const idx = store.ads.findIndex((a) => a.id === id);
   if (idx >= 0) {
@@ -383,6 +1225,20 @@ export async function recordAdInteraction(
   id: string,
   eventType: "impression" | "click" | "conversion"
 ): Promise<boolean> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [ad] = await db.select().from(storefrontAds).where(eq(storefrontAds.adKey, id)).limit(1);
+      if (!ad) return false;
+      const updateSet: Partial<typeof storefrontAds.$inferInsert> = {};
+      if (eventType === "impression") updateSet.impressions = ad.impressions + 1;
+      else if (eventType === "click") updateSet.clicks = ad.clicks + 1;
+      else if (eventType === "conversion") updateSet.conversions = ad.conversions + 1;
+      await db.update(storefrontAds).set(updateSet).where(eq(storefrontAds.id, ad.id));
+      return true;
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   const store = getMemoryStore();
   const ad = store.ads.find((a) => a.id === id);
   if (!ad) return false;
@@ -396,43 +1252,145 @@ export async function recordAdInteraction(
 // PHASE 048: INTERACTIVE POPUP MANAGEMENT (CHECKOUT SUPPRESSION RULE)
 // ============================================================================
 export async function listPopups(activeOnly = false): Promise<PopupRecord[]> {
-  const store = getMemoryStore();
   const now = new Date();
-  return store.popups.filter((p) => {
+  const filterFn = (p: PopupRecord) => {
     if (activeOnly) {
       return p.isActive && new Date(p.expiresAt) >= now;
     }
     return true;
-  });
+  };
+  if (!isMemoryFallbackActive()) {
+    try {
+      const rows = await db.select().from(storefrontPopups).orderBy(desc(storefrontPopups.createdAt));
+      return rows.map(mapPopupRow).filter(filterFn);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+  const store = getMemoryStore();
+  return store.popups.filter(filterFn);
 }
 
 export async function createPopup(
   popup: Omit<PopupRecord, "id" | "impressionsCount" | "dismissalsCount" | "clicksCount" | "isCheckoutSuppressed">
 ): Promise<PopupRecord> {
-  const store = getMemoryStore();
   const id = `POPUP-${Date.now().toString(36).toUpperCase()}`;
+  const defaultExpiry = new Date(Date.now() + 90 * 86400_000).toISOString();
   const record: PopupRecord = {
     ...popup,
     id,
-    isCheckoutSuppressed: true, // Non-negotiable anti-obstruction rule
+    title: String(popup.title || popup.headline || "Interactive Popup").trim(),
+    headline: String(popup.headline || popup.title || "Special Showcase Offer").trim(),
+    bodyText: String(popup.bodyText || "").trim(),
+    displayLocation: popup.displayLocation || "HOMEPAGE_ONLY",
+    triggerTiming: popup.triggerTiming || "DELAY_10S",
+    customerSegment: popup.customerSegment || "ALL",
+    frequency: popup.frequency || "ONCE_PER_SESSION",
+    dismissalBehavior: popup.dismissalBehavior || "DISMISS_7D",
+    actionButtonText: popup.actionButtonText || "Claim Offer",
+    expiresAt: popup.expiresAt || defaultExpiry,
+    isActive: popup.isActive !== false,
+    isCheckoutSuppressed: true,
     impressionsCount: 0,
     dismissalsCount: 0,
     clicksCount: 0,
   };
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [inserted] = await db
+        .insert(storefrontPopups)
+        .values({
+          popupKey: record.id,
+          title: record.title,
+          headline: record.headline,
+          bodyText: record.bodyText,
+          imageUrl: record.imageUrl || "",
+          displayLocation: record.displayLocation,
+          triggerTiming: record.triggerTiming,
+          customerSegment: record.customerSegment,
+          frequency: record.frequency,
+          dismissalBehavior: record.dismissalBehavior,
+          promotionCode: record.promotionCode || "",
+          actionUrl: record.actionUrl || "/shop",
+          actionButtonText: record.actionButtonText,
+          expiresAt: record.expiresAt,
+          isActive: record.isActive,
+          isCheckoutSuppressed: true,
+          impressionsCount: 0,
+          dismissalsCount: 0,
+          clicksCount: 0,
+        })
+        .returning();
+      if (inserted) return mapPopupRow(inserted);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
+  const store = getMemoryStore();
   store.popups.unshift(record);
   return record;
 }
 
 export async function updatePopup(id: string, patch: Partial<PopupRecord>): Promise<PopupRecord | null> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [existing] = await db
+        .select()
+        .from(storefrontPopups)
+        .where(eq(storefrontPopups.popupKey, id))
+        .limit(1);
+      if (!existing) return null;
+      const updateSet: Partial<typeof storefrontPopups.$inferInsert> = {
+        isCheckoutSuppressed: true,
+        updatedAt: new Date(),
+      };
+      if (patch.title !== undefined) updateSet.title = String(patch.title);
+      if (patch.headline !== undefined) updateSet.headline = String(patch.headline);
+      if (patch.bodyText !== undefined) updateSet.bodyText = String(patch.bodyText);
+      if (patch.imageUrl !== undefined) updateSet.imageUrl = String(patch.imageUrl);
+      if (patch.displayLocation !== undefined) updateSet.displayLocation = patch.displayLocation;
+      if (patch.triggerTiming !== undefined) updateSet.triggerTiming = patch.triggerTiming;
+      if (patch.customerSegment !== undefined) updateSet.customerSegment = patch.customerSegment;
+      if (patch.frequency !== undefined) updateSet.frequency = patch.frequency;
+      if (patch.dismissalBehavior !== undefined) updateSet.dismissalBehavior = patch.dismissalBehavior;
+      if (patch.promotionCode !== undefined) updateSet.promotionCode = patch.promotionCode;
+      if (patch.actionUrl !== undefined) updateSet.actionUrl = patch.actionUrl;
+      if (patch.actionButtonText !== undefined) updateSet.actionButtonText = patch.actionButtonText;
+      if (patch.expiresAt !== undefined) updateSet.expiresAt = patch.expiresAt;
+      if (patch.isActive !== undefined) updateSet.isActive = Boolean(patch.isActive);
+
+      const [updated] = await db
+        .update(storefrontPopups)
+        .set(updateSet)
+        .where(eq(storefrontPopups.id, existing.id))
+        .returning();
+      if (updated) return mapPopupRow(updated);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
   const store = getMemoryStore();
   const popup = store.popups.find((p) => p.id === id);
   if (!popup) return null;
-  Object.assign(popup, patch);
-  popup.isCheckoutSuppressed = true; // Retain suppression guarantee
+  Object.assign(popup, patch, { id: popup.id, isCheckoutSuppressed: true });
   return popup;
 }
 
 export async function deletePopup(id: string): Promise<boolean> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const deleted = await db
+        .delete(storefrontPopups)
+        .where(eq(storefrontPopups.popupKey, id))
+        .returning({ popupKey: storefrontPopups.popupKey });
+      if (deleted.length > 0) return true;
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   const store = getMemoryStore();
   const idx = store.popups.findIndex((p) => p.id === id);
   if (idx >= 0) {
@@ -446,6 +1404,24 @@ export async function recordPopupInteraction(
   id: string,
   eventType: "impression" | "dismiss" | "click"
 ): Promise<boolean> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [popup] = await db
+        .select()
+        .from(storefrontPopups)
+        .where(eq(storefrontPopups.popupKey, id))
+        .limit(1);
+      if (!popup) return false;
+      const updateSet: Partial<typeof storefrontPopups.$inferInsert> = {};
+      if (eventType === "impression") updateSet.impressionsCount = popup.impressionsCount + 1;
+      else if (eventType === "dismiss") updateSet.dismissalsCount = popup.dismissalsCount + 1;
+      else if (eventType === "click") updateSet.clicksCount = popup.clicksCount + 1;
+      await db.update(storefrontPopups).set(updateSet).where(eq(storefrontPopups.id, popup.id));
+      return true;
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   const store = getMemoryStore();
   const popup = store.popups.find((p) => p.id === id);
   if (!popup) return false;
@@ -459,11 +1435,34 @@ export async function recordPopupInteraction(
 // PHASE 049: MARKETING CAMPAIGN MANAGEMENT
 // ============================================================================
 export async function listCampaigns(): Promise<MarketingCampaignRecord[]> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const rows = await db
+        .select()
+        .from(marketingCampaigns)
+        .orderBy(desc(marketingCampaigns.createdAt));
+      return rows.map(mapCampaignRow);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   const store = getMemoryStore();
   return store.campaigns;
 }
 
 export async function getCampaignBySlug(slug: string): Promise<MarketingCampaignRecord | null> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [row] = await db
+        .select()
+        .from(marketingCampaigns)
+        .where(or(eq(marketingCampaigns.slug, slug), eq(marketingCampaigns.campaignKey, slug)))
+        .limit(1);
+      return row ? mapCampaignRow(row) : null;
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   const store = getMemoryStore();
   return store.campaigns.find((c) => c.slug === slug || c.id === slug) || null;
 }
@@ -471,15 +1470,70 @@ export async function getCampaignBySlug(slug: string): Promise<MarketingCampaign
 export async function createCampaign(
   camp: Omit<MarketingCampaignRecord, "id" | "inquiriesCount" | "ordersCount" | "totalRevenue">
 ): Promise<MarketingCampaignRecord> {
-  const store = getMemoryStore();
   const id = `CAMP-${Date.now().toString(36).toUpperCase()}`;
+  const slugBase = String(camp.slug || camp.name || id)
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-|-$/g, "");
+  const slug = slugBase || id.toLowerCase();
+  const nowIso = new Date().toISOString();
+  const endDefault = new Date(Date.now() + 90 * 86400_000).toISOString();
   const record: MarketingCampaignRecord = {
     ...camp,
     id,
+    slug,
+    name: String(camp.name || "Marketing Campaign").trim(),
+    tagline: String(camp.tagline || "").trim(),
+    heroBannerUrl: String(camp.heroBannerUrl || "/assets/products/hero-showroom.jpg"),
+    description: String(camp.description || "").trim(),
+    targetSegment: String(camp.targetSegment || "All Customers"),
+    promotionalProductIds: Array.isArray(camp.promotionalProductIds) ? camp.promotionalProductIds : [],
+    trackingParameters: camp.trackingParameters || {
+      utmSource: "innovista",
+      utmMedium: "showcase",
+      utmCampaign: slug,
+    },
+    budget: Number(camp.budget ?? 0),
+    startDate: camp.startDate || nowIso,
+    endDate: camp.endDate || endDefault,
+    status: camp.status || "ACTIVE",
     inquiriesCount: 0,
     ordersCount: 0,
     totalRevenue: 0,
   };
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [inserted] = await db
+        .insert(marketingCampaigns)
+        .values({
+          campaignKey: record.id,
+          slug: record.slug,
+          name: record.name,
+          tagline: record.tagline,
+          heroBannerUrl: record.heroBannerUrl,
+          description: record.description,
+          targetSegment: record.targetSegment,
+          promotionalProductIds: record.promotionalProductIds,
+          discountBadgeText: record.discountBadgeText || "",
+          trackingParameters: record.trackingParameters,
+          inquiriesCount: 0,
+          ordersCount: 0,
+          conversions: 0,
+          totalRevenue: "0.00",
+          budget: String(record.budget),
+          startDate: record.startDate,
+          endDate: record.endDate,
+          status: record.status,
+        })
+        .returning();
+      if (inserted) return mapCampaignRow(inserted);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
+  const store = getMemoryStore();
   store.campaigns.unshift(record);
   return record;
 }
@@ -488,36 +1542,200 @@ export async function updateCampaign(
   id: string,
   patch: Partial<MarketingCampaignRecord>
 ): Promise<MarketingCampaignRecord | null> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [existing] = await db
+        .select()
+        .from(marketingCampaigns)
+        .where(or(eq(marketingCampaigns.campaignKey, id), eq(marketingCampaigns.slug, id)))
+        .limit(1);
+      if (!existing) return null;
+      const updateSet: Partial<typeof marketingCampaigns.$inferInsert> = { updatedAt: new Date() };
+      if (patch.name !== undefined) updateSet.name = String(patch.name);
+      if (patch.slug !== undefined && patch.slug.trim()) updateSet.slug = patch.slug.trim();
+      if (patch.tagline !== undefined) updateSet.tagline = String(patch.tagline);
+      if (patch.heroBannerUrl !== undefined) updateSet.heroBannerUrl = String(patch.heroBannerUrl);
+      if (patch.description !== undefined) updateSet.description = String(patch.description);
+      if (patch.targetSegment !== undefined) updateSet.targetSegment = String(patch.targetSegment);
+      if (patch.promotionalProductIds !== undefined) {
+        updateSet.promotionalProductIds = patch.promotionalProductIds;
+      }
+      if (patch.discountBadgeText !== undefined) {
+        updateSet.discountBadgeText = patch.discountBadgeText;
+      }
+      if (patch.trackingParameters !== undefined) {
+        updateSet.trackingParameters = patch.trackingParameters;
+      }
+      if (patch.budget !== undefined) updateSet.budget = String(Number(patch.budget));
+      if (patch.startDate !== undefined) updateSet.startDate = patch.startDate;
+      if (patch.endDate !== undefined) updateSet.endDate = patch.endDate;
+      if (patch.status !== undefined) updateSet.status = patch.status;
+
+      const [updated] = await db
+        .update(marketingCampaigns)
+        .set(updateSet)
+        .where(eq(marketingCampaigns.id, existing.id))
+        .returning();
+      if (updated) return mapCampaignRow(updated);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
   const store = getMemoryStore();
   const camp = store.campaigns.find((c) => c.id === id || c.slug === id);
   if (!camp) return null;
-  Object.assign(camp, patch);
+  Object.assign(camp, patch, { id: camp.id });
   return camp;
+}
+
+export async function deleteCampaign(id: string): Promise<boolean> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const deleted = await db
+        .delete(marketingCampaigns)
+        .where(or(eq(marketingCampaigns.campaignKey, id), eq(marketingCampaigns.slug, id)))
+        .returning({ campaignKey: marketingCampaigns.campaignKey });
+      if (deleted.length > 0) return true;
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
+  const store = getMemoryStore();
+  const idx = store.campaigns.findIndex((c) => c.id === id || c.slug === id);
+  if (idx >= 0) {
+    store.campaigns.splice(idx, 1);
+    return true;
+  }
+  return false;
 }
 
 // ============================================================================
 // PHASE 050: CONTENT GUIDES & SEO CMS
 // ============================================================================
 export async function listContentGuides(type?: string): Promise<ContentGuideItem[]> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const rows = type
+        ? await db
+            .select()
+            .from(contentGuides)
+            .where(eq(contentGuides.guideType, type))
+            .orderBy(asc(contentGuides.id))
+        : await db.select().from(contentGuides).orderBy(asc(contentGuides.id));
+      return rows.map(mapGuideRow);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   const store = getMemoryStore();
   return store.contentGuides.filter((g) => (type ? g.guideType === type : true));
 }
 
 export async function getContentGuideBySlug(slug: string): Promise<ContentGuideItem | null> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [row] = await db
+        .select()
+        .from(contentGuides)
+        .where(or(eq(contentGuides.slug, slug), eq(contentGuides.guideKey, slug)))
+        .limit(1);
+      return row ? mapGuideRow(row) : null;
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   const store = getMemoryStore();
   return store.contentGuides.find((g) => g.slug === slug || g.id === slug) || null;
 }
 
 export async function upsertContentGuide(guide: ContentGuideItem): Promise<ContentGuideItem> {
+  const now = new Date();
+  const guideId = guide.id || `GUIDE-${Date.now().toString(36).toUpperCase()}`;
+  const slug =
+    guide.slug ||
+    String(guide.title || guideId)
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, "-")
+      .replace(/^-|-$/g, "");
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [saved] = await db
+        .insert(contentGuides)
+        .values({
+          guideKey: guideId,
+          slug,
+          guideType: guide.guideType || "STYLE_GUIDE",
+          title: guide.title,
+          subtitle: guide.subtitle || "",
+          heroImage: guide.heroImage || "",
+          author: guide.author || "Innovista Studio",
+          readTimeMinutes: guide.readTimeMinutes || 5,
+          tags: guide.tags || [],
+          canonicalUrl: guide.canonicalUrl || "",
+          metaDescription: guide.metaDescription || "",
+          sections: (guide.sections || []) as unknown as Array<Record<string, unknown>>,
+          linkedProductIds: guide.linkedProductIds || [],
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: contentGuides.guideKey,
+          set: {
+            slug,
+            guideType: guide.guideType || "STYLE_GUIDE",
+            title: guide.title,
+            subtitle: guide.subtitle || "",
+            heroImage: guide.heroImage || "",
+            author: guide.author || "Innovista Studio",
+            readTimeMinutes: guide.readTimeMinutes || 5,
+            tags: guide.tags || [],
+            canonicalUrl: guide.canonicalUrl || "",
+            metaDescription: guide.metaDescription || "",
+            sections: (guide.sections || []) as unknown as Array<Record<string, unknown>>,
+            linkedProductIds: guide.linkedProductIds || [],
+            updatedAt: now,
+          },
+        })
+        .returning();
+      if (saved) return mapGuideRow(saved);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
   const store = getMemoryStore();
-  const idx = store.contentGuides.findIndex((g) => g.id === guide.id || g.slug === guide.slug);
+  const idx = store.contentGuides.findIndex((g) => g.id === guideId || g.slug === slug);
+  const nextItem: ContentGuideItem = { ...guide, id: guideId, slug, updatedAt: now.toISOString() };
   if (idx >= 0) {
-    store.contentGuides[idx] = { ...guide, updatedAt: new Date().toISOString() };
+    store.contentGuides[idx] = nextItem;
     return store.contentGuides[idx];
   } else {
-    store.contentGuides.unshift({ ...guide, updatedAt: new Date().toISOString() });
-    return guide;
+    store.contentGuides.unshift(nextItem);
+    return nextItem;
   }
+}
+
+export async function deleteContentGuide(idOrSlug: string): Promise<boolean> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const deleted = await db
+        .delete(contentGuides)
+        .where(or(eq(contentGuides.guideKey, idOrSlug), eq(contentGuides.slug, idOrSlug)))
+        .returning({ guideKey: contentGuides.guideKey });
+      if (deleted.length > 0) return true;
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+  const store = getMemoryStore();
+  const idx = store.contentGuides.findIndex((g) => g.id === idOrSlug || g.slug === idOrSlug);
+  if (idx >= 0) {
+    store.contentGuides.splice(idx, 1);
+    return true;
+  }
+  return false;
 }
 
 // ============================================================================

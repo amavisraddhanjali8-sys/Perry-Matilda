@@ -508,6 +508,12 @@ export function normalizePromoOfferItem(
       ? raw.palette
       : PROMO_BADGE_PALETTES[badgeType];
 
+  const safeDateIso = (val: unknown, fallback: string): string => {
+    if (typeof val !== "string" || !val.trim()) return fallback;
+    const ms = Date.parse(val.trim());
+    return Number.isFinite(ms) ? val.trim() : fallback;
+  };
+
   return {
     id:
       typeof raw?.id === "string" && raw.id.trim()
@@ -534,14 +540,8 @@ export function normalizePromoOfferItem(
         ? raw.description.trim()
         : `${discountDisplay} ${discountSuffix} — ${conditionSnippet}.`,
     minSpendLkr,
-    validFrom:
-      typeof raw?.validFrom === "string" && raw.validFrom.trim()
-        ? raw.validFrom.trim()
-        : "2026-01-01T00:00:00.000Z",
-    validUntil:
-      typeof raw?.validUntil === "string" && raw.validUntil.trim()
-        ? raw.validUntil.trim()
-        : "2027-12-31T23:59:59.000Z",
+    validFrom: safeDateIso(raw?.validFrom, "2026-01-01T00:00:00.000Z"),
+    validUntil: safeDateIso(raw?.validUntil, "2027-12-31T23:59:59.000Z"),
     eligibleCategory:
       typeof raw?.eligibleCategory === "string" && raw.eligibleCategory.trim()
         ? raw.eligibleCategory.trim()
@@ -562,7 +562,9 @@ export function normalizePromoOfferItem(
         ? raw.dealLabel.trim()
         : title,
     perUserLimit: Math.max(1, Math.round(Number(raw?.perUserLimit ?? (claimMode === "AUTOMATIC" ? 99 : 2)))),
-    tradeOnly: Boolean(raw?.tradeOnly || ruleType === "ACCOUNT_TYPE"),
+    tradeOnly: Boolean(
+      raw?.tradeOnly ?? (ruleType === "ACCOUNT_TYPE" && Boolean(eligibleAccountRoles?.length))
+    ),
     isActive: raw?.isActive !== false,
     createdByRole: typeof raw?.createdByRole === "string" ? raw.createdByRole : undefined,
     createdByEmail: typeof raw?.createdByEmail === "string" ? raw.createdByEmail : undefined,

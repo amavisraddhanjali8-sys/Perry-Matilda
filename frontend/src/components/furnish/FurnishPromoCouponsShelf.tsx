@@ -16,11 +16,15 @@ import {
   FiClock,
   FiBriefcase,
   FiTag,
+  FiEdit2,
+  FiPlus,
 } from "react-icons/fi";
 import { useAuth } from "../../Context/AuthContext";
 import { useFurniture } from "../../Context/useFurniture";
 import AxiosConfig from "../../Context/AxiosConfig";
 import { formatLkr } from "../../../../shared/currencyHelpers";
+import { isOperatorRole } from "../../../../shared/roleHelpers";
+import PromoCardSetupModal from "../PromoCardSetupModal";
 import {
   PROMO_OFFERS,
   PROMO_WALLET_EVENT,
@@ -54,6 +58,11 @@ export default function FurnishPromoCouponsShelf() {
   // Claimed confirmation spotlight modal
   const [spotlightModalOpen, setSpotlightModalOpen] = useState(false);
   const [spotlightOffer, setSpotlightOffer] = useState<PromoOfferItem | null>(null);
+
+  // Operator promo editor modal
+  const [promoEditorOpen, setPromoEditorOpen] = useState(false);
+  const [editingOffer, setEditingOffer] = useState<PromoOfferItem | null>(null);
+  const isOperator = isOperatorRole(user?.role);
 
   const [claimedCodes, setClaimedCodes] = useState<string[]>(() =>
     isLoggedIn ? readClaimedCouponCodes(user) : []
@@ -236,6 +245,20 @@ export default function FurnishPromoCouponsShelf() {
             >
               <FiShoppingBag className="text-xs" />
               <span>Open Bag ({cartCount})</span>
+            </button>
+          )}
+
+          {isOperator && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingOffer(null);
+                setPromoEditorOpen(true);
+              }}
+              className="px-2.5 py-1.5 rounded-xl border border-teal-300 bg-teal-50 hover:bg-teal-100 text-[#0e4b5d] text-xs font-bold flex items-center gap-1 cursor-pointer"
+            >
+              <FiPlus className="text-xs" />
+              <span>Promo Card</span>
             </button>
           )}
         </div>
@@ -458,6 +481,21 @@ export default function FurnishPromoCouponsShelf() {
                   </div>
 
                   <div className="flex items-center gap-2">
+                    {isOperator && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditingOffer(offer);
+                          setPromoEditorOpen(true);
+                        }}
+                        className="font-bold text-slate-700 hover:text-[#0e4b5d] bg-transparent border-0 p-0 cursor-pointer inline-flex items-center gap-0.5"
+                        title={`Edit promo card ${offer.code}`}
+                      >
+                        <FiEdit2 className="text-[9px]" />
+                        <span>Edit</span>
+                      </button>
+                    )}
                     {(isAuto || isClaimed) && (
                       <button
                         type="button"
@@ -719,6 +757,18 @@ export default function FurnishPromoCouponsShelf() {
           </div>
         )}
       </Modal>
+
+      {isOperator && (
+        <PromoCardSetupModal
+          key={editingOffer?.id || "shelf-new-promo"}
+          open={promoEditorOpen}
+          editingCard={editingOffer}
+          onClose={() => {
+            setPromoEditorOpen(false);
+            setEditingOffer(null);
+          }}
+        />
+      )}
     </section>
   );
 }

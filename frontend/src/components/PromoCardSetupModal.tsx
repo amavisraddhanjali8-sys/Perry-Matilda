@@ -40,12 +40,31 @@ const ACCOUNT_ROLE_OPTIONS = [
 ];
 
 const toDateInput = (isoOrLabel?: string, fallbackDaysOffset = 0): string => {
-  const parsed = isoOrLabel ? Date.parse(isoOrLabel) : NaN;
+  const clean = isoOrLabel?.trim();
+  if (clean && /^\d{4}-\d{2}-\d{2}/.test(clean)) {
+    return clean.slice(0, 10);
+  }
+  const parsed = clean ? Date.parse(clean) : NaN;
   if (Number.isFinite(parsed)) {
     return new Date(parsed).toISOString().slice(0, 10);
   }
   const d = new Date(Date.now() + fallbackDaysOffset * 86400_000);
   return d.toISOString().slice(0, 10);
+};
+
+const toSafeBoundaryIso = (
+  dateStr: string,
+  endOfDay: boolean,
+  fallbackDaysOffset: number
+): string => {
+  const clean = dateStr.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
+    const dt = new Date(`${clean}T${endOfDay ? "23:59:59.000Z" : "00:00:00.000Z"}`);
+    if (Number.isFinite(dt.getTime())) {
+      return dt.toISOString();
+    }
+  }
+  return new Date(Date.now() + fallbackDaysOffset * 86400_000).toISOString();
 };
 
 export default function PromoCardSetupModal({
@@ -172,7 +191,14 @@ export default function PromoCardSetupModal({
       .map((s) => s.trim())
       .filter(Boolean);
 
-    const payload = normalizePromoOfferItem({
+    const validFromIso = toSafeBoundaryIso(validFromDate, false, 0);
+    const validUntilIso = toSafeBoundaryIso(validUntilDate, true, 90);
+    if (Date.parse(validUntilIso) < Date.parse(validFromIso)) {
+      message.warning("Valid Until date must be on or after Valid From date.");
+      return;
+    }
+
+    const normalized = normalizePromoOfferItem({
       id: editingCard?.id,
       code: code.trim().toUpperCase(),
       claimMode,
@@ -192,17 +218,25 @@ export default function PromoCardSetupModal({
         description.trim() ||
         `${previewDiscountText} ${previewSuffixText} on ${eligibleCategoryLabel || "eligible orders"} (Min ${formatLkr(minSpendLkr)}).`,
       minSpendLkr: Math.max(0, Math.round(Number(minSpendLkr) || 0)),
-      validFrom: new Date(`${validFromDate}T00:00:00.000Z`).toISOString(),
-      validUntil: new Date(`${validUntilDate}T23:59:59.000Z`).toISOString(),
+      validFrom: validFromIso,
+      validUntil: validUntilIso,
       eligibleCategory: eligibleCategoryLabel.trim() || "Eligible Collections",
-      eligibleItemCategories: categoriesArr.length > 0 ? categoriesArr : undefined,
-      eligibleProductIds: productIdsArr.length > 0 ? productIdsArr : undefined,
-      eligibleAccountRoles: selectedRoles.length > 0 ? selectedRoles : undefined,
+      eligibleItemCategories: categoriesArr,
+      eligibleProductIds: productIdsArr,
+      eligibleAccountRoles: selectedRoles,
       perUserLimit: Math.max(1, Math.round(Number(perUserLimit) || 1)),
+      tradeOnly: ruleType === "ACCOUNT_TYPE" && selectedRoles.length > 0,
       dealRoute: dealRoute.trim() || "/shop",
       isActive,
       palette: PROMO_BADGE_PALETTES[badgeType],
     });
+
+    const payload = {
+      ...normalized,
+      eligibleItemCategories: categoriesArr,
+      eligibleProductIds: productIdsArr,
+      eligibleAccountRoles: selectedRoles,
+    };
 
     try {
       setSaving(true);
@@ -255,6 +289,8 @@ export default function PromoCardSetupModal({
     <Modal
       open={open}
       onClose={onClose}
+      maxWidth="lg"
+      zIndexClass="z-[1100]"
       title={
         editingCard
           ? isAdmin

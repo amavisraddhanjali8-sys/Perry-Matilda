@@ -12,11 +12,13 @@ export type AdApprovalSubmissionType =
   | "COMMERCE_PROMOTION_DELETE"
   | "COMMERCE_CAMPAIGN_CREATE"
   | "COMMERCE_CAMPAIGN_UPDATE"
+  | "COMMERCE_CAMPAIGN_DELETE"
   | "PROMO_CARD_CREATE"
   | "PROMO_CARD_UPDATE"
   | "PROMO_CARD_DELETE"
   | "COMMERCE_COUPON_CREATE"
   | "COMMERCE_COUPON_UPDATE"
+  | "COMMERCE_COUPON_DELETE"
   | "BENTO_TILES_UPDATE";
 
 export type AdApprovalStatus =
@@ -71,11 +73,13 @@ function normalizeSubmissionType(raw: unknown): AdApprovalSubmissionType {
     clean === "COMMERCE_PROMOTION_DELETE" ||
     clean === "COMMERCE_CAMPAIGN_CREATE" ||
     clean === "COMMERCE_CAMPAIGN_UPDATE" ||
+    clean === "COMMERCE_CAMPAIGN_DELETE" ||
     clean === "PROMO_CARD_CREATE" ||
     clean === "PROMO_CARD_UPDATE" ||
     clean === "PROMO_CARD_DELETE" ||
     clean === "COMMERCE_COUPON_CREATE" ||
     clean === "COMMERCE_COUPON_UPDATE" ||
+    clean === "COMMERCE_COUPON_DELETE" ||
     clean === "BENTO_TILES_UPDATE"
   ) {
     return clean;
@@ -201,6 +205,8 @@ export function formatSubmissionTypeLabel(type: AdApprovalSubmissionType): strin
       return "New Marketing Campaign";
     case "COMMERCE_CAMPAIGN_UPDATE":
       return "Update Marketing Campaign";
+    case "COMMERCE_CAMPAIGN_DELETE":
+      return "Remove Marketing Campaign";
     case "PROMO_CARD_CREATE":
       return "New Storefront Promo Card";
     case "PROMO_CARD_UPDATE":
@@ -211,6 +217,8 @@ export function formatSubmissionTypeLabel(type: AdApprovalSubmissionType): strin
       return "New Coupon Voucher";
     case "COMMERCE_COUPON_UPDATE":
       return "Update Coupon Voucher";
+    case "COMMERCE_COUPON_DELETE":
+      return "Remove Coupon Voucher";
     case "BENTO_TILES_UPDATE":
       return "Bento Craft Tiles & Ads";
     default:

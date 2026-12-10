@@ -39,6 +39,13 @@ import AdApprovalQueuePanel, {
   AD_APPROVALS_UPDATED_EVENT,
 } from "../../components/AdApprovalQueuePanel";
 import PromoCardSetupModal from "../../components/PromoCardSetupModal";
+import { authFetch } from "../../utils/adminPortalHelpers";
+import { formatLkr } from "../../../../shared/currencyHelpers";
+import {
+  PROMO_CARDS_UPDATED_EVENT,
+  normalizePromoOfferItem,
+  type PromoOfferItem,
+} from "../../../../shared/promoHelpers";
 import {
   AD_ASSET_PRESETS,
   AD_PAGE_DEFINITIONS,
@@ -63,12 +70,17 @@ export default function PageAdsAdmin() {
   const navigate = useNavigate();
   const isAdmin = isAdminPublisherRole(user?.role);
   const [promoCardModalOpen, setPromoCardModalOpen] = useState(false);
+  const [editingPromoCard, setEditingPromoCard] = useState<PromoOfferItem | null>(null);
+  const [promoCardsList, setPromoCardsList] = useState<PromoOfferItem[]>([]);
+  const [promoCardsLoading, setPromoCardsLoading] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const initialPageParam = searchParams.get("page");
   const initialModeParam = searchParams.get("mode");
-  const [adsMode, setAdsMode] = useState<"ribbon" | "popups" | "bento">(() =>
+  const [adsMode, setAdsMode] = useState<"ribbon" | "popups" | "bento" | "promocards">(() =>
     initialModeParam === "bento"
       ? "bento"
+      : initialModeParam === "promocards"
+      ? "promocards"
       : initialModeParam === "popups" || isValidAdPageKey(initialPageParam)
       ? "popups"
       : "ribbon"
@@ -112,8 +124,74 @@ export default function PageAdsAdmin() {
     }
   }, [msgApi]);
 
+  const fetchPromoCards = useCallback(async () => {
+    try {
+      setPromoCardsLoading(true);
+      const res = await authFetch("/api/v1/commerce/promo-cards?activeOnly=false");
+      if (res.ok) {
+        const raw = (await res.json()).data;
+        if (Array.isArray(raw)) {
+          setPromoCardsList(raw.map((c: Partial<PromoOfferItem>, idx: number) => normalizePromoOfferItem(c, idx)));
+        }
+      }
+    } catch {
+      // keep existing list
+    } finally {
+      setPromoCardsLoading(false);
+    }
+  }, []);
+
+  const handleTogglePromoCard = async (card: PromoOfferItem) => {
+    try {
+      const res = await authFetch(`/api/v1/commerce/promo-cards/${encodeURIComponent(card.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isActive: card.isActive === false }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 202 || data?.requiresApproval) {
+        window.dispatchEvent(new CustomEvent(AD_APPROVALS_UPDATED_EVENT));
+        msgApi.info(data?.message || "Promo card status update submitted for Admin approval.");
+        return;
+      }
+      if (res.ok) {
+        window.dispatchEvent(new CustomEvent(PROMO_CARDS_UPDATED_EVENT));
+        msgApi.success(card.isActive === false ? "Promo card activated live" : "Promo card paused");
+        void fetchPromoCards();
+      } else {
+        msgApi.error(data?.message || "Failed to update promo card.");
+      }
+    } catch {
+      msgApi.error("Error updating promo card.");
+    }
+  };
+
+  const handleDeletePromoCard = async (cardId: string) => {
+    try {
+      const res = await authFetch(`/api/v1/commerce/promo-cards/${encodeURIComponent(cardId)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 202 || data?.requiresApproval) {
+        window.dispatchEvent(new CustomEvent(AD_APPROVALS_UPDATED_EVENT));
+        msgApi.info(data?.message || "Promo card removal submitted for Admin approval.");
+        return;
+      }
+      if (res.ok) {
+        window.dispatchEvent(new CustomEvent(PROMO_CARDS_UPDATED_EVENT));
+        msgApi.success("Promo card deleted live.");
+        void fetchPromoCards();
+      } else {
+        msgApi.error(data?.message || "Failed to delete promo card.");
+      }
+    } catch {
+      msgApi.error("Error deleting promo card.");
+    }
+  };
+
   useEffect(() => {
     void fetchAdsCms();
+    void fetchPromoCards();
     const handleAdsUpdated = (evt: Event) => {
       const customEvt = evt as CustomEvent<{
         pages?: Record<string, Partial<PageAdsConfig>>;
@@ -124,11 +202,16 @@ export default function PageAdsAdmin() {
         void fetchAdsCms();
       }
     };
+    const handlePromoSync = () => void fetchPromoCards();
     window.addEventListener(PAGE_ADS_UPDATED_EVENT, handleAdsUpdated);
+    window.addEventListener(PROMO_CARDS_UPDATED_EVENT, handlePromoSync);
+    window.addEventListener(AD_APPROVALS_UPDATED_EVENT, handlePromoSync);
     return () => {
       window.removeEventListener(PAGE_ADS_UPDATED_EVENT, handleAdsUpdated);
+      window.removeEventListener(PROMO_CARDS_UPDATED_EVENT, handlePromoSync);
+      window.removeEventListener(AD_APPROVALS_UPDATED_EVENT, handlePromoSync);
     };
-  }, [fetchAdsCms]);
+  }, [fetchAdsCms, fetchPromoCards]);
 
   useEffect(() => {
     const param = searchParams.get("page");
@@ -693,7 +776,10 @@ export default function PageAdsAdmin() {
               {
                 label: "Setup Promo Card",
                 icon: <PlusOutlined />,
-                onClick: () => setPromoCardModalOpen(true),
+                onClick: () => {
+                  setEditingPromoCard(null);
+                  setPromoCardModalOpen(true);
+                },
               },
               {
                 label: "Promo Cards Hub",
@@ -716,7 +802,10 @@ export default function PageAdsAdmin() {
               {
                 label: "Setup Promo Card",
                 icon: <PlusOutlined />,
-                onClick: () => setPromoCardModalOpen(true),
+                onClick: () => {
+                  setEditingPromoCard(null);
+                  setPromoCardModalOpen(true);
+                },
               },
               {
                 label: "Promo Cards Hub",
@@ -732,6 +821,15 @@ export default function PageAdsAdmin() {
               icon: <PlusOutlined />,
               onClick: openAddAdModal,
             }
+          : adsMode === "promocards"
+          ? {
+              label: isAdmin ? "New Promo Card" : "Submit Promo Card",
+              icon: <PlusOutlined />,
+              onClick: () => {
+                setEditingPromoCard(null);
+                setPromoCardModalOpen(true);
+              },
+            }
           : undefined
       }
     >
@@ -741,6 +839,7 @@ export default function PageAdsAdmin() {
           compact
           onApproved={() => {
             void fetchAdsCms();
+            void fetchPromoCards();
           }}
         />
       </div>
@@ -788,12 +887,136 @@ export default function PageAdsAdmin() {
         >
           Craft Bento Tiles &amp; Showcase Promotions
         </button>
+        <button
+          type="button"
+          onClick={() => {
+            setAdsMode("promocards");
+            setSearchParams({ mode: "promocards" });
+          }}
+          className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+            adsMode === "promocards"
+              ? "bg-[#0e4b5d] text-white shadow-xs"
+              : "text-slate-700 hover:bg-slate-100"
+          }`}
+        >
+          Discount Promo Cards &amp; LKR Rules ({promoCardsList.length})
+        </button>
       </div>
 
       {adsMode === "ribbon" ? (
         <TopRibbonEditor />
       ) : adsMode === "bento" ? (
         <BentoTilesAdminPanel />
+      ) : adsMode === "promocards" ? (
+        <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900 m-0">
+                All LKR Discount Promo Cards ({promoCardsList.length})
+              </h2>
+              <p className="text-xs text-slate-500 m-0 mt-0.5">
+                Edit, pause, or submit Automatic and Claimable discount promo cards (strictly LKR).
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button size="small" icon={<ReloadOutlined />} onClick={() => void fetchPromoCards()}>
+                Refresh
+              </Button>
+              <Button
+                type="primary"
+                size="small"
+                icon={<PlusOutlined />}
+                style={{ background: "#0e4b5d", borderColor: "#0e4b5d" }}
+                onClick={() => {
+                  setEditingPromoCard(null);
+                  setPromoCardModalOpen(true);
+                }}
+              >
+                {isAdmin ? "New Promo Card" : "Submit Promo Card"}
+              </Button>
+            </div>
+          </div>
+
+          {promoCardsLoading ? (
+            <div className="py-12 flex justify-center">
+              <Spin />
+            </div>
+          ) : promoCardsList.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 py-10 text-center text-xs text-slate-500">
+              No promo cards configured yet.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {promoCardsList.map((card) => (
+                <div
+                  key={card.id}
+                  className="rounded-xl border border-slate-200 p-3.5 bg-slate-50/70 flex flex-col justify-between gap-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono font-bold text-xs text-teal-900 bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
+                          {card.code}
+                        </span>
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-200/80 text-slate-800">
+                          {card.claimMode === "AUTOMATIC" ? "Auto-Apply" : "Sign-In & Claim"}
+                        </span>
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                            card.isActive !== false
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-amber-100 text-amber-800"
+                          }`}
+                        >
+                          {card.isActive !== false ? "Active" : "Paused"}
+                        </span>
+                      </div>
+                      <h3 className="text-sm font-bold text-slate-900 mt-1.5 mb-0 truncate">
+                        {card.title}
+                      </h3>
+                      <p className="text-xs text-slate-600 mt-0.5 mb-0 line-clamp-2">
+                        {card.description}
+                      </p>
+                      <div className="text-[11px] text-slate-500 mt-1">
+                        Offer: <strong className="text-slate-800">{card.discountDisplay} {card.discountSuffix}</strong> · Min: <strong>{formatLkr(card.minSpendLkr)}</strong> · Scope: {card.eligibleCategory}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200/70">
+                    <Button
+                      size="small"
+                      icon={<EditOutlined />}
+                      onClick={() => {
+                        setEditingPromoCard(card);
+                        setPromoCardModalOpen(true);
+                      }}
+                    >
+                      Edit
+                    </Button>
+                    <Button
+                      size="small"
+                      icon={card.isActive !== false ? <PauseCircleOutlined /> : <PlayCircleOutlined />}
+                      onClick={() => void handleTogglePromoCard(card)}
+                    >
+                      {card.isActive !== false ? "Pause" : "Activate"}
+                    </Button>
+                    <Popconfirm
+                      title={isAdmin ? "Delete this promo card?" : "Submit removal for Admin approval?"}
+                      okText={isAdmin ? "Delete" : "Submit"}
+                      cancelText="Cancel"
+                      onConfirm={() => void handleDeletePromoCard(card.id)}
+                    >
+                      <Button size="small" danger icon={<DeleteOutlined />}>
+                        Delete
+                      </Button>
+                    </Popconfirm>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       ) : loading ? (
         <div className="flex items-center justify-center py-20">
           <Spin size="large" />
@@ -1551,8 +1774,14 @@ export default function PageAdsAdmin() {
         </div>
       </Modal>
       <PromoCardSetupModal
+        key={editingPromoCard?.id || "page-ads-new-promo-card"}
         open={promoCardModalOpen}
-        onClose={() => setPromoCardModalOpen(false)}
+        onClose={() => {
+          setPromoCardModalOpen(false);
+          setEditingPromoCard(null);
+        }}
+        editingCard={editingPromoCard}
+        onSaved={() => void fetchPromoCards()}
       />
     </AdminPortalShell>
   );

@@ -2747,4 +2747,349 @@ export type PilotCustomerRow = typeof pilotCustomers.$inferSelect;
 export type ImprovementRegisterRow = typeof improvementRegister.$inferSelect;
 export type DeploymentReleaseRow = typeof deploymentReleases.$inferSelect;
 
+// ============================================================================
+// STOREFRONT COMMERCE, PROMO CARDS, COUPONS, ADS & APPROVALS (PHASES 041-050)
+// ============================================================================
 
+export const promoCards = pgTable(
+  "promo_cards",
+  {
+    id: serial("id").primaryKey(),
+    cardKey: text("card_key").notNull().unique(),
+    code: text("code").notNull().unique(),
+    claimMode: text("claim_mode").notNull().default("AUTOMATIC"), // 'AUTOMATIC' | 'CLAIMABLE'
+    ruleType: text("rule_type").notNull().default("TIMEFRAME"), // 'ITEM' | 'TIMEFRAME' | 'ACCOUNT_TYPE' | 'SPEND_THRESHOLD' | 'WALLET_VOUCHER'
+    badge: text("badge").notNull().default("Promo"),
+    badgeType: text("badge_type").notNull().default("featured"), // 'featured' | 'trade' | 'shipping' | 'bundle' | 'welcome'
+    title: text("title").notNull(),
+    discountDisplay: text("discount_display").notNull(),
+    discountSuffix: text("discount_suffix").notNull().default("OFF"),
+    discountType: text("discount_type").notNull().default("PERCENTAGE"), // 'PERCENTAGE' | 'FIXED' | 'FREE_DELIVERY'
+    discountValue: integer("discount_value").notNull().default(10),
+    conditionSnippet: text("condition_snippet").notNull().default(""),
+    description: text("description").notNull().default(""),
+    minSpendLkr: integer("min_spend_lkr").notNull().default(0),
+    validFrom: text("valid_from").notNull().default("2026-01-01T00:00:00.000Z"),
+    validUntil: text("valid_until").notNull().default("2027-12-31T23:59:59.000Z"),
+    eligibleCategory: text("eligible_category").notNull().default("All Collections"),
+    eligibleItemCategories: jsonb("eligible_item_categories").$type<string[]>().notNull().default([]),
+    eligibleProductIds: jsonb("eligible_product_ids").$type<string[]>().notNull().default([]),
+    eligibleAccountRoles: jsonb("eligible_account_roles").$type<string[]>().notNull().default([]),
+    barcodeNumber: text("barcode_number").notNull().default("9102847500"),
+    dealRoute: text("deal_route").notNull().default("/shop"),
+    dealLabel: text("deal_label").notNull().default(""),
+    perUserLimit: integer("per_user_limit").notNull().default(5),
+    tradeOnly: boolean("trade_only").notNull().default(false),
+    isActive: boolean("is_active").notNull().default(true),
+    createdByRole: text("created_by_role").default(""),
+    createdByEmail: text("created_by_email").default(""),
+    terms: jsonb("terms").$type<string[]>().notNull().default([]),
+    palette: jsonb("palette").$type<Record<string, string>>().notNull().default({}),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_promo_cards_claim_mode").on(table.claimMode),
+    index("idx_promo_cards_active").on(table.isActive),
+    check("chk_promo_cards_claim_mode", sql`${table.claimMode} IN ('AUTOMATIC', 'CLAIMABLE')`),
+    check(
+      "chk_promo_cards_discount_type",
+      sql`${table.discountType} IN ('PERCENTAGE', 'FIXED', 'FREE_DELIVERY')`
+    ),
+    check("chk_promo_cards_min_spend", sql`${table.minSpendLkr} >= 0`),
+  ]
+);
+
+export const promotions = pgTable(
+  "promotions",
+  {
+    id: serial("id").primaryKey(),
+    promoKey: text("promo_key").notNull().unique(),
+    code: text("code").default(""),
+    title: text("title").notNull(),
+    description: text("description").notNull().default(""),
+    promoType: text("promo_type").notNull().default("PERCENTAGE_DISCOUNT"),
+    discountValue: numeric("discount_value", { precision: 12, scale: 2 }).notNull().default("10.00"),
+    minPurchaseAmount: numeric("min_purchase_amount", { precision: 12, scale: 2 }).default("0.00"),
+    minQuantity: integer("min_quantity").default(1),
+    eligibleCategoryIds: jsonb("eligible_category_ids").$type<string[]>().notNull().default([]),
+    eligibleProductIds: jsonb("eligible_product_ids").$type<string[]>().notNull().default([]),
+    eligibleTiers: jsonb("eligible_tiers").$type<string[]>().notNull().default([]),
+    bundleProductIds: jsonb("bundle_product_ids").$type<string[]>().notNull().default([]),
+    priority: integer("priority").notNull().default(5),
+    allowStacking: boolean("allow_stacking").notNull().default(true),
+    isExclusive: boolean("is_exclusive").notNull().default(false),
+    startDate: text("start_date").notNull(),
+    endDate: text("end_date").notNull(),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_promotions_active").on(table.isActive),
+    index("idx_promotions_type").on(table.promoType),
+    check("chk_promotions_priority", sql`${table.priority} >= 0`),
+  ]
+);
+
+export const coupons = pgTable(
+  "coupons",
+  {
+    id: serial("id").primaryKey(),
+    couponKey: text("coupon_key").notNull().unique(),
+    code: text("code").notNull().unique(),
+    description: text("description").notNull().default(""),
+    discountType: text("discount_type").notNull().default("PERCENTAGE"), // 'PERCENTAGE' | 'FIXED'
+    discountValue: numeric("discount_value", { precision: 12, scale: 2 }).notNull().default("10.00"),
+    validFrom: text("valid_from").notNull(),
+    validUntil: text("valid_until").notNull(),
+    maxRedemptions: integer("max_redemptions").notNull().default(100),
+    currentRedemptions: integer("current_redemptions").notNull().default(0),
+    perUserLimit: integer("per_user_limit").notNull().default(2),
+    minPurchaseAmount: numeric("min_purchase_amount", { precision: 12, scale: 2 }).notNull().default("0.00"),
+    eligibleCustomerTiers: jsonb("eligible_customer_tiers").$type<string[]>().notNull().default([]),
+    restrictedProductIds: jsonb("restricted_product_ids").$type<string[]>().notNull().default([]),
+    isActive: boolean("is_active").notNull().default(true),
+    usageHistory: jsonb("usage_history").$type<Array<Record<string, unknown>>>().notNull().default([]),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_coupons_active").on(table.isActive),
+    check("chk_coupons_discount_type", sql`${table.discountType} IN ('PERCENTAGE', 'FIXED')`),
+    check("chk_coupons_max_redemptions", sql`${table.maxRedemptions} >= 1`),
+  ]
+);
+
+export const negotiatedOffers = pgTable(
+  "negotiated_offers",
+  {
+    id: serial("id").primaryKey(),
+    offerKey: text("offer_key").notNull().unique(),
+    offerNumber: text("offer_number").notNull().unique(),
+    productId: text("product_id").notNull(),
+    productName: text("product_name").notNull(),
+    catalogPrice: numeric("catalog_price", { precision: 12, scale: 2 }).notNull(),
+    customerOfferedPrice: numeric("customer_offered_price", { precision: 12, scale: 2 }).notNull(),
+    quantity: integer("quantity").notNull().default(1),
+    customerUserId: integer("customer_user_id"),
+    customerName: text("customer_name").notNull(),
+    customerEmail: text("customer_email").notNull(),
+    customerPhone: text("customer_phone").default(""),
+    minimumMarginFloor: numeric("minimum_margin_floor", { precision: 12, scale: 2 }).notNull(),
+    counterOfferedPrice: numeric("counter_offered_price", { precision: 12, scale: 2 }),
+    status: text("status").notNull().default("PENDING_REVIEW"),
+    adminNotes: text("admin_notes").default(""),
+    requiresSeniorApproval: boolean("requires_senior_approval").notNull().default(false),
+    expiresAt: text("expires_at").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_negotiated_offers_status").on(table.status),
+    index("idx_negotiated_offers_user").on(table.customerUserId),
+  ]
+);
+
+export const auctions = pgTable(
+  "auctions",
+  {
+    id: serial("id").primaryKey(),
+    auctionKey: text("auction_key").notNull().unique(),
+    auctionCode: text("auction_code").notNull().unique(),
+    productId: text("product_id").notNull(),
+    productName: text("product_name").notNull(),
+    productImage: text("product_image").notNull().default(""),
+    conditionDescription: text("condition_description").notNull().default(""),
+    startingBid: numeric("starting_bid", { precision: 12, scale: 2 }).notNull(),
+    reservePrice: numeric("reserve_price", { precision: 12, scale: 2 }).notNull(),
+    currentLeadingBid: numeric("current_leading_bid", { precision: 12, scale: 2 }).notNull(),
+    minimumBidIncrement: numeric("minimum_bid_increment", { precision: 12, scale: 2 }).notNull(),
+    totalBidsCount: integer("total_bids_count").notNull().default(0),
+    leadingBidderId: integer("leading_bidder_id"),
+    leadingBidderName: text("leading_bidder_name"),
+    openingTime: text("opening_time").notNull(),
+    closingTime: text("closing_time").notNull(),
+    status: text("status").notNull().default("LIVE"),
+    publishedConditions: jsonb("published_conditions").$type<Record<string, unknown>>().notNull().default({}),
+    reviewNotes: text("review_notes").default(""),
+    bidHistory: jsonb("bid_history").$type<Array<Record<string, unknown>>>().notNull().default([]),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("idx_auctions_status").on(table.status)]
+);
+
+export const storefrontAds = pgTable(
+  "storefront_ads",
+  {
+    id: serial("id").primaryKey(),
+    adKey: text("ad_key").notNull().unique(),
+    title: text("title").notNull(),
+    campaignId: text("campaign_id").default(""),
+    placement: text("placement").notNull().default("HOMEPAGE_BANNER"),
+    headline: text("headline").notNull(),
+    subheadline: text("subheadline").default(""),
+    ctaText: text("cta_text").notNull().default("Explore Offer"),
+    ctaUrl: text("cta_url").notNull().default("/shop"),
+    mediaUrl: text("media_url").notNull().default(""),
+    mediaType: text("media_type").notNull().default("IMAGE"),
+    backgroundColor: text("background_color").default("#22577a"),
+    textColor: text("text_color").default("#ffffff"),
+    isActive: boolean("is_active").notNull().default(true),
+    startAt: text("start_at").notNull(),
+    endAt: text("end_at").notNull(),
+    impressions: integer("impressions").notNull().default(0),
+    clicks: integer("clicks").notNull().default(0),
+    conversions: integer("conversions").notNull().default(0),
+    priority: integer("priority").notNull().default(5),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_storefront_ads_placement").on(table.placement),
+    index("idx_storefront_ads_active").on(table.isActive),
+  ]
+);
+
+export const storefrontPopups = pgTable(
+  "storefront_popups",
+  {
+    id: serial("id").primaryKey(),
+    popupKey: text("popup_key").notNull().unique(),
+    title: text("title").notNull(),
+    headline: text("headline").notNull(),
+    bodyText: text("body_text").notNull().default(""),
+    imageUrl: text("image_url").default(""),
+    displayLocation: text("display_location").notNull().default("HOMEPAGE_ONLY"),
+    triggerTiming: text("trigger_timing").notNull().default("DELAY_10S"),
+    customerSegment: text("customer_segment").notNull().default("ALL"),
+    frequency: text("frequency").notNull().default("ONCE_PER_SESSION"),
+    dismissalBehavior: text("dismissal_behavior").notNull().default("DISMISS_7D"),
+    promotionCode: text("promotion_code").default(""),
+    actionUrl: text("action_url").default("/shop"),
+    actionButtonText: text("action_button_text").notNull().default("Claim Offer"),
+    expiresAt: text("expires_at").notNull(),
+    isActive: boolean("is_active").notNull().default(true),
+    isCheckoutSuppressed: boolean("is_checkout_suppressed").notNull().default(true),
+    impressionsCount: integer("impressions_count").notNull().default(0),
+    dismissalsCount: integer("dismissals_count").notNull().default(0),
+    clicksCount: integer("clicks_count").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("idx_storefront_popups_active").on(table.isActive)]
+);
+
+export const marketingCampaigns = pgTable(
+  "marketing_campaigns",
+  {
+    id: serial("id").primaryKey(),
+    campaignKey: text("campaign_key").notNull().unique(),
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    tagline: text("tagline").notNull().default(""),
+    heroBannerUrl: text("hero_banner_url").notNull().default(""),
+    description: text("description").notNull().default(""),
+    targetSegment: text("target_segment").notNull().default("All Customers"),
+    promotionalProductIds: jsonb("promotional_product_ids").$type<string[]>().notNull().default([]),
+    discountBadgeText: text("discount_badge_text").default(""),
+    trackingParameters: jsonb("tracking_parameters").$type<Record<string, string>>().notNull().default({}),
+    inquiriesCount: integer("inquiries_count").notNull().default(0),
+    ordersCount: integer("orders_count").notNull().default(0),
+    conversions: integer("conversions").notNull().default(0),
+    totalRevenue: numeric("total_revenue", { precision: 12, scale: 2 }).notNull().default("0.00"),
+    budget: numeric("budget", { precision: 12, scale: 2 }).notNull().default("0.00"),
+    startDate: text("start_date").notNull(),
+    endDate: text("end_date").notNull(),
+    status: text("status").notNull().default("ACTIVE"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("idx_marketing_campaigns_status").on(table.status)]
+);
+
+export const contentGuides = pgTable(
+  "content_guides",
+  {
+    id: serial("id").primaryKey(),
+    guideKey: text("guide_key").notNull().unique(),
+    slug: text("slug").notNull().unique(),
+    guideType: text("guide_type").notNull().default("STYLE_GUIDE"),
+    title: text("title").notNull(),
+    subtitle: text("subtitle").notNull().default(""),
+    heroImage: text("hero_image").notNull().default(""),
+    author: text("author").notNull().default("Innovista Studio"),
+    readTimeMinutes: integer("read_time_minutes").notNull().default(5),
+    tags: jsonb("tags").$type<string[]>().notNull().default([]),
+    canonicalUrl: text("canonical_url").notNull().default(""),
+    metaDescription: text("meta_description").notNull().default(""),
+    sections: jsonb("sections").$type<Array<Record<string, unknown>>>().notNull().default([]),
+    linkedProductIds: jsonb("linked_product_ids").$type<string[]>().notNull().default([]),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("idx_content_guides_type").on(table.guideType)]
+);
+
+export const savedCarts = pgTable(
+  "saved_carts",
+  {
+    id: serial("id").primaryKey(),
+    cartKey: text("cart_key").notNull().unique(),
+    userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+    sessionId: text("session_id").default(""),
+    title: text("title").notNull(),
+    items: jsonb("items").$type<Array<Record<string, unknown>>>().notNull().default([]),
+    subtotal: numeric("subtotal", { precision: 12, scale: 2 }).notNull().default("0.00"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("idx_saved_carts_user_id").on(table.userId)]
+);
+
+export const adApprovalSubmissions = pgTable(
+  "ad_approval_submissions",
+  {
+    id: serial("id").primaryKey(),
+    submissionKey: text("submission_key").notNull().unique(),
+    submissionNumber: text("submission_number").notNull().unique(),
+    type: text("type").notNull(),
+    title: text("title").notNull(),
+    summary: text("summary").notNull().default(""),
+    targetKey: text("target_key").default(""),
+    targetId: text("target_id").default(""),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
+    status: text("status").notNull().default("PENDING_APPROVAL"),
+    submittedByUserId: integer("submitted_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    submittedByEmail: text("submitted_by_email").notNull(),
+    submittedByName: text("submitted_by_name").notNull(),
+    submittedByRole: text("submitted_by_role").notNull(),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+    reviewedByUserId: integer("reviewed_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    reviewedByEmail: text("reviewed_by_email").default(""),
+    reviewedByName: text("reviewed_by_name").default(""),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    reviewComment: text("review_comment").default(""),
+  },
+  (table) => [
+    index("idx_ad_approval_status").on(table.status),
+    index("idx_ad_approval_submitter").on(table.submittedByEmail),
+    check(
+      "chk_ad_approval_status",
+      sql`${table.status} IN ('PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'WITHDRAWN')`
+    ),
+  ]
+);
+
+export type PromoCardRow = typeof promoCards.$inferSelect;
+export type PromotionRow = typeof promotions.$inferSelect;
+export type CouponRow = typeof coupons.$inferSelect;
+export type NegotiatedOfferRow = typeof negotiatedOffers.$inferSelect;
+export type AuctionRow = typeof auctions.$inferSelect;
+export type StorefrontAdRow = typeof storefrontAds.$inferSelect;
+export type StorefrontPopupRow = typeof storefrontPopups.$inferSelect;
+export type MarketingCampaignRow = typeof marketingCampaigns.$inferSelect;
+export type ContentGuideRow = typeof contentGuides.$inferSelect;
+export type SavedCartRow = typeof savedCarts.$inferSelect;
+export type AdApprovalSubmissionRow = typeof adApprovalSubmissions.$inferSelect;
