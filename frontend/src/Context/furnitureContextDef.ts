@@ -1,6 +1,10 @@
 import { createContext } from "react";
 import type { FurnitureProduct, CartItem } from "../data/furnitureCatalog";
-import type { ProductCustomizationPayload, Promotion } from "../../../shared/commercePlatformHelpers";
+import type {
+  MarketingCampaignRecord,
+  ProductCustomizationPayload,
+  Promotion,
+} from "../../../shared/commercePlatformHelpers";
 import type { DesignItem, ProductCategory } from "../../../shared/productCatalogHelpers";
 import type { CurrencyCode } from "../../../shared/currencyHelpers";
 import type { PromoOfferItem } from "../../../shared/promoHelpers";
@@ -21,10 +25,12 @@ export interface FurnitureContextType {
   designProducts: DesignItem[];
   categories: ProductCategory[];
   promotions: Promotion[];
+  campaigns: MarketingCampaignRecord[];
   promoCards: PromoOfferItem[];
   catalogLoading: boolean;
   unifiedVersion: number;
   refreshCatalog: () => Promise<void>;
+  refreshCampaigns: () => Promise<void>;
   selectedCategory: string;
   setSelectedCategory: (cat: string) => void;
   selectedRoom: string;
@@ -67,8 +73,8 @@ export interface FurnitureContextType {
     quantity?: number,
     color?: string,
     customization?: ProductCustomizationPayload
-  ) => void;
-  addBundleToCart: (product: FurnitureProduct, bundle: ProductBundleOffer) => void;
+  ) => boolean;
+  addBundleToCart: (product: FurnitureProduct, bundle: ProductBundleOffer) => boolean;
   addDesignToQuoteCart: (designId: string | number) => boolean;
   removeFromCart: (productId: string, color: string) => void;
   updateCartQuantity: (productId: string, color: string, quantity: number) => void;

@@ -447,9 +447,9 @@ export const DEFAULT_INTERIOR_SHOWCASES: InteriorShowcase[] = [
     slug: "serene-minimalist-drawing-room",
     title: "Serene Minimalist Drawing Pavilion",
     roomType: "living",
-    designerName: "Studio Seto & Fabriconix Atelier",
+    designerName: "Studio Seto & Perry Matilda Atelier",
     description:
-      "A harmonious blend of organic linen upholstery, brushed champagne brass structural joints, and floor-to-ceiling slimline glass integration creating tranquil spatial luxury.",
+      "A harmonious blend of organic linen sofas, sculpted leather swivel chairs, and tactile bouclé lounges creating tranquil spatial luxury.",
     heroImage: "/assets/furnish/furnish_interior_vignette_1796498690440.jpg",
     panorama360Url: "/assets/furnish/furnish_interior_vignette_1796498690440.jpg",
     roomPackagePrice: 890.0,
@@ -470,7 +470,7 @@ export const DEFAULT_INTERIOR_SHOWCASES: InteriorShowcase[] = [
         x: 24,
         y: 72,
         productId: "irul-chair",
-        productName: "Irul Ergonomic Swivel Chair",
+        productName: "Irul Chair",
         price: 102.0,
         category: "chair",
       },
@@ -478,38 +478,29 @@ export const DEFAULT_INTERIOR_SHOWCASES: InteriorShowcase[] = [
         id: "hs-3",
         x: 74,
         y: 68,
-        productId: "luna-dining-table",
-        productName: "Luna Fluted Pedestal Table",
-        price: 245.0,
-        category: "table",
-      },
-      {
-        id: "hs-4",
-        x: 58,
-        y: 32,
-        productId: "nordic-pendant-light",
-        productName: "Nordic Minimalist Dome Lamp",
-        price: 68.0,
-        category: "lamp",
+        productId: "deep-blue-sofa-set",
+        productName: "Deep Blue Sofa Set",
+        price: 142.0,
+        category: "sofa",
       },
     ],
     specifications: {
       "Room Area": "450 sq ft",
       "Ceiling Height": "3.4 meters",
-      "Natural Light": "South-Facing Panoramic Glazing",
-      "Primary Palette": "Oatmeal Flax, Smoked Walnut, Matte Brass",
+      "Seating Ensemble": "3-Seater Linen Sofa + Swivel Lounge Chairs",
+      "Primary Palette": "Oatmeal Flax, Terracotta Cognac, Deep Navy",
     },
   },
   {
     id: "showcase-executive-penthouse",
-    slug: "executive-penthouse-dining-suite",
-    title: "Executive Penthouse Dining Suite",
-    roomType: "dining",
+    slug: "executive-penthouse-lounge-suite",
+    title: "Executive Penthouse Lounge Suite",
+    roomType: "living",
     designerName: "Elena Rostova, Architect",
     description:
-      "Curated for private dining and high-level hospitality hosting. Sculptural fluted terrazzo pedestals meet hand-stretched bouclé dining chairs under precision acoustic lighting.",
-    heroImage: "/assets/furnish/furnish_pedestal_table_1796498689119.jpg",
-    panorama360Url: "/assets/furnish/furnish_pedestal_table_1796498689119.jpg",
+      "Curated for private living and hospitality hosting. Hand-stretched bouclé chairs paired with deep feather-cushion sofas.",
+    heroImage: "/assets/furnish/hero_furnish_teal_sofa_1796498688500.jpg",
+    panorama360Url: "/assets/furnish/hero_furnish_teal_sofa_1796498688500.jpg",
     roomPackagePrice: 1240.0,
     packageDiscountPercent: 18,
     featured: true,
@@ -518,33 +509,33 @@ export const DEFAULT_INTERIOR_SHOWCASES: InteriorShowcase[] = [
         id: "hs-5",
         x: 50,
         y: 60,
-        productId: "luna-dining-table",
-        productName: "Luna Fluted Pedestal Table",
-        price: 245.0,
-        category: "table",
+        productId: "gray-fabric-sofa",
+        productName: "Gray Fabric Sofa",
+        price: 200.0,
+        category: "sofa",
       },
       {
         id: "hs-6",
         x: 32,
         y: 65,
         productId: "malik-chair",
-        productName: "Malik Sculptural Lounge Chair",
+        productName: "Malik Chair",
         price: 221.0,
         category: "chair",
       },
       {
         id: "hs-7",
-        x: 52,
-        y: 28,
-        productId: "nordic-pendant-light",
-        productName: "Nordic Pendant Chandelier",
-        price: 68.0,
-        category: "lamp",
+        x: 68,
+        y: 58,
+        productId: "seto-chair",
+        productName: "Seto Chair",
+        price: 165.0,
+        category: "chair",
       },
     ],
     specifications: {
-      "Seating Capacity": "8-10 Guests",
-      "Acoustic Rating": "NRC 0.85 Fabric Damping",
+      "Seating Capacity": "6-8 Guests",
+      "Acoustic Rating": "NRC 0.85 Upholstery Damping",
       "Finish Standard": "Commercial Hospitality Grade",
     },
   },
@@ -555,7 +546,7 @@ export const DEFAULT_INTERIOR_SHOWCASES: InteriorShowcase[] = [
     roomType: "hospitality",
     designerName: "Kaelen Voss Hospitality Design",
     description:
-      "Custom hospitality FF&E package featuring high-traffic certified velvet lounges, motorized partition screens, and tactile ambient lighting tailored for premier resort guest suites.",
+      "Custom hospitality seating package featuring high-traffic certified velvet sofas and sculpted bouclé armchairs tailored for resort guest suites.",
     heroImage: "/assets/furnish/furnish_cyan_lounge_chair_1796498689396.jpg",
     panorama360Url: "/assets/furnish/furnish_cyan_lounge_chair_1796498689396.jpg",
     roomPackagePrice: 1560.0,
@@ -567,7 +558,7 @@ export const DEFAULT_INTERIOR_SHOWCASES: InteriorShowcase[] = [
         x: 48,
         y: 62,
         productId: "malik-chair",
-        productName: "Malik Lounge Chair",
+        productName: "Malik Chair",
         price: 221.0,
         category: "chair",
       },
@@ -576,7 +567,7 @@ export const DEFAULT_INTERIOR_SHOWCASES: InteriorShowcase[] = [
         x: 75,
         y: 55,
         productId: "white-fabric-sofa",
-        productName: "Modular Fabric Sofa",
+        productName: "White Fabric Sofa",
         price: 112.0,
         category: "sofa",
       },
@@ -1772,6 +1763,8 @@ export interface MarketingCampaignRecord {
   targetSegment: string;
   promotionalProductIds: string[];
   discountBadgeText?: string;
+  /** Hex highlight color automatically applied to all linked promotional products on storefront cards. */
+  highlightColor?: string;
   trackingParameters: {
     utmSource: string;
     utmMedium: string;
@@ -1787,28 +1780,149 @@ export interface MarketingCampaignRecord {
   status: "DRAFT" | "ACTIVE" | "PAUSED" | "COMPLETED";
 }
 
+export const CAMPAIGN_HIGHLIGHT_COLOR_PRESETS: Array<{ label: string; hex: string }> = [
+  { label: "Ocean Teal", hex: "#0d9488" },
+  { label: "Crimson Rose", hex: "#e11d48" },
+  { label: "Warm Amber", hex: "#d97706" },
+  { label: "Royal Violet", hex: "#7c3aed" },
+  { label: "Cobalt Blue", hex: "#2563eb" },
+  { label: "Emerald Leaf", hex: "#059669" },
+  { label: "Sunset Coral", hex: "#ea580c" },
+  { label: "Obsidian Gold", hex: "#b45309" },
+];
+
+export interface ResolvedPromoHighlight {
+  active: boolean;
+  source: "campaign" | "manual";
+  color: string;
+  label: string;
+  campaignId?: string;
+  campaignName?: string;
+}
+
+export function normalizeHexColor(hex?: string, fallback = "#0d9488"): string {
+  const clean = String(hex || "").trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(clean)) return clean;
+  if (/^#[0-9a-fA-F]{3}$/.test(clean)) {
+    const r = clean[1];
+    const g = clean[2];
+    const b = clean[3];
+    return `#${r}${r}${g}${g}${b}${b}`;
+  }
+  return fallback;
+}
+
+export function hexToRgba(hex: string, alpha: number): string {
+  const clean = normalizeHexColor(hex);
+  const r = parseInt(clean.slice(1, 3), 16);
+  const g = parseInt(clean.slice(3, 5), 16);
+  const b = parseInt(clean.slice(5, 7), 16);
+  return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, alpha))})`;
+}
+
+export function getContrastTextColor(hex: string): "#ffffff" | "#0f172a" {
+  const clean = normalizeHexColor(hex);
+  const r = parseInt(clean.slice(1, 3), 16);
+  const g = parseInt(clean.slice(3, 5), 16);
+  const b = parseInt(clean.slice(5, 7), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.62 ? "#0f172a" : "#ffffff";
+}
+
+/**
+ * Resolves whether a product should be visually highlighted as a promotional item.
+ * Priority:
+ *  1) Active MarketingCampaignRecord linked to this product ID (uses campaign highlightColor).
+ *  2) Manual per-product highlight (isPromotionalHighlight + promoHighlightColor).
+ */
+export function resolveProductPromoHighlight(
+  productId: string,
+  productMeta?: {
+    isPromotionalHighlight?: boolean;
+    promoHighlightColor?: string;
+    promoHighlightLabel?: string;
+  } | null,
+  campaigns: MarketingCampaignRecord[] = []
+): ResolvedPromoHighlight | null {
+  const cleanId = String(productId || "").trim().toLowerCase();
+  if (cleanId && Array.isArray(campaigns)) {
+    const matchedCampaign = campaigns.find(
+      (c) =>
+        c.status === "ACTIVE" &&
+        Array.isArray(c.promotionalProductIds) &&
+        c.promotionalProductIds.some((pid) => String(pid).trim().toLowerCase() === cleanId)
+    );
+    if (matchedCampaign) {
+      return {
+        active: true,
+        source: "campaign",
+        color: normalizeHexColor(matchedCampaign.highlightColor, "#0d9488"),
+        label: matchedCampaign.discountBadgeText?.trim() || matchedCampaign.name,
+        campaignId: matchedCampaign.id,
+        campaignName: matchedCampaign.name,
+      };
+    }
+  }
+
+  if (productMeta?.isPromotionalHighlight) {
+    return {
+      active: true,
+      source: "manual",
+      color: normalizeHexColor(productMeta.promoHighlightColor, "#d97706"),
+      label: productMeta.promoHighlightLabel?.trim() || "Promotional Highlight",
+    };
+  }
+
+  return null;
+}
+
 export const DEFAULT_CAMPAIGNS: MarketingCampaignRecord[] = [
   {
-    id: "CAMP-SUMMER-2026",
-    slug: "biophilic-outdoor-glazing",
-    name: "Biophilic Glazing & Terrace Collection 2026",
-    tagline: "Unify Interior Comfort with Panoramic Natural Horizons",
-    heroBannerUrl: "/assets/products/hero-showroom.jpg",
-    description: "Architectural thermally-broken sliding suites, motorized pivot louvers, and bespoke weatherproof outdoor seating.",
-    targetSegment: "Luxury Residential & Boutique Resort Developers",
-    promotionalProductIds: ["luna-dining-table", "malik-chair", "white-fabric-sofa"],
-    discountBadgeText: "Up to 20% Project Package Advantage",
+    id: "CAMP-LOUNGE-2026",
+    slug: "signature-lounge-chairs-event",
+    name: "Signature Lounge Chairs Showcase",
+    tagline: "Ergonomic Sculpted Chairs with Seasonal Showroom Privileges",
+    heroBannerUrl: "/assets/furnish/furnish_irul_chair_1796498690100.jpg",
+    description: "Curated designer swivel and bouclé chairs with complimentary room-of-choice delivery.",
+    targetSegment: "Residential Living & Executive Lounge Buyers",
+    promotionalProductIds: ["irul-chair", "malik-chair"],
+    discountBadgeText: "Lounge Event · Up to 25% Off",
+    highlightColor: "#0d9488",
     trackingParameters: {
-      utmSource: "archdaily",
-      utmMedium: "cpc",
-      utmCampaign: "biophilic2026",
+      utmSource: "showroom",
+      utmMedium: "featured",
+      utmCampaign: "lounge-chairs-2026",
     },
     inquiriesCount: 84,
     ordersCount: 19,
     totalRevenue: 34500.0,
     budget: 4500.0,
     startDate: "2026-05-01T00:00:00.000Z",
-    endDate: "2026-10-31T23:59:59.000Z",
+    endDate: "2026-12-31T23:59:59.000Z",
+    status: "ACTIVE",
+  },
+  {
+    id: "CAMP-SOFA-FEST",
+    slug: "living-sofa-festival",
+    name: "Living Room Sofa Festival",
+    tagline: "Limited-Time Highlight Offers on Signature Fabric & Minimalist Sofas",
+    heroBannerUrl: "/assets/furnish/hero_furnish_teal_sofa_1796498688500.jpg",
+    description: "Handcrafted deep-seat linen and minimalist sofas featured in our seasonal promotional highlight.",
+    targetSegment: "All Customers & Interior Designers",
+    promotionalProductIds: ["super-sale-sofa", "white-fabric-sofa"],
+    discountBadgeText: "Sofa Festival · Save 30%",
+    highlightColor: "#e11d48",
+    trackingParameters: {
+      utmSource: "showroom",
+      utmMedium: "campaign",
+      utmCampaign: "sofa-festival-2026",
+    },
+    inquiriesCount: 62,
+    ordersCount: 14,
+    totalRevenue: 28900.0,
+    budget: 3800.0,
+    startDate: "2026-06-01T00:00:00.000Z",
+    endDate: "2026-12-31T23:59:59.000Z",
     status: "ACTIVE",
   },
 ];

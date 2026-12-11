@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import axios from "axios";
 import { App as AntdApp, Button } from "antd";
+import { FiShoppingCart } from "react-icons/fi";
 import { useAuth } from "../Context/AuthContext";
 import { buildSignupRedirectUrl } from "../utils/authHelpers";
 
@@ -191,10 +192,11 @@ const AddtoCart = (designID: string) => {
                 style={{
                   margin: "10px",
                 }}
+                aria-label="Add to Cart"
+                title="Add to Cart"
+                icon={<FiShoppingCart />}
                 onClick={() => AddtoCart(design.DesignID)}
-              >
-                Add to Cart
-              </Button>
+              />
             </div>
           ))}
         </div>

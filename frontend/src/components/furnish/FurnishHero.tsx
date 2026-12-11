@@ -15,7 +15,7 @@ import {
   FiExternalLink,
   FiPlus,
   FiRotateCw,
-  FiShoppingBag,
+  FiShoppingCart,
   FiSliders,
   FiX,
 } from "react-icons/fi";
@@ -502,27 +502,21 @@ export default function FurnishHero() {
                     <button
                       type="button"
                       onClick={() => handleAddHotspotToCart(spot)}
-                      className="flex-1 py-1.5 px-2.5 rounded-lg bg-[#0e4b5d] text-white text-xs font-semibold hover:bg-[#0a3542] transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                      title={addedItemId === spot.id ? "Added to Cart" : "Add to Cart"}
+                      aria-label={addedItemId === spot.id ? "Added to Cart" : "Add to Cart"}
+                      className="w-8 h-8 shrink-0 rounded-lg bg-[#0e4b5d] text-white text-sm font-semibold hover:bg-[#0a3542] transition-colors flex items-center justify-center cursor-pointer shadow-xs"
                     >
                       {addedItemId === spot.id ? (
-                        <>
-                          <FiCheck className="text-xs" />
-                          <span>Added</span>
-                        </>
+                        <FiCheck />
                       ) : (
-                        <>
-                          <FiShoppingBag className="text-xs" />
-                          <span>Add to Bag</span>
-                        </>
+                        <FiShoppingCart />
                       )}
                     </button>
                   ) : null}
 
                   <Link
                     to={catalogueHref}
-                    className={`${
-                      matchedFurniture ? "px-2.5" : "flex-1 justify-center px-3"
-                    } py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs font-semibold no-underline inline-flex items-center gap-1 transition-colors`}
+                    className="flex-1 justify-center px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs font-semibold no-underline inline-flex items-center gap-1 transition-colors"
                   >
                     <span>View Item</span>
                     <FiExternalLink className="text-[11px]" />

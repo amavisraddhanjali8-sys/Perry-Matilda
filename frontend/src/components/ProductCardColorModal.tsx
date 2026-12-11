@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Modal } from "antd";
-import { FiCheck, FiRotateCcw, FiSliders } from "react-icons/fi";
+import { FiCheck, FiRotateCcw, FiShoppingCart, FiSliders } from "react-icons/fi";
 import {
   useProductCardTheme,
   DEFAULT_PRODUCT_CARD_THEME,
@@ -213,10 +213,12 @@ export default function ProductCardColorModal({ open, onClose }: ProductCardColo
                 </div>
                 <button
                   type="button"
-                  className="w-full py-1 text-[10px] font-bold rounded-none flex items-center justify-center gap-1"
+                  title="Add to Cart"
+                  aria-label="Add to Cart"
+                  className="w-7 h-7 text-xs font-bold rounded-full flex items-center justify-center"
                   style={{ backgroundColor: draft.buttonBg, color: draft.buttonText }}
                 >
-                  Quick Add to Bag
+                  <FiShoppingCart />
                 </button>
               </div>
             </div>

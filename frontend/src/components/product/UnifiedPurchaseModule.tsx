@@ -1,21 +1,29 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   FiCheck,
+  FiFileText,
   FiGift,
   FiHeart,
   FiLayers,
   FiLock,
   FiMapPin,
-  FiShoppingBag,
+  FiShoppingCart,
+  FiTag,
   FiTruck,
 } from "react-icons/fi";
 import { MdOutlineStraighten } from "react-icons/md";
-import type {
-  UnifiedProduct,
-  UnifiedProductVariant,
-  UnifiedProductAddOn,
+import {
+  canProductDirectCheckout,
+  type UnifiedProduct,
+  type UnifiedProductVariant,
+  type UnifiedProductAddOn,
 } from "../../../../shared/unifiedProductTypes";
 import { buildDeliveryArrivalLabel } from "../../../../shared/locationPricingHelpers";
+import {
+  getContrastTextColor,
+  hexToRgba,
+  resolveProductPromoHighlight,
+} from "../../../../shared/commercePlatformHelpers";
 import { useFurniture } from "../../Context/useFurniture";
 import { BlueGiftBoxBadge } from "../ProductCardBadges";
 
@@ -52,6 +60,7 @@ export default function UnifiedPurchaseModule({
   onOpenQuoteModal,
 }: UnifiedPurchaseModuleProps) {
   const {
+    campaigns,
     formatPrice,
     toggleWishlist,
     isInWishlist,
@@ -135,8 +144,9 @@ export default function UnifiedPurchaseModule({
   const totalPriceUsd = (locationResolved.priceUsd + addOnsTotalUsd) * quantity;
   const arrivalDateLabel = buildDeliveryArrivalLabel(locationResolved.estimatedDays);
   const inWish = isInWishlist(product.id);
-  const isQuoteOnly =
-    product.primaryAction === "REQUEST_QUOTE" || product.primaryAction === "ADD_TO_QUOTE_CART";
+  const canCheckout = canProductDirectCheckout(product);
+  const promoHighlight = resolveProductPromoHighlight(product.id, product, campaigns);
+  const promoTextColor = promoHighlight ? getContrastTextColor(promoHighlight.color) : "#ffffff";
 
   const toggleAddOn = (id: string) => {
     setSelectedAddOnIds((prev) =>
@@ -162,7 +172,36 @@ export default function UnifiedPurchaseModule({
   });
 
   return (
-    <aside className="w-full rounded-xl border border-slate-200 bg-white p-4 space-y-3.5 shadow-2xs sticky top-16">
+    <aside
+      className="w-full rounded-xl border border-slate-200 bg-white p-4 space-y-3.5 shadow-2xs sticky top-6"
+      style={
+        promoHighlight
+          ? {
+              borderColor: hexToRgba(promoHighlight.color, 0.72),
+              borderWidth: 2,
+              backgroundColor: hexToRgba(promoHighlight.color, 0.04),
+            }
+          : undefined
+      }
+    >
+      {promoHighlight && (
+        <div
+          className="-mx-4 -mt-4 mb-2 px-3.5 py-2 rounded-t-[10px] flex items-center justify-between gap-2 text-xs font-extrabold"
+          style={{
+            backgroundColor: promoHighlight.color,
+            color: promoTextColor,
+          }}
+        >
+          <span className="inline-flex items-center gap-1.5 truncate">
+            <FiTag className="shrink-0" />
+            <span className="truncate">{promoHighlight.label}</span>
+          </span>
+          <span className="text-[10px] uppercase tracking-wider opacity-90 shrink-0">
+            {promoHighlight.source === "campaign" ? "Campaign" : "Featured"}
+          </span>
+        </div>
+      )}
+
       {/* 1. Price & Location Indicator */}
       <div className="space-y-1">
         <div className="flex items-baseline justify-between gap-2 flex-wrap">
@@ -327,36 +366,63 @@ export default function UnifiedPurchaseModule({
         </div>
       )}
 
-      {/* 8. Primary Action Buttons */}
+      {/* 8. Primary Action Buttons: Direct Checkout (allowed items only) + Request for Quotation (all items) */}
       <div className="space-y-2 pt-1">
-        {isQuoteOnly ? (
-          <button
-            type="button"
-            onClick={onOpenQuoteModal}
-            className="w-full py-2.5 px-4 rounded-full bg-[#0e4b5d] hover:bg-[#093542] text-white text-xs font-bold cursor-pointer border-0 transition-colors flex items-center justify-center gap-1.5"
-          >
-            <FiShoppingBag />
-            <span>Request Custom Quote</span>
-          </button>
+        {canCheckout ? (
+          <>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onPrimaryAction(buildPayload())}
+                title="Add to Cart"
+                aria-label="Add to Cart"
+                className="w-11 h-10 shrink-0 rounded-full bg-[#00A88F] hover:bg-[#0e4b5d] text-white text-base font-bold cursor-pointer border-0 transition-colors shadow-xs flex items-center justify-center"
+                style={
+                  promoHighlight
+                    ? { backgroundColor: promoHighlight.color, color: promoTextColor }
+                    : undefined
+                }
+              >
+                <FiShoppingCart />
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onBuyNowAction
+                    ? onBuyNowAction(buildPayload())
+                    : onPrimaryAction(buildPayload())
+                }
+                className="flex-1 h-10 px-4 rounded-full bg-[#0e4b5d] hover:bg-[#082a35] text-white text-xs font-bold cursor-pointer border-0 transition-colors"
+              >
+                Buy Now
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenQuoteModal}
+              className="w-full py-2 px-4 rounded-full bg-white hover:bg-slate-50 text-[#0e4b5d] border border-[#0e4b5d]/35 text-xs font-bold cursor-pointer transition-colors flex items-center justify-center gap-1.5"
+            >
+              <FiFileText />
+              <span>Add to Request for Quotation</span>
+            </button>
+          </>
         ) : (
           <>
+            <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-900">
+              Available via Request for Quotation only. Direct checkout is disabled for this bespoke item.
+            </div>
             <button
               type="button"
-              onClick={() => onPrimaryAction(buildPayload())}
-              className="w-full py-2.5 px-4 rounded-full bg-[#00A88F] hover:bg-[#0e4b5d] text-white text-xs font-bold cursor-pointer border-0 transition-colors shadow-xs"
-            >
-              Add to Cart
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                onBuyNowAction
-                  ? onBuyNowAction(buildPayload())
-                  : onPrimaryAction(buildPayload())
+              onClick={onOpenQuoteModal}
+              className="w-full py-2.5 px-4 rounded-full bg-[#0e4b5d] hover:bg-[#093542] text-white text-xs font-bold cursor-pointer border-0 transition-colors flex items-center justify-center gap-1.5"
+              style={
+                promoHighlight
+                  ? { backgroundColor: promoHighlight.color, color: promoTextColor }
+                  : undefined
               }
-              className="w-full py-2.5 px-4 rounded-full bg-[#0e4b5d] hover:bg-[#082a35] text-white text-xs font-bold cursor-pointer border-0 transition-colors"
             >
-              Buy Now
+              <FiFileText />
+              <span>Request for Quotation</span>
             </button>
           </>
         )}

@@ -20,13 +20,13 @@ describe("bentoTilesHelpers", () => {
     assert.strictEqual(config.cornerRadius, DEFAULT_BENTO_RADIUS);
     assert.strictEqual(config.tiles.length, 4);
 
-    const [table, chairs, light, offer] = config.tiles;
-    assert.strictEqual(table.title, "Table");
-    assert.strictEqual(table.gridColSpan, 7);
+    const [sofas, chairs, loungeSuites, offer] = config.tiles;
+    assert.strictEqual(sofas.title, "Sofas");
+    assert.strictEqual(sofas.gridColSpan, 7);
     assert.strictEqual(chairs.title, "Chairs");
     assert.strictEqual(chairs.gridColSpan, 5);
-    assert.strictEqual(light.title, "Light");
-    assert.strictEqual(light.gridColSpan, 7);
+    assert.strictEqual(loungeSuites.title, "Lounge Suites");
+    assert.strictEqual(loungeSuites.gridColSpan, 7);
     assert.strictEqual(offer.title, "30% OFFER");
     assert.strictEqual(offer.isPromoAd, true);
     assert.strictEqual(offer.couponCode, "FURNISH30");

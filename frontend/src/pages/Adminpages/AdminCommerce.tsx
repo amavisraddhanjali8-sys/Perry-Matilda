@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { App as AntdApp } from "antd";
 import {
   FiShoppingBag,
@@ -16,15 +16,23 @@ import {
   FiTrash2,
   FiPauseCircle,
   FiPlayCircle,
+  FiSliders,
 } from "react-icons/fi";
 import AdminPortalShell from "../../components/AdminPortalShell";
 import TopRibbonEditor from "../../components/TopRibbonEditor";
 import AdApprovalQueuePanel, { AD_APPROVALS_UPDATED_EVENT } from "../../components/AdApprovalQueuePanel";
 import PromoCardSetupModal from "../../components/PromoCardSetupModal";
 import { useAuth } from "../../Context/AuthContext";
+import { useFurniture } from "../../Context/useFurniture";
 import { isAdminPublisherRole } from "../../../../shared/roleHelpers";
 import { authFetch } from "../../utils/adminPortalHelpers";
 import { formatLkr, LKR_RATE_PER_USD } from "../../../../shared/currencyHelpers";
+import {
+  canProductDirectCheckout,
+  listAllUnifiedProducts,
+  saveProductOverride,
+  type UnifiedProduct,
+} from "../../../../shared/unifiedProductTypes";
 import {
   PROMO_CARDS_UPDATED_EVENT,
   PROMO_OFFERS,
@@ -51,6 +59,11 @@ import {
   DEFAULT_POPUPS,
   DEFAULT_CAMPAIGNS,
   DEFAULT_CONTENT_GUIDES,
+  CAMPAIGN_HIGHLIGHT_COLOR_PRESETS,
+  getContrastTextColor,
+  hexToRgba,
+  normalizeHexColor,
+  resolveProductPromoHighlight,
 } from "../../../../shared/commercePlatformHelpers";
 
 const fmtLkr = (usd: number | string | undefined) =>
@@ -59,12 +72,35 @@ const fmtLkr = (usd: number | string | undefined) =>
 export default function AdminCommerce() {
   const { message } = AntdApp.useApp();
   const { user } = useAuth();
+  const {
+    products: catalogProducts,
+    designProducts,
+    unifiedVersion,
+    refreshCatalog,
+    refreshCampaigns,
+  } = useFurniture();
   const isAdmin = isAdminPublisherRole(user?.role);
 
   const [activeTab, setActiveTab] = useState<
-    "promotions" | "coupons" | "offers" | "auctions" | "ads" | "popups" | "campaigns" | "guides" | "carts"
+    | "promotions"
+    | "product_controls"
+    | "coupons"
+    | "offers"
+    | "auctions"
+    | "ads"
+    | "popups"
+    | "campaigns"
+    | "guides"
+    | "carts"
   >("promotions");
   const [loading, setLoading] = useState(false);
+  const [savingProductId, setSavingProductId] = useState<string | null>(null);
+  const [productLabelDrafts, setProductLabelDrafts] = useState<Record<string, string>>({});
+
+  const chairAndSofaProducts = useMemo(() => {
+    void unifiedVersion;
+    return listAllUnifiedProducts(catalogProducts, designProducts);
+  }, [catalogProducts, designProducts, unifiedVersion]);
 
   // Data states
   const [promoCards, setPromoCards] = useState<PromoOfferItem[]>(PROMO_OFFERS);
@@ -117,6 +153,8 @@ export default function AdminCommerce() {
   const [campBadgeText, setCampBadgeText] = useState("");
   const [campBudgetLkr, setCampBudgetLkr] = useState(150000);
   const [campStatus, setCampStatus] = useState<MarketingCampaignRecord["status"]>("ACTIVE");
+  const [campHighlightColor, setCampHighlightColor] = useState("#0d9488");
+  const [campProductIds, setCampProductIds] = useState<string[]>([]);
 
   // Storefront Banner Ad Modal State
   const [adModalOpen, setAdModalOpen] = useState(false);
@@ -564,6 +602,8 @@ export default function AdminCommerce() {
       setCampBadgeText(camp.discountBadgeText || "");
       setCampBudgetLkr(Math.round((Number(camp.budget) || 0) * LKR_RATE_PER_USD));
       setCampStatus(camp.status);
+      setCampHighlightColor(normalizeHexColor(camp.highlightColor, "#0d9488"));
+      setCampProductIds(Array.isArray(camp.promotionalProductIds) ? camp.promotionalProductIds : []);
     } else {
       setEditingCampaign(null);
       setCampName("");
@@ -573,8 +613,16 @@ export default function AdminCommerce() {
       setCampBadgeText("Seasonal LKR Event");
       setCampBudgetLkr(150000);
       setCampStatus("ACTIVE");
+      setCampHighlightColor("#0d9488");
+      setCampProductIds([]);
     }
     setCampaignModalOpen(true);
+  };
+
+  const toggleCampaignProductId = (productId: string) => {
+    setCampProductIds((prev) =>
+      prev.includes(productId) ? prev.filter((id) => id !== productId) : [...prev, productId]
+    );
   };
 
   const handleSaveCampaign = async () => {
@@ -605,6 +653,8 @@ export default function AdminCommerce() {
           tagline: campTagline.trim() || campName.trim(),
           targetSegment: campTargetSegment.trim() || "All Customers",
           discountBadgeText: campBadgeText.trim(),
+          highlightColor: normalizeHexColor(campHighlightColor, "#0d9488"),
+          promotionalProductIds: campProductIds,
           budget: budgetUsd,
           status: campStatus,
           startDate: editingCampaign?.startDate || new Date().toISOString(),
@@ -622,6 +672,8 @@ export default function AdminCommerce() {
         return;
       }
       if (res.ok) {
+        window.dispatchEvent(new Event("innovista-campaigns-updated"));
+        void refreshCampaigns();
         message.success(
           data?.message || (editingCampaign ? "Campaign updated live" : "Campaign launched live")
         );
@@ -651,6 +703,8 @@ export default function AdminCommerce() {
         return;
       }
       if (res.ok) {
+        window.dispatchEvent(new Event("innovista-campaigns-updated"));
+        void refreshCampaigns();
         message.success(nextStatus === "ACTIVE" ? "Campaign activated live" : "Campaign paused");
         void fetchCommerceData();
       } else {
@@ -673,6 +727,8 @@ export default function AdminCommerce() {
         return;
       }
       if (res.ok) {
+        window.dispatchEvent(new Event("innovista-campaigns-updated"));
+        void refreshCampaigns();
         message.success("Campaign deleted live");
         void fetchCommerceData();
       } else {
@@ -680,6 +736,55 @@ export default function AdminCommerce() {
       }
     } catch {
       message.error("Error deleting campaign");
+    }
+  };
+
+  const handleQuickUpdateProductRule = async (
+    item: UnifiedProduct,
+    patch: Partial<
+      Pick<
+        UnifiedProduct,
+        | "allowDirectCheckout"
+        | "allowQuoteRequest"
+        | "primaryAction"
+        | "isPromotionalHighlight"
+        | "promoHighlightColor"
+        | "promoHighlightLabel"
+      >
+    >,
+    successMsg: string
+  ) => {
+    setSavingProductId(item.id);
+    const nextAllowCheckout =
+      typeof patch.allowDirectCheckout === "boolean"
+        ? patch.allowDirectCheckout
+        : canProductDirectCheckout(item);
+    const updated: UnifiedProduct = {
+      ...item,
+      ...patch,
+      allowDirectCheckout: nextAllowCheckout,
+      allowQuoteRequest: true,
+      primaryAction: nextAllowCheckout
+        ? item.primaryAction === "REQUEST_QUOTE" || item.primaryAction === "ADD_TO_QUOTE_CART"
+          ? "ADD_TO_BAG"
+          : item.primaryAction
+        : "REQUEST_QUOTE",
+    };
+
+    try {
+      await authFetch(`/api/v1/products/unified/${encodeURIComponent(item.id)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(updated),
+      });
+      saveProductOverride(item.id, updated);
+      await refreshCatalog();
+      message.success(successMsg);
+    } catch {
+      saveProductOverride(item.id, updated);
+      message.warning("Updated locally — server sync will retry on next refresh.");
+    } finally {
+      setSavingProductId(null);
     }
   };
 
@@ -974,12 +1079,13 @@ export default function AdminCommerce() {
         <div className="flex items-center gap-1.5 overflow-x-auto pb-2 border-b border-slate-200 text-xs">
           {[
             { key: "promotions", label: "Promotions (043)", icon: FiPercent },
+            { key: "product_controls", label: "Checkout & Promo Items", icon: FiSliders },
+            { key: "campaigns", label: "Campaigns & Colors (049)", icon: FiCompass },
             { key: "coupons", label: "Coupons (044)", icon: FiTag },
             { key: "offers", label: "Make-an-Offer (045)", icon: FiDollarSign },
             { key: "auctions", label: "Bidding Auctions (046)", icon: FiTrendingUp },
             { key: "ads", label: "Ads & Placements (047)", icon: FiTv },
             { key: "popups", label: "Popups & Anti-Obstruction (048)", icon: FiMessageSquare },
-            { key: "campaigns", label: "Campaigns & Landing (049)", icon: FiCompass },
             { key: "guides", label: "SEO & Style Guides (050)", icon: FiBookOpen },
             { key: "carts", label: "Cart & Checkout Rules (041/042)", icon: FiShoppingBag },
           ].map((tab) => {
@@ -1243,6 +1349,255 @@ export default function AdminCommerce() {
             />
           </Card>
           </div>
+        )}
+
+        {/* TAB: CHECKOUT PERMISSIONS & PROMO HIGHLIGHTS (CHAIRS & SOFAS) */}
+        {activeTab === "product_controls" && (
+          <Card
+            title="Chair & Sofa Checkout Permissions & Promotional Highlights"
+            subtitle="Choose which products allow direct checkout (Request for Quotation is always enabled for every item) and highlight promotional items manually or via linked campaigns."
+            action={
+              <Button size="sm" variant="outline" onClick={() => setActiveTab("campaigns")}>
+                <FiCompass className="w-3.5 h-3.5 mr-1" />
+                Manage Campaign Colors
+              </Button>
+            }
+          >
+            <DataTable<UnifiedProduct>
+              data={chairAndSofaProducts}
+              keyExtractor={(p) => p.id}
+              columns={[
+                {
+                  key: "product",
+                  header: "Chair / Sofa Product",
+                  render: (p) => (
+                    <div className="flex items-center gap-2.5">
+                      <img
+                        src={p.coverImage}
+                        alt={p.title}
+                        className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
+                      />
+                      <div>
+                        <div className="font-bold text-slate-900">{p.title}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {p.category} · {fmtLkr(p.price)}
+                        </div>
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  key: "checkout_mode",
+                  header: "Direct Checkout vs Quote",
+                  render: (p) => {
+                    const directAllowed = canProductDirectCheckout(p);
+                    const busy = savingProductId === p.id;
+                    return (
+                      <div className="flex flex-col gap-1.5">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void handleQuickUpdateProductRule(
+                                p,
+                                { allowDirectCheckout: true },
+                                `${p.title}: Direct Checkout & Request Quote enabled`
+                              )
+                            }
+                            className={`px-2.5 py-1 rounded-md text-[11px] font-bold border cursor-pointer transition-colors ${
+                              directAllowed
+                                ? "bg-emerald-600 text-white border-emerald-600"
+                                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                            }`}
+                          >
+                            Direct Checkout
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void handleQuickUpdateProductRule(
+                                p,
+                                { allowDirectCheckout: false },
+                                `${p.title}: Set to Request for Quotation Only`
+                              )
+                            }
+                            className={`px-2.5 py-1 rounded-md text-[11px] font-bold border cursor-pointer transition-colors ${
+                              !directAllowed
+                                ? "bg-amber-600 text-white border-amber-600"
+                                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                            }`}
+                          >
+                            Quote Only
+                          </button>
+                        </div>
+                        <span className="text-[10px] text-teal-700 font-semibold">
+                          ✓ Request for Quotation always enabled
+                        </span>
+                      </div>
+                    );
+                  },
+                },
+                {
+                  key: "campaign_link",
+                  header: "Linked Campaign Highlight",
+                  render: (p) => {
+                    const campHighlight = resolveProductPromoHighlight(
+                      p.id,
+                      { isPromotionalHighlight: false },
+                      campaigns
+                    );
+                    if (!campHighlight) {
+                      return (
+                        <span className="text-[11px] text-slate-400">No active campaign linked</span>
+                      );
+                    }
+                    return (
+                      <div
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold"
+                        style={{
+                          backgroundColor: hexToRgba(campHighlight.color, 0.12),
+                          borderColor: campHighlight.color,
+                          color: "#0f172a",
+                        }}
+                      >
+                        <span
+                          className="w-3 h-3 rounded-full shrink-0 border border-white"
+                          style={{ backgroundColor: campHighlight.color }}
+                        />
+                        <span>{campHighlight.campaignName}</span>
+                      </div>
+                    );
+                  },
+                },
+                {
+                  key: "manual_promo",
+                  header: "Manual Promo Highlight & Color",
+                  render: (p) => {
+                    const isHighlighted = Boolean(p.isPromotionalHighlight);
+                    const color = normalizeHexColor(p.promoHighlightColor, "#d97706");
+                    const labelValue =
+                      productLabelDrafts[p.id] ?? p.promoHighlightLabel ?? "Featured Deal";
+                    const busy = savingProductId === p.id;
+
+                    return (
+                      <div className="flex flex-col gap-1.5 min-w-[230px]">
+                        <div className="flex items-center gap-2">
+                          <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              disabled={busy}
+                              checked={isHighlighted}
+                              onChange={(e) =>
+                                void handleQuickUpdateProductRule(
+                                  p,
+                                  {
+                                    isPromotionalHighlight: e.target.checked,
+                                    promoHighlightColor: color,
+                                    promoHighlightLabel: labelValue.trim() || "Featured Deal",
+                                  },
+                                  e.target.checked
+                                    ? `${p.title} highlighted as promotional item`
+                                    : `${p.title} manual highlight removed`
+                                )
+                              }
+                            />
+                            <span>{isHighlighted ? "Highlighted" : "Off"}</span>
+                          </label>
+
+                          {isHighlighted && (
+                            <>
+                              <input
+                                type="color"
+                                value={color}
+                                disabled={busy}
+                                onChange={(e) =>
+                                  void handleQuickUpdateProductRule(
+                                    p,
+                                    {
+                                      isPromotionalHighlight: true,
+                                      promoHighlightColor: e.target.value,
+                                      promoHighlightLabel: labelValue.trim() || "Featured Deal",
+                                    },
+                                    `${p.title} highlight color updated`
+                                  )
+                                }
+                                className="w-7 h-6 rounded border border-slate-300 cursor-pointer bg-white"
+                                title="Pick highlight color"
+                              />
+                              <span
+                                className="px-2 py-0.5 rounded text-[10px] font-bold uppercase truncate max-w-[110px]"
+                                style={{
+                                  backgroundColor: color,
+                                  color: getContrastTextColor(color),
+                                }}
+                              >
+                                {labelValue || "Featured"}
+                              </span>
+                            </>
+                          )}
+                        </div>
+
+                        {isHighlighted && (
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={labelValue}
+                              onChange={(e) =>
+                                setProductLabelDrafts((prev) => ({
+                                  ...prev,
+                                  [p.id]: e.target.value,
+                                }))
+                              }
+                              onBlur={() => {
+                                if ((productLabelDrafts[p.id] ?? "") !== (p.promoHighlightLabel ?? "")) {
+                                  void handleQuickUpdateProductRule(
+                                    p,
+                                    {
+                                      isPromotionalHighlight: true,
+                                      promoHighlightColor: color,
+                                      promoHighlightLabel: labelValue.trim() || "Featured Deal",
+                                    },
+                                    `${p.title} promo label saved`
+                                  );
+                                }
+                              }}
+                              placeholder="Highlight badge label"
+                              className="flex-1 px-2 py-1 rounded border border-slate-200 text-[11px] bg-white"
+                            />
+                            <div className="flex items-center gap-1">
+                              {CAMPAIGN_HIGHLIGHT_COLOR_PRESETS.slice(0, 5).map((preset) => (
+                                <button
+                                  key={preset.hex}
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void handleQuickUpdateProductRule(
+                                      p,
+                                      {
+                                        isPromotionalHighlight: true,
+                                        promoHighlightColor: preset.hex,
+                                        promoHighlightLabel: labelValue.trim() || "Featured Deal",
+                                      },
+                                      `${p.title} set to ${preset.name}`
+                                    )
+                                  }
+                                  className="w-4 h-4 rounded-full border border-white shadow-xs cursor-pointer"
+                                  style={{ backgroundColor: preset.hex }}
+                                  title={preset.name}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  },
+                },
+              ]}
+            />
+          </Card>
         )}
 
         {/* TAB 2: COUPONS */}
@@ -1670,6 +2025,51 @@ export default function AdminCommerce() {
                   key: "segment",
                   header: "Target Segment",
                   render: (c) => <span className="text-xs text-slate-700">{c.targetSegment}</span>,
+                },
+                {
+                  key: "highlight",
+                  header: "Highlight Color & Linked Items",
+                  render: (c) => {
+                    const color = normalizeHexColor(c.highlightColor, "#0d9488");
+                    const linkedIds = Array.isArray(c.promotionalProductIds) ? c.promotionalProductIds : [];
+                    return (
+                      <div className="space-y-1 text-xs">
+                        <div className="inline-flex items-center gap-1.5">
+                          <span
+                            className="w-4 h-4 rounded-full border border-slate-200 shrink-0"
+                            style={{ backgroundColor: color }}
+                          />
+                          <span className="font-mono text-[11px] font-bold text-slate-700">
+                            {color.toUpperCase()}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {linkedIds.length === 0 ? (
+                            <span className="text-[11px] text-slate-400">No items linked</span>
+                          ) : (
+                            linkedIds.map((pid) => {
+                              const found = chairAndSofaProducts.find(
+                                (p) => p.id.toLowerCase() === pid.toLowerCase()
+                              );
+                              return (
+                                <span
+                                  key={pid}
+                                  className="px-1.5 py-0.5 rounded text-[10px] font-bold"
+                                  style={{
+                                    backgroundColor: hexToRgba(color, 0.14),
+                                    color: "#0f172a",
+                                    border: `1px solid ${hexToRgba(color, 0.45)}`,
+                                  }}
+                                >
+                                  {found ? found.title : pid}
+                                </span>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
+                    );
+                  },
                 },
                 {
                   key: "metrics",
@@ -2495,6 +2895,112 @@ export default function AdminCommerce() {
               placeholder="Seasonal LKR Event"
               className="w-full p-2 rounded-xl border border-slate-200 bg-white"
             />
+          </div>
+
+          {/* Campaign Highlight Color Picker */}
+          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div>
+                <label className="block font-bold text-slate-800">
+                  Campaign Highlight Color
+                </label>
+                <span className="text-[11px] text-slate-500">
+                  Applied automatically to every linked Chair &amp; Sofa card while this campaign is Active.
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={campHighlightColor}
+                  onChange={(e) => setCampHighlightColor(e.target.value)}
+                  className="w-9 h-8 rounded border border-slate-300 cursor-pointer bg-white"
+                  aria-label="Campaign highlight color picker"
+                />
+                <span className="font-mono text-xs font-bold text-slate-700">
+                  {campHighlightColor.toUpperCase()}
+                </span>
+                <span
+                  className="px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-wider"
+                  style={{
+                    backgroundColor: campHighlightColor,
+                    color: getContrastTextColor(campHighlightColor),
+                  }}
+                >
+                  {campBadgeText.trim() || campName.trim() || "Campaign Badge"}
+                </span>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {CAMPAIGN_HIGHLIGHT_COLOR_PRESETS.map((preset) => (
+                <button
+                  key={preset.hex}
+                  type="button"
+                  onClick={() => setCampHighlightColor(preset.hex)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
+                    campHighlightColor.toLowerCase() === preset.hex.toLowerCase()
+                      ? "bg-slate-900 text-white border-slate-900"
+                      : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100"
+                  }`}
+                >
+                  <span
+                    className="w-3 h-3 rounded-full border border-white/70"
+                    style={{ backgroundColor: preset.hex }}
+                  />
+                  <span>{preset.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Linked Promotional Products Multi-Select */}
+          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="font-bold text-slate-800">
+                Linked Promotional Products ({campProductIds.length} selected)
+              </label>
+              {campProductIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setCampProductIds([])}
+                  className="text-[11px] font-bold text-rose-600 hover:underline bg-transparent border-0 cursor-pointer"
+                >
+                  Clear Selection
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-52 overflow-y-auto pr-1">
+              {chairAndSofaProducts.map((prod) => {
+                const selected = campProductIds.includes(prod.id);
+                return (
+                  <label
+                    key={prod.id}
+                    className="flex items-center gap-2.5 p-2 rounded-lg border cursor-pointer transition-all"
+                    style={{
+                      backgroundColor: selected ? hexToRgba(campHighlightColor, 0.12) : "#ffffff",
+                      borderColor: selected ? campHighlightColor : "#e2e8f0",
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selected}
+                      onChange={() => toggleCampaignProductId(prod.id)}
+                      className="w-4 h-4 shrink-0"
+                    />
+                    <img
+                      src={prod.coverImage}
+                      alt={prod.title}
+                      className="w-8 h-8 rounded object-cover border border-slate-200 shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="font-bold text-slate-900 truncate">{prod.title}</div>
+                      <div className="text-[10px] text-slate-500">
+                        {prod.category} · {fmtLkr(prod.price)}
+                      </div>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
           </div>
         </div>
       </Modal>

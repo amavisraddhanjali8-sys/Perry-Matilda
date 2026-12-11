@@ -22,6 +22,10 @@ import PageMetadata from "../components/PageMetadata";
 import AxiosConfig from "../Context/AxiosConfig";
 import { formatLkr, LKR_RATE_PER_USD } from "../../../shared/currencyHelpers";
 import {
+  canProductDirectCheckout,
+  getUnifiedProductById,
+} from "../../../shared/unifiedProductTypes";
+import {
   APPLIED_COUPON_KEY,
   EXPRESS_DELIVERY_FEE_LKR,
   JUST_CLAIMED_PROMO_KEY,
@@ -44,10 +48,34 @@ export default function Checkout() {
   const { user, isLoggedIn } = useAuth();
   const {
     cart,
+    products,
+    designProducts,
     formatPrice,
     clearCart,
+    removeFromCart,
+    addDesignToQuoteCart,
     promoCards,
   } = useFurniture();
+
+  const restrictedCartItems = useMemo(
+    () =>
+      cart.filter((item) => {
+        const unified = getUnifiedProductById(item.product.id, products, designProducts);
+        return !canProductDirectCheckout(unified);
+      }),
+    [cart, products, designProducts]
+  );
+
+  const handleMoveRestrictedToQuotation = () => {
+    restrictedCartItems.forEach((item) => {
+      addDesignToQuoteCart(item.product.id);
+      removeFromCart(item.product.id, item.selectedColor);
+    });
+    message.info("Quote-only items moved to your Request for Quotation list.");
+    if (restrictedCartItems.length === cart.length) {
+      navigate("/OrderCart");
+    }
+  };
 
   const [step, setStep] = useState<Step>("shipping");
 
@@ -221,6 +249,12 @@ export default function Checkout() {
   };
 
   const handlePlaceOrder = async () => {
+    if (restrictedCartItems.length > 0) {
+      message.warning(
+        "Some items in your bag are quotation-only. Move them to Request for Quotation before checking out."
+      );
+      return;
+    }
     setIsSubmitting(true);
     const orderId = `TN-${Math.floor(100000 + Math.random() * 900000)}`;
 
@@ -284,7 +318,7 @@ export default function Checkout() {
       />
 
       {/* Checkout Header */}
-      <div className="bg-white border-b border-slate-100 py-4 px-4 sm:px-8 sticky top-[76px] sm:top-24 z-30 shadow-xs">
+      <div className="bg-white border-b border-slate-100 py-4 px-4 sm:px-8 relative z-30 shadow-xs">
         <div className="max-w-6xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Link
@@ -367,6 +401,27 @@ export default function Checkout() {
       </div>
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {restrictedCartItems.length > 0 && (
+          <div className="mb-6 rounded-2xl border border-amber-300 bg-amber-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="text-xs text-amber-950 space-y-1">
+              <div className="font-extrabold text-sm">
+                Direct Checkout Not Allowed for {restrictedCartItems.length} Item
+                {restrictedCartItems.length > 1 ? "s" : ""}
+              </div>
+              <p className="m-0 text-amber-900">
+                The following products can only be requested for quotation:{" "}
+                <strong>{restrictedCartItems.map((i) => i.product.name).join(", ")}</strong>.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleMoveRestrictedToQuotation}
+              className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer border-0 shrink-0"
+            >
+              Move to Request for Quotation
+            </button>
+          </div>
+        )}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Main Checkout Form Column */}
           <div className="lg:col-span-7 space-y-6">
@@ -810,9 +865,9 @@ export default function Checkout() {
                   </button>
                   <button
                     type="button"
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || restrictedCartItems.length > 0 || cart.length === 0}
                     onClick={handlePlaceOrder}
-                    className="px-8 py-3.5 rounded-xl bg-gradient-to-r from-[#0e4b5d] to-[#00A88F] hover:opacity-95 text-white font-extrabold text-sm flex items-center gap-2 cursor-pointer transition-all shadow-md disabled:opacity-50"
+                    className="px-8 py-3.5 rounded-xl bg-gradient-to-r from-[#0e4b5d] to-[#00A88F] hover:opacity-95 text-white font-extrabold text-sm flex items-center gap-2 cursor-pointer transition-all shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <FiLock />
                     <span>{isSubmitting ? "Processing..." : `Confirm & Pay ${formatLkr(totalAmountLkr)}`}</span>

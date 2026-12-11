@@ -242,32 +242,37 @@ async function runSeed(): Promise<void> {
     return inserted.id;
   }
 
-  // 2. Seed Categories
-  const [{ value: existingCatsCount }] = await db.select({ value: count() }).from(categories);
-  if (Number(existingCatsCount) === 0) {
-    for (let i = 0; i < DEFAULT_PRODUCT_CATEGORIES.length; i++) {
-      const cat = normalizeProductCategory(DEFAULT_PRODUCT_CATEGORIES[i], i);
-      const coverAssetId = await ensurePresetAsset(cat.coverImage, cat.name, "category");
-      await db
-        .insert(categories)
-        .values({
-          categoryKey: cat.CategoryID,
-          name: cat.name,
-          slug: cat.slug,
-          tagline: cat.tagline,
-          description: cat.description,
-          coverAssetId,
-          coverImage: cat.coverImage,
-          featured: cat.featured,
-          displayOrder: cat.displayOrder,
-          slideshowSpeedMs: cat.slideshowSpeedMs,
-          heroSlides: cat.heroSlides,
-          specHighlights: cat.specHighlights,
-          heroTheme: cat.heroTheme as unknown as Record<string, unknown>,
-          isActive: true,
-        })
-        .onConflictDoNothing();
+  // 2. Seed Categories (Chairs & Sofas only)
+  const existingCats = await db.select().from(categories);
+  const allowedCategoryKeys = new Set(["cat-chairs", "cat-sofas"]);
+  for (const catRow of existingCats) {
+    if (!allowedCategoryKeys.has(catRow.categoryKey)) {
+      await db.delete(categories).where(eq(categories.id, catRow.id));
     }
+  }
+
+  for (let i = 0; i < DEFAULT_PRODUCT_CATEGORIES.length; i++) {
+    const cat = normalizeProductCategory(DEFAULT_PRODUCT_CATEGORIES[i], i);
+    const coverAssetId = await ensurePresetAsset(cat.coverImage, cat.name, "category");
+    await db
+      .insert(categories)
+      .values({
+        categoryKey: cat.CategoryID,
+        name: cat.name,
+        slug: cat.slug,
+        tagline: cat.tagline,
+        description: cat.description,
+        coverAssetId,
+        coverImage: cat.coverImage,
+        featured: cat.featured,
+        displayOrder: cat.displayOrder,
+        slideshowSpeedMs: cat.slideshowSpeedMs,
+        heroSlides: cat.heroSlides,
+        specHighlights: cat.specHighlights,
+        heroTheme: cat.heroTheme as unknown as Record<string, unknown>,
+        isActive: true,
+      })
+      .onConflictDoNothing();
   }
 
   const allCategories = await db.select().from(categories);
@@ -278,9 +283,16 @@ async function runSeed(): Promise<void> {
     categoryBySlugOrName.set(c.categoryKey.toLowerCase(), c.id);
   }
 
-  // 3. Seed Products + Product Categories + Product Images
+  // 3. Remove legacy non-chair/sofa architectural products from products table
+  const existingProductRows = await db.select().from(products);
+  for (const row of existingProductRows) {
+    const nameLower = String(row.name || "").toLowerCase();
+    if (!nameLower.includes("chair") && !nameLower.includes("sofa")) {
+      await db.delete(products).where(eq(products.id, row.id));
+    }
+  }
   const [{ value: existingProductsCount }] = await db.select({ value: count() }).from(products);
-  if (Number(existingProductsCount) === 0) {
+  if (Number(existingProductsCount) === 0 && DEFAULT_DESIGNS_CATALOG.length > 0) {
     for (const rawItem of DEFAULT_DESIGNS_CATALOG) {
       const item = normalizeDesignItem(rawItem);
       const firstImage = item.Design_Image[0] || "/assets/products/door.jpg";
@@ -1123,6 +1135,7 @@ async function runSeed(): Promise<void> {
           targetSegment: camp.targetSegment,
           promotionalProductIds: camp.promotionalProductIds,
           discountBadgeText: camp.discountBadgeText || "",
+          highlightColor: camp.highlightColor || "#0d9488",
           trackingParameters: camp.trackingParameters,
           inquiriesCount: camp.inquiriesCount,
           ordersCount: camp.ordersCount,

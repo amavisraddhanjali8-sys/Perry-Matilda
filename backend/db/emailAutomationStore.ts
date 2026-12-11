@@ -156,6 +156,77 @@ class EmailAutomationStore {
       ]);
     }
 
+    // 1b. Seed enhanced Promotional Voucher Claim & Seasonal Campaign Launch templates
+    const extraTemplates: MasterEmailTemplate[] = [
+      {
+        id: "EM-246",
+        code: "PROMO_VOUCHER_CLAIMED",
+        name: "Promotional Voucher Claimed Confirmation",
+        category: "G",
+        type: "TRANSACTIONAL",
+        trigger: "PROMO_VOUCHER_CLAIMED",
+        departmentKey: "marketing",
+        subject: "Your {{promo_discount}} Voucher ({{promo_code}}) is Ready in Your Wallet",
+        preheader: "Redeem code {{promo_code}} at checkout on eligible chairs and sofas.",
+        heading: "Your Voucher Is Saved & Active",
+        bodyHtml:
+          "<p>Hi {{customer_first_name}},</p><p>Your promotional voucher <strong>{{promo_code}}</strong> (<strong>{{promo_discount}}</strong>) has been added to your Perry Matilda wallet.</p><p><strong>Minimum Spend:</strong> {{min_spend}}<br/><strong>Valid Until:</strong> {{valid_until}}</p><p>Simply open your shopping bag and proceed to checkout—your discount applies automatically.</p>",
+        bodyText:
+          "Hi {{customer_first_name}}, your promotional voucher {{promo_code}} ({{promo_discount}}) is active in your wallet until {{valid_until}}. Minimum spend: {{min_spend}}.",
+        ctaText: "Redeem Voucher Now",
+        ctaUrl: "/checkout",
+        variables: ["customer_first_name", "promo_code", "promo_discount", "min_spend", "valid_until"],
+        isActive: true,
+        version: 1,
+        updatedAt: new Date().toISOString(),
+      },
+      {
+        id: "EM-247",
+        code: "SEASONAL_CAMPAIGN_LAUNCH",
+        name: "Seasonal Showroom Showcase & Festive Deals",
+        category: "G",
+        type: "MARKETING",
+        trigger: "SEASONAL_CAMPAIGN_LAUNCH",
+        departmentKey: "marketing",
+        subject: "{{season_name}} — Exclusive Chair & Sofa Savings Now Live",
+        preheader: "Celebrate {{season_name}} with curated designer seating offers and complimentary setup.",
+        heading: "{{season_name}} Is Now Live",
+        bodyHtml:
+          "<p>Hi {{customer_first_name}},</p><p>Our <strong>{{season_name}}</strong> showcase has officially started! Enjoy curated seasonal pricing on sculptural chairs and bespoke sofas, plus complimentary islandwide white-glove delivery on qualifying orders.</p>",
+        bodyText:
+          "Hi {{customer_first_name}}, our {{season_name}} showcase is now live with exclusive seasonal pricing on chairs and sofas.",
+        ctaText: "Explore Seasonal Deals",
+        ctaUrl: "/deals",
+        variables: ["customer_first_name", "season_name", "promo_code"],
+        isActive: true,
+        version: 1,
+        updatedAt: new Date().toISOString(),
+      },
+    ];
+    for (const tpl of extraTemplates) {
+      if (!this.templates.has(tpl.id)) {
+        this.templates.set(tpl.id, { ...tpl });
+        this.versions.set(tpl.id, [
+          {
+            id: `v1-${tpl.id}`,
+            templateId: tpl.id,
+            version: 1,
+            subject: tpl.subject,
+            preheader: tpl.preheader,
+            heading: tpl.heading,
+            bodyHtml: tpl.bodyHtml,
+            bodyText: tpl.bodyText,
+            ctaText: tpl.ctaText,
+            ctaUrl: tpl.ctaUrl,
+            departmentKey: tpl.departmentKey,
+            updatedBy: "System Enhancement",
+            changeSummary: "Added promotional voucher & seasonal campaign automation template.",
+            createdAt: tpl.updatedAt,
+          },
+        ]);
+      }
+    }
+
     // 2. Seed department signatures
     for (const [key, sig] of Object.entries(DEPARTMENT_SIGNATURES)) {
       this.signatures.set(key as DepartmentKey, { ...sig });
@@ -235,6 +306,83 @@ class EmailAutomationStore {
   public getTemplate(idOrCode: string): MasterEmailTemplate | null {
     const key = idOrCode.trim().toUpperCase();
     return this.templates.get(key) || null;
+  }
+
+  public createTemplate(
+    input: Partial<MasterEmailTemplate>,
+    operator = "Admin Operator"
+  ): MasterEmailTemplate {
+    const rawId = String(input.id || `EM-${Date.now().toString().slice(-4)}`).trim().toUpperCase();
+    if (this.templates.has(rawId)) {
+      throw new Error(`Email template ${rawId} already exists.`);
+    }
+    const nowIso = new Date().toISOString();
+    const created: MasterEmailTemplate = {
+      id: rawId,
+      code: String(input.code || rawId).trim().toUpperCase().replace(/[^A-Z0-9_]+/g, "_"),
+      name: String(input.name || "Custom Email Template").trim(),
+      category: String(input.category || "G").trim().toUpperCase(),
+      type: input.type === "MARKETING" ? "MARKETING" : "TRANSACTIONAL",
+      trigger: String(input.trigger || "MANUAL_TRIGGER").trim().toUpperCase(),
+      departmentKey: (input.departmentKey as DepartmentKey) || "marketing",
+      subject: String(input.subject || "Notification from Perry Matilda").trim(),
+      preheader: String(input.preheader || "").trim(),
+      heading: String(input.heading || input.name || "Update").trim(),
+      bodyHtml: String(input.bodyHtml || "<p>Hello {{customer_first_name}},</p>"),
+      bodyText: String(input.bodyText || "Hello {{customer_first_name}}"),
+      ctaText: String(input.ctaText || "Explore Showroom").trim(),
+      ctaUrl: String(input.ctaUrl || "/shop").trim(),
+      variables: Array.isArray(input.variables) ? input.variables.map(String) : ["customer_first_name"],
+      isActive: input.isActive !== false,
+      version: 1,
+      updatedAt: nowIso,
+    };
+    this.templates.set(created.id, created);
+    this.versions.set(created.id, [
+      {
+        id: `v1-${created.id}`,
+        templateId: created.id,
+        version: 1,
+        subject: created.subject,
+        preheader: created.preheader,
+        heading: created.heading,
+        bodyHtml: created.bodyHtml,
+        bodyText: created.bodyText,
+        ctaText: created.ctaText,
+        ctaUrl: created.ctaUrl,
+        departmentKey: created.departmentKey,
+        updatedBy: operator,
+        changeSummary: "Created custom email template.",
+        createdAt: nowIso,
+      },
+    ]);
+    this.auditLogs.unshift({
+      id: `AUD-${Date.now().toString(36)}`,
+      entityType: "EMAIL_TEMPLATE",
+      entityId: created.id,
+      action: "CREATE",
+      operator,
+      details: `Created email template ${created.id} (${created.name}).`,
+      timestamp: nowIso,
+    });
+    return created;
+  }
+
+  public deleteTemplate(idOrCode: string, operator = "Admin Operator"): boolean {
+    const existing = this.getTemplate(idOrCode);
+    if (!existing) return false;
+    this.templates.delete(existing.id);
+    this.versions.delete(existing.id);
+    this.auditLogs.unshift({
+      id: `AUD-${Date.now().toString(36)}`,
+      entityType: "EMAIL_TEMPLATE",
+      entityId: existing.id,
+      action: "DELETE",
+      operator,
+      details: `Deleted email template ${existing.id} (${existing.name}).`,
+      timestamp: new Date().toISOString(),
+    });
+    return true;
   }
 
   public updateTemplate(

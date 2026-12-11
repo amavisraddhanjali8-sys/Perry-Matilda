@@ -83,6 +83,9 @@ import {
   queueAdApprovalSubmission,
   updatePromoCard,
 } from "../services/adApprovalService.ts";
+import { isOfferInTimeframe } from "../../shared/promoHelpers.ts";
+import { emailAutomationStore } from "../db/emailAutomationStore.ts";
+import { listUnifiedProductsStore } from "../db/locationAndUnifiedRepos.ts";
 
 export const v1CommerceRouter = express.Router();
 
@@ -339,6 +342,18 @@ v1CommerceRouter.post("/promo-cards", requireAdminOrStaff, async (req: AuthReque
     if (!rawTitle && !rawCode) {
       return res.status(400).json({ message: "Promo card title or promo code is required." });
     }
+    const rawDiscountType = String(body.discountType || "PERCENTAGE").toUpperCase();
+    const rawDiscountValue = Number(body.discountValue ?? 10);
+    const rawMinSpend = Number(body.minSpendLkr ?? 0);
+    if (!Number.isFinite(rawDiscountValue) || rawDiscountValue <= 0) {
+      return res.status(400).json({ message: "Discount value must be greater than zero." });
+    }
+    if (rawDiscountType === "PERCENTAGE" && rawDiscountValue > 100) {
+      return res.status(400).json({ message: "Percentage discount cannot exceed 100%." });
+    }
+    if (!Number.isFinite(rawMinSpend) || rawMinSpend < 0) {
+      return res.status(400).json({ message: "Minimum spend cannot be negative." });
+    }
 
     if (!isAdminPublisherRole(req.user?.role)) {
       const title = rawTitle || rawCode || "Storefront Promo Card";
@@ -469,6 +484,60 @@ v1CommerceRouter.delete("/promo-cards/:id", requireAdminOrStaff, async (req: Aut
   }
 });
 
+v1CommerceRouter.post("/promo-cards/:id/claim", requireAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    const cardRef = String(req.params.id || "").trim().toLowerCase();
+    const cards = await listPromoCards(true);
+    const matched = cards.find(
+      (c) => c.id.toLowerCase() === cardRef || c.code.toLowerCase() === cardRef
+    );
+    if (!matched || matched.isActive === false) {
+      return res.status(404).json({ message: "Promo voucher is no longer available." });
+    }
+    if (!isOfferInTimeframe(matched)) {
+      return res.status(400).json({ message: "This promotional voucher is outside its active date window." });
+    }
+
+    const claimRecord = {
+      id: `CLAIM-${Date.now().toString(36).toUpperCase()}`,
+      promoCardId: matched.id,
+      promoCode: matched.code,
+      userId: req.user?.userId ?? null,
+      userEmail: req.user?.email || "",
+      discountDisplay: matched.discountDisplay,
+      status: "CLAIMED",
+      claimedAt: new Date().toISOString(),
+    };
+
+    if (req.user?.email) {
+      emailAutomationStore.enqueueEmail({
+        templateCode: "EM-246",
+        recipientEmail: req.user.email,
+        recipientName: req.user.name || "Valued Client",
+        variables: {
+          customer_name: req.user.name || "Valued Client",
+          promo_code: matched.code,
+          promo_title: matched.title,
+          discount_display: `${matched.discountDisplay} ${matched.discountSuffix}`,
+          min_spend_lkr: `LKR ${matched.minSpendLkr.toLocaleString("en-US")}`,
+          valid_until: matched.validUntil,
+        },
+        triggeredBy: "PROMO_CARD_CLAIM",
+        priority: 2,
+      });
+    }
+
+    return res.status(201).json({
+      success: true,
+      message: `Voucher ${matched.code} claimed and added to your wallet.`,
+      claim: claimRecord,
+      card: matched,
+    });
+  } catch (err) {
+    return res.status(500).json({ message: safeCommerceErr(err) });
+  }
+});
+
 v1CommerceRouter.get("/coupons", async (_req: Request, res: Response) => {
   try {
     const coupons = await listCoupons();
@@ -481,11 +550,17 @@ v1CommerceRouter.get("/coupons", async (_req: Request, res: Response) => {
 v1CommerceRouter.post("/coupons/validate", async (req: Request, res: Response) => {
   try {
     const code = String(req.body?.code || "").trim().toUpperCase();
-    const orderAmount = Number(req.body?.orderAmount || 0);
+    const orderAmount = Math.max(0, Number(req.body?.orderAmount || 0));
     const customerIdNum = Number(req.body?.customerId);
     const promoCards = await listPromoCards(true);
-    const matchedCard = promoCards.find((c) => c.code.toUpperCase() === code);
+    const matchedCard = promoCards.find((c) => c.code.toUpperCase() === code && c.isActive !== false);
     if (matchedCard && matchedCard.claimMode === "CLAIMABLE") {
+      if (!isOfferInTimeframe(matchedCard)) {
+        return res.json({
+          success: false,
+          error: "This promotional voucher has expired or is not yet active.",
+        });
+      }
       if (orderAmount < matchedCard.minSpendLkr) {
         return res.json({
           success: false,
@@ -658,13 +733,14 @@ v1CommerceRouter.delete("/coupons/:code", requireAdminOrStaff, async (req: AuthR
   }
 });
 
-v1CommerceRouter.post("/coupons/:code/redeem", async (req: Request, res: Response) => {
+v1CommerceRouter.post("/coupons/:code/redeem", optionalAuth, async (req: AuthRequest, res: Response) => {
   try {
-    const { userId, orderNumber, discountAmount } = req.body || {};
-    const ok = await recordCouponRedemption(String(req.params.code || ""), {
-      userId: userId ? Number(userId) : 1,
-      orderNumber: orderNumber || `ORD-${Date.now()}`,
-      discountAmount: Number(discountAmount || 0),
+    const { orderNumber, discountAmount } = req.body || {};
+    const safeDiscount = Math.max(0, Number(discountAmount || 0));
+    const ok = await recordCouponRedemption(String(req.params.code || "").trim().toUpperCase(), {
+      userId: req.user?.userId ?? 1,
+      orderNumber: String(orderNumber || `ORD-${Date.now()}`).slice(0, 64),
+      discountAmount: Number.isFinite(safeDiscount) ? safeDiscount : 0,
     });
     if (!ok) return res.status(400).json({ message: "Coupon cannot be redeemed (limit reached or expired)" });
     return res.json({ message: "Coupon redeemed successfully", data: ok });
@@ -1213,29 +1289,46 @@ v1CommerceRouter.post("/guides", requireAdminOrStaff, async (req: AuthRequest, r
   }
 });
 
-v1CommerceRouter.get("/sitemap", async (_req: Request, res: Response) => {
+v1CommerceRouter.get("/sitemap", async (req: Request, res: Response) => {
   try {
-    const guides = await listContentGuides();
-    const campaigns = await listCampaigns();
+    const proto = (req.headers["x-forwarded-proto"] as string) || req.protocol || "https";
+    const host = (req.headers["x-forwarded-host"] as string) || req.get("host") || "www.innovistafabriconix.lk";
+    const baseUrl = (process.env.APP_URL || `${proto}://${host}`).replace(/\/+$/, "");
+
+    const [guides, campaigns, unifiedProducts] = await Promise.all([
+      listContentGuides(),
+      listCampaigns(),
+      listUnifiedProductsStore().catch(() => []),
+    ]);
+
     const staticRoutes = [
       "/",
-      "/About",
+      "/shop",
+      "/categories",
+      "/deals",
       "/Products",
-      "/Projects",
+      "/About",
       "/Blogs",
-      "/News",
-      "/Resources",
       "/Contact",
-      "/OrderCart",
     ];
+
+    const chairSofaProducts = unifiedProducts.filter((p) => {
+      const cat = String(p.category || "").toLowerCase();
+      return cat === "chair" || cat === "sofa";
+    });
 
     const urls = [
-      ...staticRoutes.map((r) => ({ loc: `https://www.innovistafabriconix.lk#${r}`, priority: 1.0, changefreq: "weekly" })),
-      ...campaigns.map((c) => ({ loc: `https://www.innovistafabriconix.lk#/campaign/${c.slug}`, priority: 0.8, changefreq: "daily" })),
-      ...guides.map((g) => ({ loc: `https://www.innovistafabriconix.lk#/guides/${g.slug}`, priority: 0.85, changefreq: "monthly" })),
+      ...staticRoutes.map((r) => ({ loc: `${baseUrl}${r}`, priority: r === "/" ? 1.0 : 0.9, changefreq: "daily" })),
+      ...chairSofaProducts.map((p) => ({
+        loc: `${baseUrl}/product/${encodeURIComponent(String(p.id))}`,
+        priority: 0.85,
+        changefreq: "weekly",
+      })),
+      ...campaigns.map((c) => ({ loc: `${baseUrl}/deals?campaign=${encodeURIComponent(c.slug)}`, priority: 0.8, changefreq: "daily" })),
+      ...guides.map((g) => ({ loc: `${baseUrl}/guides/${encodeURIComponent(g.slug)}`, priority: 0.75, changefreq: "monthly" })),
     ];
 
-    return res.json({ data: urls, generatedAt: new Date().toISOString() });
+    return res.json({ data: urls, total: urls.length, generatedAt: new Date().toISOString() });
   } catch (err) {
     return res.status(500).json({ message: safeCommerceErr(err) });
   }

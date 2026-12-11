@@ -15,7 +15,6 @@ import {
   toggleSelectedHomeProduct,
   upsertHomeAccessoryRibbonItem,
 } from "./homeTopPicksHelpers.ts";
-import { DEFAULT_DESIGNS_CATALOG } from "./productCatalogHelpers.ts";
 
 test("normalizeHomeFeaturedProductsCms preserves defaults and clamps ribbon speed", () => {
   const normalized = normalizeHomeFeaturedProductsCms({});
@@ -30,7 +29,13 @@ test("normalizeHomeFeaturedProductsCms preserves defaults and clamps ribbon spee
 });
 
 test("resolveSelectedHomeDesigns preserves admin sequence, resolves unique images, and falls back safely", () => {
-  const resolved = resolveSelectedHomeDesigns([8, 2, 99999, 1], DEFAULT_DESIGNS_CATALOG);
+  const sampleDesigns = [
+    { DesignID: 1, Design_Name: "Irul Chair", Design_Image: ["/assets/furnish/furnish_irul_chair_1796498690100.jpg"], Categories: ["Chairs"] },
+    { DesignID: 2, Design_Name: "Malik Chair", Design_Image: ["/assets/furnish/furnish_cyan_lounge_chair_1796498689396.jpg"], Categories: ["Chairs"] },
+    { DesignID: 5, Design_Name: "White Fabric Sofa", Design_Image: ["/assets/furnish/hero_furnish_teal_sofa_1796498688500.jpg"], Categories: ["Sofas"] },
+    { DesignID: 8, Design_Name: "Deep Blue Sofa Set", Design_Image: ["/assets/furnish/furnish_interior_vignette_1796498690440.jpg"], Categories: ["Sofas"] },
+  ];
+  const resolved = resolveSelectedHomeDesigns([8, 2, 99999, 1], sampleDesigns);
   assert.deepEqual(
     resolved.map((d) => d.DesignID),
     [8, 2, 1]
@@ -42,12 +47,12 @@ test("resolveSelectedHomeDesigns preserves admin sequence, resolves unique image
   assert.notEqual(img1, img2);
 
   const overridden = getHomeProductDisplayImage(resolved[0], {
-    "8": "/uploads/custom-wardrobe.jpg",
+    "8": "/uploads/custom-sofa.jpg",
   });
-  assert.equal(overridden, "/uploads/custom-wardrobe.jpg");
+  assert.equal(overridden, "/uploads/custom-sofa.jpg");
 
   // Falls back cleanly when selected IDs yield zero matches
-  const fallback = resolveSelectedHomeDesigns([99999], DEFAULT_DESIGNS_CATALOG, 4);
+  const fallback = resolveSelectedHomeDesigns([99999], sampleDesigns, 4);
   assert.equal(fallback.length, 4);
 });
 

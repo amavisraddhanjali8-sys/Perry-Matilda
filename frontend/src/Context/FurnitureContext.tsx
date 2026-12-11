@@ -6,7 +6,12 @@ import {
   FURNITURE_CATALOG,
 } from "../data/furnitureCatalog";
 import { FurnitureContext } from "./furnitureContextDef";
-import type { ProductCustomizationPayload, Promotion } from "../../../shared/commercePlatformHelpers";
+import {
+  DEFAULT_CAMPAIGNS,
+  type MarketingCampaignRecord,
+  type ProductCustomizationPayload,
+  type Promotion,
+} from "../../../shared/commercePlatformHelpers";
 import { isOperatorRole } from "../../../shared/roleHelpers";
 import {
   DEFAULT_DESIGNS_CATALOG,
@@ -46,7 +51,10 @@ import {
   type ProductLocationPriceRule,
 } from "../../../shared/locationPricingHelpers";
 import {
+  canProductDirectCheckout,
+  getUnifiedProductById,
   hydrateServerUnifiedOverrides,
+  isChairOrSofaProduct,
   type UnifiedProduct,
 } from "../../../shared/unifiedProductTypes";
 
@@ -195,6 +203,7 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [designProducts, setDesignProducts] = useState<DesignItem[]>(DEFAULT_DESIGNS_CATALOG);
   const [categories, setCategories] = useState<ProductCategory[]>(DEFAULT_PRODUCT_CATEGORIES);
   const [promotions, setPromotions] = useState<Promotion[]>([]);
+  const [campaigns, setCampaigns] = useState<MarketingCampaignRecord[]>(DEFAULT_CAMPAIGNS);
   const [promoCards, setPromoCards] = useState<PromoOfferItem[]>(PROMO_OFFERS);
   const [catalogLoading, setCatalogLoading] = useState<boolean>(false);
   const [unifiedVersion, setUnifiedVersion] = useState<number>(1);
@@ -367,24 +376,44 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_CART);
-      return saved
-        ? JSON.parse(saved)
-        : [
-            {
-              product: FURNITURE_CATALOG[0],
-              quantity: 1,
-              selectedColor: FURNITURE_CATALOG[0].colors[0].name,
-            },
-          ];
+      if (saved) {
+        const parsed = JSON.parse(saved) as CartItem[];
+        if (Array.isArray(parsed)) {
+          return parsed.filter(
+            (item) =>
+              item?.product &&
+              isChairOrSofaProduct(item.product) &&
+              canProductDirectCheckout(
+                getUnifiedProductById(item.product.id, FURNITURE_CATALOG, [])
+              )
+          );
+        }
+      }
+      return [
+        {
+          product: FURNITURE_CATALOG[0],
+          quantity: 1,
+          selectedColor: FURNITURE_CATALOG[0].colors[0].name,
+        },
+      ];
     } catch {
       return [];
     }
   });
 
   const [wishlist, setWishlist] = useState<string[]>(() => {
+    const validIds = new Set(FURNITURE_CATALOG.map((p) => p.id.toLowerCase()));
     try {
       const saved = localStorage.getItem(STORAGE_KEY_WISHLIST);
-      return saved ? JSON.parse(saved) : ["irul-chair", "white-fabric-sofa"];
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return parsed
+            .map(String)
+            .filter((id) => validIds.has(id.toLowerCase()));
+        }
+      }
+      return ["irul-chair", "white-fabric-sofa"];
     } catch {
       return ["irul-chair"];
     }
@@ -422,6 +451,20 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, [isCurrentSessionOperator]);
 
+  const refreshCampaigns = useCallback(async () => {
+    try {
+      const res = await AxiosConfig.get<{ data?: MarketingCampaignRecord[] }>(
+        "/api/v1/commerce/campaigns",
+        { headers: { "x-no-cache": "true" } }
+      );
+      if (Array.isArray(res.data?.data)) {
+        setCampaigns(res.data.data);
+      }
+    } catch {
+      // keep existing campaigns fallback
+    }
+  }, []);
+
   const refreshCatalog = useCallback(async () => {
     setCatalogLoading(true);
     try {
@@ -435,6 +478,7 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         approvalSettingsRes,
         unifiedRes,
         zonesRes,
+        campaignsRes,
       ] = await Promise.allSettled([
         AxiosConfig.get<{ data?: Partial<DesignItem>[] }>("/api/products"),
         AxiosConfig.get<{ data?: Partial<ProductCategory>[] }>("/products/categories"),
@@ -453,25 +497,35 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         AxiosConfig.get<{ data?: LocationZone[] }>("/api/v1/commerce/location-zones", {
           headers: { "x-no-cache": "true" },
         }),
+        AxiosConfig.get<{ data?: MarketingCampaignRecord[] }>("/api/v1/commerce/campaigns", {
+          headers: { "x-no-cache": "true" },
+        }),
       ]);
 
-      if (
-        prodRes.status === "fulfilled" &&
-        Array.isArray(prodRes.value.data?.data) &&
-        prodRes.value.data.data.length > 0
-      ) {
-        setDesignProducts(
-          prodRes.value.data.data.map((raw, idx) => normalizeDesignItem(raw, idx))
-        );
+      if (prodRes.status === "fulfilled" && Array.isArray(prodRes.value.data?.data)) {
+        const seatingDesigns = prodRes.value.data.data
+          .map((raw, idx) => normalizeDesignItem(raw, idx))
+          .filter((item) =>
+            isChairOrSofaProduct({
+              id: String(item.DesignID),
+              category: item.Categories?.[0],
+              title: item.Design_Name,
+            })
+          );
+        setDesignProducts(seatingDesigns);
       }
       if (
         catRes.status === "fulfilled" &&
         Array.isArray(catRes.value.data?.data) &&
         catRes.value.data.data.length > 0
       ) {
-        setCategories(
-          catRes.value.data.data.map((raw, idx) => normalizeProductCategory(raw, idx))
-        );
+        const seatingCats = catRes.value.data.data
+          .map((raw, idx) => normalizeProductCategory(raw, idx))
+          .filter((c) => {
+            const k = `${c.CategoryID} ${c.slug} ${c.name}`.toLowerCase();
+            return k.includes("chair") || k.includes("sofa");
+          });
+        setCategories(seatingCats.length > 0 ? seatingCats : DEFAULT_PRODUCT_CATEGORIES);
       }
       if (promoRes.status === "fulfilled" && Array.isArray(promoRes.value.data?.promotions)) {
         setPromotions(promoRes.value.data.promotions);
@@ -498,6 +552,9 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
       if (zonesRes.status === "fulfilled" && Array.isArray(zonesRes.value.data?.data)) {
         setLocationZones(zonesRes.value.data.data.map((z, idx) => normalizeLocationZone(z, idx)));
+      }
+      if (campaignsRes.status === "fulfilled" && Array.isArray(campaignsRes.value.data?.data)) {
+        setCampaigns(campaignsRes.value.data.data);
       }
     } finally {
       setCatalogLoading(false);
@@ -531,18 +588,23 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const handlePromoCardsRefresh = () => {
       void refreshPromoCards();
     };
+    const handleCampaignsRefresh = () => {
+      void refreshCampaigns();
+    };
     const handleUnifiedUpdated = () => {
       setUnifiedVersion((v) => v + 1);
     };
     window.addEventListener(PROMO_CARDS_UPDATED_EVENT, handlePromoCardsRefresh);
     window.addEventListener("innovista-auth-sync", handlePromoCardsRefresh);
+    window.addEventListener("innovista-campaigns-updated", handleCampaignsRefresh);
     window.addEventListener("unified-product-updated", handleUnifiedUpdated);
     return () => {
       window.removeEventListener(PROMO_CARDS_UPDATED_EVENT, handlePromoCardsRefresh);
       window.removeEventListener("innovista-auth-sync", handlePromoCardsRefresh);
+      window.removeEventListener("innovista-campaigns-updated", handleCampaignsRefresh);
       window.removeEventListener("unified-product-updated", handleUnifiedUpdated);
     };
-  }, [refreshCatalog, refreshPromoCards, persistLocation]);
+  }, [refreshCatalog, refreshPromoCards, refreshCampaigns, persistLocation]);
 
   useEffect(() => {
     try {
@@ -585,7 +647,11 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     quantity = 1,
     color?: string,
     customization?: ProductCustomizationPayload
-  ) => {
+  ): boolean => {
+    const unified = getUnifiedProductById(product.id, products, designProducts);
+    if (!canProductDirectCheckout(unified)) {
+      return false;
+    }
     const chosenColor = color || product.colors[0]?.name || "Default";
     setCart((prev) => {
       const existingIdx = prev.findIndex(
@@ -613,9 +679,14 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       ];
     });
     setIsCartOpen(true);
+    return true;
   };
 
-  const addBundleToCart = (product: FurnitureProduct, bundle: ProductBundleOffer) => {
+  const addBundleToCart = (product: FurnitureProduct, bundle: ProductBundleOffer): boolean => {
+    const unified = getUnifiedProductById(product.id, products, designProducts);
+    if (!canProductDirectCheckout(unified)) {
+      return false;
+    }
     const chosenColor = product.colors[0]?.name || "Default";
     const bundleCustomization: ProductCustomizationPayload = {
       customNotes: `[BUNDLE OFFER: ${bundle.title}] Includes: ${bundle.includedItems.join(", ")}. Condition: ${bundle.conditionDescription}`,
@@ -636,6 +707,7 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       },
     ]);
     setIsCartOpen(true);
+    return true;
   };
 
   const addDesignToQuoteCart = (designId: string | number): boolean => {
@@ -687,7 +759,11 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const isInWishlist = (productId: string | number) => wishlist.includes(String(productId));
 
   const moveAllWishlistToCart = () => {
-    const wishProds = products.filter((p) => wishlist.includes(p.id));
+    const wishProds = products.filter(
+      (p) =>
+        wishlist.includes(p.id) &&
+        canProductDirectCheckout(getUnifiedProductById(p.id, products, designProducts))
+    );
     if (wishProds.length === 0) return;
 
     setCart((prev) => {
@@ -867,10 +943,12 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         designProducts,
         categories,
         promotions,
+        campaigns,
         promoCards,
         catalogLoading,
         unifiedVersion,
         refreshCatalog,
+        refreshCampaigns,
         selectedCategory,
         setSelectedCategory,
         selectedRoom,

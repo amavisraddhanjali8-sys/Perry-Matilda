@@ -4,7 +4,7 @@ import {
   FiChevronLeft,
   FiChevronRight,
   FiLink,
-  FiShoppingBag,
+  FiShoppingCart,
   FiStar,
 } from "react-icons/fi";
 import { useFurniture } from "../../Context/useFurniture";
@@ -218,14 +218,15 @@ function PagedCarouselRow({
                   </div>
                 </div>
 
-                <div className="pt-2">
+                <div className="pt-2 flex justify-end">
                   <button
                     type="button"
                     onClick={() => onQuickAdd(item)}
-                    className="w-full py-1.5 px-3 rounded-full bg-[#0e4b5d]/10 hover:bg-[#0e4b5d] text-[#0e4b5d] hover:text-white text-[11px] font-bold transition-colors cursor-pointer inline-flex items-center justify-center gap-1 border border-[#0e4b5d]/20"
+                    title="Add to Cart"
+                    aria-label="Add to Cart"
+                    className="w-8 h-8 rounded-full bg-[#0e4b5d]/10 hover:bg-[#0e4b5d] text-[#0e4b5d] hover:text-white text-sm font-bold transition-colors cursor-pointer inline-flex items-center justify-center border border-[#0e4b5d]/20"
                   >
-                    <FiShoppingBag className="text-[11px]" />
-                    <span>Add to Cart</span>
+                    <FiShoppingCart />
                   </button>
                 </div>
               </div>

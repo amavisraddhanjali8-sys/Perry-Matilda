@@ -125,12 +125,72 @@ export function buildOrganizationJsonLd(params: {
   };
 }
 
+export function buildWebsiteSearchJsonLd(params: {
+  origin: string;
+  name?: string;
+}): Record<string, unknown> {
+  const safeOrigin = (params.origin || "https://www.innovistafabriconix.lk").replace(/\/+$/, "");
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: params.name || SITE_BRAND_NAME,
+    url: `${safeOrigin}/`,
+    potentialAction: {
+      "@type": "SearchAction",
+      target: {
+        "@type": "EntryPoint",
+        urlTemplate: `${safeOrigin}/shop?q={search_term_string}`,
+      },
+      "query-input": "required name=search_term_string",
+    },
+  };
+}
+
+export function buildBreadcrumbJsonLd(
+  items: Array<{ name: string; url: string }>
+): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: items.map((item, idx) => ({
+      "@type": "ListItem",
+      position: idx + 1,
+      name: item.name,
+      item: item.url,
+    })),
+  };
+}
+
+export function buildItemListJsonLd(params: {
+  name: string;
+  items: Array<{ name: string; url: string; image?: string }>;
+}): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: params.name,
+    numberOfItems: params.items.length,
+    itemListElement: params.items.slice(0, 24).map((it, idx) => ({
+      "@type": "ListItem",
+      position: idx + 1,
+      name: it.name,
+      url: it.url,
+      ...(it.image ? { image: it.image } : {}),
+    })),
+  };
+}
+
 export function buildProductJsonLd(params: {
   name: string;
   description: string;
   image?: string;
   category?: string;
   url?: string;
+  sku?: string;
+  priceLkr?: number;
+  inStock?: boolean;
+  ratingValue?: number;
+  reviewCount?: number;
 }): Record<string, unknown> {
   return {
     "@context": "https://schema.org",
@@ -140,10 +200,34 @@ export function buildProductJsonLd(params: {
     ...(params.image ? { image: params.image } : {}),
     ...(params.category ? { category: params.category } : {}),
     ...(params.url ? { url: params.url } : {}),
+    ...(params.sku ? { sku: params.sku } : {}),
     brand: {
       "@type": "Brand",
       name: SITE_BRAND_NAME,
     },
+    ...(typeof params.priceLkr === "number" && params.priceLkr > 0
+      ? {
+          offers: {
+            "@type": "Offer",
+            priceCurrency: "LKR",
+            price: String(Math.round(params.priceLkr)),
+            availability:
+              params.inStock === false
+                ? "https://schema.org/OutOfStock"
+                : "https://schema.org/InStock",
+            ...(params.url ? { url: params.url } : {}),
+          },
+        }
+      : {}),
+    ...(typeof params.ratingValue === "number" && params.ratingValue > 0
+      ? {
+          aggregateRating: {
+            "@type": "AggregateRating",
+            ratingValue: params.ratingValue.toFixed(1),
+            reviewCount: Math.max(1, Math.round(params.reviewCount || 12)),
+          },
+        }
+      : {}),
   };
 }
 
@@ -276,11 +360,49 @@ export function resolveDynamicRouteSeo(
     });
   }
 
+  if (lowerPath === "/shop" || lowerPath === "/categories") {
+    const queryTerm = searchParams.get("q");
+    const catTerm = searchParams.get("category");
+    const titlePrefix = queryTerm
+      ? `Search "${queryTerm}" — Designer Chairs & Sofas`
+      : catTerm === "sofa"
+      ? "Luxury Sofas & Modular Lounge Suites"
+      : catTerm === "chair"
+      ? "Sculptural Chairs & Ergonomic Seating"
+      : "Shop Designer Chairs & Luxury Sofas";
+    return finalize({
+      title: titlePrefix,
+      description:
+        "Browse handcrafted lounge chairs, dining chairs, and bespoke modular sofas with transparent LKR pricing, seasonal vouchers, and islandwide delivery.",
+      canonicalPath: lowerPath === "/categories" ? "/categories" : "/shop",
+      ogImage: source.productLandingImage || DEFAULT_OG_IMAGE,
+      keywords: "luxury chairs, designer sofas, lounge seating, Sri Lanka furniture, custom quotation, Perry Matilda",
+      structuredData: [
+        buildWebsiteSearchJsonLd({ origin }),
+        buildBreadcrumbJsonLd([
+          { name: "Home", url: buildCanonicalUrl(origin, "/", "/") },
+          { name: "Shop Seating", url: buildCanonicalUrl(origin, "/shop", "/shop") },
+        ]),
+      ],
+    });
+  }
+
+  if (lowerPath === "/deals") {
+    return finalize({
+      title: "Showroom Deals, Promo Vouchers & Seasonal Offers",
+      description:
+        "Claim verified discount vouchers, explore active promotional campaigns, and enjoy automatic seasonal rebates on curated chairs and sofas.",
+      canonicalPath: "/deals",
+      ogImage: source.homeSlideImage || DEFAULT_OG_IMAGE,
+      keywords: "furniture deals, sofa discounts, chair promo codes, seasonal vouchers, LKR offers",
+    });
+  }
+
   if (lowerPath === "/products") {
     return finalize({
-      title: "Architectural Aluminium Products & Glazing Catalog",
+      title: "Curated Chairs & Sofas Catalog",
       description:
-        "Browse custom sliding doors, thermally broken casement windows, frameless shower enclosures, curtain walls, louvers, and acoustic partitions.",
+        "Explore sculptural accent chairs, upholstered lounge seating, and modular luxury sofas crafted for contemporary living spaces.",
       canonicalPath: "/products",
       ogImage: source.productLandingImage || DEFAULT_OG_IMAGE,
     });
@@ -409,27 +531,33 @@ export function resolveDynamicRouteSeo(
   // Default Home ("/")
   const homeUrl = buildCanonicalUrl(origin, "/", "/");
   const homeOgImage = source.homeSlideImage || DEFAULT_OG_IMAGE;
+  const homeSchemas: Array<Record<string, unknown>> = [
+    buildWebsiteSearchJsonLd({ origin }),
+  ];
+  if (source.contact) {
+    homeSchemas.push(
+      buildOrganizationJsonLd({
+        url: homeUrl,
+        phone: source.contact.phone || "+94 76 081 8098",
+        email: source.contact.email || "innovistametal@gmail.com",
+        address: source.contact.address || "No. 42, Nawala Road, Colombo 05",
+        logo: resolveOgImageUrl(origin, homeOgImage),
+        sameAs: [
+          source.contact.facebookUrl,
+          source.contact.instagramUrl,
+          source.contact.linkedinUrl,
+        ].filter((v): v is string => Boolean(v)),
+      })
+    );
+  }
   return finalize({
     title: DEFAULT_SEO_TITLE,
     description: DEFAULT_SEO_DESCRIPTION,
     canonicalPath: "/",
     ogImage: homeOgImage,
     ogImageAlt: DEFAULT_OG_IMAGE_ALT,
-    structuredData: source.contact
-      ? buildOrganizationJsonLd({
-          url: homeUrl,
-          phone: source.contact.phone || "+94 76 081 8098",
-          email: source.contact.email || "innovistametal@gmail.com",
-          address:
-            source.contact.address || "No. 42, Nawala Road, Colombo 05",
-          logo: resolveOgImageUrl(origin, homeOgImage),
-          sameAs: [
-            source.contact.facebookUrl,
-            source.contact.instagramUrl,
-            source.contact.linkedinUrl,
-          ].filter((v): v is string => Boolean(v)),
-        })
-      : undefined,
+    keywords: "designer chairs, luxury sofas, modern seating showroom, bespoke furniture, quotation cart",
+    structuredData: homeSchemas.length === 1 ? homeSchemas[0] : homeSchemas,
   });
 }
 

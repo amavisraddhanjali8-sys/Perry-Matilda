@@ -37,6 +37,7 @@ import {
   FiPlus,
   FiLayers,
   FiSettings,
+  FiTrash2,
 } from "react-icons/fi";
 import AdminPortalShell from "../../components/AdminPortalShell";
 import AxiosConfig from "../../Context/AxiosConfig";
@@ -153,6 +154,21 @@ export default function AdminEmails() {
   const [newSupEmail, setNewSupEmail] = useState<string>("");
   const [newSupReason, setNewSupReason] = useState<string>("ADMIN_SUPPRESSED");
 
+  // Create new template modal & inline delete confirm
+  const [createTplModalOpen, setCreateTplModalOpen] = useState<boolean>(false);
+  const [creatingTemplate, setCreatingTemplate] = useState<boolean>(false);
+  const [confirmDeleteTplId, setConfirmDeleteTplId] = useState<string | null>(null);
+  const [newTplName, setNewTplName] = useState<string>("");
+  const [newTplCategory, setNewTplCategory] = useState<string>("G");
+  const [newTplType, setNewTplType] = useState<string>("MARKETING");
+  const [newTplTrigger, setNewTplTrigger] = useState<string>("CUSTOM_CAMPAIGN");
+  const [newTplSubject, setNewTplSubject] = useState<string>("");
+  const [newTplHeading, setNewTplHeading] = useState<string>("");
+  const [newTplBody, setNewTplBody] = useState<string>("<p>Hello {{customer_name}},</p><p>Enjoy our latest curated Chairs &amp; Sofas offer.</p>");
+  const [newTplCtaText, setNewTplCtaText] = useState<string>("Explore Collection");
+  const [newTplCtaUrl, setNewTplCtaUrl] = useState<string>("/deals");
+  const [newTplDepartment, setNewTplDepartment] = useState<DepartmentKey>("promotions");
+
   // Load Templates
   const loadTemplates = useCallback(async () => {
     setLoading(true);
@@ -243,6 +259,67 @@ export default function AdminEmails() {
       message.error(errorMsg);
     } finally {
       setSavingTemplate(false);
+    }
+  };
+
+  // Create new custom template
+  const handleCreateTemplate = async () => {
+    if (!newTplName.trim() || !newTplSubject.trim()) {
+      message.warning("Template name and email subject are required.");
+      return;
+    }
+    setCreatingTemplate(true);
+    try {
+      const catMeta = EMAIL_CATEGORIES.find((c) => c.code === newTplCategory);
+      const res = await AxiosConfig.post("/api/v1/emails/templates", {
+        name: newTplName.trim(),
+        category: newTplCategory,
+        categoryName: catMeta?.name || "Promotions & Marketing",
+        type: newTplType,
+        trigger: newTplTrigger.trim() || "CUSTOM_EVENT",
+        subject: newTplSubject.trim(),
+        heading: newTplHeading.trim() || newTplName.trim(),
+        bodyHtml: newTplBody.trim(),
+        ctaText: newTplCtaText.trim() || "View Offer",
+        ctaUrl: newTplCtaUrl.trim() || "/deals",
+        departmentKey: newTplDepartment,
+        isActive: true,
+      });
+      if (res.data?.success) {
+        message.success(`Created email template ${res.data.data?.id || ""}!`);
+        setCreateTplModalOpen(false);
+        setNewTplName("");
+        setNewTplSubject("");
+        setNewTplHeading("");
+        loadTemplates();
+        loadAuxiliaryData();
+      }
+    } catch {
+      message.error("Failed to create email template.");
+    } finally {
+      setCreatingTemplate(false);
+    }
+  };
+
+  // Delete template
+  const handleDeleteTemplate = async (tpl: MasterEmailTemplate) => {
+    if (confirmDeleteTplId !== tpl.id) {
+      setConfirmDeleteTplId(tpl.id);
+      return;
+    }
+    try {
+      const res = await AxiosConfig.delete(`/api/v1/emails/templates/${encodeURIComponent(tpl.id)}`);
+      setConfirmDeleteTplId(null);
+      if (res.data?.success) {
+        message.success(`Template ${tpl.id} deleted.`);
+        loadTemplates();
+        loadAuxiliaryData();
+      } else {
+        message.error(res.data?.message || "Unable to delete template.");
+      }
+    } catch {
+      setConfirmDeleteTplId(null);
+      message.error("Failed to delete email template.");
     }
   };
 
@@ -564,6 +641,14 @@ export default function AdminEmails() {
 
                       <div className="flex items-center gap-2">
                         <Button
+                          type="primary"
+                          style={{ background: "#0e4b5d", borderColor: "#0e4b5d" }}
+                          icon={<FiPlus />}
+                          onClick={() => setCreateTplModalOpen(true)}
+                        >
+                          Add Template
+                        </Button>
+                        <Button
                           icon={<FiRefreshCw />}
                           onClick={() => {
                             setSelectedCategory("ALL");
@@ -695,7 +780,7 @@ export default function AdminEmails() {
                         {
                           title: "Actions",
                           key: "actions",
-                          width: 140,
+                          width: 195,
                           align: "center",
                           render: (_: unknown, record: MasterEmailTemplate) => (
                             <Space size="small">
@@ -708,6 +793,17 @@ export default function AdminEmails() {
                                   onClick={() => handleOpenEditor(record)}
                                 >
                                   Edit
+                                </Button>
+                              </Tooltip>
+                              <Tooltip title={confirmDeleteTplId === record.id ? "Click again to confirm deletion" : "Delete template"}>
+                                <Button
+                                  danger
+                                  size="small"
+                                  type={confirmDeleteTplId === record.id ? "primary" : "default"}
+                                  icon={<FiTrash2 />}
+                                  onClick={() => void handleDeleteTemplate(record)}
+                                >
+                                  {confirmDeleteTplId === record.id ? "Confirm" : ""}
                                 </Button>
                               </Tooltip>
                             </Space>
@@ -1379,6 +1475,123 @@ export default function AdminEmails() {
                 { label: "Spam Complaint", value: "SPAM_COMPLAINT" },
               ]}
             />
+          </div>
+        </div>
+      </Modal>
+      {/* Create New Email Template Modal */}
+      <Modal
+        title="Add New Email Template"
+        open={createTplModalOpen}
+        onCancel={() => setCreateTplModalOpen(false)}
+        onOk={() => void handleCreateTemplate()}
+        confirmLoading={creatingTemplate}
+        okText="Create Template"
+        width={580}
+      >
+        <div className="space-y-3 py-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-bold text-slate-700 block mb-1">Template Name</label>
+              <Input
+                value={newTplName}
+                onChange={(e) => setNewTplName(e.target.value)}
+                placeholder="e.g. Holiday Sofa Flash Alert"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-700 block mb-1">Trigger Event</label>
+              <Input
+                value={newTplTrigger}
+                onChange={(e) => setNewTplTrigger(e.target.value)}
+                placeholder="e.g. SEASONAL_FLASH_TRIGGER"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="text-xs font-bold text-slate-700 block mb-1">Category</label>
+              <Select
+                value={newTplCategory}
+                onChange={setNewTplCategory}
+                style={{ width: "100%" }}
+                options={EMAIL_CATEGORIES.map((c) => ({
+                  label: `${c.code}: ${c.name}`,
+                  value: c.code,
+                }))}
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-700 block mb-1">Type</label>
+              <Select
+                value={newTplType}
+                onChange={setNewTplType}
+                style={{ width: "100%" }}
+                options={[
+                  { label: "Transactional", value: "TRANSACTIONAL" },
+                  { label: "Marketing", value: "MARKETING" },
+                  { label: "Security", value: "SECURITY" },
+                  { label: "Operational", value: "OPERATIONAL" },
+                  { label: "Administrative", value: "ADMINISTRATIVE" },
+                ]}
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-700 block mb-1">Department</label>
+              <Select
+                value={newTplDepartment}
+                onChange={(val) => setNewTplDepartment(val as DepartmentKey)}
+                style={{ width: "100%" }}
+                options={Object.values(DEPARTMENT_SIGNATURES).map((d) => ({
+                  label: d.signatureName,
+                  value: d.key,
+                }))}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="text-xs font-bold text-slate-700 block mb-1">Email Subject</label>
+            <Input
+              value={newTplSubject}
+              onChange={(e) => setNewTplSubject(e.target.value)}
+              placeholder="e.g. Your Seasonal Voucher {{promo_code}} is Ready!"
+            />
+          </div>
+
+          <div>
+            <label className="text-xs font-bold text-slate-700 block mb-1">Banner Heading</label>
+            <Input
+              value={newTplHeading}
+              onChange={(e) => setNewTplHeading(e.target.value)}
+              placeholder="Headline shown inside the email header"
+            />
+          </div>
+
+          <div>
+            <label className="text-xs font-bold text-slate-700 block mb-1">HTML Body Content</label>
+            <Input.TextArea
+              rows={4}
+              value={newTplBody}
+              onChange={(e) => setNewTplBody(e.target.value)}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-bold text-slate-700 block mb-1">CTA Button Text</label>
+              <Input
+                value={newTplCtaText}
+                onChange={(e) => setNewTplCtaText(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-700 block mb-1">CTA Button URL</label>
+              <Input
+                value={newTplCtaUrl}
+                onChange={(e) => setNewTplCtaUrl(e.target.value)}
+              />
+            </div>
           </div>
         </div>
       </Modal>

@@ -6,19 +6,15 @@ import {
   FiLock,
   FiCheck,
   FiCopy,
-  FiInfo,
   FiShoppingBag,
   FiUser,
   FiArrowRight,
   FiX,
   FiAward,
-  FiZap,
-  FiClock,
-  FiBriefcase,
-  FiTag,
   FiEdit2,
   FiPlus,
   FiTrash2,
+  FiDownload,
 } from "react-icons/fi";
 import { useAuth } from "../../Context/AuthContext";
 import { useFurniture } from "../../Context/useFurniture";
@@ -45,6 +41,73 @@ export { PROMO_OFFERS, type PromoOfferItem };
 
 type FilterTab = "all" | "automatic" | "claimable" | "claimed" | "paused";
 
+/** Deterministic crisp SVG barcode inspired by perforated discount tickets */
+function TicketBarcodeSvg({
+  value,
+  compact = false,
+  muted = false,
+}: {
+  value: string;
+  compact?: boolean;
+  muted?: boolean;
+}) {
+  const digits = (value || "1234567890").replace(/[^0-9A-Z]/gi, "") || "1234567890";
+  const bars = useMemo(() => {
+    const out: Array<{ x: number; w: number }> = [];
+    let cursor = 0;
+    const seed = digits.padEnd(14, "73915");
+    for (let i = 0; i < 34; i++) {
+      const code = seed.charCodeAt(i % seed.length) + i * 17;
+      const barW = code % 5 === 0 ? 3 : code % 3 === 0 ? 2 : 1.2;
+      const gap = code % 4 === 0 ? 2.4 : 1.5;
+      out.push({ x: cursor, w: barW });
+      cursor += barW + gap;
+    }
+    return { bars: out, totalWidth: cursor };
+  }, [digits]);
+
+  return (
+    <div className="inline-flex flex-col items-start select-none">
+      <svg
+        viewBox={`0 0 ${Math.ceil(bars.totalWidth)} ${compact ? 26 : 34}`}
+        className={compact ? "w-[96px] h-[24px]" : "w-[118px] h-[32px]"}
+        aria-hidden="true"
+      >
+        {bars.bars.map((bar, idx) => (
+          <rect
+            key={idx}
+            x={bar.x}
+            y={0}
+            width={bar.w}
+            height={compact ? 26 : 34}
+            fill={muted ? "#94A3B8" : "#1E293B"}
+            rx={0.25}
+          />
+        ))}
+      </svg>
+      {!muted && (
+        <span className="font-mono text-[9.5px] font-bold tracking-[0.14em] text-slate-900/85 mt-0.5 leading-none">
+          {digits.slice(0, 10)}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function formatValidityWindow(validFrom?: string, validUntil?: string): string {
+  const formatPart = (val?: string) => {
+    if (!val) return "";
+    const parsed = Date.parse(val);
+    if (!Number.isFinite(parsed)) return val;
+    const d = new Date(parsed);
+    return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  };
+  const from = formatPart(validFrom);
+  const until = formatPart(validUntil);
+  if (from && until) return `${from} – ${until}`;
+  return until || from || "Limited Seasonal Event";
+}
+
 export default function FurnishPromoCouponsShelf() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -54,15 +117,14 @@ export default function FurnishPromoCouponsShelf() {
   const [activeFilter, setActiveFilter] = useState<FilterTab>("all");
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [claimingId, setClaimingId] = useState<string | null>(null);
 
-  // Modals state
+  // Guest auth prompt modal
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [targetOffer, setTargetOffer] = useState<PromoOfferItem | null>(null);
-  const [termsModalOffer, setTermsModalOffer] = useState<PromoOfferItem | null>(null);
 
-  // Claimed confirmation spotlight modal
-  const [spotlightModalOpen, setSpotlightModalOpen] = useState(false);
-  const [spotlightOffer, setSpotlightOffer] = useState<PromoOfferItem | null>(null);
+  // Festive serrated-top Coupon Popup Modal (Reference Image 2 — opens on click only!)
+  const [voucherPopupOffer, setVoucherPopupOffer] = useState<PromoOfferItem | null>(null);
 
   // Operator promo editor modal
   const [promoEditorOpen, setPromoEditorOpen] = useState(false);
@@ -73,7 +135,7 @@ export default function FurnishPromoCouponsShelf() {
     isLoggedIn ? readClaimedCouponCodes(user) : []
   );
 
-  // Sync wallet state & surface spotlight confirmation after guest sign-in claim
+  // Sync wallet state & surface popup strictly after guest sign-in completes a pending claim
   useEffect(() => {
     const syncWallet = () => {
       if (!isLoggedIn || !user) {
@@ -99,9 +161,8 @@ export default function FurnishPromoCouponsShelf() {
         }
         const matched = promoCards.find((o) => o.code === normalized);
         if (matched) {
-          setSpotlightOffer(matched);
-          setSpotlightModalOpen(true);
-          message.success(`Promo "${matched.code}" claimed & linked to your Shopping Bag!`);
+          setVoucherPopupOffer(matched);
+          message.success(`Voucher "${matched.code}" claimed & linked to your Shopping Bag!`);
         }
       }
     };
@@ -155,10 +216,12 @@ export default function FurnishPromoCouponsShelf() {
     }
   };
 
-  const handleOfferAction = async (offer: PromoOfferItem) => {
-    // Automatic promotions require no claiming — go straight to cart or shop
+  const handleRedeemOffer = async (offer: PromoOfferItem, openPopupAfter = true) => {
+    // Automatic promotions require no claiming
     if (offer.claimMode === "AUTOMATIC") {
-      if (cart.length > 0) {
+      if (openPopupAfter) {
+        setVoucherPopupOffer(offer);
+      } else if (cart.length > 0) {
         setIsCartOpen(true);
         message.info(`${offer.title} applies automatically in your shopping bag.`);
       } else {
@@ -179,16 +242,26 @@ export default function FurnishPromoCouponsShelf() {
       return;
     }
 
-    // Already claimed -> link & open bag / checkout directly
+    // Already claimed -> ensure active and open festive coupon popup
     if (claimedCodes.includes(offer.code)) {
       persistClaimedCouponCode(offer.code, user);
-      setSpotlightOffer(offer);
-      setSpotlightModalOpen(true);
+      if (openPopupAfter) {
+        setVoucherPopupOffer(offer);
+      } else {
+        setIsCartOpen(true);
+      }
       return;
     }
 
-    // Claim into verified wallet and reference to shopping bag
+    // Claim via backend API + save to wallet
+    setClaimingId(offer.id);
     try {
+      await authFetch(`/api/v1/commerce/promo-cards/${encodeURIComponent(offer.id)}/claim`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: offer.code }),
+      }).catch(() => null);
+
       await AxiosConfig.post("/api/v1/commerce/coupons/validate", {
         code: offer.code,
         orderAmount: offer.minSpendLkr,
@@ -197,8 +270,10 @@ export default function FurnishPromoCouponsShelf() {
     } finally {
       const next = persistClaimedCouponCode(offer.code, user);
       setClaimedCodes(next);
-      setSpotlightOffer(offer);
-      setSpotlightModalOpen(true);
+      setClaimingId(null);
+      if (openPopupAfter) {
+        setVoucherPopupOffer(offer);
+      }
       message.success(`"${offer.code}" claimed & auto-applied to your Shopping Bag!`);
     }
   };
@@ -239,36 +314,35 @@ export default function FurnishPromoCouponsShelf() {
     activeCards,
   ]);
 
-  const getRuleIcon = (offer: PromoOfferItem) => {
-    if (offer.ruleType === "ITEM") return <FiTag className="text-[11px]" />;
-    if (offer.ruleType === "TIMEFRAME") return <FiClock className="text-[11px]" />;
-    if (offer.ruleType === "ACCOUNT_TYPE") return <FiBriefcase className="text-[11px]" />;
-    return <FiZap className="text-[11px]" />;
-  };
-
   const returnRedirectUrl = `${location.pathname}${location.search}` || "/";
+
+  const popupIsAuto = voucherPopupOffer?.claimMode === "AUTOMATIC";
+  const popupIsClaimed =
+    Boolean(voucherPopupOffer) &&
+    !popupIsAuto &&
+    claimedCodes.includes(voucherPopupOffer!.code);
 
   return (
     <section
       aria-label="Automatic Promotions and Claimable Vouchers"
-      className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 py-5 sm:py-7"
+      className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 py-6 sm:py-8"
     >
-      {/* Compact Header & Filter Strip */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
+      {/* Header & Filter Strip */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 mb-5">
         <div>
           <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-[#0e4b5d] uppercase">
             <FiAward className="text-amber-500" />
-            <span>Promotions &amp; Privileges (All Prices in LKR)</span>
+            <span>Promotions &amp; Discount Tickets (All Prices in LKR)</span>
           </div>
           <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight m-0 mt-0.5">
-            Active Promotions &amp; Wallet Vouchers
+            Active Discount Tickets &amp; Wallet Vouchers
           </h2>
           <p className="text-xs text-slate-600 m-0 mt-0.5">
-            Automatic promos apply directly in your cart. Claimable cards require signing in first, then auto-apply at checkout.
+            Click <strong>VIEW</strong> to inspect the full voucher ticket or <strong>REDEEM</strong> to claim and apply directly to your bag.
           </p>
         </div>
 
-        {/* Filter Pills & Cart Status */}
+        {/* Filter Tabs & Operator Controls */}
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200/80 text-xs">
             {[
@@ -284,10 +358,10 @@ export default function FurnishPromoCouponsShelf() {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveFilter(tab.id)}
-                className={`px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer border-0 ${
                   activeFilter === tab.id
                     ? "bg-white text-slate-900 shadow-xs font-bold"
-                    : "text-slate-600 hover:text-slate-900"
+                    : "bg-transparent text-slate-600 hover:text-slate-900"
                 }`}
               >
                 {tab.label}
@@ -299,7 +373,7 @@ export default function FurnishPromoCouponsShelf() {
             <button
               type="button"
               onClick={() => setIsCartOpen(true)}
-              className="px-3 py-1.5 rounded-xl bg-[#0e4b5d] hover:bg-[#082a35] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
+              className="px-3 py-1.5 rounded-xl bg-[#0e4b5d] hover:bg-[#082a35] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors border-0"
             >
               <FiShoppingBag className="text-xs" />
               <span>Open Bag ({cartCount})</span>
@@ -313,47 +387,45 @@ export default function FurnishPromoCouponsShelf() {
                 setEditingOffer(null);
                 setPromoEditorOpen(true);
               }}
-              className="px-2.5 py-1.5 rounded-xl border border-teal-300 bg-teal-50 hover:bg-teal-100 text-[#0e4b5d] text-xs font-bold flex items-center gap-1 cursor-pointer"
+              className="px-3 py-1.5 rounded-xl border border-teal-300 bg-teal-50 hover:bg-teal-100 text-[#0e4b5d] text-xs font-bold flex items-center gap-1 cursor-pointer"
             >
               <FiPlus className="text-xs" />
-              <span>Promo Card</span>
+              <span>Add Promo Card</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Compact Account / Guest Bar */}
+      {/* Account / Wallet Status Strip */}
       {!isLoggedIn ? (
-        <div className="mb-4 px-3.5 py-2.5 rounded-2xl bg-amber-50/90 border border-amber-200 flex flex-wrap items-center justify-between gap-2">
+        <div className="mb-5 px-4 py-2.5 rounded-2xl bg-amber-50/90 border border-amber-200 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs text-amber-950">
             <FiLock className="text-amber-700 shrink-0" />
             <span>
-              <strong>Guest Visitor:</strong> Automatic promos apply right away. Sign in to claim wallet vouchers for your bag.
+              <strong>Guest Visitor:</strong> Automatic discount tickets apply immediately. Sign in to redeem claimable vouchers into your wallet.
             </span>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setTargetOffer(claimableOffers[0]);
-                setAuthModalOpen(true);
-              }}
-              className="px-3 py-1.5 rounded-lg bg-[#0e4b5d] hover:bg-[#082a35] text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
-            >
-              <FiUser className="text-[11px]" />
-              <span>Sign In to Claim</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setTargetOffer(claimableOffers[0] || activeCards[0] || null);
+              setAuthModalOpen(true);
+            }}
+            className="px-3 py-1.5 rounded-lg bg-[#0e4b5d] hover:bg-[#082a35] text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer border-0"
+          >
+            <FiUser className="text-[11px]" />
+            <span>Sign In to Claim</span>
+          </button>
         </div>
       ) : (
-        <div className="mb-4 px-3.5 py-2 rounded-2xl bg-emerald-50/80 border border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="mb-5 px-4 py-2 rounded-2xl bg-emerald-50/85 border border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2 text-emerald-950">
             <FiCheck className="text-emerald-700 stroke-[3] shrink-0" />
             <span>
               Signed in as <strong>{user?.name || user?.email}</strong> ·{" "}
               {claimedCodes.length > 0
-                ? `${claimedCodes.length} claimed voucher(s) active for checkout (${claimedCodes.join(", ")})`
-                : "Automatic promos active · Click Claim on any voucher card below"}
+                ? `${claimedCodes.length} claimed voucher(s) active (${claimedCodes.join(", ")})`
+                : "Automatic promos active · Click REDEEM on any ticket below"}
             </span>
           </div>
           {claimedCodes.length > 0 && (
@@ -369,10 +441,10 @@ export default function FurnishPromoCouponsShelf() {
         </div>
       )}
 
-      {/* MINIMIZED COMPACT PROMO TICKET CARDS GRID */}
+      {/* PERFORATED GRADIENT DISCOUNT TICKET CARDS (REFERENCE IMAGE 1) */}
       {visibleOffers.length === 0 ? (
-        <div className="p-6 text-center bg-slate-50 rounded-2xl border border-slate-200 text-xs text-slate-600">
-          No claimed vouchers in your wallet yet. Switch to{" "}
+        <div className="p-8 text-center bg-slate-50 rounded-2xl border border-slate-200 text-xs text-slate-600">
+          No vouchers match this filter yet. Switch to{" "}
           <button
             type="button"
             onClick={() => setActiveFilter("claimable")}
@@ -383,161 +455,141 @@ export default function FurnishPromoCouponsShelf() {
           to claim your first reward.
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
           {visibleOffers.map((offer, index) => {
             const isAuto = offer.claimMode === "AUTOMATIC";
             const isClaimed = !isAuto && claimedCodes.includes(offer.code);
             const isCopied = copiedCode === offer.code;
+            const isBusy = claimingId === offer.id;
             const accountEligible =
               offer.ruleType !== "ACCOUNT_TYPE" || isUserEligibleForAccountPromo(offer, user);
 
             return (
               <motion.article
                 key={offer.id}
-                initial={{ opacity: 0, y: 6 }}
+                initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.18, delay: Math.min(index, 7) * 0.02 }}
-                onClick={() => handleOfferAction(offer)}
-                className="group relative flex flex-col justify-between cursor-pointer"
+                transition={{ duration: 0.22, delay: Math.min(index, 7) * 0.03 }}
+                className="group relative flex flex-col justify-between"
               >
-                {/* Minimized Compact Ticket Card */}
+                {/* Ticket Card matching Reference Image 1 */}
                 <div
-                  className={`relative overflow-hidden rounded-xl shadow-xs hover:shadow-md transition-all duration-200 border border-white/25 flex min-h-[76px] bg-gradient-to-r ${offer.palette.bodyGradient}`}
+                  onClick={() => setVoucherPopupOffer(offer)}
+                  className={`relative overflow-hidden rounded-2xl shadow-md hover:shadow-xl hover:-translate-y-0.5 transition-all duration-200 flex min-h-[144px] cursor-pointer bg-gradient-to-r ${offer.palette.bodyGradient}`}
+                  style={{
+                    boxShadow: `0 10px 26px -10px ${offer.palette.accentGlow || "rgba(15,23,42,0.18)"}`,
+                  }}
                 >
-                  {/* Tiny Ticket Notches */}
+                  {/* Semicircular Left & Right Ticket Cutout Notches */}
                   <div
                     aria-hidden="true"
-                    className="w-2.5 h-2.5 rounded-full bg-white absolute -left-1 top-1/2 -translate-y-1/2 z-20"
+                    className="w-6 h-6 rounded-full bg-white absolute -left-3 top-1/2 -translate-y-1/2 z-20 shadow-inner"
                   />
                   <div
                     aria-hidden="true"
-                    className="w-2.5 h-2.5 rounded-full bg-white absolute -right-1 top-1/2 -translate-y-1/2 z-20"
+                    className="w-6 h-6 rounded-full bg-white absolute -right-3 top-1/2 -translate-y-1/2 z-20 shadow-inner"
                   />
 
-                  {/* Ultra-Compact Left Stub */}
+                  {/* Left Vertical DISCOUNT Stub */}
                   <div
-                    className={`w-[28px] shrink-0 flex items-center justify-center bg-gradient-to-b ${offer.palette.stubGradient} border-r border-dashed border-white/45 py-1 select-none`}
+                    className={`w-[50px] shrink-0 flex items-center justify-center bg-gradient-to-b ${offer.palette.stubGradient} border-r border-dashed border-white/55 select-none pl-1.5`}
                   >
-                    <span className="[writing-mode:vertical-rl] rotate-180 uppercase tracking-[0.2em] font-black text-[8px] text-white/95">
-                      {isAuto ? "AUTO" : "CLAIM"}
+                    <span className="[writing-mode:vertical-rl] rotate-180 uppercase tracking-[0.22em] font-semibold text-[11px] text-white/95 drop-shadow-xs">
+                      {isAuto ? "AUTO OFF" : "DISCOUNT"}
                     </span>
                   </div>
 
-                  {/* Compact Main Body */}
-                  <div className="flex-1 p-2 sm:p-2.5 flex flex-col justify-between text-white min-w-0">
-                    {/* Top Row: Badge + Discount */}
-                    <div className="flex items-start justify-between gap-1">
+                  {/* Right Main Ticket Canvas */}
+                  <div className="flex-1 px-3.5 py-3 pr-5 flex flex-col justify-between min-w-0">
+                    {/* Upper Split: Giant Discount + Right Terms Snippet */}
+                    <div className="flex items-start justify-between gap-2.5">
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-white/90 truncate">
-                          {getRuleIcon(offer)}
-                          <span className="truncate">{offer.badge}</span>
-                        </div>
-                        <div className="flex items-baseline gap-1 mt-0.5">
-                          <span className="text-base sm:text-lg font-black text-white tracking-tight tabular-nums leading-none">
+                        <div className="flex items-baseline gap-1">
+                          <span
+                            className={`font-black text-white tracking-tight leading-none tabular-nums ${
+                              offer.discountDisplay.length > 5
+                                ? "text-xl sm:text-2xl"
+                                : "text-3xl sm:text-[34px]"
+                            }`}
+                            style={{ textShadow: "0 2px 6px rgba(15, 23, 42, 0.22)" }}
+                          >
                             {offer.discountDisplay}
                           </span>
-                          <span className="text-[8px] font-extrabold uppercase tracking-wider text-white/90">
-                            {offer.discountSuffix}
-                          </span>
+                          {offer.discountDisplay.length <= 5 && (
+                            <span className="text-[10px] font-black uppercase tracking-wider text-white/95">
+                              {offer.discountSuffix}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-2">
+                          <TicketBarcodeSvg value={offer.barcodeNumber} compact />
                         </div>
                       </div>
 
-                      <span
-                        className={`text-[8.5px] font-black uppercase px-1.5 py-0.5 rounded shrink-0 ${
-                          offer.isActive === false
-                            ? "bg-amber-950/70 text-amber-200"
-                            : !isOfferInTimeframe(offer)
-                            ? "bg-rose-950/70 text-rose-200"
-                            : isAuto
-                            ? "bg-white/25 text-white"
-                            : isClaimed
-                            ? "bg-emerald-950/50 text-emerald-200"
-                            : "bg-black/25 text-white"
-                        }`}
-                      >
+                      {/* Right side terms snippet */}
+                      <div className="flex-1 min-w-0 text-right sm:text-left pl-1">
+                        <p className="text-[11px] font-bold text-white leading-snug m-0 line-clamp-2 drop-shadow-xs">
+                          {offer.title}
+                        </p>
+                        <p className="text-[10.5px] text-white/90 leading-snug m-0 mt-1 line-clamp-2">
+                          {offer.conditionSnippet}. Terms and conditions apply.
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Bottom-Right VIEW & REDEEM Actions (matching Image 1) */}
+                    <div className="mt-2.5 flex items-center justify-between gap-2">
+                      <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-slate-900/70 bg-white/55 px-2 py-0.5 rounded-md truncate max-w-[110px]">
                         {offer.isActive === false
                           ? "Paused"
                           : !isOfferInTimeframe(offer)
                           ? "Expired"
                           : isAuto
-                          ? "Auto Apply"
+                          ? accountEligible
+                            ? "Auto Active"
+                            : "Trade Tier"
                           : isClaimed
-                          ? "In Wallet"
-                          : "Claim"}
+                          ? "Claimed ✓"
+                          : offer.badge}
                       </span>
-                    </div>
 
-                    {/* Title & Condition */}
-                    <div className="mt-1">
-                      <p className="text-[11px] font-bold text-white truncate m-0 leading-tight">
-                        {offer.title}
-                      </p>
-                      <p className="text-[9.5px] text-white/85 truncate m-0 leading-tight">
-                        {offer.conditionSnippet}
-                      </p>
-                    </div>
-
-                    {/* Bottom Row: Terms & Action */}
-                    <div className="mt-1.5 pt-1 border-t border-white/20 flex items-center justify-between gap-1.5">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setTermsModalOffer(offer);
-                        }}
-                        className="text-[9.5px] font-bold uppercase tracking-wider text-white/90 hover:text-white underline-offset-2 hover:underline bg-transparent border-0 p-0 cursor-pointer"
-                      >
-                        Terms
-                      </button>
-
-                      {isAuto ? (
+                      <div className="flex items-center gap-3.5 shrink-0">
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleOfferAction(offer);
+                            setVoucherPopupOffer(offer);
                           }}
-                          className="px-2 py-0.5 rounded-md bg-white/95 hover:bg-white text-slate-900 text-[9.5px] font-black uppercase tracking-wider flex items-center gap-1 cursor-pointer shadow-xs border-0"
+                          className="text-[11px] font-extrabold uppercase tracking-wider text-slate-900 hover:text-slate-700 bg-transparent border-0 p-0 cursor-pointer transition-colors"
                         >
-                          <FiZap className="text-[9px] text-emerald-600" />
-                          <span>{accountEligible ? "Auto Active" : "Trade Tier"}</span>
+                          VIEW
                         </button>
-                      ) : (
                         <button
                           type="button"
+                          disabled={isBusy}
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleOfferAction(offer);
+                            void handleRedeemOffer(offer, true);
                           }}
-                          className={`px-2 py-0.5 rounded-md text-[9.5px] font-black uppercase tracking-wider flex items-center gap-1 cursor-pointer shadow-xs transition-all border-0 ${
-                            isClaimed
-                              ? "bg-emerald-50 text-emerald-800 hover:bg-white"
-                              : "bg-white/95 hover:bg-white text-slate-900"
-                          }`}
+                          className="text-[11px] font-black uppercase tracking-wider text-slate-950 hover:text-slate-700 bg-transparent border-0 p-0 cursor-pointer transition-colors disabled:opacity-60"
                         >
-                          {isClaimed ? (
-                            <>
-                              <FiCheck className="text-[9px] stroke-[3]" />
-                              <span>Claimed</span>
-                            </>
-                          ) : !isLoggedIn ? (
-                            <>
-                              <FiLock className="text-[9px]" />
-                              <span>Sign In to Claim</span>
-                            </>
-                          ) : (
-                            <span>Claim</span>
-                          )}
+                          {isBusy
+                            ? "..."
+                            : isAuto
+                            ? "APPLY"
+                            : isClaimed
+                            ? "CLAIMED"
+                            : "REDEEM"}
                         </button>
-                      )}
+                      </div>
                     </div>
                   </div>
                 </div>
 
-                {/* Compact Reference Strip Linking to Shopping Bag & Checkout */}
-                <div className="mt-1 px-1 flex items-center justify-between text-[9.5px]">
+                {/* Clean Utility Footer Under Ticket (Code Copy + Quick Checkout + Admin Edit/Delete) */}
+                <div className="mt-1.5 px-1.5 flex items-center justify-between text-[10px]">
                   <div className="flex items-center gap-1">
-                    <span className="font-mono font-bold text-slate-700 bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200">
+                    <span className="font-mono font-bold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
                       {offer.code}
                     </span>
                     <button
@@ -550,7 +602,7 @@ export default function FurnishPromoCouponsShelf() {
                     </button>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2.5">
                     {isOperator && (
                       <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
                         <button
@@ -563,7 +615,7 @@ export default function FurnishPromoCouponsShelf() {
                           className="font-bold text-slate-700 hover:text-[#0e4b5d] bg-transparent border-0 p-0 cursor-pointer inline-flex items-center gap-0.5"
                           title={`Edit promo card ${offer.code}`}
                         >
-                          <FiEdit2 className="text-[9px]" />
+                          <FiEdit2 className="text-[10px]" />
                           <span>Edit</span>
                         </button>
                         <button
@@ -580,7 +632,7 @@ export default function FurnishPromoCouponsShelf() {
                               : `Delete promo card ${offer.code}`
                           }
                         >
-                          <FiTrash2 className="text-[9px]" />
+                          <FiTrash2 className="text-[10px]" />
                           {confirmDeleteId === offer.id && <span>Confirm</span>}
                         </button>
                       </div>
@@ -588,30 +640,12 @@ export default function FurnishPromoCouponsShelf() {
                     {(isAuto || isClaimed) && (
                       <button
                         type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          navigate("/checkout");
-                        }}
+                        onClick={() => navigate("/checkout")}
                         className="font-bold text-emerald-700 hover:underline bg-transparent border-0 p-0 cursor-pointer"
                       >
                         Checkout
                       </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (cart.length > 0 && (isAuto || isClaimed)) {
-                          setIsCartOpen(true);
-                        } else {
-                          navigate(offer.dealRoute);
-                        }
-                      }}
-                      className="font-bold text-[#0e4b5d] hover:text-[#00A68D] flex items-center gap-0.5 cursor-pointer bg-transparent border-0 p-0"
-                    >
-                      <span>{isAuto || isClaimed ? "Use in Bag" : "Deals"}</span>
-                      <FiArrowRight className="text-[9px]" />
-                    </button>
                   </div>
                 </div>
               </motion.article>
@@ -620,76 +654,227 @@ export default function FurnishPromoCouponsShelf() {
         </div>
       )}
 
-      {/* CLAIMED CONFIRMATION MODAL — DIRECT LINK TO CART & CHECKOUT */}
+      {/* FESTIVE SERRATED-TOP COUPON MODAL POPUP (REFERENCE IMAGE 2 — ON CLICK ONLY) */}
       <AnimatePresence>
-        {spotlightModalOpen && spotlightOffer && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
+        {voucherPopupOffer && (
+          <div
+            className="fixed inset-0 z-[1200] flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${voucherPopupOffer.title} Voucher`}
+          >
+            {/* Dark Backdrop */}
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              onClick={() => setSpotlightModalOpen(false)}
-              className="fixed inset-0 bg-black/70 backdrop-blur-xs"
+              onClick={() => setVoucherPopupOffer(null)}
+              className="fixed inset-0 bg-black/78 backdrop-blur-[2px]"
             />
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0, y: 12 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.9, opacity: 0, y: 12 }}
-              className="relative z-50 w-full max-w-sm bg-white rounded-3xl overflow-hidden shadow-2xl border border-slate-200"
+
+            {/* Floating Close Button (Top-Left/Right outside card like Image 2) */}
+            <button
+              type="button"
+              onClick={() => setVoucherPopupOffer(null)}
+              aria-label="Close voucher popup"
+              className="fixed top-5 right-5 sm:top-8 sm:right-8 z-[1220] w-11 h-11 rounded-full border border-white/50 bg-black/50 hover:bg-black/80 text-white flex items-center justify-center cursor-pointer transition-colors"
             >
-              <button
-                type="button"
-                onClick={() => setSpotlightModalOpen(false)}
-                className="absolute top-3 right-3 z-20 w-8 h-8 rounded-full bg-black/25 hover:bg-black/40 text-white flex items-center justify-center cursor-pointer border-0"
-                aria-label="Close"
+              <FiX className="text-xl" />
+            </button>
+
+            {/* Centered Voucher Stage with Floating Confetti Squiggles & Circles */}
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0, y: 18 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.92, opacity: 0, y: 14 }}
+              transition={{ type: "spring", stiffness: 320, damping: 26 }}
+              className="relative z-[1210] w-full max-w-[360px] my-8"
+            >
+              {/* Decorative Floating Geometric Confetti around Card (Image 2 Style) */}
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 460 540"
+                className="pointer-events-none absolute -inset-12 w-[calc(100%+96px)] h-[calc(100%+96px)] z-0 overflow-visible"
               >
-                <FiX />
-              </button>
+                <circle cx="28" cy="110" r="5" fill="#FFFFFF" />
+                <path d="M14 195 Q 24 220 42 230" stroke="#FF4D9D" strokeWidth="5" fill="none" strokeLinecap="round" />
+                <polyline points="12,300 32,296 34,276 52,276" stroke="#38BDF8" strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                <circle cx="26" cy="360" r="6" fill="#FFE600" />
+                <circle cx="38" cy="435" r="11" stroke="#FFFFFF" strokeWidth="5" fill="none" />
 
-              <div className={`bg-gradient-to-br ${spotlightOffer.palette.bodyGradient} p-6 text-white`}>
-                <span className="inline-block text-[10px] font-black uppercase tracking-widest bg-white/20 px-2.5 py-0.5 rounded-full mb-2">
-                  ✓ Claimed &amp; Auto-Applied to Cart
-                </span>
-                <div className="text-3xl font-black tracking-tight">
-                  {spotlightOffer.discountDisplay}{" "}
-                  <span className="text-base font-extrabold">{spotlightOffer.discountSuffix}</span>
-                </div>
-                <p className="text-xs font-semibold text-white/95 mt-1 m-0">
-                  {spotlightOffer.title} · Code: {spotlightOffer.code}
-                </p>
-              </div>
+                <path d="M402 95 Q 410 116 422 122" stroke="#FFE600" strokeWidth="4.5" fill="none" strokeLinecap="round" />
+                <polyline points="396,150 416,138 426,146 446,128" stroke="#38BDF8" strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                <circle cx="420" cy="245" r="14" stroke="#FFFFFF" strokeWidth="6" fill="none" />
+                <circle cx="408" cy="202" r="4" fill="#FF2E93" />
+                <path d="M398 355 Q 422 342 434 316" stroke="#38BDF8" strokeWidth="4.5" fill="none" strokeLinecap="round" />
+                <circle cx="412" cy="410" r="6" fill="#FFE600" />
+                <polyline points="402,448 416,458 414,476 432,476" stroke="#FF4D9D" strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
 
-              <div className="p-5 space-y-3 text-xs text-slate-700">
-                <div className="flex items-center justify-between py-2 px-3 rounded-xl bg-slate-50 border border-slate-200">
-                  <span className="text-slate-500">Min Spend Requirement</span>
-                  <span className="font-bold text-slate-900">{formatLkr(spotlightOffer.minSpendLkr)}</span>
+              {/* Main Vertical Serrated-Top Voucher Card */}
+              <div className="relative z-10 drop-shadow-[0_24px_50px_rgba(0,0,0,0.55)]">
+                {/* Serrated / Scalloped Top Edge SVG */}
+                <div className="w-full h-4 overflow-hidden">
+                  <svg viewBox="0 0 360 16" preserveAspectRatio="none" className="w-full h-full block">
+                    <path
+                      d="M0,16 L0,8 Q12,8 12,0 L24,0 Q24,6 30,6 Q36,6 36,0 L48,0 Q48,6 54,6 Q60,6 60,0 L72,0 Q72,6 78,6 Q84,6 84,0 L96,0 Q96,6 102,6 Q108,6 108,0 L120,0 Q120,6 126,6 Q132,6 132,0 L144,0 Q144,6 150,6 Q156,6 156,0 L168,0 Q168,6 174,6 Q180,6 180,0 L192,0 Q192,6 198,6 Q204,6 204,0 L216,0 Q216,6 222,6 Q228,6 228,0 L240,0 Q240,6 246,6 Q252,6 252,0 L264,0 Q264,6 270,6 Q276,6 276,0 L288,0 Q288,6 294,6 Q300,6 300,0 L312,0 Q312,6 318,6 Q324,6 324,0 L336,0 Q336,6 342,6 Q348,6 348,0 L348,0 Q348,8 360,8 L360,16 Z"
+                      fill={voucherPopupOffer.palette.pillTone || "#FF2E93"}
+                    />
+                  </svg>
                 </div>
-                <p className="text-[11px] text-slate-500 m-0 leading-relaxed">
-                  Your claimed voucher is saved to your account wallet and automatically referenced in your Shopping Bag to proceed to checkout.
-                </p>
-                <div className="grid grid-cols-2 gap-2 pt-1">
+
+                {/* Vibrant Top Campaign Body */}
+                <div
+                  className="relative px-7 pt-5 pb-8 text-white overflow-hidden"
+                  style={{
+                    background: `linear-gradient(155deg, ${voucherPopupOffer.palette.pillTone || "#FF2E93"} 0%, #FF2A8A 100%)`,
+                  }}
+                >
+                  {/* Watermark SALE Text along right side (matching Image 2) */}
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none select-none absolute -right-4 bottom-2 [writing-mode:vertical-rl] rotate-180 text-[88px] font-black tracking-tighter leading-none text-black/10 uppercase"
+                  >
+                    SALE
+                  </span>
+
+                  {/* Top-Right Circular Yellow Coupon Download / Claim Badge */}
                   <button
                     type="button"
-                    onClick={() => {
-                      setSpotlightModalOpen(false);
-                      setIsCartOpen(true);
-                    }}
-                    className="py-2.5 px-3 rounded-xl bg-[#0e4b5d] hover:bg-[#082a35] text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer border-0"
+                    onClick={() => void handleRedeemOffer(voucherPopupOffer, true)}
+                    className="absolute top-3 right-3 z-20 w-[92px] h-[92px] rounded-full bg-[#FFE600] hover:bg-[#FFF04D] text-slate-950 shadow-lg flex flex-col items-center justify-center text-center px-2 cursor-pointer border-0 transition-transform hover:scale-105 active:scale-95"
                   >
-                    <FiShoppingBag />
-                    <span>Open Cart</span>
+                    <span className="text-[11px] font-black uppercase leading-[1.1] tracking-tight">
+                      {popupIsAuto
+                        ? "AUTO\nACTIVE"
+                        : popupIsClaimed
+                        ? "COUPON\nCLAIMED"
+                        : "COUPON\nCLAIM"}
+                    </span>
+                    {popupIsClaimed || popupIsAuto ? (
+                      <FiCheck className="text-lg mt-1 stroke-[3]" />
+                    ) : (
+                      <FiDownload className="text-base mt-1 stroke-[2.5]" />
+                    )}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSpotlightModalOpen(false);
-                      navigate("/checkout");
-                    }}
-                    className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center justify-center gap-1 cursor-pointer border-0"
-                  >
-                    <span>Checkout</span>
-                    <FiArrowRight />
-                  </button>
+
+                  {/* Brand x Coupon Header */}
+                  <div className="pr-24">
+                    <div className="inline-block pb-1.5 border-b-[3px] border-slate-950">
+                      <p className="text-xs font-black uppercase tracking-wider text-slate-950 leading-[1.2] m-0">
+                        PERRY MATILDA
+                        <br />
+                        STUDIO
+                        <br />
+                        X COUPON
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Giant Bold Discount Headline */}
+                  <div className="mt-6 relative z-10">
+                    <div className="text-[54px] sm:text-[62px] font-black leading-[0.94] tracking-tight text-white drop-shadow-xs">
+                      {voucherPopupOffer.discountDisplay}
+                    </div>
+                    <div className="text-[44px] sm:text-[50px] font-black leading-[0.98] tracking-tight text-white uppercase">
+                      {voucherPopupOffer.discountSuffix || "OFF"}
+                    </div>
+                    <p className="mt-2.5 text-xs font-semibold text-white/95 m-0 max-w-[240px]">
+                      {voucherPopupOffer.title}
+                    </p>
+                  </div>
+                </div>
+
+                {/* White Tear-Off Bottom Section (Matching Image 2) */}
+                <div className="bg-white px-6 py-5 text-slate-900 rounded-b-xl">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <span
+                        className="text-[11px] font-extrabold uppercase tracking-wider block"
+                        style={{ color: voucherPopupOffer.palette.pillTone || "#FF2E93" }}
+                      >
+                        Validity Period
+                      </span>
+                      <p className="text-sm font-black text-slate-900 m-0 mt-0.5 leading-snug">
+                        {formatValidityWindow(voucherPopupOffer.validFrom, voucherPopupOffer.validUntil)}
+                      </p>
+                      <p className="text-[11px] text-slate-500 m-0 mt-1.5 leading-relaxed">
+                        Min spend {formatLkr(voucherPopupOffer.minSpendLkr)}.{" "}
+                        {voucherPopupOffer.terms[0] || "Terms and conditions apply."}
+                      </p>
+                    </div>
+                    <div className="shrink-0 pt-2">
+                      <TicketBarcodeSvg value={voucherPopupOffer.barcodeNumber} compact muted />
+                    </div>
+                  </div>
+
+                  {/* Promo Code Copy Row */}
+                  <div className="mt-4 pt-3 border-t border-dashed border-slate-200 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Code
+                      </span>
+                      <span className="font-mono text-xs font-black text-slate-900 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                        {voucherPopupOffer.code}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => void handleCopyCode(voucherPopupOffer.code, e)}
+                      className="text-xs font-bold text-[#0e4b5d] hover:underline bg-transparent border-0 p-0 cursor-pointer inline-flex items-center gap-1"
+                    >
+                      {copiedCode === voucherPopupOffer.code ? (
+                        <>
+                          <FiCheck className="text-emerald-600" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <FiCopy />
+                          <span>Copy Code</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Action Buttons */}
+                  <div className="mt-4 grid grid-cols-2 gap-2">
+                    {!popupIsAuto && !popupIsClaimed ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleRedeemOffer(voucherPopupOffer, true)}
+                        className="col-span-2 py-2.5 px-4 rounded-xl bg-slate-950 hover:bg-slate-800 text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer border-0"
+                      >
+                        {!isLoggedIn ? <FiLock /> : <FiDownload />}
+                        <span>{!isLoggedIn ? "Sign In & Claim Coupon" : "Claim & Apply to Bag"}</span>
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setVoucherPopupOffer(null);
+                            setIsCartOpen(true);
+                          }}
+                          className="py-2.5 px-3 rounded-xl bg-[#0e4b5d] hover:bg-[#082a35] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer border-0"
+                        >
+                          <FiShoppingBag />
+                          <span>Open Bag</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setVoucherPopupOffer(null);
+                            navigate("/checkout");
+                          }}
+                          className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer border-0"
+                        >
+                          <span>Checkout</span>
+                          <FiArrowRight />
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
               </div>
             </motion.div>
@@ -764,87 +949,6 @@ export default function FurnishPromoCouponsShelf() {
             </button>
           </div>
         </div>
-      </Modal>
-
-      {/* TERMS & CONDITIONS MODAL */}
-      <Modal
-        open={Boolean(termsModalOffer)}
-        onCancel={() => setTermsModalOffer(null)}
-        footer={null}
-        centered
-        width={460}
-        title={
-          <div className="flex items-center gap-2">
-            <FiInfo className="text-[#0e4b5d]" />
-            <span className="text-sm font-bold text-slate-900">Promotion Details &amp; Rules</span>
-          </div>
-        }
-      >
-        {termsModalOffer && (
-          <div className="space-y-3 pt-1">
-            <div className="p-3 rounded-xl bg-[#0e4b5d]/5 border border-[#0e4b5d]/15 flex items-center justify-between">
-              <div>
-                <span className="text-[10px] font-bold uppercase text-[#0e4b5d] block">
-                  {termsModalOffer.claimMode === "AUTOMATIC" ? "Automatic Promotion" : "Claimable Wallet Voucher"}
-                </span>
-                <span className="text-base font-extrabold text-slate-900 block">
-                  {termsModalOffer.discountDisplay} ({termsModalOffer.code})
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={(e) => handleCopyCode(termsModalOffer.code, e)}
-                className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-mono font-bold text-slate-800 flex items-center gap-1 cursor-pointer"
-              >
-                <span>{termsModalOffer.code}</span>
-                <FiCopy className="text-xs text-slate-500" />
-              </button>
-            </div>
-
-            <div className="space-y-1.5 text-xs text-slate-600">
-              <ul className="list-disc pl-4 space-y-1 m-0">
-                {termsModalOffer.terms.map((term, idx) => (
-                  <li key={idx}>{term}</li>
-                ))}
-                <li>
-                  Minimum spend threshold: <strong>{formatLkr(termsModalOffer.minSpendLkr)}</strong>.
-                </li>
-              </ul>
-            </div>
-
-            <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => setTermsModalOffer(null)}
-                className="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer border-0"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const o = termsModalOffer;
-                  setTermsModalOffer(null);
-                  handleOfferAction(o);
-                }}
-                className="px-4 py-1.5 rounded-xl bg-[#0e4b5d] hover:bg-[#082a35] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer border-0"
-              >
-                {termsModalOffer.claimMode === "AUTOMATIC" ? (
-                  <span>Go to Shopping Bag</span>
-                ) : !isLoggedIn ? (
-                  <>
-                    <FiLock className="text-xs" />
-                    <span>Sign In to Claim</span>
-                  </>
-                ) : claimedCodes.includes(termsModalOffer.code) ? (
-                  <span>Active in Bag</span>
-                ) : (
-                  <span>Claim Voucher</span>
-                )}
-              </button>
-            </div>
-          </div>
-        )}
       </Modal>
 
       {isOperator && (

@@ -49,15 +49,12 @@ const ACCOUNT_ROLE_OPTIONS = [
 const QUICK_CATEGORY_CHIPS = [
   "chair",
   "sofa",
-  "table",
-  "lamp",
-  "door",
-  "window",
-  "partition",
-  "shopfront",
-  "bedroom",
-  "dining",
-  "drawing",
+  "lounge",
+  "seating",
+  "living-room",
+  "accent-chair",
+  "armchair",
+  "sectional",
 ];
 
 const formatLocalDateYmd = (d: Date): string => {
@@ -850,11 +847,11 @@ export default function PromoCardSetupModal({
               }
               className="w-full p-2 rounded-xl border border-slate-200 bg-white"
             >
-              <option value="featured">Teal / Cyan</option>
-              <option value="bundle">Emerald Green</option>
-              <option value="trade">Amber Orange</option>
-              <option value="shipping">Indigo Blue</option>
-              <option value="welcome">Warm Gold</option>
+              <option value="featured">Lavender → Sky Ticket</option>
+              <option value="bundle">Ocean Blue → Mint Ticket</option>
+              <option value="trade">Peach → Coral Ticket</option>
+              <option value="shipping">Citrus → Aqua Ticket</option>
+              <option value="welcome">Hot Pink Pop Ticket</option>
             </select>
           </div>
           <div>

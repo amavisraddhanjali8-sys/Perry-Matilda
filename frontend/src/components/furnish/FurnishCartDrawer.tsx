@@ -19,6 +19,10 @@ import { useFurniture } from "../../Context/useFurniture";
 import { useAuth } from "../../Context/AuthContext";
 import { formatLkr, LKR_RATE_PER_USD } from "../../../../shared/currencyHelpers";
 import {
+  canProductDirectCheckout,
+  getUnifiedProductById,
+} from "../../../../shared/unifiedProductTypes";
+import {
   APPLIED_COUPON_KEY,
   FREE_DELIVERY_THRESHOLD_LKR,
   JUST_CLAIMED_PROMO_KEY,
@@ -38,14 +42,33 @@ export default function FurnishCartDrawer() {
   const {
     cart,
     cartCount,
+    products,
+    designProducts,
     formatPrice,
     removeFromCart,
     updateCartQuantity,
+    addDesignToQuoteCart,
     clearCart,
     isCartOpen,
     setIsCartOpen,
     promoCards,
   } = useFurniture();
+
+  const restrictedItems = useMemo(
+    () =>
+      cart.filter((item) => {
+        const unified = getUnifiedProductById(item.product.id, products, designProducts);
+        return !canProductDirectCheckout(unified);
+      }),
+    [cart, products, designProducts]
+  );
+
+  const handleMoveRestrictedToQuote = () => {
+    restrictedItems.forEach((item) => {
+      addDesignToQuoteCart(item.product.id);
+      removeFromCart(item.product.id, item.selectedColor);
+    });
+  };
 
   const [promoCode, setPromoCode] = useState("");
   const [preferredClaimedCode, setPreferredClaimedCode] = useState<string | null>(() => {
@@ -243,6 +266,10 @@ export default function FurnishCartDrawer() {
   const handlePlaceOrder = async (e: FormEvent) => {
     e.preventDefault();
     setCheckoutError("");
+    if (restrictedItems.length > 0) {
+      setCheckoutError("Some items in your bag are quotation-only. Move them to Request for Quotation before checking out.");
+      return;
+    }
     if (!clientName.trim() || !clientEmail.trim()) {
       setCheckoutError("Please enter your full name and email address.");
       return;
@@ -568,6 +595,23 @@ export default function FurnishCartDrawer() {
             </div>
           ) : (
             <>
+              {restrictedItems.length > 0 && (
+                <div className="rounded-xl bg-amber-50 border border-amber-300 p-3 text-xs text-amber-950 space-y-2">
+                  <div className="font-bold">
+                    {restrictedItems.length} item{restrictedItems.length > 1 ? "s" : ""} require Quotation Request
+                  </div>
+                  <p className="text-[11px] text-amber-900 m-0">
+                    Direct checkout is disabled for: {restrictedItems.map((r) => r.product.name).join(", ")}.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleMoveRestrictedToQuote}
+                    className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold cursor-pointer border-0"
+                  >
+                    Move to Request for Quotation
+                  </button>
+                </div>
+              )}
               {cart.map((item) => {
                 const unitUsd = item.product.price + (item.customization?.totalCustomizationDelta || 0);
                 return (
@@ -797,7 +841,9 @@ export default function FurnishCartDrawer() {
               <div className="space-y-2 pt-1">
                 <button
                   type="button"
+                  disabled={restrictedItems.length > 0}
                   onClick={() => {
+                    if (restrictedItems.length > 0) return;
                     if (promoResult.activeClaimedPromo) {
                       try {
                         localStorage.setItem(APPLIED_COUPON_KEY, promoResult.activeClaimedPromo.offer.code);
@@ -808,7 +854,7 @@ export default function FurnishCartDrawer() {
                     setIsCartOpen(false);
                     navigate("/checkout");
                   }}
-                  className="w-full py-3.5 px-4 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white font-bold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md"
+                  className="w-full py-3.5 px-4 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md"
                 >
                   <span>Proceed to Checkout</span>
                   <FiArrowRight className="text-base" />
@@ -825,8 +871,9 @@ export default function FurnishCartDrawer() {
                   </button>
                   <button
                     type="button"
+                    disabled={restrictedItems.length > 0}
                     onClick={() => setStep("checkout")}
-                    className="flex-1 py-2 px-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center justify-center cursor-pointer"
+                    className="flex-1 py-2 px-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 text-xs font-semibold flex items-center justify-center cursor-pointer"
                   >
                     <span>Express</span>
                   </button>

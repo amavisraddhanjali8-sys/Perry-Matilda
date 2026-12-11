@@ -4,6 +4,7 @@ import { FiArrowRight, FiCheck, FiMail, FiMapPin, FiPhone } from "react-icons/fi
 import BrandLogo from "../BrandLogo";
 import AxiosConfig from "../../Context/AxiosConfig";
 import { useSiteSettings } from "../../Context/SiteSettingsContext";
+import { SeasonalRibbonBar } from "../SeasonalEffectsOverlay";
 
 export default function FurnishFooter() {
   const { contactSettings } = useSiteSettings();
@@ -39,8 +40,9 @@ export default function FurnishFooter() {
   };
 
   return (
-    <footer className="bg-slate-900 text-white pt-14 pb-10 border-t border-slate-800">
-      <div className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12">
+    <footer className="bg-slate-900 text-white border-t border-slate-800">
+      <SeasonalRibbonBar placement="footer" />
+      <div className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 pt-14 pb-10">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-8 lg:gap-12 pb-12 border-b border-slate-800">
           {/* Brand Info */}
           <div className="lg:col-span-2 space-y-4">
@@ -89,18 +91,18 @@ export default function FurnishFooter() {
                 </NavLink>
               </li>
               <li>
-                <NavLink to="/shop?category=table" className="hover:text-white transition-colors">
-                  Dining Pedestals
+                <NavLink to="/deals" className="hover:text-white transition-colors">
+                  Promotional Seating Deals
                 </NavLink>
               </li>
               <li>
-                <NavLink to="/shop?category=lamp" className="hover:text-white transition-colors">
-                  Architectural Lighting
+                <NavLink to="/shop" className="hover:text-white transition-colors">
+                  All Chairs &amp; Sofas
                 </NavLink>
               </li>
               <li>
-                <NavLink to="/shop?room=outdoor" className="hover:text-white transition-colors">
-                  Outdoor Loungers
+                <NavLink to="/request-quote" className="hover:text-white transition-colors">
+                  Custom Upholstery Quotes
                 </NavLink>
               </li>
             </ul>

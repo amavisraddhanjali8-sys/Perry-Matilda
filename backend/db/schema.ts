@@ -3011,6 +3011,7 @@ export const marketingCampaigns = pgTable(
     targetSegment: text("target_segment").notNull().default("All Customers"),
     promotionalProductIds: jsonb("promotional_product_ids").$type<string[]>().notNull().default([]),
     discountBadgeText: text("discount_badge_text").default(""),
+    highlightColor: text("highlight_color").notNull().default("#0d9488"),
     trackingParameters: jsonb("tracking_parameters").$type<Record<string, string>>().notNull().default({}),
     inquiriesCount: integer("inquiries_count").notNull().default(0),
     ordersCount: integer("orders_count").notNull().default(0),
@@ -3263,6 +3264,57 @@ export const unifiedProducts = pgTable(
   ]
 );
 
+export const seasonalEffectsRules = pgTable(
+  "seasonal_effects_rules",
+  {
+    id: serial("id").primaryKey(),
+    ruleKey: text("rule_key").notNull().unique(),
+    name: text("name").notNull(),
+    seasonType: text("season_type").notNull().default("christmas"),
+    description: text("description").notNull().default(""),
+    enabled: boolean("enabled").notNull().default(true),
+    activationMode: text("activation_mode").notNull().default("SCHEDULED"),
+    startAt: timestamp("start_at", { withTimezone: true }).notNull().defaultNow(),
+    endAt: timestamp("end_at", { withTimezone: true }).notNull().defaultNow(),
+    dailyStartTime: text("daily_start_time").notNull().default(""),
+    dailyEndTime: text("daily_end_time").notNull().default(""),
+    priority: integer("priority").notNull().default(10),
+    motionConfig: jsonb("motion_config").$type<Record<string, unknown>>().notNull().default({}),
+    headerRibbon: jsonb("header_ribbon").$type<Record<string, unknown>>().notNull().default({}),
+    footerRibbon: jsonb("footer_ribbon").$type<Record<string, unknown>>().notNull().default({}),
+    updatedByUserId: integer("updated_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_seasonal_rules_active").on(table.enabled, table.activationMode),
+    index("idx_seasonal_rules_window").on(table.startAt, table.endAt),
+  ]
+);
+
+export const promoCardClaims = pgTable(
+  "promo_card_claims",
+  {
+    id: serial("id").primaryKey(),
+    claimKey: text("claim_key").notNull().unique(),
+    promoCardId: text("promo_card_id").notNull(),
+    promoCode: text("promo_code").notNull(),
+    userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
+    userEmail: text("user_email").notNull().default(""),
+    status: text("status").notNull().default("CLAIMED"), // 'CLAIMED' | 'REDEEMED' | 'EXPIRED'
+    redeemedOrderNumber: text("redeemed_order_number"),
+    discountLkr: numeric("discount_lkr", { precision: 12, scale: 2 }).notNull().default("0.00"),
+    claimedAt: timestamp("claimed_at", { withTimezone: true }).notNull().defaultNow(),
+    redeemedAt: timestamp("redeemed_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("idx_promo_claims_user").on(table.userId, table.promoCode),
+    index("idx_promo_claims_code").on(table.promoCode, table.status),
+  ]
+);
+
 export type PromoCardRow = typeof promoCards.$inferSelect;
 export type PromotionRow = typeof promotions.$inferSelect;
 export type CouponRow = typeof coupons.$inferSelect;
@@ -3280,3 +3332,5 @@ export type InvoiceRow = typeof invoices.$inferSelect;
 export type FinancialLedgerRow = typeof financialLedger.$inferSelect;
 export type LocationPricingZoneRow = typeof locationPricingZones.$inferSelect;
 export type UnifiedProductRow = typeof unifiedProducts.$inferSelect;
+export type SeasonalEffectRuleRow = typeof seasonalEffectsRules.$inferSelect;
+export type PromoCardClaimRow = typeof promoCardClaims.$inferSelect;

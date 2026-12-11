@@ -47,39 +47,66 @@ describe("productCatalogHelpers", () => {
   });
 
   it("matches designs across singular/plural category naming variations", () => {
-    const doorDesign = DEFAULT_DESIGNS_CATALOG[0];
-    assert.equal(designMatchesCategory(doorDesign, "Door"), true);
-    assert.equal(designMatchesCategory(doorDesign, "Doors"), true);
-    assert.equal(designMatchesCategory(doorDesign, DEFAULT_PRODUCT_CATEGORIES[0]), true);
-    assert.equal(designMatchesCategory(doorDesign, "Bathrooms"), false);
+    const chairDesign = normalizeDesignItem({
+      DesignID: 1,
+      Design_Name: "Irul Lounge Chair",
+      Categories: ["Chairs"],
+      Design_Image: ["/assets/furnish/furnish_irul_chair_1796498690100.jpg"],
+    });
+    assert.equal(designMatchesCategory(chairDesign, "Chair"), true);
+    assert.equal(designMatchesCategory(chairDesign, "Chairs"), true);
+    assert.equal(designMatchesCategory(chairDesign, DEFAULT_PRODUCT_CATEGORIES[0]), true);
+    assert.equal(designMatchesCategory(chairDesign, "Sofas"), false);
 
-    const foundCat = findCategoryByParam(DEFAULT_PRODUCT_CATEGORIES, "Shop Front");
-    assert.equal(foundCat?.slug, "shop-front");
+    const foundCat = findCategoryByParam(DEFAULT_PRODUCT_CATEGORIES, "Sofas");
+    assert.equal(foundCat?.slug, "sofa");
   });
 
-  it("guarantees every seeded product category has matching designs and valid hero slides", () => {
+  it("keeps only Chairs and Sofas as default seeded product categories", () => {
+    assert.deepEqual(
+      DEFAULT_PRODUCT_CATEGORIES.map((c) => c.slug),
+      ["chair", "sofa"]
+    );
+    assert.equal(DEFAULT_DESIGNS_CATALOG.length, 0);
     for (const category of DEFAULT_PRODUCT_CATEGORIES) {
       assert.ok(category.heroSlides.length >= 2, `${category.name} has >=2 hero slides`);
-      const matched = DEFAULT_DESIGNS_CATALOG.filter((d) =>
-        designMatchesCategory(d, category)
-      );
-      assert.ok(
-        matched.length >= 1,
-        `Category ${category.name} should match at least one seeded design`
-      );
     }
   });
 
   it("filters by search, category, finish color, price ceiling, and sorts accurately", () => {
+    const sampleDesigns = [
+      normalizeDesignItem({
+        DesignID: 1,
+        Design_Name: "Irul Bronze Lounge Chair",
+        Categories: ["Chairs"],
+        price: 120000,
+        Design_Colors: ["#926B46"],
+      }),
+      normalizeDesignItem({
+        DesignID: 2,
+        Design_Name: "Malik Bronze Accent Chair",
+        Categories: ["Chairs"],
+        price: 240000,
+        Design_Colors: ["#926B46"],
+      }),
+      normalizeDesignItem({
+        DesignID: 8,
+        Design_Name: "Velvet Modular Sofa Suite",
+        Categories: ["Sofas"],
+        price: 380000,
+        Design_Colors: ["#1E3A8A"],
+      }),
+    ];
+
     const filter = {
-      ...createInitialFilterState("doors"),
+      ...createInitialFilterState("chair"),
       colorFamily: "bronze" as const,
       maxPrice: 600000,
       sortBy: "price-desc" as const,
     };
 
     const result = filterAndSortDesigns(
-      DEFAULT_DESIGNS_CATALOG,
+      sampleDesigns,
       DEFAULT_PRODUCT_CATEGORIES,
       filter
     );
@@ -90,26 +117,19 @@ describe("productCatalogHelpers", () => {
     assert.equal(countActiveFilters(filter, true), 3);
 
     const byName = filterAndSortDesigns(
-      DEFAULT_DESIGNS_CATALOG,
+      sampleDesigns,
       DEFAULT_PRODUCT_CATEGORIES,
-      { ...createInitialFilterState("all"), searchQuery: "fluted" }
+      { ...createInitialFilterState("all"), searchQuery: "velvet" }
     );
     assert.equal(byName.length, 1);
     assert.equal(byName[0].DesignID, 8);
 
-    const byPluralMultiWord = filterAndSortDesigns(
-      DEFAULT_DESIGNS_CATALOG,
+    const byPluralChair = filterAndSortDesigns(
+      sampleDesigns,
       DEFAULT_PRODUCT_CATEGORIES,
-      { ...createInitialFilterState("all"), searchQuery: "sliding doors" }
+      { ...createInitialFilterState("all"), searchQuery: "lounge chairs" }
     );
-    assert.ok(byPluralMultiWord.some((d) => d.DesignID === 1));
-
-    const byPluralWindows = filterAndSortDesigns(
-      DEFAULT_DESIGNS_CATALOG,
-      DEFAULT_PRODUCT_CATEGORIES,
-      { ...createInitialFilterState("all"), searchQuery: "casement windows" }
-    );
-    assert.ok(byPluralWindows.some((d) => d.DesignID === 2));
+    assert.ok(byPluralChair.some((d) => d.DesignID === 1));
   });
 
   it("normalizes categories, product landing CMS, and sanitizes blocked external URLs", () => {
@@ -297,14 +317,21 @@ describe("productCatalogHelpers", () => {
   });
 
   it("resolves admin-linked related products in link order and excludes self or invalid IDs", () => {
+    const sampleCatalog = [
+      normalizeDesignItem({ DesignID: 1, Design_Name: "Irul Chair", Categories: ["Chairs"] }),
+      normalizeDesignItem({ DesignID: 5, Design_Name: "Comfort Chair", Categories: ["Chairs"] }),
+      normalizeDesignItem({ DesignID: 8, Design_Name: "White Fabric Sofa", Categories: ["Sofas"] }),
+      normalizeDesignItem({ DesignID: 9, Design_Name: "Malik Chair", Categories: ["Chairs"] }),
+      normalizeDesignItem({ DesignID: 10, Design_Name: "Seto Chair", Categories: ["Chairs"] }),
+    ];
     const base = {
-      ...DEFAULT_DESIGNS_CATALOG[0],
+      ...sampleCatalog[0],
       relatedProductIds: [8, 99999, 1, 5],
     };
 
     const resolved = resolveRelatedDesigns(
       base,
-      DEFAULT_DESIGNS_CATALOG,
+      sampleCatalog,
       DEFAULT_PRODUCT_CATEGORIES,
       4
     );
@@ -313,7 +340,7 @@ describe("productCatalogHelpers", () => {
     assert.equal(resolved[0].DesignID, 8);
     assert.equal(resolved[1].DesignID, 5);
     assert.ok(!resolved.some((d) => d.DesignID === 1), "Must exclude self DesignID");
-    assert.equal(resolved[2].DesignID, 9, "Fills remaining slot with same-category Door item");
+    assert.equal(resolved[2].DesignID, 9, "Fills remaining slot with same-category Chair item");
   });
 });
 

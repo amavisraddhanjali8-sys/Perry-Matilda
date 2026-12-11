@@ -22,55 +22,42 @@ import { useFurniture } from "../../Context/useFurniture";
 import { useAuth } from "../../Context/AuthContext";
 import BrandLogo from "../BrandLogo";
 import TopPromoRibbon from "./TopPromoRibbon";
+import { SeasonalRibbonBar } from "../SeasonalEffectsOverlay";
 import { SUPPORTED_CURRENCY_CODES } from "../../../../shared/currencyHelpers";
 import { buildDeliveryArrivalLabel } from "../../../../shared/locationPricingHelpers";
 
 const DEPARTMENTS = [
   {
     name: "Living Room & Sofas",
-    path: "/shop?room=drawing",
-    count: "24+ Pieces",
-    desc: "Sculptural curved seating, bespoke sectionals, lounge suites",
+    path: "/shop?category=sofa",
+    count: "Curated Suites",
+    desc: "Sculptural curved seating, bespoke sectionals, and lounge sofas",
   },
   {
     name: "Ergonomic & Accent Chairs",
     path: "/shop?category=chair",
-    count: "18+ Pieces",
-    desc: "Irul wood armchairs, swivel velvet dining chairs",
+    count: "Signature Pieces",
+    desc: "Irul wood armchairs, swivel velvet chairs, and designer loungers",
   },
   {
-    name: "Dining & Pedestal Tables",
-    path: "/shop?category=table",
-    count: "15+ Pieces",
-    desc: "Travertine and solid oak round pedestals, banquet consoles",
+    name: "Promotional Deals",
+    path: "/deals",
+    count: "Up to 30% Off",
+    desc: "Claimable discount tickets, seasonal vouchers, and highlighted seating",
   },
   {
-    name: "Architectural Aluminium Doors",
-    path: "/categories?category=doors",
-    count: "12 Systems",
-    desc: "Slim-profile sliding glass doors, pivot systems, bi-folds",
-  },
-  {
-    name: "Acoustic Glazing & Partitions",
-    path: "/categories?category=partitions",
-    count: "9 Systems",
-    desc: "Soundproof conference glass, minimalist steel mullions",
-  },
-  {
-    name: "Lighting & Accents",
-    path: "/shop?category=lamp",
-    count: "16+ Pieces",
-    desc: "Pendant domes, brushed brass floor luminaires",
+    name: "Request Custom Quotation",
+    path: "/request-quote",
+    count: "Bespoke Fabrics",
+    desc: "Custom upholstery swatches, dimensions, and studio trade orders",
   },
 ];
 
 const PREDICTIVE_SUGGESTIONS = [
   { title: "Bespoke Curved Teal Lounge Sofa", category: "Sofas", link: "/shop?q=sofa" },
-  { title: "Bondi Handcrafted Pedestal Table", category: "Dining", link: "/shop?q=table" },
   { title: "Minimalist Irul Wood Accent Chair", category: "Chairs", link: "/shop?q=chair" },
-  { title: "Architectural Aluminium Sliding Doors", category: "Doors", link: "/categories?category=doors" },
-  { title: "Double Glazed Acoustic Partition Wall", category: "Partitions", link: "/categories?category=partitions" },
-  { title: "Brushed Brass Minimalist Pendant Lamp", category: "Lighting", link: "/shop?q=lamp" },
+  { title: "Malik Bouclé Lounge Chair", category: "Chairs", link: "/shop?q=malik" },
+  { title: "Promotional Seating Deals & Vouchers", category: "Deals", link: "/deals" },
 ];
 
 export default function FurnishNavbar() {
@@ -170,7 +157,9 @@ export default function FurnishNavbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 bg-white border-b border-slate-100 shadow-xs transition-all">
+      <header className="relative z-40 bg-white border-b border-slate-100 shadow-xs transition-all">
+        {/* Scheduled Seasonal Header Ribbon */}
+        <SeasonalRibbonBar placement="header" />
         {/* Marquee Top Promotional Ribbon */}
         <TopPromoRibbon />
 

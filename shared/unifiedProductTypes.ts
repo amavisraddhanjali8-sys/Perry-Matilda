@@ -201,10 +201,14 @@ export interface UnifiedProduct {
   compatibleAddOns: UnifiedProductAddOn[];
   customDimensions?: CustomDimensionConfig;
 
-  // Selling Methods
+  // Selling Methods & Checkout / Quotation Permissions
   primaryAction: SellingActionType;
   secondaryAction?: SecondaryActionType;
   enabledActions: SellingActionType[];
+  /** Only products with allowDirectCheckout === true can directly checkout / add to cart. */
+  allowDirectCheckout?: boolean;
+  /** Any product can be added to a Request for Quotation (defaults to true). */
+  allowQuoteRequest?: boolean;
 
   // Prices & Promotions
   price: number; // Base retail in USD
@@ -212,6 +216,12 @@ export interface UnifiedProduct {
   isBestSeller?: boolean;
   isSuperSale?: boolean;
   isNewArrival?: boolean;
+  /** Manual promotional highlight flag (also auto-highlighted when linked to an active campaign). */
+  isPromotionalHighlight?: boolean;
+  /** Custom hex highlight color applied when manually highlighted. */
+  promoHighlightColor?: string;
+  /** Optional custom highlight label shown on product cards. */
+  promoHighlightLabel?: string;
   badges?: string[];
   vouchers?: UnifiedProductVoucher[];
   flashSale?: {
@@ -630,8 +640,10 @@ export const DEMO_1_FURNITURE_3D: UnifiedProduct = {
     },
   ],
 
-  relatedProductIds: ["malik-chair", "white-fabric-sofa", "pedestal-table", "brass-pendant-lamp"],
-  frequentlyBoughtTogetherIds: ["pedestal-table", "brass-pendant-lamp"],
+  allowDirectCheckout: true,
+  allowQuoteRequest: true,
+  relatedProductIds: ["malik-chair", "white-fabric-sofa", "comfort-chair", "seto-chair"],
+  frequentlyBoughtTogetherIds: ["malik-chair", "white-fabric-sofa"],
   sectionOrder: DEFAULT_SECTION_ORDER,
   hiddenSections: [],
 };
@@ -1190,7 +1202,7 @@ export const DEMO_3_CUSTOM_QUOTE_DOOR: UnifiedProduct = {
     },
   ],
 
-  relatedProductIds: ["irul-chair", "white-fabric-sofa", "brass-pendant-lamp"],
+  relatedProductIds: ["irul-chair", "white-fabric-sofa", "malik-chair"],
   sectionOrder: DEFAULT_SECTION_ORDER,
   hiddenSections: [],
 };
@@ -1271,15 +1283,25 @@ export function convertFurnitureToUnified(f: FurnitureProduct): UnifiedProduct {
       },
     ],
 
-    primaryAction: "ADD_TO_BAG",
+    primaryAction: f.allowDirectCheckout === false ? "REQUEST_QUOTE" : "ADD_TO_BAG",
     secondaryAction: "REQUEST_QUOTE",
-    enabledActions: ["ADD_TO_BAG", "BUY_NOW", "REQUEST_QUOTE", "ADD_TO_QUOTE_CART", "ORDER_SAMPLE"],
+    enabledActions:
+      f.allowDirectCheckout === false
+        ? ["REQUEST_QUOTE", "ADD_TO_QUOTE_CART", "ORDER_SAMPLE"]
+        : ["ADD_TO_BAG", "BUY_NOW", "REQUEST_QUOTE", "ADD_TO_QUOTE_CART", "ORDER_SAMPLE"],
+    allowDirectCheckout: f.allowDirectCheckout !== false,
+    allowQuoteRequest: f.allowQuoteRequest !== false,
 
     price: f.price,
     comparePrice: f.originalPrice,
     isBestSeller: Boolean(f.isBestSeller),
     isSuperSale: Boolean(f.isSuperSale),
-    badges: f.tag ? [f.tag, "In Stock · Islandwide Delivery"] : ["Signature Series"],
+    isPromotionalHighlight: Boolean(f.isPromotionalHighlight),
+    promoHighlightColor: f.promoHighlightColor,
+    promoHighlightLabel: f.promoHighlightLabel,
+    badges: f.tag
+      ? [f.tag, f.allowDirectCheckout === false ? "Request Quotation" : "In Stock · Islandwide Delivery"]
+      : ["Signature Series"],
 
     vouchers: [
       {
@@ -1363,7 +1385,7 @@ export function convertFurnitureToUnified(f: FurnitureProduct): UnifiedProduct {
       },
     ],
 
-    relatedProductIds: ["irul-chair", "malik-chair", "white-fabric-sofa", "brass-pendant-lamp"],
+    relatedProductIds: ["irul-chair", "malik-chair", "white-fabric-sofa", "seto-chair"],
     sectionOrder: DEFAULT_SECTION_ORDER,
     hiddenSections: [],
   };
@@ -1538,7 +1560,7 @@ export function convertDesignItemToUnified(d: DesignItem): UnifiedProduct {
       },
     ],
 
-    relatedProductIds: ["irul-chair", "white-fabric-sofa", "brass-pendant-lamp"],
+    relatedProductIds: ["irul-chair", "white-fabric-sofa", "malik-chair"],
     sectionOrder: DEFAULT_SECTION_ORDER,
     hiddenSections: [],
   };
@@ -1631,38 +1653,83 @@ export function clearProductOverride(productId: string): void {
   }
 }
 
+const REMOVED_NON_SEATING_IDS = new Set([
+  "halo-pedestal-table",
+  "nordic-pendant-light",
+  "brass-pendant-lamp",
+  "a50-folding-door",
+  "luna-dining-table",
+  "pedestal-table",
+  "slim-slide-door-45",
+]);
+
+export function isChairOrSofaProduct(
+  p: Partial<Pick<UnifiedProduct, "id" | "category" | "title">> | { id?: string; category?: string; name?: string }
+): boolean {
+  const id = String(p.id || "").trim().toLowerCase();
+  if (!id || REMOVED_NON_SEATING_IDS.has(id)) return false;
+  if (/^\d+$/.test(id)) return false; // Legacy numeric architectural design IDs
+  const cat = String(p.category || "").trim().toLowerCase();
+  const label = String(("title" in p ? p.title : "name" in p ? p.name : "") || "").trim().toLowerCase();
+  if (cat.includes("chair") || cat.includes("sofa") || cat.includes("couch") || cat.includes("seating")) {
+    return true;
+  }
+  if (label.includes("chair") || label.includes("sofa") || label.includes("couch")) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Only products explicitly allowed for direct checkout can be added to the shopping cart
+ * and purchased directly. Any product can always be added to Request for Quotation.
+ */
+export function canProductDirectCheckout(
+  p?: Partial<Pick<UnifiedProduct, "allowDirectCheckout" | "primaryAction">> | null
+): boolean {
+  if (!p) return false;
+  if (typeof p.allowDirectCheckout === "boolean") {
+    return p.allowDirectCheckout;
+  }
+  return p.primaryAction !== "REQUEST_QUOTE" && p.primaryAction !== "ADD_TO_QUOTE_CART";
+}
+
+/** Any product can be added to a Request for Quotation. */
+export function canProductRequestQuote(
+  product?: Partial<Pick<UnifiedProduct, "allowQuoteRequest">> | null
+): boolean {
+  void product;
+  return true;
+}
+
 export function listAllUnifiedProducts(
   furnitureCatalog: FurnitureProduct[] = [],
   designCatalog: DesignItem[] = []
 ): UnifiedProduct[] {
+  void designCatalog;
   const overrides = loadStoredProductOverrides();
   const deletedSet = new Set(loadDeletedUnifiedProductIds().map((d) => d.toLowerCase()));
   const map = new Map<string, UnifiedProduct>();
 
-  for (const demo of [DEMO_1_FURNITURE_3D, DEMO_2_ACCESSORY_VOUCHER, DEMO_3_CUSTOM_QUOTE_DOOR]) {
-    if (!deletedSet.has(demo.id.toLowerCase())) {
-      map.set(demo.id.toLowerCase(), { ...demo, ...(overrides[demo.id] || {}) } as UnifiedProduct);
-    }
+  if (!deletedSet.has(DEMO_1_FURNITURE_3D.id.toLowerCase())) {
+    map.set(DEMO_1_FURNITURE_3D.id.toLowerCase(), {
+      ...DEMO_1_FURNITURE_3D,
+      ...(overrides[DEMO_1_FURNITURE_3D.id] || {}),
+    } as UnifiedProduct);
   }
 
   for (const f of furnitureCatalog) {
     if (deletedSet.has(f.id.toLowerCase())) continue;
+    if (!isChairOrSofaProduct(f)) continue;
     const u = convertFurnitureToUnified(f);
     map.set(u.id.toLowerCase(), { ...u, ...(overrides[u.id] || {}) } as UnifiedProduct);
   }
 
-  for (const d of designCatalog) {
-    const idKey = String(d.DesignID).toLowerCase();
-    if (deletedSet.has(idKey)) continue;
-    const u = convertDesignItemToUnified(d);
-    map.set(idKey, { ...u, ...(overrides[u.id] || {}) } as UnifiedProduct);
-  }
-
-  // Also include any custom products created purely in unified overrides/DB
+  // Also include any custom chair/sofa products created purely in unified overrides/DB
   for (const [key, val] of Object.entries(overrides)) {
     const lower = key.toLowerCase();
     if (deletedSet.has(lower)) continue;
-    if (!map.has(lower) && val && val.title) {
+    if (!map.has(lower) && val && val.title && isChairOrSofaProduct({ id: key, category: val.category, title: val.title })) {
       map.set(lower, {
         ...DEMO_1_FURNITURE_3D,
         id: key,
@@ -1674,7 +1741,7 @@ export function listAllUnifiedProducts(
     }
   }
 
-  return Array.from(map.values()).filter((p) => p.status !== "draft");
+  return Array.from(map.values()).filter((p) => p.status !== "draft" && isChairOrSofaProduct(p));
 }
 
 export function resolveRelatedUnifiedProducts(
@@ -1771,34 +1838,25 @@ export function getUnifiedProductById(
   furnitureCatalog: FurnitureProduct[] = [],
   designCatalog: DesignItem[] = []
 ): UnifiedProduct {
+  void designCatalog;
   const cleanKey = String(idOrSlug).trim().toLowerCase();
   const overrides = loadStoredProductOverrides();
 
-  // 1. Check flagship demo matching
+  // 1. Check flagship chair matching
   if (cleanKey === "irul-chair" || cleanKey === "demo-1" || cleanKey === "irul-sculptural-lounge-chair") {
     const base = { ...DEMO_1_FURNITURE_3D };
     return { ...base, ...(overrides[base.id] || {}) } as UnifiedProduct;
   }
-  if (cleanKey === "brass-pendant-lamp" || cleanKey === "demo-2" || cleanKey === "artisan-brushed-brass-pendant-lamp") {
-    const base = { ...DEMO_2_ACCESSORY_VOUCHER };
-    return { ...base, ...(overrides[base.id] || {}) } as UnifiedProduct;
-  }
-  if (cleanKey === "a50-folding-door" || cleanKey === "demo-3" || cleanKey === "a50-series-architectural-folding-door") {
-    const base = { ...DEMO_3_CUSTOM_QUOTE_DOOR };
-    return { ...base, ...(overrides[base.id] || {}) } as UnifiedProduct;
-  }
 
-  // 2. Check custom/server override match by key or slug
+  // 2. Check custom/server override match by key or slug (chairs & sofas only)
   for (const [ovKey, ovVal] of Object.entries(overrides)) {
     if (
       ovKey.toLowerCase() === cleanKey ||
       (ovVal.slug && ovVal.slug.toLowerCase() === cleanKey)
     ) {
-      const fSeed = furnitureCatalog.find((f) => f.id.toLowerCase() === ovKey.toLowerCase());
+      const fSeed = furnitureCatalog.find((f) => f.id.toLowerCase() === ovKey.toLowerCase() && isChairOrSofaProduct(f));
       if (fSeed) return { ...convertFurnitureToUnified(fSeed), ...ovVal } as UnifiedProduct;
-      const dSeed = designCatalog.find((d) => String(d.DesignID).toLowerCase() === ovKey.toLowerCase());
-      if (dSeed) return { ...convertDesignItemToUnified(dSeed), ...ovVal } as UnifiedProduct;
-      if (ovVal.title) {
+      if (ovVal.title && isChairOrSofaProduct({ id: ovKey, category: ovVal.category, title: ovVal.title })) {
         return {
           ...DEMO_1_FURNITURE_3D,
           id: ovKey,
@@ -1810,28 +1868,18 @@ export function getUnifiedProductById(
     }
   }
 
-  // 3. Check furniture catalog
+  // 3. Check furniture catalog (chairs & sofas only)
   const fMatch = furnitureCatalog.find(
     (f) =>
-      f.id.toLowerCase() === cleanKey ||
-      f.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") === cleanKey
+      isChairOrSofaProduct(f) &&
+      (f.id.toLowerCase() === cleanKey ||
+        f.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") === cleanKey)
   );
   if (fMatch) {
     const unified = convertFurnitureToUnified(fMatch);
     return { ...unified, ...(overrides[unified.id] || {}) } as UnifiedProduct;
   }
 
-  // 4. Check design catalog
-  const dMatch = designCatalog.find(
-    (d) =>
-      String(d.DesignID).toLowerCase() === cleanKey ||
-      d.Design_Name.toLowerCase().replace(/[^a-z0-9]+/g, "-") === cleanKey
-  );
-  if (dMatch) {
-    const unified = convertDesignItemToUnified(dMatch);
-    return { ...unified, ...(overrides[unified.id] || {}) } as UnifiedProduct;
-  }
-
-  // Fallback to Demo 1
+  // Fallback to flagship chair
   return { ...DEMO_1_FURNITURE_3D, ...(overrides[DEMO_1_FURNITURE_3D.id] || {}) } as UnifiedProduct;
 }

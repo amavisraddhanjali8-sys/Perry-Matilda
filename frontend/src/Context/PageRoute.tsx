@@ -15,6 +15,10 @@ import FurnishFooter from "../components/furnish/FurnishFooter";
 import FurnishCartDrawer from "../components/furnish/FurnishCartDrawer";
 import FurnishWishlistDrawer from "../components/furnish/FurnishWishlistDrawer";
 import BookingToastContainer from "../components/BookingToastContainer";
+import {
+  SeasonalCanvasOverlay,
+  SeasonalEffectsProvider,
+} from "../components/SeasonalEffectsOverlay";
 import { isAdminPortalPath } from "../utils/adminPortalHelpers";
 import { isOperatorRole } from "../../../shared/roleHelpers";
 
@@ -59,6 +63,7 @@ const AdminLifecycle = lazy(() => import("../pages/Adminpages/AdminLifecycle"));
 const AdminCrmComms = lazy(() => import("../pages/Adminpages/AdminCrmComms"));
 const AdminEnterpriseOps = lazy(() => import("../pages/Adminpages/AdminEnterpriseOps"));
 const AdminEmails = lazy(() => import("../pages/Adminpages/AdminEmails"));
+const AdminSeasonalEffects = lazy(() => import("../pages/Adminpages/AdminSeasonalEffects"));
 const Checkout = lazy(() => import("../pages/Checkout"));
 const OrderSuccess = lazy(() => import("../pages/OrderSuccess"));
 const TrackOrder = lazy(() => import("../pages/TrackOrder"));
@@ -170,6 +175,7 @@ function MainContent() {
                 <Route path="/AdminSecurity" element={<RequireAdminRoute><AdminSecurityAudit /></RequireAdminRoute>} />
                 <Route path="/AdminEnterpriseOps" element={<RequireAdminRoute><AdminEnterpriseOps /></RequireAdminRoute>} />
                 <Route path="/AdminEmails" element={<RequireAdminRoute><AdminEmails /></RequireAdminRoute>} />
+                <Route path="/AdminSeasonalEffects" element={<RequireAdminRoute><AdminSeasonalEffects /></RequireAdminRoute>} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>
@@ -178,6 +184,7 @@ function MainContent() {
       </main>
       {!isAuthPage && !isAdminPortal && <FurnishFooter />}
       {!isAuthPage && !isAdminPortal && <FloatingChatbotWidget />}
+      {!isAdminPortal && <SeasonalCanvasOverlay />}
       <FurnishCartDrawer />
       <FurnishWishlistDrawer />
       <BookingToastContainer />
@@ -206,10 +213,12 @@ function PageRoute() {
           <SiteSettingsProvider>
             <SiteVisitSlotProvider>
               <FurnitureProvider>
-                <Router>
-                  <ScrollToTop />
-                  <MainContent />
-                </Router>
+                <SeasonalEffectsProvider>
+                  <Router>
+                    <ScrollToTop />
+                    <MainContent />
+                  </Router>
+                </SeasonalEffectsProvider>
               </FurnitureProvider>
             </SiteVisitSlotProvider>
           </SiteSettingsProvider>

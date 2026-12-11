@@ -21,6 +21,16 @@ export interface FurnitureProduct {
   image: string;
   isBestSeller?: boolean;
   isSuperSale?: boolean;
+  /** Whether customers can add to cart & directly checkout. Defaults to true when omitted. */
+  allowDirectCheckout?: boolean;
+  /** Any product can be added to a Request for Quotation (defaults to true). */
+  allowQuoteRequest?: boolean;
+  /** Manual promotional highlight flag (also auto-highlighted when linked to an active campaign). */
+  isPromotionalHighlight?: boolean;
+  /** Custom hex highlight color for manual promotional highlight. */
+  promoHighlightColor?: string;
+  /** Optional custom highlight badge text. */
+  promoHighlightLabel?: string;
   colors: ColorVariant[];
   angles: { label: string; image: string; rotationDeg: number }[];
   tag?: string;
@@ -56,6 +66,8 @@ export const FURNITURE_CATALOG: FurnitureProduct[] = [
     deliveryDays: 2,
     image: "/assets/furnish/furnish_irul_chair_1796498690100.jpg",
     isBestSeller: true,
+    allowDirectCheckout: true,
+    allowQuoteRequest: true,
     tag: "Design Award 2026",
     bundleOffer: {
       id: "bundle-irul-suite",
@@ -106,6 +118,8 @@ export const FURNITURE_CATALOG: FurnitureProduct[] = [
     deliveryDays: 3,
     image: "/assets/furnish/furnish_cyan_lounge_chair_1796498689396.jpg",
     isBestSeller: true,
+    allowDirectCheckout: true,
+    allowQuoteRequest: true,
     tag: "Top Rated",
     videoUrl: "/assets/homeslider/showcase-architectural.mp4",
     bundleOffer: {
@@ -127,7 +141,7 @@ export const FURNITURE_CATALOG: FurnitureProduct[] = [
       {
         name: "Sand Bouclé",
         hex: "#d6c7b2",
-        previewImage: "/assets/furnish/furnish_pedestal_table_1796498689119.jpg",
+        previewImage: "/assets/furnish/furnish_interior_vignette_1796498690440.jpg",
       },
       {
         name: "Forest Emerald",
@@ -156,11 +170,13 @@ export const FURNITURE_CATALOG: FurnitureProduct[] = [
     deliveryDays: 2,
     image: "/assets/furnish/hero_furnish_teal_sofa_1796498688500.jpg",
     isBestSeller: true,
+    allowDirectCheckout: true,
+    allowQuoteRequest: true,
     tag: "Most Popular",
     videoUrl: "/assets/homeslider/showcase-architectural.mp4",
     bundleOffer: {
       id: "bundle-sofa-haven",
-      title: "Living Room Haven: Sofa + 2 Velvet Cushions + Walnut Tray",
+      title: "Living Room Haven: Sofa + 2 Velvet Cushions + Arm Tray",
       includedItems: ["White Fabric 3-Seater Sofa", "2x Emerald Velvet Cushions", "Solid Walnut Arm Tray"],
       originalBundlePrice: 220.0,
       bundlePrice: 158.0,
@@ -201,11 +217,13 @@ export const FURNITURE_CATALOG: FurnitureProduct[] = [
     rating: 4.9,
     reviewsCount: 76,
     description:
-      "Sculptural curved modular sofa set in midnight sapphire velvet. Features feather-blend cushions and concealed connectors.",
+      "Sculptural curved modular sofa set in midnight sapphire velvet. Features feather-blend cushions and concealed connectors tailored to your living room dimensions.",
     deliveryDays: 2,
     image: "/assets/furnish/furnish_interior_vignette_1796498690440.jpg",
     isBestSeller: true,
-    tag: "New Arrival",
+    allowDirectCheckout: false,
+    allowQuoteRequest: true,
+    tag: "Bespoke Quote",
     videoUrl: "/assets/homeslider/showcase-architectural.mp4",
     colors: [
       {
@@ -221,7 +239,7 @@ export const FURNITURE_CATALOG: FurnitureProduct[] = [
       {
         name: "Onyx Black",
         hex: "#18181b",
-        previewImage: "/assets/furnish/furnish_pedestal_table_1796498689119.jpg",
+        previewImage: "/assets/furnish/furnish_irul_chair_1796498690100.jpg",
       },
     ],
     angles: [
@@ -243,6 +261,8 @@ export const FURNITURE_CATALOG: FurnitureProduct[] = [
       "Compact ergonomic reading chair with angled solid ash wood legs and breathable textured weave fabric.",
     deliveryDays: 1,
     image: "/assets/furnish/furnish_cyan_lounge_chair_1796498689396.jpg",
+    allowDirectCheckout: true,
+    allowQuoteRequest: true,
     videoUrl: "/assets/homeslider/showcase-architectural.mp4",
     colors: [
       {
@@ -268,102 +288,6 @@ export const FURNITURE_CATALOG: FurnitureProduct[] = [
     ],
   },
   {
-    id: "halo-pedestal-table",
-    name: "Halo Pedestal Table",
-    designer: "by Kenji",
-    category: "table",
-    room: "dining",
-    price: 340.0,
-    originalPrice: 420.0,
-    rating: 5.0,
-    reviewsCount: 88,
-    description:
-      "Glossy black piano lacquer circular dining and conference pedestal table with bevelled perimeter rim and weighted trumpet base.",
-    deliveryDays: 3,
-    image: "/assets/furnish/furnish_pedestal_table_1796498689119.jpg",
-    isBestSeller: true,
-    tag: "Iconic Design",
-    bundleOffer: {
-      id: "bundle-halo-dining-set",
-      title: "Halo Dining Pavilion: Pedestal Table + 4 Chairs",
-      includedItems: ["Halo Lacquer Pedestal Table", "4x Seto Dining Chairs", "Ceramic Tabletop Protector"],
-      originalBundlePrice: 990.0,
-      bundlePrice: 749.0,
-      conditionDescription: "Complete dining suite deal: Save 24% when ordered together with 4 chairs.",
-      badgeText: "Dining Set · Save 24%",
-      enabled: true,
-    },
-    videoUrl: "/assets/homeslider/showcase-architectural.mp4",
-    colors: [
-      {
-        name: "Glossy Piano Black",
-        hex: "#111827",
-        previewImage: "/assets/furnish/furnish_pedestal_table_1796498689119.jpg",
-      },
-      {
-        name: "Polished Travertine",
-        hex: "#e2d9cc",
-        previewImage: "/assets/furnish/furnish_interior_vignette_1796498690440.jpg",
-      },
-      {
-        name: "Walnut Veneer",
-        hex: "#5c3d2e",
-        previewImage: "/assets/furnish/furnish_irul_chair_1796498690100.jpg",
-      },
-    ],
-    angles: [
-      { label: "Studio View", image: "/assets/furnish/furnish_pedestal_table_1796498689119.jpg", rotationDeg: 0 },
-    ],
-  },
-  {
-    id: "nordic-pendant-light",
-    name: "Luxury Pendant Lamp",
-    designer: "by Studio Lumi",
-    category: "lamp",
-    room: "dining",
-    price: 180.0,
-    originalPrice: 230.0,
-    rating: 4.9,
-    reviewsCount: 142,
-    description:
-      "Architectural dome ceiling pendant with brushed satin brass interior reflecting soft warm downward ambient lighting.",
-    deliveryDays: 1,
-    image: "/assets/furnish/furnish_pendant_lamp_1796498689956.jpg",
-    isBestSeller: true,
-    tag: "Warm Glow 2700K",
-    videoUrl: "/assets/homeslider/showcase-architectural.mp4",
-    bundleOffer: {
-      id: "bundle-nordic-lighting-duo",
-      title: "Atmospheric Lighting Duo: Pendant + Wall Sconce",
-      includedItems: ["Luxury Dome Pendant Lamp", "Matching Brass Mini Sconce", "Warm Dimmer 2700K Kit"],
-      originalBundlePrice: 320.0,
-      bundlePrice: 239.0,
-      conditionDescription: "Dual ambient lighting package with smart warm dimmer kit included.",
-      badgeText: "Lighting Duo · Save 25%",
-      enabled: true,
-    },
-    colors: [
-      {
-        name: "Matte Black & Brass",
-        hex: "#1f2937",
-        previewImage: "/assets/furnish/furnish_pendant_lamp_1796498689956.jpg",
-      },
-      {
-        name: "Brushed Champagne",
-        hex: "#d4af37",
-        previewImage: "/assets/furnish/furnish_pedestal_table_1796498689119.jpg",
-      },
-      {
-        name: "Chalk White",
-        hex: "#f3f4f6",
-        previewImage: "/assets/furnish/hero_furnish_teal_sofa_1796498688500.jpg",
-      },
-    ],
-    angles: [
-      { label: "Fixture View", image: "/assets/furnish/furnish_pendant_lamp_1796498689956.jpg", rotationDeg: 0 },
-    ],
-  },
-  {
     id: "gray-fabric-sofa",
     name: "Gray Fabric Sofa",
     designer: "by Karjo",
@@ -377,6 +301,8 @@ export const FURNITURE_CATALOG: FurnitureProduct[] = [
       "Contemporary low-profile lounge couch with deep feather padding, brushed stainless steel bracket legs and stain-resistant fabric.",
     deliveryDays: 3,
     image: "/assets/furnish/hero_furnish_teal_sofa_1796498688500.jpg",
+    allowDirectCheckout: true,
+    allowQuoteRequest: true,
     colors: [
       { name: "Concrete Slate", hex: "#64748b" },
       { name: "Charcoal Melange", hex: "#334155" },
@@ -399,6 +325,8 @@ export const FURNITURE_CATALOG: FurnitureProduct[] = [
       "Weatherproof architectural outdoor lounge chair made from sustainably harvested all-weather cedar and marine-grade stainless hardware.",
     deliveryDays: 2,
     image: "/assets/furnish/furnish_cyan_lounge_chair_1796498689396.jpg",
+    allowDirectCheckout: true,
+    allowQuoteRequest: true,
     colors: [
       { name: "Natural Cedar", hex: "#a16207" },
       { name: "Weathered Charcoal", hex: "#374151" },
@@ -421,6 +349,11 @@ export const FURNITURE_CATALOG: FurnitureProduct[] = [
       "Gentle rocking curve armchair with ergonomic lumbar support pillow and buttery soft aniline saddle leather finish.",
     deliveryDays: 2,
     image: "/assets/furnish/furnish_irul_chair_1796498690100.jpg",
+    allowDirectCheckout: true,
+    allowQuoteRequest: true,
+    isPromotionalHighlight: true,
+    promoHighlightColor: "#d97706",
+    promoHighlightLabel: "Showroom Spotlight",
     colors: [
       { name: "Saddle Cognac", hex: "#9a3412" },
       { name: "Midnight Black", hex: "#0f172a" },
@@ -444,6 +377,8 @@ export const FURNITURE_CATALOG: FurnitureProduct[] = [
     deliveryDays: 2,
     image: "/assets/furnish/hero_furnish_teal_sofa_1796498688500.jpg",
     isSuperSale: true,
+    allowDirectCheckout: true,
+    allowQuoteRequest: true,
     tag: "30% OFF Limited Time",
     colors: [
       { name: "Pebble Gray", hex: "#94a3b8" },

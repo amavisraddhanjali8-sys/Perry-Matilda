@@ -1,7 +1,7 @@
 import express, { type Request, type Response } from "express";
 import { emailAutomationStore } from "../db/emailAutomationStore.ts";
 import { renderMasterHtmlEmail, EMAIL_CATEGORIES, MASTER_EMAIL_TEMPLATES } from "../../shared/ecommerceEmailMasterRegister.ts";
-import { requireAdminOrStaff } from "../middleware/auth.ts";
+import { requireAdminOrStaff, requireAuth } from "../middleware/auth.ts";
 
 export const v1EmailAutomationRouter = express.Router();
 
@@ -61,7 +61,22 @@ v1EmailAutomationRouter.get("/templates/:id", (req: Request, res: Response) => {
   }
 });
 
-// 4. Update template
+// 4. Create template
+v1EmailAutomationRouter.post("/templates", requireAdminOrStaff, (req: Request, res: Response) => {
+  try {
+    const operator = req.headers["x-operator-name"] ? String(req.headers["x-operator-name"]) : "Admin";
+    const created = emailAutomationStore.createTemplate(req.body || {}, operator);
+    return res.status(201).json({
+      success: true,
+      data: created,
+      message: `Template ${created.id} created successfully.`,
+    });
+  } catch (err) {
+    return res.status(400).json({ success: false, message: safeErr(err) });
+  }
+});
+
+// 4b. Update template
 v1EmailAutomationRouter.put("/templates/:id", requireAdminOrStaff, (req: Request, res: Response) => {
   try {
     const operator = req.headers["x-operator-name"] ? String(req.headers["x-operator-name"]) : "Admin";
@@ -70,6 +85,23 @@ v1EmailAutomationRouter.put("/templates/:id", requireAdminOrStaff, (req: Request
       success: true,
       data: updated,
       message: `Template ${updated.id} successfully updated to v${updated.version}.`,
+    });
+  } catch (err) {
+    return res.status(400).json({ success: false, message: safeErr(err) });
+  }
+});
+
+// 4c. Delete template
+v1EmailAutomationRouter.delete("/templates/:id", requireAdminOrStaff, (req: Request, res: Response) => {
+  try {
+    const operator = req.headers["x-operator-name"] ? String(req.headers["x-operator-name"]) : "Admin";
+    const ok = emailAutomationStore.deleteTemplate(req.params.id, operator);
+    if (!ok) {
+      return res.status(404).json({ success: false, message: `Template ${req.params.id} not found.` });
+    }
+    return res.json({
+      success: true,
+      message: `Template ${req.params.id} deleted.`,
     });
   } catch (err) {
     return res.status(400).json({ success: false, message: safeErr(err) });
@@ -156,8 +188,8 @@ v1EmailAutomationRouter.post("/send-test", requireAdminOrStaff, (req: Request, r
   }
 });
 
-// 8. Trigger automated email from client / external hook
-v1EmailAutomationRouter.post("/trigger", (req: Request, res: Response) => {
+// 8. Trigger automated email from authenticated client / admin workflow
+v1EmailAutomationRouter.post("/trigger", requireAuth, (req: Request, res: Response) => {
   try {
     const { event, context, recipientEmail } = req.body;
     if (!event) {
@@ -277,8 +309,8 @@ v1EmailAutomationRouter.get("/analytics", (_req: Request, res: Response) => {
   }
 });
 
-// 15. Brand & Provider Settings
-v1EmailAutomationRouter.get("/settings", (_req: Request, res: Response) => {
+// 15. Brand & Provider Settings (Admin/Staff protected so SMTP host/user stay private)
+v1EmailAutomationRouter.get("/settings", requireAdminOrStaff, (_req: Request, res: Response) => {
   try {
     return res.json({
       success: true,

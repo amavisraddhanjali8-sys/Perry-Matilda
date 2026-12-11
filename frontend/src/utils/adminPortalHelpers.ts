@@ -150,6 +150,12 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     path: "/AdminEmails",
     matchPaths: ["/AdminEmails"],
   },
+  {
+    key: "seasonal-effects",
+    label: "Seasonal Effects",
+    path: "/AdminSeasonalEffects",
+    matchPaths: ["/AdminSeasonalEffects"],
+  },
 ];
 
 export const ADMIN_SHELL_PATHS: string[] = [
@@ -341,7 +347,14 @@ export function getAdminBreadcrumb(pathname: string): AdminBreadcrumbMeta {
         parent: "Email Automation",
         current: "Master Email Studio",
         title: "Master E-Commerce Email Studio & Automation",
-        subtitle: "Centralized 245-template register (EM-001 - EM-245), responsive HTML layout & automated dispatch rules",
+        subtitle: "Centralized template register (EM-001 - EM-247), responsive HTML layout & automated dispatch rules",
+      };
+    case "/adminseasonaleffects":
+      return {
+        parent: "Seasonal Studio",
+        current: "Seasonal Effects & Ribbons",
+        title: "Seasonal Effects, Eye-Safe Motion & Ribbons Scheduler",
+        subtitle: "Automatic date/time scheduling for Christmas snow, lanterns, petals & customizable header/footer ribbons",
       };
     default:
       return {

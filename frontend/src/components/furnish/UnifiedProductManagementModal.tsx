@@ -29,11 +29,18 @@ import type {
 import {
   DEFAULT_SECTION_ORDER,
   DEMO_1_FURNITURE_3D,
+  canProductDirectCheckout,
   clearProductOverride,
   listAllUnifiedProducts,
   removeStoredProduct,
   saveProductOverride,
 } from "../../../../shared/unifiedProductTypes";
+import {
+  CAMPAIGN_HIGHLIGHT_COLOR_PRESETS,
+  getContrastTextColor,
+  hexToRgba,
+  resolveProductPromoHighlight,
+} from "../../../../shared/commercePlatformHelpers";
 import type {
   LocationZone,
   ProductLocationPriceRule,
@@ -108,6 +115,7 @@ export default function UnifiedProductManagementModal({
     formatPrice,
     products: furnitureCatalog,
     designProducts,
+    campaigns,
     locationZones,
     refreshCatalog,
     refreshLocationZones,
@@ -172,6 +180,18 @@ export default function UnifiedProductManagementModal({
   const [primaryAction, setPrimaryAction] = useState<SellingActionType>(product.primaryAction);
   const [secondaryAction, setSecondaryAction] = useState<SecondaryActionType | undefined>(
     product.secondaryAction
+  );
+  const [allowDirectCheckout, setAllowDirectCheckout] = useState<boolean>(
+    canProductDirectCheckout(product)
+  );
+  const [isPromotionalHighlight, setIsPromotionalHighlight] = useState<boolean>(
+    Boolean(product.isPromotionalHighlight)
+  );
+  const [promoHighlightColor, setPromoHighlightColor] = useState<string>(
+    product.promoHighlightColor || "#0d9488"
+  );
+  const [promoHighlightLabel, setPromoHighlightLabel] = useState<string>(
+    product.promoHighlightLabel || "Featured Deal"
   );
 
   // Media & Videos
@@ -313,6 +333,10 @@ export default function UnifiedProductManagementModal({
     setHiddenSections(p.hiddenSections || []);
     setPrimaryAction(p.primaryAction || "ADD_TO_BAG");
     setSecondaryAction(p.secondaryAction);
+    setAllowDirectCheckout(createFlag ? true : canProductDirectCheckout(p));
+    setIsPromotionalHighlight(createFlag ? false : Boolean(p.isPromotionalHighlight));
+    setPromoHighlightColor(p.promoHighlightColor || "#0d9488");
+    setPromoHighlightLabel(p.promoHighlightLabel || "Featured Deal");
     setCoverImage(p.coverImage);
     setVideoUrl(p.videoUrl || "");
     setModel3dUrl(p.model3dUrl || "");
@@ -556,8 +580,19 @@ export default function UnifiedProductManagementModal({
       status,
       sectionOrder,
       hiddenSections,
-      primaryAction,
+      primaryAction: allowDirectCheckout
+        ? primaryAction === "REQUEST_QUOTE" || primaryAction === "ADD_TO_QUOTE_CART"
+          ? "ADD_TO_BAG"
+          : primaryAction
+        : "REQUEST_QUOTE",
       secondaryAction,
+      allowDirectCheckout,
+      allowQuoteRequest: true,
+      isPromotionalHighlight,
+      promoHighlightColor: isPromotionalHighlight ? promoHighlightColor : undefined,
+      promoHighlightLabel: isPromotionalHighlight
+        ? promoHighlightLabel.trim() || "Featured Deal"
+        : undefined,
       coverImage: coverImage.trim() || product.coverImage,
       mediaGallery: mediaGallery.length > 0 ? mediaGallery : product.mediaGallery,
       videoUrl: videoUrl.trim() || undefined,
@@ -1237,13 +1272,196 @@ export default function UnifiedProductManagementModal({
           {/* TAB 2: LAYOUT & ACTIONS */}
           {activeTab === "layout" && (
             <div className="space-y-4">
+              {/* Direct Checkout vs Quotation Permission */}
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <div className="font-bold text-slate-900 text-xs sm:text-sm">
+                      Checkout &amp; Quotation Permission
+                    </div>
+                    <p className="text-[11px] text-slate-600 m-0">
+                      Every product can always be added to Request for Quotation. Only allowed items can directly checkout.
+                    </p>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-md bg-teal-50 border border-teal-200 text-[#0e4b5d] text-[11px] font-bold shrink-0">
+                    Request for Quotation: Always Enabled
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAllowDirectCheckout(true);
+                      if (primaryAction === "REQUEST_QUOTE" || primaryAction === "ADD_TO_QUOTE_CART") {
+                        setPrimaryAction("ADD_TO_BAG");
+                      }
+                    }}
+                    className={`p-3 rounded-xl border text-left cursor-pointer transition-all ${
+                      allowDirectCheckout
+                        ? "bg-emerald-50 border-emerald-500 text-emerald-950 ring-1 ring-emerald-500"
+                        : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    <div className="font-bold text-xs">Direct Checkout + Request Quote</div>
+                    <div className="text-[11px] text-slate-600 mt-0.5">
+                      Customers can add to cart &amp; checkout directly, or request a quote.
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAllowDirectCheckout(false);
+                      setPrimaryAction("REQUEST_QUOTE");
+                    }}
+                    className={`p-3 rounded-xl border text-left cursor-pointer transition-all ${
+                      !allowDirectCheckout
+                        ? "bg-amber-50 border-amber-500 text-amber-950 ring-1 ring-amber-500"
+                        : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    <div className="font-bold text-xs">Request for Quotation Only</div>
+                    <div className="text-[11px] text-slate-600 mt-0.5">
+                      Direct checkout &amp; Add to Cart are disabled; customers request a quote.
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              {/* Manual & Campaign Promotional Highlight */}
+              {(() => {
+                const activeCampaignHighlight = resolveProductPromoHighlight(
+                  customId,
+                  { isPromotionalHighlight: false },
+                  campaigns
+                );
+                return (
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <div className="font-bold text-slate-900 text-xs sm:text-sm">
+                          Promotional Item Highlight &amp; Color
+                        </div>
+                        <p className="text-[11px] text-slate-600 m-0">
+                          Highlight this product manually, or link it to a promotional campaign in Admin Commerce.
+                        </p>
+                      </div>
+                      <label className="inline-flex items-center gap-2 font-bold text-xs text-slate-900 cursor-pointer shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={isPromotionalHighlight}
+                          onChange={(e) => setIsPromotionalHighlight(e.target.checked)}
+                          className="w-4 h-4 accent-[#0e4b5d]"
+                        />
+                        <span>Highlight Manually</span>
+                      </label>
+                    </div>
+
+                    {activeCampaignHighlight && (
+                      <div
+                        className="p-2.5 rounded-lg border flex items-center justify-between gap-2 text-xs"
+                        style={{
+                          backgroundColor: hexToRgba(activeCampaignHighlight.color, 0.1),
+                          borderColor: activeCampaignHighlight.color,
+                        }}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="w-3.5 h-3.5 rounded-full border border-white shrink-0"
+                            style={{ backgroundColor: activeCampaignHighlight.color }}
+                          />
+                          <span className="font-semibold text-slate-900">
+                            Linked to Active Campaign: <strong>{activeCampaignHighlight.campaignName}</strong>
+                          </span>
+                        </div>
+                        <span
+                          className="px-2 py-0.5 rounded text-[10px] font-bold uppercase"
+                          style={{
+                            backgroundColor: activeCampaignHighlight.color,
+                            color: getContrastTextColor(activeCampaignHighlight.color),
+                          }}
+                        >
+                          {activeCampaignHighlight.label}
+                        </span>
+                      </div>
+                    )}
+
+                    {isPromotionalHighlight && (
+                      <div className="space-y-3 pt-1">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="font-bold text-slate-700 text-xs block mb-1">
+                              Manual Highlight Label
+                            </label>
+                            <input
+                              type="text"
+                              value={promoHighlightLabel}
+                              onChange={(e) => setPromoHighlightLabel(e.target.value)}
+                              placeholder="e.g. Showroom Spotlight"
+                              className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="font-bold text-slate-700 text-xs block mb-1">
+                              Highlight Color
+                            </label>
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="color"
+                                value={promoHighlightColor}
+                                onChange={(e) => setPromoHighlightColor(e.target.value)}
+                                className="w-9 h-8 rounded border border-slate-300 cursor-pointer bg-white"
+                              />
+                              <span className="font-mono text-xs text-slate-700 font-semibold">
+                                {promoHighlightColor.toUpperCase()}
+                              </span>
+                              <span
+                                className="px-2 py-0.5 rounded text-[10px] font-bold uppercase"
+                                style={{
+                                  backgroundColor: promoHighlightColor,
+                                  color: getContrastTextColor(promoHighlightColor),
+                                }}
+                              >
+                                {promoHighlightLabel || "Featured Deal"}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5">
+                          {CAMPAIGN_HIGHLIGHT_COLOR_PRESETS.map((preset) => (
+                            <button
+                              key={preset.hex}
+                              type="button"
+                              onClick={() => setPromoHighlightColor(preset.hex)}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-semibold cursor-pointer ${
+                                promoHighlightColor.toLowerCase() === preset.hex.toLowerCase()
+                                  ? "border-slate-900 bg-slate-900 text-white"
+                                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                              }`}
+                            >
+                              <span
+                                className="w-2.5 h-2.5 rounded-full"
+                                style={{ backgroundColor: preset.hex }}
+                              />
+                              <span>{preset.name}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="font-bold text-slate-700">Primary Buying Action</label>
                   <select
-                    value={primaryAction}
+                    value={allowDirectCheckout ? primaryAction : "REQUEST_QUOTE"}
+                    disabled={!allowDirectCheckout}
                     onChange={(e) => setPrimaryAction(e.target.value as SellingActionType)}
-                    className="w-full mt-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+                    className="w-full mt-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold disabled:opacity-60"
                   >
                     <option value="ADD_TO_BAG">Add to Cart</option>
                     <option value="BUY_NOW">Buy Now</option>

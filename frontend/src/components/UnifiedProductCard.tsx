@@ -4,10 +4,11 @@ import { App as AntdApp } from "antd";
 import {
   FiCheck,
   FiHeart,
-  FiShoppingBag,
+  FiShoppingCart,
   FiZap,
   FiFileText,
   FiStar,
+  FiTag,
 } from "react-icons/fi";
 import { useFurniture } from "../Context/useFurniture";
 import { useAuth } from "../Context/AuthContext";
@@ -21,7 +22,15 @@ import {
   VoucherShimmerChip,
 } from "./ProductCardBadges";
 import { buildDeliveryArrivalLabel } from "../../../shared/locationPricingHelpers";
-import { getUnifiedProductById } from "../../../shared/unifiedProductTypes";
+import {
+  canProductDirectCheckout,
+  getUnifiedProductById,
+} from "../../../shared/unifiedProductTypes";
+import {
+  getContrastTextColor,
+  hexToRgba,
+  resolveProductPromoHighlight,
+} from "../../../shared/commercePlatformHelpers";
 
 export type CardSizeOption = "compact" | "default" | "large";
 
@@ -46,8 +55,10 @@ export default function UnifiedProductCard({
   const {
     products,
     designProducts,
+    campaigns,
     formatPrice,
     addToCart,
+    addDesignToQuoteCart,
     toggleWishlist,
     isInWishlist,
     resolveProductPricing,
@@ -58,18 +69,14 @@ export default function UnifiedProductCard({
   const [isAdded, setIsAdded] = useState(false);
   const [hoverIdx, setHoverIdx] = useState(0);
 
-  const wishId =
-    item.department === "architectural"
-      ? item.numericId ?? item.id
-      : item.rawFurniture?.id || item.id;
+  const wishId = item.rawFurniture?.id || item.id;
   const isWish = isInWishlist(wishId);
 
-  const lookupId =
-    item.department === "architectural"
-      ? String(item.numericId || item.id.replace(/^arch-/, ""))
-      : String(item.rawFurniture?.id || item.id.replace(/^furn-/, ""));
-
+  const lookupId = String(item.rawFurniture?.id || item.id.replace(/^furn-/, ""));
   const unified = getUnifiedProductById(lookupId, products, designProducts);
+  const canCheckout = canProductDirectCheckout(unified);
+  const promoHighlight = resolveProductPromoHighlight(lookupId, unified, campaigns);
+
   const pricing = resolveProductPricing({
     basePriceUsd: item.price || unified.price,
     baseComparePriceUsd: item.originalPrice ?? unified.comparePrice,
@@ -78,11 +85,7 @@ export default function UnifiedProductCard({
     locationRules: unified.locationPrices,
   });
 
-  const detailPath =
-    item.department === "architectural"
-      ? `/products/${item.numericId || encodeURIComponent(lookupId)}`
-      : `/product/${item.rawFurniture?.id || encodeURIComponent(lookupId)}`;
-
+  const detailPath = `/product/${item.rawFurniture?.id || encodeURIComponent(lookupId)}`;
   const discountPercent = pricing.discountPercent || (item.isOnSale ? 15 : 0);
 
   const isDealItem =
@@ -96,8 +99,7 @@ export default function UnifiedProductCard({
   const hasBundle = Boolean(
     unified.bundleOffer?.enabled ??
       item.rawFurniture?.bundleOffer?.enabled ??
-      item.rawFurniture?.bundleOffer ??
-      item.department === "architectural"
+      item.rawFurniture?.bundleOffer
   );
   const hasGift = Boolean(
     unified.giftOffer?.enabled ||
@@ -116,21 +118,31 @@ export default function UnifiedProductCard({
     unified.boughtCountLabel ||
     ((item.reviewsCount || 0) >= 50 ? "100+ bought in past month" : "");
 
+  const handleOpenQuote = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    addDesignToQuoteCart(lookupId);
+    if (!isLoggedIn) {
+      message.info("Added to Quotation list — sign in to submit your formal quote request.");
+      navigate(buildSignupRedirectUrl(window.location.hash.slice(1) || "/shop", "quote"));
+      return;
+    }
+    setQuoteModalOpen(true);
+  };
+
   const handlePrimaryAction = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (item.department === "architectural") {
-      if (!isLoggedIn) {
-        message.info("Please sign in to request a quote.");
-        navigate(buildSignupRedirectUrl(window.location.hash.slice(1) || "/shop", "quote"));
-        return;
-      }
-      setQuoteModalOpen(true);
-    } else if (item.rawFurniture) {
-      const defaultColor = item.rawFurniture.colors[0]?.name || "Default";
-      addToCart({ ...item.rawFurniture, price: pricing.priceUsd }, 1, defaultColor);
+    if (!canCheckout || !item.rawFurniture) {
+      handleOpenQuote(e);
+      return;
+    }
+    const defaultColor = item.rawFurniture.colors[0]?.name || "Default";
+    const ok = addToCart({ ...item.rawFurniture, price: pricing.priceUsd }, 1, defaultColor);
+    if (ok) {
       setIsAdded(true);
       message.success(`${item.name} added to cart`);
       setTimeout(() => setIsAdded(false), 1600);
+    } else {
+      message.info("This item is configured for Request for Quotation only.");
     }
   };
 
@@ -140,8 +152,9 @@ export default function UnifiedProductCard({
   };
 
   const isTransparent = theme.transparentSurface !== false;
+  const highlightTextColor = promoHighlight ? getContrastTextColor(promoHighlight.color) : "#ffffff";
 
-  // HORIZONTAL LIST CARD (Screenshots 18 & 19 layout, transparent background)
+  // HORIZONTAL LIST CARD
   if (layout === "horizontal") {
     return (
       <>
@@ -151,16 +164,33 @@ export default function UnifiedProductCard({
             if (previewImages.length > 1) setHoverIdx(1);
           }}
           onMouseLeave={() => setHoverIdx(0)}
-          className="group flex flex-col sm:flex-row gap-4 py-4 border-b border-slate-200/80 bg-transparent cursor-pointer transition-colors"
+          className={`group flex flex-col sm:flex-row gap-4 cursor-pointer transition-colors ${
+            promoHighlight
+              ? "p-4 rounded-xl my-2"
+              : "py-4 border-b border-slate-200/80 bg-transparent"
+          }`}
+          style={
+            promoHighlight
+              ? {
+                  backgroundColor: hexToRgba(promoHighlight.color, 0.08),
+                  border: `2px solid ${hexToRgba(promoHighlight.color, 0.72)}`,
+                }
+              : undefined
+          }
         >
           {/* Left Image */}
-          <div className="relative w-full sm:w-56 md:w-64 aspect-[4/3] shrink-0 overflow-hidden bg-slate-100/40">
+          <div className="relative w-full sm:w-56 md:w-64 aspect-[4/3] shrink-0 overflow-hidden bg-slate-100/40 rounded-lg">
             <img
               src={displayImage}
               alt={item.name}
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
             />
+            {!canCheckout && (
+              <span className="absolute left-1.5 top-1.5 z-10 px-2 py-0.5 rounded bg-slate-900/85 text-amber-300 text-[9px] font-bold uppercase tracking-wider">
+                Quote Only
+              </span>
+            )}
             <div className="absolute right-1.5 top-1.5 flex flex-col items-end gap-1 z-10">
               <button
                 type="button"
@@ -184,6 +214,15 @@ export default function UnifiedProductCard({
           <div className="flex-1 flex flex-col justify-between space-y-2">
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-1.5">
+                {promoHighlight && (
+                  <span
+                    className="px-2 py-0.5 rounded text-[10px] font-extrabold inline-flex items-center gap-1"
+                    style={{ backgroundColor: promoHighlight.color, color: highlightTextColor }}
+                  >
+                    <FiTag className="text-[10px]" />
+                    <span>{promoHighlight.label}</span>
+                  </span>
+                )}
                 {item.isBestSeller && (
                   <span className="px-1.5 py-0.5 bg-[#c85a32] text-white text-[10px] font-bold">
                     #1 Best Seller
@@ -221,8 +260,10 @@ export default function UnifiedProductCard({
                 {discountPercent > 0 && (
                   <span className="text-sm font-bold text-rose-600">-{discountPercent}%</span>
                 )}
-                <span className="text-lg font-black tabular-nums" style={{ color: theme.priceColor }}>
-                  {item.department === "architectural" ? "From " : ""}
+                <span
+                  className="text-lg font-black tabular-nums"
+                  style={{ color: promoHighlight ? promoHighlight.color : theme.priceColor }}
+                >
                   {formatPrice(pricing.priceUsd)}
                 </span>
                 {pricing.comparePriceUsd && pricing.comparePriceUsd > pricing.priceUsd && (
@@ -256,44 +297,85 @@ export default function UnifiedProductCard({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 pt-1">
+              {canCheckout && (
+                <button
+                  type="button"
+                  onClick={handlePrimaryAction}
+                  title={isAdded ? "Added to Cart" : "Add to Cart"}
+                  aria-label={isAdded ? "Added to Cart" : "Add to Cart"}
+                  className="w-8 h-8 rounded-full text-sm font-bold cursor-pointer hover:opacity-90 inline-flex items-center justify-center shrink-0"
+                  style={{
+                    backgroundColor: isAdded
+                      ? "#0d9488"
+                      : promoHighlight
+                      ? promoHighlight.color
+                      : theme.buttonBg,
+                    color: isAdded
+                      ? "#ffffff"
+                      : promoHighlight
+                      ? highlightTextColor
+                      : theme.buttonText,
+                  }}
+                >
+                  {isAdded ? <FiCheck /> : <FiShoppingCart />}
+                </button>
+              )}
               <button
                 type="button"
-                onClick={handleViewComplete}
-                className="px-5 py-1.5 rounded-full border border-slate-300 bg-transparent hover:bg-slate-100 text-xs font-semibold text-slate-900 cursor-pointer"
+                onClick={handleOpenQuote}
+                className={`px-5 py-1.5 rounded-full text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
+                  canCheckout
+                    ? "border border-[#0e4b5d]/35 bg-white text-[#0e4b5d] hover:bg-[#0e4b5d] hover:text-white"
+                    : "border-0 text-white hover:opacity-90"
+                }`}
+                style={
+                  !canCheckout
+                    ? {
+                        backgroundColor: promoHighlight ? promoHighlight.color : "#0e4b5d",
+                        color: promoHighlight ? highlightTextColor : "#ffffff",
+                      }
+                    : undefined
+                }
               >
-                See options
+                <FiFileText />
+                <span>Request Quote</span>
               </button>
               <button
                 type="button"
-                onClick={handlePrimaryAction}
-                className="px-5 py-1.5 rounded-full text-xs font-bold cursor-pointer hover:opacity-90"
-                style={{
-                  backgroundColor: isAdded ? "#0d9488" : theme.buttonBg,
-                  color: theme.buttonText,
-                }}
+                onClick={handleViewComplete}
+                className="px-4 py-1.5 rounded-full border border-slate-300 bg-transparent hover:bg-slate-100 text-xs font-semibold text-slate-900 cursor-pointer"
               >
-                {isAdded
-                  ? "Added!"
-                  : item.department === "architectural"
-                  ? "Request Quote"
-                  : "Add to Cart"}
+                See options
               </button>
             </div>
           </div>
         </article>
 
-        {item.department === "architectural" && (
-          <RequestQuoteModal
-            open={quoteModalOpen}
-            onClose={() => setQuoteModalOpen(false)}
-            productId={item.numericId || item.id}
-            productName={item.name}
-            categoryName={item.category}
-          />
-        )}
+        <RequestQuoteModal
+          open={quoteModalOpen}
+          onClose={() => setQuoteModalOpen(false)}
+          productId={lookupId}
+          productName={item.name}
+          categoryName={item.category}
+        />
       </>
     );
   }
+
+  const cardSurfaceStyle: React.CSSProperties | undefined = promoHighlight
+    ? {
+        backgroundColor: hexToRgba(promoHighlight.color, 0.08),
+        borderColor: hexToRgba(promoHighlight.color, 0.72),
+        borderWidth: 2,
+        borderStyle: "solid",
+        boxShadow: `0 6px 20px -8px ${hexToRgba(promoHighlight.color, 0.35)}`,
+      }
+    : isTransparent
+    ? undefined
+    : {
+        backgroundColor: isDealItem ? theme.dealBg : theme.cardBg,
+        borderColor: isDealItem ? theme.dealBorder : theme.cardBorder,
+      };
 
   return (
     <>
@@ -303,19 +385,35 @@ export default function UnifiedProductCard({
           if (previewImages.length > 1) setHoverIdx(1);
         }}
         onMouseLeave={() => setHoverIdx(0)}
-        className={`group rounded-none transition-all duration-200 flex flex-col justify-between overflow-visible relative cursor-pointer ${
-          isTransparent ? "bg-transparent border-0" : "border"
+        className={`group transition-all duration-200 flex flex-col justify-between overflow-hidden relative cursor-pointer ${
+          promoHighlight
+            ? "rounded-xl"
+            : isTransparent
+            ? "rounded-none bg-transparent border-0"
+            : "rounded-none border"
         } ${size === "compact" ? "text-xs" : ""}`}
-        style={
-          isTransparent
-            ? undefined
-            : {
-                backgroundColor: isDealItem ? theme.dealBg : theme.cardBg,
-                borderColor: isDealItem ? theme.dealBorder : theme.cardBorder,
-              }
-        }
+        style={cardSurfaceStyle}
       >
-        {/* 1. FLUSH PRODUCT IMAGE (No white box behind card) */}
+        {/* Top promotional campaign / manual highlight bar */}
+        {promoHighlight && (
+          <div
+            className="w-full px-2.5 py-1 flex items-center justify-between gap-1.5 text-[10px] font-extrabold tracking-wide"
+            style={{
+              backgroundColor: promoHighlight.color,
+              color: highlightTextColor,
+            }}
+          >
+            <span className="inline-flex items-center gap-1 truncate">
+              <FiTag className="shrink-0 text-[10px]" />
+              <span className="truncate">{promoHighlight.label}</span>
+            </span>
+            {promoHighlight.source === "campaign" && (
+              <span className="text-[9px] uppercase opacity-90 shrink-0">Campaign</span>
+            )}
+          </div>
+        )}
+
+        {/* 1. FLUSH PRODUCT IMAGE */}
         <div className="relative w-full aspect-[4/3] overflow-hidden bg-slate-100/40">
           <img
             src={displayImage}
@@ -323,6 +421,12 @@ export default function UnifiedProductCard({
             referrerPolicy="no-referrer"
             className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
           />
+
+          {!canCheckout && (
+            <span className="absolute left-1.5 top-1.5 z-10 px-2 py-0.5 rounded bg-slate-900/85 text-amber-300 text-[9px] font-bold uppercase tracking-wider">
+              Quote Only
+            </span>
+          )}
 
           {/* Top-Right: Wishlist Heart + Animated Bundle Parcel / Gift Box */}
           <div className="absolute right-1.5 top-1.5 z-10 flex flex-col items-end gap-1 pointer-events-auto">
@@ -360,10 +464,10 @@ export default function UnifiedProductCard({
           </div>
         </div>
 
-        {/* 2. SIMPLE PRODUCT INFO & ACTION BUTTONS */}
+        {/* 2. PRODUCT INFO & ACTION BUTTONS */}
         <div
           className={`flex-1 flex flex-col justify-between ${
-            isTransparent ? "pt-2 pb-1 px-0" : "p-2.5"
+            promoHighlight ? "p-2.5" : isTransparent ? "pt-2 pb-1 px-0" : "p-2.5"
           } ${size === "compact" ? "space-y-1" : "space-y-1.5"}`}
         >
           <div className="space-y-1">
@@ -407,9 +511,8 @@ export default function UnifiedProductCard({
                 )}
                 <span
                   className="text-sm sm:text-base font-black tabular-nums tracking-tight"
-                  style={{ color: theme.priceColor }}
+                  style={{ color: promoHighlight ? promoHighlight.color : theme.priceColor }}
                 >
-                  {item.department === "architectural" ? "From " : ""}
                   {formatPrice(pricing.priceUsd)}
                 </span>
               </div>
@@ -445,55 +548,81 @@ export default function UnifiedProductCard({
           </div>
 
           <div className="pt-1.5 flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={handlePrimaryAction}
-              className={`flex-1 py-1.5 px-2 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer transition-all rounded-full ${
-                isAdded ? "bg-teal-600 text-white" : "hover:opacity-90 text-white"
-              }`}
-              style={{
-                backgroundColor: isAdded ? undefined : theme.buttonBg,
-                color: isAdded ? undefined : theme.buttonText,
-              }}
-            >
-              {isAdded ? (
-                <>
-                  <FiCheck className="text-xs" />
-                  <span className="truncate">Added</span>
-                </>
-              ) : item.department === "architectural" ? (
-                <>
-                  <FiFileText className="text-xs" />
-                  <span className="truncate">Quote</span>
-                </>
-              ) : (
-                <>
-                  <FiShoppingBag className="text-xs" />
-                  <span className="truncate">Add to Cart</span>
-                </>
-              )}
-            </button>
+            {canCheckout ? (
+              <>
+                <button
+                  type="button"
+                  onClick={handlePrimaryAction}
+                  title={isAdded ? "Added to Cart" : "Add to Cart"}
+                  aria-label={isAdded ? "Added to Cart" : "Add to Cart"}
+                  className={`w-8 h-8 shrink-0 flex items-center justify-center cursor-pointer transition-all rounded-full ${
+                    isAdded ? "bg-teal-600 text-white" : "hover:opacity-90"
+                  }`}
+                  style={{
+                    backgroundColor: isAdded
+                      ? undefined
+                      : promoHighlight
+                      ? promoHighlight.color
+                      : theme.buttonBg,
+                    color: isAdded
+                      ? undefined
+                      : promoHighlight
+                      ? highlightTextColor
+                      : theme.buttonText,
+                  }}
+                >
+                  {isAdded ? (
+                    <FiCheck className="text-sm" />
+                  ) : (
+                    <FiShoppingCart className="text-sm" />
+                  )}
+                </button>
 
-            <button
-              type="button"
-              onClick={handleViewComplete}
-              className="px-2.5 py-1.5 text-[11px] font-semibold border border-slate-300 bg-transparent hover:bg-slate-900/5 text-slate-800 cursor-pointer rounded-full transition-colors shrink-0"
-            >
-              See options
-            </button>
+                <button
+                  type="button"
+                  onClick={handleOpenQuote}
+                  title="Add to Request for Quotation"
+                  className="flex-1 px-2.5 py-1.5 text-[11px] font-semibold border border-[#0e4b5d]/30 bg-white/80 hover:bg-[#0e4b5d] hover:text-white text-[#0e4b5d] cursor-pointer rounded-full transition-colors inline-flex items-center justify-center gap-1"
+                >
+                  <FiFileText className="text-[11px]" />
+                  <span>Quote</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={handleOpenQuote}
+                  className="flex-1 py-1.5 px-2 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer transition-all rounded-full hover:opacity-90"
+                  style={{
+                    backgroundColor: promoHighlight ? promoHighlight.color : "#0e4b5d",
+                    color: promoHighlight ? highlightTextColor : "#ffffff",
+                  }}
+                >
+                  <FiFileText className="text-xs" />
+                  <span className="truncate">Request Quote</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleViewComplete}
+                  className="px-2.5 py-1.5 text-[11px] font-semibold border border-slate-300 bg-transparent hover:bg-slate-900/5 text-slate-800 cursor-pointer rounded-full transition-colors shrink-0"
+                >
+                  Details
+                </button>
+              </>
+            )}
           </div>
         </div>
       </article>
 
-      {item.department === "architectural" && (
-        <RequestQuoteModal
-          open={quoteModalOpen}
-          onClose={() => setQuoteModalOpen(false)}
-          productId={item.numericId || item.id}
-          productName={item.name}
-          categoryName={item.category}
-        />
-      )}
+      <RequestQuoteModal
+        open={quoteModalOpen}
+        onClose={() => setQuoteModalOpen(false)}
+        productId={lookupId}
+        productName={item.name}
+        categoryName={item.category}
+      />
     </>
   );
 }

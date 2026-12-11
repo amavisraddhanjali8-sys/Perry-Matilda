@@ -200,93 +200,93 @@ export default function ShopCategorySidebar({
 
       {/* 2. ADVANCED CATEGORIES & SUB-CATEGORIES ACCORDION TREE */}
       <div className="space-y-3 pt-1">
-        {/* DEPARTMENT 1: ARCHITECTURAL SYSTEMS */}
-        <div className="border border-slate-200/80 rounded-md overflow-hidden">
-          <div
-            onClick={() => setArchOpen(!archOpen)}
-            className="flex items-center justify-between px-3 py-2 bg-slate-50 hover:bg-slate-100 cursor-pointer text-xs font-bold text-slate-900 transition-colors select-none"
-          >
-            <div className="flex items-center gap-1.5">
-              {archOpen ? <FiChevronDown className="text-xs text-slate-500" /> : <FiChevronRight className="text-xs text-slate-500" />}
-              <span>Architectural Systems</span>
+        {/* DEPARTMENT 1: ARCHITECTURAL SYSTEMS (hidden when empty) */}
+        {ARCHITECTURAL_CATEGORIES.length > 0 && (
+          <div className="border border-slate-200/80 rounded-md overflow-hidden">
+            <div
+              onClick={() => setArchOpen(!archOpen)}
+              className="flex items-center justify-between px-3 py-2 bg-slate-50 hover:bg-slate-100 cursor-pointer text-xs font-bold text-slate-900 transition-colors select-none"
+            >
+              <div className="flex items-center gap-1.5">
+                {archOpen ? <FiChevronDown className="text-xs text-slate-500" /> : <FiChevronRight className="text-xs text-slate-500" />}
+                <span>Architectural Systems</span>
+              </div>
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-sm bg-teal-100 text-[#0e4b5d] tabular-nums">
+                {archCount}
+              </span>
             </div>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-sm bg-teal-100 text-[#0e4b5d] tabular-nums">
-              {archCount}
-            </span>
-          </div>
 
-          {archOpen && (
-            <div className="p-2 space-y-1 bg-white">
-              {ARCHITECTURAL_CATEGORIES.map((cat) => {
-                const isCatSelected =
-                  filters.department === "architectural" && filters.categorySlug === cat.slug;
-                const isExpanded = Boolean(expandedCatSlugs[cat.slug]);
-                const cCount = getCategoryCount(cat.slug);
+            {archOpen && (
+              <div className="p-2 space-y-1 bg-white">
+                {ARCHITECTURAL_CATEGORIES.map((cat) => {
+                  const isCatSelected =
+                    filters.department === "architectural" && filters.categorySlug === cat.slug;
+                  const isExpanded = Boolean(expandedCatSlugs[cat.slug]);
+                  const cCount = getCategoryCount(cat.slug);
 
-                return (
-                  <div key={cat.id} className="space-y-0.5">
-                    {/* Category Item */}
-                    <div
-                      onClick={() => handleSelectCategory(cat.slug, "architectural")}
-                      className={`flex items-center justify-between px-2 py-1.5 rounded-md text-xs cursor-pointer transition-colors ${
-                        isCatSelected && filters.subCategorySlug === "all"
-                          ? "bg-teal-50 text-[#0e4b5d] font-bold"
-                          : "text-slate-700 hover:bg-slate-50 font-medium"
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5 truncate">
-                        {cat.subcategories.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={(e) => toggleCatExpand(cat.slug, e)}
-                            className="w-4 h-4 flex items-center justify-center text-slate-400 hover:text-slate-700"
-                            aria-label={`Toggle ${cat.name} subcategories`}
-                          >
-                            {isExpanded ? <FiChevronDown className="text-[10px]" /> : <FiChevronRight className="text-[10px]" />}
-                          </button>
-                        )}
-                        <span className="truncate">{cat.name}</span>
-                      </div>
-                      <span className="text-[10px] font-semibold text-slate-400 tabular-nums">
-                        {cCount}
-                      </span>
-                    </div>
-
-                    {/* Subcategories Dropdown list */}
-                    {isExpanded && cat.subcategories.length > 0 && (
-                      <div className="pl-6 pr-1 py-0.5 space-y-0.5 border-l border-slate-100 ml-3">
-                        {cat.subcategories.map((sub) => {
-                          const isSubSelected =
-                            filters.categorySlug === cat.slug &&
-                            filters.subCategorySlug === sub.slug;
-                          const sCount = getSubcategoryCount(cat.slug, sub.name);
-
-                          return (
+                  return (
+                    <div key={cat.id} className="space-y-0.5">
+                      <div
+                        onClick={() => handleSelectCategory(cat.slug, "architectural")}
+                        className={`flex items-center justify-between px-2 py-1.5 rounded-md text-xs cursor-pointer transition-colors ${
+                          isCatSelected && filters.subCategorySlug === "all"
+                            ? "bg-teal-50 text-[#0e4b5d] font-bold"
+                            : "text-slate-700 hover:bg-slate-50 font-medium"
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 truncate">
+                          {cat.subcategories.length > 0 && (
                             <button
-                              key={sub.id}
                               type="button"
-                              onClick={() => handleSelectSubCategory(cat.slug, sub.slug, "architectural")}
-                              className={`w-full flex items-center justify-between py-1 px-1.5 rounded-sm text-[11px] text-left cursor-pointer transition-colors ${
-                                isSubSelected
-                                  ? "bg-[#0e4b5d] text-white font-bold"
-                                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
-                              }`}
+                              onClick={(e) => toggleCatExpand(cat.slug, e)}
+                              className="w-4 h-4 flex items-center justify-center text-slate-400 hover:text-slate-700"
+                              aria-label={`Toggle ${cat.name} subcategories`}
                             >
-                              <span className="truncate">{sub.name}</span>
-                              <span className="text-[9px] tabular-nums opacity-80">{sCount}</span>
+                              {isExpanded ? <FiChevronDown className="text-[10px]" /> : <FiChevronRight className="text-[10px]" />}
                             </button>
-                          );
-                        })}
+                          )}
+                          <span className="truncate">{cat.name}</span>
+                        </div>
+                        <span className="text-[10px] font-semibold text-slate-400 tabular-nums">
+                          {cCount}
+                        </span>
                       </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
 
-        {/* DEPARTMENT 2: SHOWROOM FURNITURE */}
+                      {isExpanded && cat.subcategories.length > 0 && (
+                        <div className="pl-6 pr-1 py-0.5 space-y-0.5 border-l border-slate-100 ml-3">
+                          {cat.subcategories.map((sub) => {
+                            const isSubSelected =
+                              filters.categorySlug === cat.slug &&
+                              filters.subCategorySlug === sub.slug;
+                            const sCount = getSubcategoryCount(cat.slug, sub.name);
+
+                            return (
+                              <button
+                                key={sub.id}
+                                type="button"
+                                onClick={() => handleSelectSubCategory(cat.slug, sub.slug, "architectural")}
+                                className={`w-full flex items-center justify-between py-1 px-1.5 rounded-sm text-[11px] text-left cursor-pointer transition-colors ${
+                                  isSubSelected
+                                    ? "bg-[#0e4b5d] text-white font-bold"
+                                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+                                }`}
+                              >
+                                <span className="truncate">{sub.name}</span>
+                                <span className="text-[9px] tabular-nums opacity-80">{sCount}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* DEPARTMENT 2: CHAIRS & SOFAS */}
         <div className="border border-slate-200/80 rounded-md overflow-hidden">
           <div
             onClick={() => setFurnOpen(!furnOpen)}
@@ -294,7 +294,7 @@ export default function ShopCategorySidebar({
           >
             <div className="flex items-center gap-1.5">
               {furnOpen ? <FiChevronDown className="text-xs text-slate-500" /> : <FiChevronRight className="text-xs text-slate-500" />}
-              <span>Showroom Furniture</span>
+              <span>Chairs &amp; Sofas</span>
             </div>
             <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-sm bg-amber-100 text-amber-900 tabular-nums">
               {furnCount}

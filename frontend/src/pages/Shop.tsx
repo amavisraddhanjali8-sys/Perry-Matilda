@@ -74,7 +74,7 @@ export default function Shop() {
         category: u.category,
         categorySlug: u.category.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
         subCategory: u.collection || u.category,
-        department: u.primaryAction === "REQUEST_QUOTE" ? "architectural" : "furniture",
+        department: "furniture" as const,
         price: u.price,
         originalPrice: u.comparePrice,
         image: u.coverImage,
@@ -313,8 +313,8 @@ export default function Shop() {
   return (
     <div className="w-full bg-[#fafbfc] text-slate-900 min-h-screen flex flex-col">
       <PageMetadata
-        title="Shop Architectural Systems & Curated Pieces — All Products"
-        description="Browse all products across architectural aluminium doors, windows, glass partitions, and curated living room showroom pieces."
+        title="Shop Chairs & Sofas — Curated Seating Showroom"
+        description="Browse our curated collection of signature chairs and modular sofas available for direct checkout or bespoke quotation requests."
         canonicalPath="/shop"
         ogImage="/assets/products/hero-showroom.jpg"
       />
@@ -324,13 +324,13 @@ export default function Shop() {
         <div className="bg-[#0e4b5d] text-white rounded-md p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 border border-[#0e4b5d]">
           <div>
             <span className="text-[10px] font-bold text-teal-300 uppercase tracking-widest">
-              Unified Platform Catalog
+              Showroom Seating Catalog
             </span>
             <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight mt-0.5 m-0">
-              Shop All Products
+              Shop Chairs &amp; Sofas
             </h1>
             <p className="text-xs text-teal-100/80 mt-1 mb-0">
-              Architectural aluminium doors, windows, partitions &amp; curated pieces.
+              Curated lounge chairs, accent seating &amp; bespoke sofas — request a quotation on any piece or check out eligible items directly.
             </p>
           </div>
 
@@ -369,8 +369,8 @@ export default function Shop() {
                   setSearchQuery(e.target.value);
                   updateQueryParam("q", e.target.value.trim() || null);
                 }}
-                placeholder="Search products by title, category, subcategory, alloy or room..."
-                aria-label="Search all products"
+                placeholder="Search chairs and sofas by title, style, upholstery, or room..."
+                aria-label="Search chairs and sofas"
                 className="w-full h-10 pl-9 pr-8 rounded-md bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#0e4b5d] focus:outline-none transition-colors"
               />
               {searchQuery && (
@@ -388,25 +388,32 @@ export default function Shop() {
               )}
             </div>
 
-            {/* Quick Department Buttons */}
+            {/* Quick Category Buttons (Chairs & Sofas only) */}
             <div className="flex items-center gap-1.5 shrink-0 overflow-x-auto no-scrollbar">
               {[
-                { id: "all" as const, label: `All (${allPlatformItems.length})` },
+                { id: "all", label: `All Seating (${allPlatformItems.length})` },
                 {
-                  id: "architectural" as const,
-                  label: `Architectural (${allPlatformItems.filter((i) => i.department === "architectural").length})`,
+                  id: "chair",
+                  label: `Chairs (${allPlatformItems.filter((i) => i.categorySlug === "chair").length})`,
                 },
                 {
-                  id: "furniture" as const,
-                  label: `Furniture (${allPlatformItems.filter((i) => i.department === "furniture").length})`,
+                  id: "sofa",
+                  label: `Sofas (${allPlatformItems.filter((i) => i.categorySlug === "sofa").length})`,
                 },
               ].map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => handleFilterChange({ ...filters, department: tab.id, categorySlug: "all", subCategorySlug: "all" })}
+                  onClick={() =>
+                    handleFilterChange({
+                      ...filters,
+                      department: "all",
+                      categorySlug: tab.id,
+                      subCategorySlug: "all",
+                    })
+                  }
                   className={`px-3 py-2 rounded-md text-xs font-bold cursor-pointer transition-colors whitespace-nowrap border ${
-                    filters.department === tab.id
+                    filters.categorySlug === tab.id
                       ? "bg-[#0e4b5d] text-white border-[#0e4b5d]"
                       : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
                   }`}
@@ -653,7 +660,7 @@ export default function Shop() {
         <div className="grid grid-cols-12 gap-5 items-start">
           {/* LEFT SIDEBAR (Desktop, Collapsible for 6-card grid) */}
           {showDesktopSidebar && (
-            <div className="hidden lg:block lg:col-span-3 sticky top-20 animate-fadeIn">
+            <div className="hidden lg:block lg:col-span-3 sticky top-6 animate-fadeIn">
               <ShopCategorySidebar
                 filters={filters}
                 onChangeFilters={handleFilterChange}

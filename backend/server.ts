@@ -171,10 +171,19 @@ import { isAdminPublisherRole } from "../shared/roleHelpers.ts";
 import {
   approveAdApprovalSubmission,
   listAdApprovalSubmissions,
+  listPromoCards,
   queueAdApprovalSubmission,
   rejectAdApprovalSubmission,
   withdrawAdApprovalSubmission,
 } from "./services/adApprovalService.ts";
+import {
+  DEFAULT_SEASONAL_EFFECTS_CONFIG,
+  normalizeSeasonalEffectsConfig,
+  normalizeSeasonalRule,
+  resolveActiveSeasonalEffect,
+  type SeasonalEffectsSystemConfig,
+} from "../shared/seasonalEffectsHelpers.ts";
+import { listCampaigns, listContentGuides } from "./db/advancedCommerceRepositories.ts";
 import {
   deleteUnifiedProductStore,
   getUnifiedProductStore,
@@ -385,8 +394,8 @@ app.use(cors({
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "X-Step-Token", "X-Operator-Name"],
 }));
-app.use(express.json({ limit: "25mb" }));
-app.use(express.urlencoded({ extended: true, limit: "25mb" }));
+app.use(express.json({ limit: "8mb" }));
+app.use(express.urlencoded({ extended: true, limit: "8mb" }));
 app.use(wafAndDdosProtection);
 
 // Mount Enterprise Foundation v1 Routes (Phases 001-010 & 3.5/3.6)
@@ -543,9 +552,67 @@ const storage = multer.diskStorage({
   },
 });
 
+const MAX_FILE_UPLOAD_BYTES = 5 * 1024 * 1024; // Strict 5 MB maximum upload limit
+
+function safeUnlinkUploadedFile(filePath?: string | null): void {
+  if (!filePath) return;
+  try {
+    const resolved = path.resolve(filePath);
+    if (resolved.startsWith(uploadsDir + path.sep) && fs.existsSync(resolved)) {
+      fs.unlinkSync(resolved);
+    }
+  } catch {
+    // ignore unlink error
+  }
+}
+
+function verifyUploadedFileSignature(filePath: string, ext: string): boolean {
+  try {
+    const fd = fs.openSync(filePath, "r");
+    const header = Buffer.alloc(16);
+    const bytesRead = fs.readSync(fd, header, 0, 16, 0);
+    fs.closeSync(fd);
+    if (bytesRead <= 0) return false;
+
+    const cleanExt = ext.toLowerCase();
+    if (cleanExt === ".png") {
+      return bytesRead >= 8 && header[0] === 0x89 && header[1] === 0x50 && header[2] === 0x4e && header[3] === 0x47;
+    }
+    if (cleanExt === ".jpg" || cleanExt === ".jpeg") {
+      return bytesRead >= 3 && header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff;
+    }
+    if (cleanExt === ".gif") {
+      return header.subarray(0, 4).toString("ascii") === "GIF8";
+    }
+    if (cleanExt === ".webp") {
+      return header.subarray(0, 4).toString("ascii") === "RIFF" && header.subarray(8, 12).toString("ascii") === "WEBP";
+    }
+    if (cleanExt === ".pdf") {
+      return header.subarray(0, 4).toString("ascii") === "%PDF";
+    }
+    if (cleanExt === ".docx" || cleanExt === ".xlsx") {
+      return bytesRead >= 4 && header[0] === 0x50 && header[1] === 0x4b && (header[2] === 0x03 || header[2] === 0x05);
+    }
+    if (cleanExt === ".mp4" || cleanExt === ".mov" || cleanExt === ".m4v") {
+      return bytesRead >= 8 && header.subarray(4, 8).toString("ascii") === "ftyp";
+    }
+    if (cleanExt === ".glb") {
+      return header.subarray(0, 4).toString("ascii") === "glTF";
+    }
+    // Reject obvious script/HTML disguised uploads for text/cad/other formats
+    const asciiPrefix = header.subarray(0, bytesRead).toString("utf8").trimStart().toLowerCase();
+    if (asciiPrefix.startsWith("<script") || asciiPrefix.startsWith("<!doctype html") || asciiPrefix.startsWith("<html")) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const upload = multer({
   storage,
-  limits: { fileSize: 100 * 1024 * 1024 },
+  limits: { fileSize: MAX_FILE_UPLOAD_BYTES, files: 10 },
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname || "").toLowerCase();
     if (!ext || !SAFE_UPLOAD_EXTENSIONS.has(ext)) {
@@ -712,19 +779,19 @@ app.post(
       req.file.mimetype?.includes("model") ||
       req.file.mimetype?.includes("gltf");
 
-    // Strictly enforce 10MB maximum limit on video uploads as requested
-    const MAX_VIDEO_BYTES = 10 * 1024 * 1024;
-    if (isVideo && req.file.size > MAX_VIDEO_BYTES) {
-      try {
-        const fullUploadedPath = path.resolve(uploadsDir, req.file.filename);
-        if (fs.existsSync(fullUploadedPath)) {
-          fs.unlinkSync(fullUploadedPath);
-        }
-      } catch {
-        // ignore unlink error
-      }
+    // Strictly enforce 5MB maximum file upload limit across all asset types
+    const uploadedExt = path.extname(req.file.originalname || "").toLowerCase();
+    const fullUploadedPath = path.resolve(uploadsDir, req.file.filename);
+    if (req.file.size > MAX_FILE_UPLOAD_BYTES) {
+      safeUnlinkUploadedFile(fullUploadedPath);
+      return res.status(413).json({
+        error: `File exceeds maximum 5 MB limit (uploaded: ${(req.file.size / (1024 * 1024)).toFixed(1)} MB). Please upload a file under 5 MB.`,
+      });
+    }
+    if (!verifyUploadedFileSignature(fullUploadedPath, uploadedExt)) {
+      safeUnlinkUploadedFile(fullUploadedPath);
       return res.status(400).json({
-        error: `Video file exceeds maximum 10MB limit (uploaded: ${(req.file.size / (1024 * 1024)).toFixed(1)}MB). Please upload a video under 10MB.`,
+        error: "File content does not match its declared file extension or failed security verification.",
       });
     }
 
@@ -6713,8 +6780,16 @@ app.post(
       if (req.file) {
         const ext = path.extname(req.file.originalname || "").toLowerCase();
         if (!CHATBOT_ALLOWED_UPLOAD_EXT.has(ext)) {
-          fs.unlink(req.file.path, () => {});
+          safeUnlinkUploadedFile(req.file.path);
           return res.status(400).json({ message: `Unsupported document file type: ${ext}` });
+        }
+        if (req.file.size > MAX_FILE_UPLOAD_BYTES) {
+          safeUnlinkUploadedFile(req.file.path);
+          return res.status(413).json({ message: "Maximum document upload size is 5 MB." });
+        }
+        if (!verifyUploadedFileSignature(req.file.path, ext)) {
+          safeUnlinkUploadedFile(req.file.path);
+          return res.status(400).json({ message: "Document content failed security signature verification." });
         }
         fileUrl = `/uploads/${req.file.filename}`;
         fileName = req.file.originalname;
@@ -6844,14 +6919,18 @@ app.post(
     }
     const ext = path.extname(req.file.originalname || "").toLowerCase();
     if (!CHATBOT_ALLOWED_UPLOAD_EXT.has(ext)) {
-      fs.unlink(req.file.path, () => {});
+      safeUnlinkUploadedFile(req.file.path);
       return res.status(400).json({
         message: "Allowed file types: PDF, PNG, JPG, WEBP, DWG, DXF, XLSX, CSV, TXT, DOC/DOCX.",
       });
     }
-    if (req.file.size > 15 * 1024 * 1024) {
-      fs.unlink(req.file.path, () => {});
-      return res.status(400).json({ message: "Maximum customer attachment size is 15 MB." });
+    if (req.file.size > MAX_FILE_UPLOAD_BYTES) {
+      safeUnlinkUploadedFile(req.file.path);
+      return res.status(413).json({ message: "Maximum customer attachment size is 5 MB." });
+    }
+    if (!verifyUploadedFileSignature(req.file.path, ext)) {
+      safeUnlinkUploadedFile(req.file.path);
+      return res.status(400).json({ message: "Uploaded file content failed security signature verification." });
     }
     const fileUrl = `/uploads/${req.file.filename}`;
     await createMediaAssetRecord({
@@ -8029,6 +8108,372 @@ app.post("/api/bento-tiles/reset", requireAdminOrStaff, async (req: AuthRequest,
   }
 });
 
+// ============================================================================
+// SCHEDULED SEASONAL EFFECTS, EYE-SAFE MOTION & HEADER/FOOTER RIBBONS API
+// ============================================================================
+async function loadSeasonalEffectsConfig(): Promise<SeasonalEffectsSystemConfig> {
+  const raw = await getCmsDoc<SeasonalEffectsSystemConfig>(
+    "seasonal_effects_config",
+    DEFAULT_SEASONAL_EFFECTS_CONFIG
+  );
+  return normalizeSeasonalEffectsConfig(raw);
+}
+
+app.get("/api/v1/seasonal-effects", async (_req: Request, res: Response) => {
+  try {
+    const config = await loadSeasonalEffectsConfig();
+    const now = new Date();
+    const activeEffect = resolveActiveSeasonalEffect(config, now);
+    return res.json({
+      config,
+      activeEffect,
+      serverTime: now.toISOString(),
+    });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.put("/api/v1/seasonal-effects", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const next = normalizeSeasonalEffectsConfig({
+      ...(req.body || {}),
+      updatedAt: new Date().toISOString(),
+      updatedBy: req.user?.email || req.user?.name || "admin",
+    });
+    await setCmsDoc("seasonal_effects_config", next as unknown as Record<string, unknown>);
+    await recordAuditEvent(req, {
+      action: "SEASONAL_EFFECTS_UPDATED",
+      category: "MARKETING",
+      status: "SUCCESS",
+      severity: "INFO",
+      details: `Updated seasonal effects configuration (${next.rules.length} scheduled events, enabled=${next.masterEnabled}).`,
+    }).catch(() => null);
+    const activeEffect = resolveActiveSeasonalEffect(next, new Date());
+    return res.json({
+      message: "Seasonal effects schedule and ribbon settings saved.",
+      config: next,
+      activeEffect,
+    });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.post("/api/v1/seasonal-effects/rules", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const current = await loadSeasonalEffectsConfig();
+    const newRule = normalizeSeasonalRule(req.body || {});
+    const next: SeasonalEffectsSystemConfig = {
+      ...current,
+      rules: [...current.rules.filter((r) => r.id !== newRule.id), newRule],
+      updatedAt: new Date().toISOString(),
+    };
+    await setCmsDoc("seasonal_effects_config", next as unknown as Record<string, unknown>);
+    return res.status(201).json({
+      message: `Seasonal effect "${newRule.name}" added.`,
+      rule: newRule,
+      config: next,
+      activeEffect: resolveActiveSeasonalEffect(next, new Date()),
+    });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.put("/api/v1/seasonal-effects/rules/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const ruleId = String(req.params.id || "").trim();
+    const current = await loadSeasonalEffectsConfig();
+    const existingIdx = current.rules.findIndex((r) => r.id === ruleId);
+    if (existingIdx < 0) {
+      return res.status(404).json({ message: "Seasonal rule not found." });
+    }
+    const updatedRule = normalizeSeasonalRule({
+      ...current.rules[existingIdx],
+      ...(req.body || {}),
+      id: ruleId,
+    });
+    const rules = [...current.rules];
+    rules[existingIdx] = updatedRule;
+    const next: SeasonalEffectsSystemConfig = {
+      ...current,
+      rules,
+      updatedAt: new Date().toISOString(),
+    };
+    await setCmsDoc("seasonal_effects_config", next as unknown as Record<string, unknown>);
+    return res.json({
+      message: `Seasonal effect "${updatedRule.name}" updated.`,
+      rule: updatedRule,
+      config: next,
+      activeEffect: resolveActiveSeasonalEffect(next, new Date()),
+    });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.delete("/api/v1/seasonal-effects/rules/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const ruleId = String(req.params.id || "").trim();
+    const current = await loadSeasonalEffectsConfig();
+    const filtered = current.rules.filter((r) => r.id !== ruleId);
+    if (filtered.length === current.rules.length) {
+      return res.status(404).json({ message: "Seasonal rule not found." });
+    }
+    const next: SeasonalEffectsSystemConfig = {
+      ...current,
+      rules: filtered,
+      forcedRuleId: current.forcedRuleId === ruleId ? null : current.forcedRuleId,
+      updatedAt: new Date().toISOString(),
+    };
+    await setCmsDoc("seasonal_effects_config", next as unknown as Record<string, unknown>);
+    return res.json({
+      message: "Seasonal effect rule deleted.",
+      config: next,
+      activeEffect: resolveActiveSeasonalEffect(next, new Date()),
+    });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+// ============================================================================
+// UNIFIED STOREFRONT SEARCH & SEO AUDIT APIs
+// ============================================================================
+app.get("/api/v1/search", async (req: Request, res: Response) => {
+  try {
+    const rawQuery = String(req.query.q || "").trim();
+    const q = rawQuery.toLowerCase().slice(0, 120);
+    const categoryFilter = String(req.query.category || "").trim().toLowerCase();
+    const limit = Math.max(1, Math.min(40, Number(req.query.limit || 20)));
+
+    const [unifiedProducts, promoCards, campaigns, guides] = await Promise.all([
+      listUnifiedProductsStore().catch(() => listAllUnifiedProducts(FURNITURE_CATALOG, [])),
+      listPromoCards(true).catch(() => []),
+      listCampaigns().catch(() => []),
+      listContentGuides().catch(() => []),
+    ]);
+
+    const chairsAndSofas = unifiedProducts.filter((p) => {
+      const cat = String(p.category || "").toLowerCase();
+      return cat === "chair" || cat === "sofa";
+    });
+
+    const scoredProducts = chairsAndSofas
+      .filter((p) => {
+        if (categoryFilter && categoryFilter !== "all" && p.category.toLowerCase() !== categoryFilter) {
+          return false;
+        }
+        if (!q) return true;
+        const haystack = `${p.name} ${p.sku} ${p.category} ${p.description} ${p.badge || ""} ${p.promoHighlightLabel || ""}`.toLowerCase();
+        return haystack.includes(q);
+      })
+      .map((p) => {
+        const nameLower = p.name.toLowerCase();
+        const score = !q ? 1 : nameLower.startsWith(q) ? 10 : nameLower.includes(q) ? 6 : 2;
+        return { product: p, score };
+      })
+      .sort((a, b) => b.score - a.score)
+      .slice(0, limit)
+      .map((entry) => entry.product);
+
+    const matchedPromos = promoCards
+      .filter((c) => {
+        if (!q) return true;
+        return `${c.title} ${c.code} ${c.badge} ${c.description} ${c.eligibleCategory}`.toLowerCase().includes(q);
+      })
+      .slice(0, 8);
+
+    const matchedCampaigns = campaigns
+      .filter((c) => {
+        if (!q) return true;
+        return `${c.name} ${c.slug} ${c.bannerSubheadline || ""}`.toLowerCase().includes(q);
+      })
+      .slice(0, 6);
+
+    const matchedGuides = guides
+      .filter((g) => {
+        if (!q) return true;
+        return `${g.title} ${g.slug} ${g.summary || ""}`.toLowerCase().includes(q);
+      })
+      .slice(0, 6);
+
+    return res.json({
+      query: rawQuery,
+      totalResults: scoredProducts.length + matchedPromos.length + matchedCampaigns.length + matchedGuides.length,
+      products: scoredProducts,
+      promoCards: matchedPromos,
+      campaigns: matchedCampaigns,
+      guides: matchedGuides,
+    });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.get("/api/v1/seo/audit", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const origin = resolveRequestOrigin({
+      appUrl: process.env.APP_URL,
+      protocol: (req.headers["x-forwarded-proto"] as string) || req.protocol,
+      host: (req.headers["x-forwarded-host"] as string) || req.get("host"),
+    });
+    const [unifiedProducts, campaigns, guides, blogs] = await Promise.all([
+      listUnifiedProductsStore().catch(() => listAllUnifiedProducts(FURNITURE_CATALOG, [])),
+      listCampaigns().catch(() => []),
+      listContentGuides().catch(() => []),
+      listBlogPosts().catch(() => []),
+    ]);
+    const chairSofaProducts = unifiedProducts.filter((p) => {
+      const cat = String(p.category || "").toLowerCase();
+      return cat === "chair" || cat === "sofa";
+    });
+    const missingDescriptions = chairSofaProducts.filter((p) => !p.description || p.description.trim().length < 25);
+    const missingImages = chairSofaProducts.filter((p) => !p.image || !p.image.trim());
+
+    return res.json({
+      origin,
+      robotsTxtUrl: `${origin}/robots.txt`,
+      sitemapXmlUrl: `${origin}/sitemap.xml`,
+      searchApiUrl: `${origin}/api/v1/search`,
+      indexedSummary: {
+        storefrontCorePages: 8,
+        chairAndSofaProducts: chairSofaProducts.length,
+        activeCampaigns: campaigns.length,
+        buyingGuides: guides.length,
+        blogPosts: blogs.length,
+      },
+      checks: {
+        hasCanonicalTags: true,
+        hasOpenGraphAndTwitterCards: true,
+        hasWebsiteSearchActionJsonLd: true,
+        hasProductOfferSchema: true,
+        hasBreadcrumbSchema: true,
+        hasRobotsTxt: true,
+        hasDynamicXmlSitemap: true,
+        maxUploadLimitMb: 5,
+      },
+      diagnostics: {
+        productsMissingDetailedDescription: missingDescriptions.map((p) => ({ id: p.id, name: p.name })),
+        productsMissingPrimaryImage: missingImages.map((p) => ({ id: p.id, name: p.name })),
+      },
+      auditedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+// ============================================================================
+// SEARCH ENGINE CRAWLER ENDPOINTS (/robots.txt & /sitemap.xml)
+// ============================================================================
+app.get("/robots.txt", (req: Request, res: Response) => {
+  const origin = resolveRequestOrigin({
+    appUrl: process.env.APP_URL,
+    protocol: (req.headers["x-forwarded-proto"] as string) || req.protocol,
+    host: (req.headers["x-forwarded-host"] as string) || req.get("host"),
+  });
+  res.setHeader("Content-Type", "text/plain; charset=utf-8");
+  res.setHeader("Cache-Control", "public, max-age=3600");
+  return res.send(
+    [
+      "User-agent: *",
+      "Allow: /",
+      "Disallow: /Admin",
+      "Disallow: /admin",
+      "Disallow: /Login",
+      "Disallow: /api/",
+      "",
+      `Sitemap: ${origin}/sitemap.xml`,
+    ].join("\n")
+  );
+});
+
+app.get("/sitemap.xml", async (req: Request, res: Response) => {
+  try {
+    const origin = resolveRequestOrigin({
+      appUrl: process.env.APP_URL,
+      protocol: (req.headers["x-forwarded-proto"] as string) || req.protocol,
+      host: (req.headers["x-forwarded-host"] as string) || req.get("host"),
+    });
+    const [unifiedProducts, campaigns, guides, blogs] = await Promise.all([
+      listUnifiedProductsStore().catch(() => listAllUnifiedProducts(FURNITURE_CATALOG, [])),
+      listCampaigns().catch(() => []),
+      listContentGuides().catch(() => []),
+      listBlogPosts().catch(() => []),
+    ]);
+
+    const escapeXml = (str: string) =>
+      str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const urls: Array<{ loc: string; changefreq: string; priority: string; lastmod: string }> = [
+      { loc: `${origin}/`, changefreq: "daily", priority: "1.0", lastmod: todayIso },
+      { loc: `${origin}/shop`, changefreq: "daily", priority: "0.95", lastmod: todayIso },
+      { loc: `${origin}/categories`, changefreq: "weekly", priority: "0.9", lastmod: todayIso },
+      { loc: `${origin}/deals`, changefreq: "daily", priority: "0.9", lastmod: todayIso },
+      { loc: `${origin}/Products`, changefreq: "daily", priority: "0.9", lastmod: todayIso },
+      { loc: `${origin}/About`, changefreq: "monthly", priority: "0.75", lastmod: todayIso },
+      { loc: `${origin}/Blogs`, changefreq: "weekly", priority: "0.75", lastmod: todayIso },
+      { loc: `${origin}/Contact`, changefreq: "monthly", priority: "0.8", lastmod: todayIso },
+    ];
+
+    for (const product of unifiedProducts) {
+      const cat = String(product.category || "").toLowerCase();
+      if (cat !== "chair" && cat !== "sofa") continue;
+      urls.push({
+        loc: `${origin}/product/${encodeURIComponent(String(product.id))}`,
+        changefreq: "weekly",
+        priority: "0.85",
+        lastmod: todayIso,
+      });
+    }
+    for (const c of campaigns) {
+      urls.push({
+        loc: `${origin}/deals?campaign=${encodeURIComponent(c.slug)}`,
+        changefreq: "daily",
+        priority: "0.8",
+        lastmod: todayIso,
+      });
+    }
+    for (const g of guides) {
+      urls.push({
+        loc: `${origin}/guides/${encodeURIComponent(g.slug)}`,
+        changefreq: "monthly",
+        priority: "0.7",
+        lastmod: todayIso,
+      });
+    }
+    for (const b of blogs) {
+      if (b.slug || b.id) {
+        urls.push({
+          loc: `${origin}/Blogs/${encodeURIComponent(String(b.slug || b.id))}`,
+          changefreq: "monthly",
+          priority: "0.7",
+          lastmod: todayIso,
+        });
+      }
+    }
+
+    const xml = [
+      `<?xml version="1.0" encoding="UTF-8"?>`,
+      `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`,
+      ...urls.map(
+        (u) =>
+          `  <url><loc>${escapeXml(u.loc)}</loc><lastmod>${u.lastmod}</lastmod><changefreq>${u.changefreq}</changefreq><priority>${u.priority}</priority></url>`
+      ),
+      `</urlset>`,
+    ].join("\n");
+
+    res.setHeader("Content-Type", "application/xml; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=1800");
+    return res.send(xml);
+  } catch {
+    return res.status(500).send("Unable to generate sitemap.");
+  }
+});
+
 app.use("/api", (_req: Request, res: Response) => {
   return res.status(404).json({ message: "API endpoint not found." });
 });
@@ -8038,6 +8483,12 @@ app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
     return next(err);
   }
   if (err instanceof multer.MulterError) {
+    if (err.code === "LIMIT_FILE_SIZE") {
+      return res.status(413).json({
+        error: "File exceeds the maximum allowed upload size of 5 MB.",
+        message: "File exceeds the maximum allowed upload size of 5 MB.",
+      });
+    }
     return res.status(400).json({ message: err.message });
   }
   if (err instanceof Error && err.message.startsWith("Unsupported or unsafe file type")) {

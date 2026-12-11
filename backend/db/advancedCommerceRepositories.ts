@@ -231,6 +231,7 @@ function mapCampaignRow(r: typeof marketingCampaigns.$inferSelect): MarketingCam
     targetSegment: r.targetSegment,
     promotionalProductIds: Array.isArray(r.promotionalProductIds) ? r.promotionalProductIds : [],
     discountBadgeText: r.discountBadgeText || undefined,
+    highlightColor: r.highlightColor || "#0d9488",
     trackingParameters: {
       utmSource: tp.utmSource || "innovista",
       utmMedium: tp.utmMedium || "showcase",
@@ -1492,6 +1493,7 @@ export async function createCampaign(
     description: String(camp.description || "").trim(),
     targetSegment: String(camp.targetSegment || "All Customers"),
     promotionalProductIds: Array.isArray(camp.promotionalProductIds) ? camp.promotionalProductIds : [],
+    highlightColor: String(camp.highlightColor || "#0d9488"),
     trackingParameters: camp.trackingParameters || {
       utmSource: "innovista",
       utmMedium: "showcase",
@@ -1520,6 +1522,7 @@ export async function createCampaign(
           targetSegment: record.targetSegment,
           promotionalProductIds: record.promotionalProductIds,
           discountBadgeText: record.discountBadgeText || "",
+          highlightColor: record.highlightColor || "#0d9488",
           trackingParameters: record.trackingParameters,
           inquiriesCount: 0,
           ordersCount: 0,
@@ -1566,6 +1569,9 @@ export async function updateCampaign(
       }
       if (patch.discountBadgeText !== undefined) {
         updateSet.discountBadgeText = patch.discountBadgeText;
+      }
+      if (patch.highlightColor !== undefined) {
+        updateSet.highlightColor = String(patch.highlightColor);
       }
       if (patch.trackingParameters !== undefined) {
         updateSet.trackingParameters = patch.trackingParameters;

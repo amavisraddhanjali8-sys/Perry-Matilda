@@ -40,13 +40,17 @@ import {
   getUnifiedProductById,
   listAllUnifiedProducts,
   DEMO_1_FURNITURE_3D,
-  DEMO_2_ACCESSORY_VOUCHER,
-  DEMO_3_CUSTOM_QUOTE_DOOR,
+  canProductDirectCheckout,
   type UnifiedProduct,
   type UnifiedProductVariant,
   type UnifiedProductAddOn,
   type UnifiedProductVoucher,
 } from "../../../shared/unifiedProductTypes";
+import {
+  resolveProductPromoHighlight,
+  hexToRgba,
+  getContrastTextColor,
+} from "../../../shared/commercePlatformHelpers";
 import type { FurnitureProduct } from "../data/furnitureCatalog";
 
 export default function ProductDetails() {
@@ -59,6 +63,7 @@ export default function ProductDetails() {
   const {
     products: furnitureProducts,
     designProducts,
+    campaigns,
     unifiedVersion,
     addToCart: addFurnitureToCart,
     addBundleToCart,
@@ -150,6 +155,13 @@ export default function ProductDetails() {
     locationRules: product.locationPrices,
   });
 
+  const promoHighlight = useMemo(
+    () => resolveProductPromoHighlight(product.id, product, campaigns),
+    [product, campaigns]
+  );
+
+  const directCheckoutAllowed = canProductDirectCheckout(product);
+
   const demoPresets = [
     {
       id: DEMO_1_FURNITURE_3D.id,
@@ -157,13 +169,13 @@ export default function ProductDetails() {
       icon: <FiBox className="text-xs" />,
     },
     {
-      id: DEMO_2_ACCESSORY_VOUCHER.id,
-      tag: "Brass Pendant Lamp",
+      id: "malik-chair",
+      tag: "Malik Accent Chair",
       icon: <FiTag className="text-xs" />,
     },
     {
-      id: DEMO_3_CUSTOM_QUOTE_DOOR.id,
-      tag: "A50 Folding Door",
+      id: "deep-blue-sofa-set",
+      tag: "Deep Blue Sofa (Quote)",
       icon: <MdOutlineStraighten className="text-xs" />,
     },
   ];
@@ -206,6 +218,11 @@ export default function ProductDetails() {
     };
   };
 
+  const openQuoteForCurrentProduct = () => {
+    addDesignToQuoteCart(product.id);
+    setQuoteModalOpen(true);
+  };
+
   const handlePrimaryAction = ({
     variant,
     quantity,
@@ -225,9 +242,13 @@ export default function ProductDetails() {
       estimatedPrice: number;
     };
   }) => {
-    if (product.primaryAction === "REQUEST_QUOTE" || product.primaryAction === "ADD_TO_QUOTE_CART") {
+    if (
+      !canProductDirectCheckout(product) ||
+      product.primaryAction === "REQUEST_QUOTE" ||
+      product.primaryAction === "ADD_TO_QUOTE_CART"
+    ) {
       addDesignToQuoteCart(product.id);
-      message.success(`${product.title} added to your quote list.`);
+      message.success(`${product.title} added to your quotation request list.`);
       setQuoteModalOpen(true);
       return;
     }
@@ -247,11 +268,18 @@ export default function ProductDetails() {
       .filter(Boolean)
       .join(" | ");
 
-    addFurnitureToCart(cartProd, quantity, variant.colorName || variant.name, {
+    const added = addFurnitureToCart(cartProd, quantity, variant.colorName || variant.name, {
       customNotes: customizationNotes,
       totalCustomizationDelta:
         addOnTotal + (customDimensions ? customDimensions.estimatedPrice - variant.price : 0),
     });
+
+    if (!added) {
+      addDesignToQuoteCart(product.id);
+      message.info(`${product.title} is available by quotation request only.`);
+      setQuoteModalOpen(true);
+      return;
+    }
 
     message.success(`${quantity}× ${product.title} added to cart.`);
   };
@@ -267,15 +295,29 @@ export default function ProductDetails() {
     selectedAddOns: UnifiedProductAddOn[];
     giftNote?: string;
   }) => {
+    if (!canProductDirectCheckout(product)) {
+      addDesignToQuoteCart(product.id);
+      message.info(`${product.title} requires a quotation request rather than direct checkout.`);
+      setQuoteModalOpen(true);
+      return;
+    }
     handlePrimaryAction({ variant, quantity, selectedAddOns, giftNote });
     navigate("/checkout");
   };
 
   const handleAddBundleToBag = (bundle: UnifiedProduct["bundleOffer"]) => {
     if (!bundle) return;
+    if (!canProductDirectCheckout(product)) {
+      addDesignToQuoteCart(product.id);
+      message.info(`${product.title} is quotation-only and has been added to your quotation list.`);
+      setQuoteModalOpen(true);
+      return;
+    }
     const cartProd = convertToCartProduct(product, selectedVariant);
-    addBundleToCart(cartProd, bundle);
-    message.success(`${bundle.title} added to cart.`);
+    const added = addBundleToCart(cartProd, bundle);
+    if (added) {
+      message.success(`${bundle.title} added to cart.`);
+    }
   };
 
   useEffect(() => {
@@ -312,6 +354,11 @@ export default function ProductDetails() {
   };
 
   const handleQuickAddRelated = (item: UnifiedProduct) => {
+    if (!canProductDirectCheckout(item)) {
+      addDesignToQuoteCart(item.id);
+      message.info(`${item.title} is quote-only — added to your quotation list.`);
+      return;
+    }
     const defaultVariant = item.variants[0] || {
       id: "var-rel",
       sku: item.sku,
@@ -321,8 +368,10 @@ export default function ProductDetails() {
       leadTimeDays: item.deliveryDays,
     };
     const cartProd = convertToCartProduct(item, defaultVariant);
-    addFurnitureToCart(cartProd, 1, defaultVariant.colorName || defaultVariant.name);
-    message.success(`${item.title} added to cart.`);
+    const added = addFurnitureToCart(cartProd, 1, defaultVariant.colorName || defaultVariant.name);
+    if (added) {
+      message.success(`${item.title} added to cart.`);
+    }
   };
 
   const scrollToSection = (sectionId: string, navKey: string) => {
@@ -419,8 +468,8 @@ export default function ProductDetails() {
         </div>
       </section>
 
-      {/* 2. STICKY JUMP SUB-NAV WITH MINI PRODUCT SNIPPET (Screenshots 11-19) */}
-      <nav className="sticky top-0 z-30 w-full bg-white/95 backdrop-blur-sm border-b border-slate-200 px-4 sm:px-6">
+      {/* 2. JUMP SUB-NAV WITH MINI PRODUCT SNIPPET */}
+      <nav className="relative z-30 w-full bg-white/95 backdrop-blur-sm border-b border-slate-200 px-4 sm:px-6">
         <div className="max-w-[1680px] mx-auto flex items-center justify-between gap-4 h-11 overflow-x-auto no-scrollbar">
           <div className="flex items-center gap-4 sm:gap-6 shrink-0 text-xs">
             {jumpLinks.map((lnk) => {
@@ -510,13 +559,50 @@ export default function ProductDetails() {
 
           {/* CENTER COLUMN (4 cols): Title, Ratings, Location Price, Mini Variant Tiles, Specs, About this item */}
           <div className="lg:col-span-4 space-y-4">
-            <div className="space-y-1.5 pb-3 border-b border-slate-200">
-              <Link
-                to={`/shop?q=${encodeURIComponent(product.brand)}`}
-                className="text-xs font-semibold text-[#0e4b5d] hover:underline no-underline"
+            {promoHighlight && (
+              <div
+                className="rounded-xl px-3.5 py-2.5 border flex items-center justify-between gap-2 text-xs"
+                style={{
+                  backgroundColor: hexToRgba(promoHighlight.color, 0.1),
+                  borderColor: promoHighlight.color,
+                }}
               >
-                Visit the {product.brand} Store
-              </Link>
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider shrink-0"
+                    style={{
+                      backgroundColor: promoHighlight.color,
+                      color: getContrastTextColor(promoHighlight.color),
+                    }}
+                  >
+                    {promoHighlight.source === "campaign" ? "Campaign Promo" : "Promotional Item"}
+                  </span>
+                  <span className="font-bold text-slate-900 truncate">
+                    {promoHighlight.label}
+                  </span>
+                </div>
+                {promoHighlight.campaignName && (
+                  <span className="text-[11px] font-semibold text-slate-600 shrink-0 hidden sm:inline">
+                    {promoHighlight.campaignName}
+                  </span>
+                )}
+              </div>
+            )}
+
+            <div className="space-y-1.5 pb-3 border-b border-slate-200">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <Link
+                  to={`/shop?q=${encodeURIComponent(product.brand)}`}
+                  className="text-xs font-semibold text-[#0e4b5d] hover:underline no-underline"
+                >
+                  Visit the {product.brand} Store
+                </Link>
+                {!directCheckoutAllowed && (
+                  <span className="px-2 py-0.5 rounded-sm bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-extrabold uppercase tracking-wider">
+                    Quotation Request Only
+                  </span>
+                )}
+              </div>
 
               <h1 className="text-xl sm:text-2xl font-bold text-slate-900 leading-snug m-0">
                 {product.title}
@@ -806,7 +892,7 @@ export default function ProductDetails() {
               selectedVariant={selectedVariant}
               onPrimaryAction={handlePrimaryAction}
               onBuyNowAction={handleBuyNow}
-              onOpenQuoteModal={() => setQuoteModalOpen(true)}
+              onOpenQuoteModal={openQuoteForCurrentProduct}
             />
           </div>
         </div>
@@ -891,7 +977,7 @@ export default function ProductDetails() {
             selectedAddOns: [],
           })
         }
-        onOpenQuoteModal={() => setQuoteModalOpen(true)}
+        onOpenQuoteModal={openQuoteForCurrentProduct}
       />
 
       {/* 8. MODALS */}

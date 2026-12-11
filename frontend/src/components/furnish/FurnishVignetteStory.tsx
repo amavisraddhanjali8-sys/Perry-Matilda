@@ -2,20 +2,32 @@ import { useState } from "react";
 import { FiArrowRight, FiInstagram, FiPlus, FiCheck } from "react-icons/fi";
 import { useNavigate } from "react-router-dom";
 import { useFurniture } from "../../Context/useFurniture";
+import { canProductDirectCheckout, getUnifiedProductById } from "../../../../shared/unifiedProductTypes";
 
 export default function FurnishVignetteStory() {
   const navigate = useNavigate();
-  const { products, addToCart, formatPrice } = useFurniture();
-  const [lampHotspotOpen, setLampHotspotOpen] = useState(false);
+  const { products, designProducts, addToCart, formatPrice } = useFurniture();
+  const [hotspotOpen, setHotspotOpen] = useState(false);
   const [added, setAdded] = useState(false);
 
-  const lampProduct =
-    products.find((p) => p.id === "nordic-pendant-light") || products[0];
+  const featuredChair =
+    products.find((p) => p.id === "irul-chair") || products[0];
+  const unifiedChair = featuredChair
+    ? getUnifiedProductById(featuredChair.id, products, designProducts)
+    : null;
+  const canCheckout = canProductDirectCheckout(unifiedChair);
 
-  const handleAddLamp = () => {
-    addToCart(lampProduct, 1);
-    setAdded(true);
-    setTimeout(() => setAdded(false), 1800);
+  const handleQuickAdd = () => {
+    if (!featuredChair) return;
+    if (!canCheckout) {
+      navigate(`/product/${featuredChair.id}`);
+      return;
+    }
+    const ok = addToCart(featuredChair, 1);
+    if (ok) {
+      setAdded(true);
+      setTimeout(() => setAdded(false), 1800);
+    }
   };
 
   return (
@@ -25,54 +37,58 @@ export default function FurnishVignetteStory() {
         <div className="lg:col-span-5 xl:col-span-5 relative rounded-xl sm:rounded-2xl overflow-hidden bg-slate-900 shadow-xl min-h-[340px] sm:min-h-[440px] lg:min-h-[500px] flex group">
           <img
             src="/assets/furnish/furnish_interior_vignette_1796498690440.jpg"
-            alt="Warm luxury living room with ambient brass lamps and velvet teal cushions"
+            alt="Warm luxury living room with curved velvet sofa and lounge seating"
             className="w-full h-full min-h-[340px] sm:min-h-[440px] lg:min-h-[500px] object-cover group-hover:scale-105 transition-transform duration-700 block"
             referrerPolicy="no-referrer"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent pointer-events-none" />
 
-          {/* Interactive Lamp Hotspot */}
-          <div className="absolute left-[34%] top-[48%] -translate-x-1/2 -translate-y-1/2 z-20">
-            <button
-              type="button"
-              onClick={() => setLampHotspotOpen(!lampHotspotOpen)}
-              className="w-9 h-9 rounded-full bg-white/90 backdrop-blur-md text-[#0e4b5d] flex items-center justify-center shadow-lg hover:scale-110 transition-transform cursor-pointer"
-              aria-label="View Ambiance Lamp Details"
-            >
-              <FiPlus
-                className={`transition-transform duration-200 ${
-                  lampHotspotOpen ? "rotate-45" : "rotate-0"
-                }`}
-              />
-            </button>
+          {/* Interactive Signature Chair Hotspot */}
+          {featuredChair && (
+            <div className="absolute left-[34%] top-[56%] -translate-x-1/2 -translate-y-1/2 z-20">
+              <button
+                type="button"
+                onClick={() => setHotspotOpen(!hotspotOpen)}
+                className="w-9 h-9 rounded-full bg-white/90 backdrop-blur-md text-[#0e4b5d] flex items-center justify-center shadow-lg hover:scale-110 transition-transform cursor-pointer"
+                aria-label={`View ${featuredChair.name} Details`}
+              >
+                <FiPlus
+                  className={`transition-transform duration-200 ${
+                    hotspotOpen ? "rotate-45" : "rotate-0"
+                  }`}
+                />
+              </button>
 
-            {lampHotspotOpen && (
-              <div className="absolute left-1/2 -translate-x-1/2 bottom-full mb-3 w-52 bg-white/95 backdrop-blur-md rounded-2xl p-3 shadow-xl border border-slate-100 text-slate-900 z-30 animate-fadeIn">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-teal-700">
-                  Ambient Lighting
-                </span>
-                <p className="text-xs font-bold text-slate-800 leading-tight mt-0.5">
-                  Heritage Brass Table Lamp
-                </p>
-                <p className="text-sm font-extrabold text-[#0e4b5d] mt-1 tabular-nums">
-                  {formatPrice(180)}
-                </p>
-                <button
-                  type="button"
-                  onClick={handleAddLamp}
-                  className="mt-2 w-full py-1.5 px-2 rounded-lg bg-[#0e4b5d] text-white text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer hover:bg-[#0a3542] transition-colors"
-                >
-                  {added ? (
-                    <>
-                      <FiCheck /> Added to Bag
-                    </>
-                  ) : (
-                    `Quick Add · ${formatPrice(180)}`
-                  )}
-                </button>
-              </div>
-            )}
-          </div>
+              {hotspotOpen && (
+                <div className="absolute left-1/2 -translate-x-1/2 bottom-full mb-3 w-52 bg-white/95 backdrop-blur-md rounded-2xl p-3 shadow-xl border border-slate-100 text-slate-900 z-30 animate-fadeIn">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-teal-700">
+                    Signature Seating
+                  </span>
+                  <p className="text-xs font-bold text-slate-800 leading-tight mt-0.5">
+                    {featuredChair.name}
+                  </p>
+                  <p className="text-sm font-extrabold text-[#0e4b5d] mt-1 tabular-nums">
+                    {formatPrice(featuredChair.price)}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleQuickAdd}
+                    className="mt-2 w-full py-1.5 px-2 rounded-lg bg-[#0e4b5d] text-white text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer hover:bg-[#0a3542] transition-colors"
+                  >
+                    {added ? (
+                      <>
+                        <FiCheck /> Added to Bag
+                      </>
+                    ) : canCheckout ? (
+                      `Quick Add · ${formatPrice(featuredChair.price)}`
+                    ) : (
+                      "Request Quote"
+                    )}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Right Story & Ideas Card */}

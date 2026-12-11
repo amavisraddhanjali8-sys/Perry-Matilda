@@ -1,5 +1,37 @@
 import type { Request, Response, NextFunction } from "express";
+import { randomBytes } from "node:crypto";
 import { createSecurityIncident } from "../db/enterpriseRepositories.ts";
+
+const PROTOTYPE_POLLUTION_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const NOSQL_OPERATOR_PATTERN = /^\$(where|ne|gt|gte|lt|lte|in|nin|regex|expr|function|or|and)$/i;
+
+/**
+ * Validates that an outbound URL is strictly http(s) and does not target loopback or private IP ranges.
+ */
+export function isSafePublicUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "::1" ||
+      host === "0.0.0.0" ||
+      host.endsWith(".local") ||
+      host.endsWith(".internal") ||
+      host.startsWith("10.") ||
+      host.startsWith("192.168.") ||
+      host.startsWith("169.254.") ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 // Heuristic pattern definitions for Web Application Firewall
 const SQLI_PATTERNS = [
@@ -93,6 +125,12 @@ function deepInspectObject(obj: unknown, maxDepth = 4): { threatType: string; ma
       }
     } else {
       for (const [key, val] of Object.entries(obj as Record<string, unknown>)) {
+        if (PROTOTYPE_POLLUTION_KEYS.has(key)) {
+          return { threatType: "PROTOTYPE_POLLUTION", matched: key };
+        }
+        if (NOSQL_OPERATOR_PATTERN.test(key)) {
+          return { threatType: "NOSQL_INJECTION", matched: key };
+        }
         // Skip inspecting password fields for false positives in password complexity
         if (key.toLowerCase().includes("password") || key.toLowerCase().includes("hash") || key.toLowerCase().includes("salt")) {
           continue;
@@ -247,16 +285,29 @@ export function wafAndDdosProtection(req: Request, res: Response, next: NextFunc
 /**
  * Enterprise Security Headers Middleware
  */
-export function enterpriseSecurityHeaders(_req: Request, res: Response, next: NextFunction) {
+export function enterpriseSecurityHeaders(req: Request, res: Response, next: NextFunction) {
+  const reqId = `REQ-${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`;
+  res.setHeader("X-Request-Id", reqId);
   res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-DNS-Prefetch-Control", "off");
+  res.setHeader("X-Download-Options", "noopen");
+  res.setHeader("X-Permitted-Cross-Domain-Policies", "none");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(self)");
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
   res.setHeader("X-XSS-Protection", "1; mode=block");
+
+  const isSecure =
+    req.secure ||
+    String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim() === "https";
+  if (isSecure) {
+    res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
 
   // Content Security Policy (allows iframe embedding & Firebase Google Sign-In)
   res.setHeader(
     "Content-Security-Policy",
-    "default-src 'self'; script-src 'self' 'unsafe-inline' https://apis.google.com https://accounts.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https: blob:; connect-src 'self' https: wss:; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://apis.google.com; worker-src 'self' blob:; frame-ancestors *;"
+    "default-src 'self'; script-src 'self' 'unsafe-inline' https://apis.google.com https://accounts.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https: blob:; connect-src 'self' https: wss:; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://apis.google.com; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors *;"
   );
 
   next();

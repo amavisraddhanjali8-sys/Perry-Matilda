@@ -9,7 +9,7 @@ import {
   type DetectedLocation,
   type LocationZone,
 } from "../../shared/locationPricingHelpers.ts";
-import type { UnifiedProduct } from "../../shared/unifiedProductTypes.ts";
+import { isChairOrSofaProduct, type UnifiedProduct } from "../../shared/unifiedProductTypes.ts";
 
 const LOCATION_ZONES_DOC_KEY = "location_pricing_zones_v1";
 const UNIFIED_PRODUCTS_DOC_KEY = "unified_products_store_v1";
@@ -373,7 +373,13 @@ export async function listUnifiedProductsStore(): Promise<{
         for (const r of rows) {
           if (r.isDeleted) {
             deletedIds.push(r.productKey);
-          } else {
+          } else if (
+            isChairOrSofaProduct({
+              id: r.productKey,
+              category: r.category || undefined,
+              title: r.title,
+            })
+          ) {
             items[r.productKey] = {
               ...(r.payload as Partial<UnifiedProduct>),
               id: r.productKey,
@@ -414,7 +420,14 @@ export async function listUnifiedProductsStore(): Promise<{
       markDatabaseOffline(err);
     }
   }
-  return await readUnifiedDoc();
+  const doc = await readUnifiedDoc();
+  const filteredItems: Record<string, Partial<UnifiedProduct> & { id: string }> = {};
+  for (const [k, v] of Object.entries(doc.items)) {
+    if (isChairOrSofaProduct({ id: k, category: v?.category, title: v?.title })) {
+      filteredItems[k] = v;
+    }
+  }
+  return { items: filteredItems, deletedIds: doc.deletedIds };
 }
 
 export async function getUnifiedProductStore(
