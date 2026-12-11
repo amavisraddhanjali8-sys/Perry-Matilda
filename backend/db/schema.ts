@@ -315,6 +315,21 @@ export const products = pgTable(
       .notNull()
       .default([]),
     relatedProductIds: jsonb("related_product_ids").$type<Array<string | number>>().notNull().default([]),
+    keywords: jsonb("keywords").$type<string[]>().notNull().default([]),
+    similarProductIds: jsonb("similar_product_ids").$type<Array<string | number>>().notNull().default([]),
+    frequentlyBoughtTogetherIds: jsonb("frequently_bought_together_ids").$type<Array<string | number>>().notNull().default([]),
+    locationPrices: jsonb("location_prices").$type<Array<Record<string, unknown>>>().notNull().default([]),
+    giftConfig: jsonb("gift_config").$type<Record<string, unknown> | null>(),
+    bundleConfig: jsonb("bundle_config").$type<Record<string, unknown> | null>(),
+    vouchers: jsonb("vouchers").$type<Array<Record<string, unknown>>>().notNull().default([]),
+    videos: jsonb("videos").$type<Array<Record<string, unknown>>>().notNull().default([]),
+    itemDetails: jsonb("item_details").$type<Record<string, string>>().notNull().default({}),
+    measurements: jsonb("measurements").$type<Record<string, string>>().notNull().default({}),
+    additionalDetails: jsonb("additional_details").$type<Record<string, string>>().notNull().default({}),
+    whatInBox: jsonb("what_in_box").$type<string[]>().notNull().default([]),
+    sustainabilityFeatures: jsonb("sustainability_features").$type<string[]>().notNull().default([]),
+    compatibilityNotice: jsonb("compatibility_notice").$type<Record<string, string> | null>(),
+    boughtCountLabel: text("bought_count_label").default(""),
     sku: text("sku").default(""),
     isFeatured: boolean("is_featured").notNull().default(false),
     isActive: boolean("is_active").notNull().default(true),
@@ -2791,6 +2806,7 @@ export const promoCards = pgTable(
   },
   (table) => [
     index("idx_promo_cards_claim_mode").on(table.claimMode),
+    index("idx_promo_cards_rule_type").on(table.ruleType),
     index("idx_promo_cards_active").on(table.isActive),
     check("chk_promo_cards_claim_mode", sql`${table.claimMode} IN ('AUTOMATIC', 'CLAIMABLE')`),
     check(
@@ -3082,6 +3098,171 @@ export const adApprovalSubmissions = pgTable(
   ]
 );
 
+export const enterpriseOrders = pgTable(
+  "enterprise_orders",
+  {
+    id: serial("id").primaryKey(),
+    orderNumber: text("order_number").notNull().unique(),
+    orderType: text("order_type").notNull().default("READY_STOCK"),
+    customerUserId: integer("customer_user_id").references(() => users.id, { onDelete: "set null" }),
+    customerName: text("customer_name").notNull(),
+    customerEmail: text("customer_email").notNull(),
+    customerPhone: text("customer_phone").default(""),
+    customerBusinessTier: text("customer_business_tier").notNull().default("REGULAR"),
+    items: jsonb("items").$type<Array<Record<string, unknown>>>().notNull().default([]),
+    financials: jsonb("financials").$type<Record<string, unknown>>().notNull().default({}),
+    orderStatus: text("order_status").notNull().default("PENDING_PAYMENT"),
+    paymentStatus: text("payment_status").notNull().default("UNPAID"),
+    paymentMethod: text("payment_method").notNull().default("BANK_TRANSFER"),
+    shippingAddress: jsonb("shipping_address").$type<Record<string, string>>().notNull().default({}),
+    documents: jsonb("documents").$type<Array<Record<string, unknown>>>().notNull().default([]),
+    notes: jsonb("notes").$type<Array<Record<string, unknown>>>().notNull().default([]),
+    events: jsonb("events").$type<Array<Record<string, unknown>>>().notNull().default([]),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_enterprise_orders_status").on(table.orderStatus),
+    index("idx_enterprise_orders_customer").on(table.customerUserId),
+    index("idx_enterprise_orders_email").on(table.customerEmail),
+  ]
+);
+
+export const bankTransfers = pgTable(
+  "bank_transfers",
+  {
+    id: serial("id").primaryKey(),
+    transferNumber: text("transfer_number").notNull().unique(),
+    orderNumber: text("order_number").notNull(),
+    depositorName: text("depositor_name").notNull(),
+    bankName: text("bank_name").notNull(),
+    transactionReference: text("transaction_reference").notNull(),
+    transferAmount: numeric("transfer_amount", { precision: 12, scale: 2 }).notNull().default("0.00"),
+    currency: text("currency").notNull().default("USD"),
+    slipImageUrl: text("slip_image_url").default(""),
+    status: text("status").notNull().default("PENDING_VERIFICATION"),
+    verifiedByUserId: integer("verified_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    verificationNotes: text("verification_notes").default(""),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_bank_transfers_status").on(table.status),
+    index("idx_bank_transfers_order_number").on(table.orderNumber),
+  ]
+);
+
+export const invoices = pgTable(
+  "invoices",
+  {
+    id: serial("id").primaryKey(),
+    invoiceNumber: text("invoice_number").notNull().unique(),
+    orderId: integer("order_id").notNull(),
+    orderNumber: text("order_number").notNull(),
+    invoiceType: text("invoice_type").notNull().default("PROFORMA"),
+    version: integer("version").notNull().default(1),
+    issueDate: text("issue_date").notNull(),
+    dueDate: text("due_date").notNull(),
+    currency: text("currency").notNull().default("USD"),
+    customerDetails: jsonb("customer_details").$type<Record<string, string>>().notNull().default({}),
+    companyDetails: jsonb("company_details").$type<Record<string, string>>().notNull().default({}),
+    lineItems: jsonb("line_items").$type<Array<Record<string, unknown>>>().notNull().default([]),
+    subtotal: numeric("subtotal", { precision: 12, scale: 2 }).notNull().default("0.00"),
+    taxAmount: numeric("tax_amount", { precision: 12, scale: 2 }).notNull().default("0.00"),
+    discountAmount: numeric("discount_amount", { precision: 12, scale: 2 }).notNull().default("0.00"),
+    totalAmount: numeric("total_amount", { precision: 12, scale: 2 }).notNull().default("0.00"),
+    paidAmount: numeric("paid_amount", { precision: 12, scale: 2 }).notNull().default("0.00"),
+    balanceDue: numeric("balance_due", { precision: 12, scale: 2 }).notNull().default("0.00"),
+    status: text("status").notNull().default("ISSUED"),
+    previousVersions: jsonb("previous_versions").$type<Array<Record<string, unknown>>>().notNull().default([]),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_invoices_order_id").on(table.orderId),
+    index("idx_invoices_order_number").on(table.orderNumber),
+  ]
+);
+
+export const financialLedger = pgTable(
+  "financial_ledger",
+  {
+    id: serial("id").primaryKey(),
+    entryNumber: text("entry_number").notNull().unique(),
+    entryType: text("entry_type").notNull(),
+    orderId: integer("order_id").notNull(),
+    orderNumber: text("order_number").notNull(),
+    amount: numeric("amount", { precision: 12, scale: 2 }).notNull().default("0.00"),
+    currency: text("currency").notNull().default("USD"),
+    referenceId: text("reference_id").notNull().default(""),
+    notes: text("notes").default(""),
+    authorizedBy: text("authorized_by").notNull().default("system"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_financial_ledger_type").on(table.entryType),
+    index("idx_financial_ledger_order_number").on(table.orderNumber),
+  ]
+);
+
+export const locationPricingZones = pgTable(
+  "location_pricing_zones",
+  {
+    id: serial("id").primaryKey(),
+    zoneKey: text("zone_key").notNull().unique(),
+    name: text("name").notNull(),
+    country: text("country").notNull().default("Sri Lanka"),
+    region: text("region").notNull().default(""),
+    cities: jsonb("cities").$type<string[]>().notNull().default([]),
+    postalPrefixes: jsonb("postal_prefixes").$type<string[]>().notNull().default([]),
+    priceMultiplier: numeric("price_multiplier", { precision: 6, scale: 3 }).notNull().default("1.000"),
+    fixedAdjustmentUsd: numeric("fixed_adjustment_usd", { precision: 10, scale: 2 }).notNull().default("0.00"),
+    shippingFeeUsd: numeric("shipping_fee_usd", { precision: 10, scale: 2 }).notNull().default("0.00"),
+    estimatedDays: integer("estimated_days").notNull().default(3),
+    currencyCode: text("currency_code").notNull().default("LKR"),
+    isDefault: boolean("is_default").notNull().default(false),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_location_zones_active").on(table.isActive),
+    index("idx_location_zones_country").on(table.country),
+  ]
+);
+
+export const unifiedProducts = pgTable(
+  "unified_products",
+  {
+    id: serial("id").primaryKey(),
+    productKey: text("product_key").notNull().unique(),
+    slug: text("slug").notNull(),
+    sku: text("sku").default(""),
+    title: text("title").notNull(),
+    category: text("category").default(""),
+    brand: text("brand").default(""),
+    basePriceUsd: numeric("base_price_usd", { precision: 12, scale: 2 }).notNull().default("0.00"),
+    comparePriceUsd: numeric("compare_price_usd", { precision: 12, scale: 2 }),
+    keywords: jsonb("keywords").$type<string[]>().notNull().default([]),
+    relatedProductIds: jsonb("related_product_ids").$type<string[]>().notNull().default([]),
+    similarProductIds: jsonb("similar_product_ids").$type<string[]>().notNull().default([]),
+    frequentlyBoughtTogetherIds: jsonb("frequently_bought_together_ids").$type<string[]>().notNull().default([]),
+    locationPrices: jsonb("location_prices").$type<Array<Record<string, unknown>>>().notNull().default([]),
+    giftOffer: jsonb("gift_offer").$type<Record<string, unknown> | null>(),
+    bundleOffer: jsonb("bundle_offer").$type<Record<string, unknown> | null>(),
+    vouchers: jsonb("vouchers").$type<Array<Record<string, unknown>>>().notNull().default([]),
+    videos: jsonb("videos").$type<Array<Record<string, unknown>>>().notNull().default([]),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
+    status: text("status").notNull().default("published"),
+    isDeleted: boolean("is_deleted").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_unified_products_slug").on(table.slug),
+    index("idx_unified_products_status").on(table.status, table.isDeleted),
+  ]
+);
+
 export type PromoCardRow = typeof promoCards.$inferSelect;
 export type PromotionRow = typeof promotions.$inferSelect;
 export type CouponRow = typeof coupons.$inferSelect;
@@ -3093,3 +3274,9 @@ export type MarketingCampaignRow = typeof marketingCampaigns.$inferSelect;
 export type ContentGuideRow = typeof contentGuides.$inferSelect;
 export type SavedCartRow = typeof savedCarts.$inferSelect;
 export type AdApprovalSubmissionRow = typeof adApprovalSubmissions.$inferSelect;
+export type EnterpriseOrderRow = typeof enterpriseOrders.$inferSelect;
+export type BankTransferRow = typeof bankTransfers.$inferSelect;
+export type InvoiceRow = typeof invoices.$inferSelect;
+export type FinancialLedgerRow = typeof financialLedger.$inferSelect;
+export type LocationPricingZoneRow = typeof locationPricingZones.$inferSelect;
+export type UnifiedProductRow = typeof unifiedProducts.$inferSelect;

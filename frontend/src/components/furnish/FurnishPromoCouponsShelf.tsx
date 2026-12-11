@@ -18,15 +18,18 @@ import {
   FiTag,
   FiEdit2,
   FiPlus,
+  FiTrash2,
 } from "react-icons/fi";
 import { useAuth } from "../../Context/AuthContext";
 import { useFurniture } from "../../Context/useFurniture";
 import AxiosConfig from "../../Context/AxiosConfig";
 import { formatLkr } from "../../../../shared/currencyHelpers";
 import { isOperatorRole } from "../../../../shared/roleHelpers";
+import { authFetch } from "../../utils/adminPortalHelpers";
 import PromoCardSetupModal from "../PromoCardSetupModal";
 import {
   PROMO_OFFERS,
+  PROMO_CARDS_UPDATED_EVENT,
   PROMO_WALLET_EVENT,
   PENDING_CLAIM_CODE_KEY,
   JUST_CLAIMED_PROMO_KEY,
@@ -34,21 +37,23 @@ import {
   readClaimedCouponCodes,
   persistClaimedCouponCode,
   isUserEligibleForAccountPromo,
+  isOfferInTimeframe,
   type PromoOfferItem,
 } from "../../../../shared/promoHelpers";
 
 export { PROMO_OFFERS, type PromoOfferItem };
 
-type FilterTab = "all" | "automatic" | "claimable" | "claimed";
+type FilterTab = "all" | "automatic" | "claimable" | "claimed" | "paused";
 
 export default function FurnishPromoCouponsShelf() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, isLoggedIn } = useAuth();
-  const { setIsCartOpen, cartCount, cart, promoCards } = useFurniture();
+  const { setIsCartOpen, cartCount, cart, promoCards, refreshPromoCards } = useFurniture();
 
   const [activeFilter, setActiveFilter] = useState<FilterTab>("all");
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   // Modals state
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -118,6 +123,38 @@ export default function FurnishPromoCouponsShelf() {
     }
   };
 
+  const handleDeleteOffer = async (offer: PromoOfferItem, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (confirmDeleteId !== offer.id) {
+      setConfirmDeleteId(offer.id);
+      return;
+    }
+    try {
+      const res = await authFetch(`/api/v1/commerce/promo-cards/${encodeURIComponent(offer.id)}`, {
+        method: "DELETE",
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        message?: string;
+        requiresApproval?: boolean;
+      };
+      setConfirmDeleteId(null);
+      if (res.status === 202 || data?.requiresApproval) {
+        message.info(data?.message || "Promo card removal submitted for Admin approval.");
+        return;
+      }
+      if (!res.ok) {
+        message.error(data?.message || "Failed to delete promo card.");
+        return;
+      }
+      window.dispatchEvent(new Event("innovista-api-cache-clear"));
+      window.dispatchEvent(new CustomEvent(PROMO_CARDS_UPDATED_EVENT));
+      void refreshPromoCards();
+      message.success(data?.message || `Promo card "${offer.code}" deleted.`);
+    } catch {
+      message.error("Network error deleting promo card.");
+    }
+  };
+
   const handleOfferAction = async (offer: PromoOfferItem) => {
     // Automatic promotions require no claiming — go straight to cart or shop
     if (offer.claimMode === "AUTOMATIC") {
@@ -166,23 +203,41 @@ export default function FurnishPromoCouponsShelf() {
     }
   };
 
-  const automaticOffers = useMemo(
-    () => promoCards.filter((o) => o.isActive !== false && o.claimMode === "AUTOMATIC"),
+  const activeCards = useMemo(
+    () => promoCards.filter((o) => o.isActive !== false && isOfferInTimeframe(o)),
     [promoCards]
   );
-  const claimableOffers = useMemo(
-    () => promoCards.filter((o) => o.isActive !== false && o.claimMode === "CLAIMABLE"),
+  const pausedOrExpiredCards = useMemo(
+    () => promoCards.filter((o) => o.isActive === false || !isOfferInTimeframe(o)),
     [promoCards]
+  );
+  const automaticOffers = useMemo(
+    () => activeCards.filter((o) => o.claimMode === "AUTOMATIC"),
+    [activeCards]
+  );
+  const claimableOffers = useMemo(
+    () => activeCards.filter((o) => o.claimMode === "CLAIMABLE"),
+    [activeCards]
   );
 
   const visibleOffers = useMemo(() => {
+    if (activeFilter === "paused") return isOperator ? pausedOrExpiredCards : [];
     if (activeFilter === "automatic") return automaticOffers;
     if (activeFilter === "claimable") return claimableOffers;
     if (activeFilter === "claimed") {
       return claimableOffers.filter((o) => claimedCodes.includes(o.code));
     }
-    return promoCards.filter((o) => o.isActive !== false);
-  }, [activeFilter, automaticOffers, claimableOffers, claimedCodes, promoCards]);
+    return isOperator ? promoCards : activeCards;
+  }, [
+    activeFilter,
+    isOperator,
+    pausedOrExpiredCards,
+    automaticOffers,
+    claimableOffers,
+    claimedCodes,
+    promoCards,
+    activeCards,
+  ]);
 
   const getRuleIcon = (offer: PromoOfferItem) => {
     if (offer.ruleType === "ITEM") return <FiTag className="text-[11px]" />;
@@ -217,10 +272,13 @@ export default function FurnishPromoCouponsShelf() {
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200/80 text-xs">
             {[
-              { id: "all" as const, label: `All (${automaticOffers.length + claimableOffers.length})` },
+              { id: "all" as const, label: `All (${isOperator ? promoCards.length : activeCards.length})` },
               { id: "automatic" as const, label: `Auto (${automaticOffers.length})` },
               { id: "claimable" as const, label: `Claimable (${claimableOffers.length})` },
               { id: "claimed" as const, label: `Wallet (${claimedCodes.length})` },
+              ...(isOperator
+                ? [{ id: "paused" as const, label: `Paused (${pausedOrExpiredCards.length})` }]
+                : []),
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -386,14 +444,26 @@ export default function FurnishPromoCouponsShelf() {
 
                       <span
                         className={`text-[8.5px] font-black uppercase px-1.5 py-0.5 rounded shrink-0 ${
-                          isAuto
+                          offer.isActive === false
+                            ? "bg-amber-950/70 text-amber-200"
+                            : !isOfferInTimeframe(offer)
+                            ? "bg-rose-950/70 text-rose-200"
+                            : isAuto
                             ? "bg-white/25 text-white"
                             : isClaimed
                             ? "bg-emerald-950/50 text-emerald-200"
                             : "bg-black/25 text-white"
                         }`}
                       >
-                        {isAuto ? "Auto Apply" : isClaimed ? "In Wallet" : "Claim"}
+                        {offer.isActive === false
+                          ? "Paused"
+                          : !isOfferInTimeframe(offer)
+                          ? "Expired"
+                          : isAuto
+                          ? "Auto Apply"
+                          : isClaimed
+                          ? "In Wallet"
+                          : "Claim"}
                       </span>
                     </div>
 
@@ -482,19 +552,38 @@ export default function FurnishPromoCouponsShelf() {
 
                   <div className="flex items-center gap-2">
                     {isOperator && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setEditingOffer(offer);
-                          setPromoEditorOpen(true);
-                        }}
-                        className="font-bold text-slate-700 hover:text-[#0e4b5d] bg-transparent border-0 p-0 cursor-pointer inline-flex items-center gap-0.5"
-                        title={`Edit promo card ${offer.code}`}
-                      >
-                        <FiEdit2 className="text-[9px]" />
-                        <span>Edit</span>
-                      </button>
+                      <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingOffer(offer);
+                            setPromoEditorOpen(true);
+                          }}
+                          className="font-bold text-slate-700 hover:text-[#0e4b5d] bg-transparent border-0 p-0 cursor-pointer inline-flex items-center gap-0.5"
+                          title={`Edit promo card ${offer.code}`}
+                        >
+                          <FiEdit2 className="text-[9px]" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => void handleDeleteOffer(offer, e)}
+                          className={`font-bold bg-transparent border-0 p-0 cursor-pointer inline-flex items-center gap-0.5 ${
+                            confirmDeleteId === offer.id
+                              ? "text-rose-700 underline"
+                              : "text-slate-400 hover:text-rose-600"
+                          }`}
+                          title={
+                            confirmDeleteId === offer.id
+                              ? `Click again to confirm deleting ${offer.code}`
+                              : `Delete promo card ${offer.code}`
+                          }
+                        >
+                          <FiTrash2 className="text-[9px]" />
+                          {confirmDeleteId === offer.id && <span>Confirm</span>}
+                        </button>
+                      </div>
                     )}
                     {(isAuto || isClaimed) && (
                       <button
@@ -766,6 +855,9 @@ export default function FurnishPromoCouponsShelf() {
           onClose={() => {
             setPromoEditorOpen(false);
             setEditingOffer(null);
+          }}
+          onSaved={() => {
+            void refreshPromoCards();
           }}
         />
       )}

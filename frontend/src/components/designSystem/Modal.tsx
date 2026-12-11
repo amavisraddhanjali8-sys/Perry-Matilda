@@ -1,4 +1,5 @@
 import React, { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { FiX } from "react-icons/fi";
 
 export interface ModalProps {
@@ -28,26 +29,35 @@ export function Modal({
   children,
   footer,
   maxWidth = "md",
-  zIndexClass = "z-50",
+  zIndexClass = "z-[1200]",
 }: ModalProps) {
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [open, onClose]);
 
   if (!open) return null;
 
-  return (
+  const modalNode = (
     <div
       role="dialog"
       aria-modal="true"
-      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-fadeIn`}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-xs animate-fadeIn`}
     >
       <div
+        onClick={(e) => e.stopPropagation()}
         className={`bg-white rounded-2xl border border-slate-200 shadow-xl w-full ${MAX_WIDTH_CLASSES[maxWidth]} flex flex-col max-h-[90vh] overflow-hidden animate-scaleUp`}
       >
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-4">
@@ -83,6 +93,11 @@ export function Modal({
       </div>
     </div>
   );
+
+  if (typeof document !== "undefined") {
+    return createPortal(modalNode, document.body);
+  }
+  return modalNode;
 }
 
 export default Modal;

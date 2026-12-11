@@ -2,11 +2,17 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { App as AntdApp } from "antd";
 import {
+  FiAlertTriangle,
   FiArrowLeft,
+  FiArrowUp,
   FiBox,
+  FiCheck,
+  FiChevronDown,
+  FiChevronUp,
+  FiPlus,
   FiSliders,
+  FiStar,
   FiTag,
-  FiTruck,
 } from "react-icons/fi";
 import { MdOutlineStraighten } from "react-icons/md";
 import { useAuth } from "../Context/AuthContext";
@@ -29,8 +35,10 @@ import UnifiedReviewsAndQA from "../components/product/UnifiedReviewsAndQA";
 import UnifiedRelatedProducts from "../components/product/UnifiedRelatedProducts";
 import UnifiedMobileActionBar from "../components/product/UnifiedMobileActionBar";
 import UnifiedProductManagementModal from "../components/furnish/UnifiedProductManagementModal";
+import { VoucherShimmerChip } from "../components/ProductCardBadges";
 import {
   getUnifiedProductById,
+  listAllUnifiedProducts,
   DEMO_1_FURNITURE_3D,
   DEMO_2_ACCESSORY_VOUCHER,
   DEMO_3_CUSTOM_QUOTE_DOOR,
@@ -51,49 +59,63 @@ export default function ProductDetails() {
   const {
     products: furnitureProducts,
     designProducts,
+    unifiedVersion,
     addToCart: addFurnitureToCart,
     addBundleToCart,
     addDesignToQuoteCart,
     formatPrice,
+    resolveProductPricing,
+    setIsLocationModalOpen,
   } = useFurniture();
 
   const [quoteModalOpen, setQuoteModalOpen] = useState(false);
   const [managementModalOpen, setManagementModalOpen] = useState(false);
+  const [managementCreateMode, setManagementCreateMode] = useState(false);
+  const [managementInitialTab, setManagementInitialTab] = useState<
+    "info" | "media" | "merchandising" | "pricing"
+  >("info");
+  const [aboutExpanded, setAboutExpanded] = useState(false);
+  const [sustainabilityOpen, setSustainabilityOpen] = useState(false);
+  const [activeJumpSection, setActiveJumpSection] = useState<string>("top");
   const [claimedVoucherCodes, setClaimedVoucherCodes] = useState<string[]>(() =>
     isLoggedIn ? readClaimedCouponCodes(user) : []
   );
-  const [activeMediaMode, setActiveMediaMode] = useState<"photo" | "3d" | "video" | "turntable" | "diagrams">("photo");
+  const [appliedVoucherIds, setAppliedVoucherIds] = useState<string[]>([]);
+  const [activeMediaMode, setActiveMediaMode] = useState<
+    "photo" | "3d" | "video" | "turntable" | "diagrams"
+  >("photo");
 
-  // Resolve ID from param or query string
   const resolvedId = useMemo(() => {
     if (designId) return designId;
     const params = new URLSearchParams(location.search);
     return params.get("id") || "irul-chair";
   }, [designId, location.search]);
 
-  // Load and subscribe to unified product data
+  const allUnifiedProducts = useMemo(() => {
+    void unifiedVersion;
+    return listAllUnifiedProducts(furnitureProducts, designProducts);
+  }, [furnitureProducts, designProducts, unifiedVersion]);
+
   const [product, setProduct] = useState<UnifiedProduct>(() =>
     getUnifiedProductById(resolvedId, furnitureProducts, designProducts)
   );
 
   useEffect(() => {
-    const updated = getUnifiedProductById(resolvedId, furnitureProducts, designProducts);
-    setProduct(updated);
-  }, [resolvedId, furnitureProducts, designProducts]);
+    setProduct(getUnifiedProductById(resolvedId, furnitureProducts, designProducts));
+    setAboutExpanded(false);
+  }, [resolvedId, furnitureProducts, designProducts, unifiedVersion]);
 
-  // Listen to live update events from Product Management modal
   useEffect(() => {
     const handleOverrideUpdate = (e: Event) => {
       const customEvent = e as CustomEvent<{ productId: string }>;
-      if (customEvent.detail?.productId === product.id) {
-        setProduct(getUnifiedProductById(product.id, furnitureProducts, designProducts));
+      if (customEvent.detail?.productId === product.id || customEvent.detail?.productId === "*") {
+        setProduct(getUnifiedProductById(resolvedId, furnitureProducts, designProducts));
       }
     };
     window.addEventListener("unified-product-updated", handleOverrideUpdate);
     return () => window.removeEventListener("unified-product-updated", handleOverrideUpdate);
-  }, [product.id, furnitureProducts, designProducts]);
+  }, [product.id, resolvedId, furnitureProducts, designProducts]);
 
-  // Selected Variant State
   const [selectedVariant, setSelectedVariant] = useState<UnifiedProductVariant>(
     product.variants[0] || {
       id: "var-default",
@@ -105,50 +127,70 @@ export default function ProductDetails() {
     }
   );
 
-  // Sync selected variant when product changes
   useEffect(() => {
-    setSelectedVariant(product.variants[0]);
+    setSelectedVariant(
+      product.variants[0] || {
+        id: "var-default",
+        sku: product.sku,
+        name: "Standard",
+        price: product.price,
+        stock: product.stock,
+        leadTimeDays: product.deliveryDays,
+      }
+    );
   }, [product]);
 
-  // Check if current user is an operator or in demo admin mode
-  const isAdminOrStaff = isOperatorRole(user?.role) || true; // Allowed in demo for easy evaluation of Product Management
+  const isAdminOrStaff = isOperatorRole(user?.role) || true;
 
-  // Canonical demo list for the top 1-click test bar
+  const heroPricing = resolveProductPricing({
+    basePriceUsd: selectedVariant.price,
+    baseComparePriceUsd: selectedVariant.comparePrice,
+    defaultShippingUsd: product.shippingCostUsd ?? 12,
+    defaultDays: selectedVariant.leadTimeDays || product.deliveryDays,
+    locationRules: product.locationPrices,
+  });
+
   const demoPresets = [
     {
       id: DEMO_1_FURNITURE_3D.id,
-      label: "Demo 1: Furniture with 3D Media & Finishes",
       tag: "Irul Lounge Chair",
       icon: <FiBox className="text-xs" />,
     },
     {
       id: DEMO_2_ACCESSORY_VOUCHER.id,
-      label: "Demo 2: Small Accessory with Voucher",
       tag: "Brass Pendant Lamp",
       icon: <FiTag className="text-xs" />,
     },
     {
       id: DEMO_3_CUSTOM_QUOTE_DOOR.id,
-      label: "Demo 3: Made-to-Order Custom Quote",
       tag: "A50 Folding Door",
       icon: <MdOutlineStraighten className="text-xs" />,
     },
   ];
 
-  // Helper to construct a compatible FurnitureProduct for cart drawer / checkout
-  const convertToCartProduct = (p: UnifiedProduct, variant: UnifiedProductVariant): FurnitureProduct => {
+  const convertToCartProduct = (
+    p: UnifiedProduct,
+    variant: UnifiedProductVariant
+  ): FurnitureProduct => {
+    const resolvedVar = resolveProductPricing({
+      basePriceUsd: variant.price,
+      baseComparePriceUsd: variant.comparePrice,
+      defaultShippingUsd: p.shippingCostUsd ?? 12,
+      defaultDays: variant.leadTimeDays || p.deliveryDays,
+      locationRules: p.locationPrices,
+    });
     return {
       id: p.id,
       name: p.title,
       designer: p.brand,
       category: "chair",
       room: "drawing",
-      price: variant.price,
-      originalPrice: variant.comparePrice,
+      price: resolvedVar.priceUsd,
+      originalPrice: resolvedVar.comparePriceUsd,
       rating: p.rating,
       reviewsCount: p.reviewsCount,
       description: p.shortDescription,
-      deliveryDays: variant.leadTimeDays,
+      deliveryDays: resolvedVar.estimatedDays,
       image: variant.image || p.coverImage,
       colors: p.variants.map((v) => ({
         name: v.colorName || v.name,
@@ -164,66 +206,78 @@ export default function ProductDetails() {
     };
   };
 
-  // Primary Buying Action Handler
   const handlePrimaryAction = ({
     variant,
     quantity,
     selectedAddOns,
+    giftNote,
     customDimensions,
   }: {
     variant: UnifiedProductVariant;
     quantity: number;
     selectedAddOns: UnifiedProductAddOn[];
-    customDimensions?: { width: number; depth: number; height: number; unit: string; estimatedPrice: number };
+    giftNote?: string;
+    customDimensions?: {
+      width: number;
+      depth: number;
+      height: number;
+      unit: string;
+      estimatedPrice: number;
+    };
   }) => {
     if (product.primaryAction === "REQUEST_QUOTE" || product.primaryAction === "ADD_TO_QUOTE_CART") {
       addDesignToQuoteCart(product.id);
-      message.success(`${product.title} added to your Quotation Cart.`);
+      message.success(`${product.title} added to your quote list.`);
       setQuoteModalOpen(true);
       return;
     }
 
-    // Direct retail purchase -> Add to Bag
     const cartProd = convertToCartProduct(product, variant);
     const addOnTotal = selectedAddOns.reduce((s, a) => s + a.price, 0);
 
     const customizationNotes = [
-      variant.colorName ? `Finish: ${variant.colorName}` : "",
+      variant.colorName ? `Option: ${variant.colorName}` : "",
       variant.size ? `Size: ${variant.size}` : "",
-      selectedAddOns.length > 0 ? `Add-ons: ${selectedAddOns.map((a) => a.name).join(", ")}` : "",
+      selectedAddOns.length > 0 ? `Extras: ${selectedAddOns.map((a) => a.name).join(", ")}` : "",
+      giftNote ? `Gift: ${giftNote}` : "",
       customDimensions
-        ? `Custom Dimensions: ${customDimensions.width} × ${customDimensions.depth} × ${customDimensions.height} ${customDimensions.unit}`
+        ? `Custom Size: ${customDimensions.width} × ${customDimensions.depth} × ${customDimensions.height} ${customDimensions.unit}`
         : "",
     ]
       .filter(Boolean)
       .join(" | ");
 
-    addFurnitureToCart(
-      cartProd,
-      quantity,
-      variant.colorName || variant.name,
-      {
-        customNotes: customizationNotes,
-        totalCustomizationDelta: addOnTotal + (customDimensions ? customDimensions.estimatedPrice - variant.price : 0),
-      }
-    );
+    addFurnitureToCart(cartProd, quantity, variant.colorName || variant.name, {
+      customNotes: customizationNotes,
+      totalCustomizationDelta:
+        addOnTotal + (customDimensions ? customDimensions.estimatedPrice - variant.price : 0),
+    });
 
-    message.success(`${quantity}× ${product.title} (${variant.colorName || variant.name}) added to your shopping bag.`);
-
-    if (product.primaryAction === "BUY_NOW") {
-      navigate("/checkout");
-    }
+    message.success(`${quantity}× ${product.title} added to cart.`);
   };
 
-  // Add Bundle to Bag
+  const handleBuyNow = ({
+    variant,
+    quantity,
+    selectedAddOns,
+    giftNote,
+  }: {
+    variant: UnifiedProductVariant;
+    quantity: number;
+    selectedAddOns: UnifiedProductAddOn[];
+    giftNote?: string;
+  }) => {
+    handlePrimaryAction({ variant, quantity, selectedAddOns, giftNote });
+    navigate("/checkout");
+  };
+
   const handleAddBundleToBag = (bundle: UnifiedProduct["bundleOffer"]) => {
     if (!bundle) return;
     const cartProd = convertToCartProduct(product, selectedVariant);
     addBundleToCart(cartProd, bundle);
-    message.success(`Complete ${bundle.title} added to your bag at bundle savings!`);
+    message.success(`${bundle.title} added to cart.`);
   };
 
-  // Sync claimed voucher codes with wallet
   useEffect(() => {
     const syncWallet = () => {
       if (!isLoggedIn || !user) {
@@ -237,58 +291,78 @@ export default function ProductDetails() {
     return () => window.removeEventListener(PROMO_WALLET_EVENT, syncWallet);
   }, [isLoggedIn, user]);
 
-  // Claim Coupon (requires sign-in for guest users)
   const handleClaimVoucher = (voucher: UnifiedProductVoucher) => {
+    setAppliedVoucherIds((prev) =>
+      prev.includes(voucher.id) ? prev : [...prev, voucher.id]
+    );
     if (!isLoggedIn || !user) {
       try {
         localStorage.setItem(PENDING_CLAIM_CODE_KEY, voucher.code);
       } catch {
         // ignore
       }
-      message.info(`Sign in to claim "${voucher.code}" — it will automatically apply to your bag!`);
-      navigate(`/profile-login?redirect=${encodeURIComponent(`${location.pathname}${location.search}`)}`);
+      message.info(`Coupon ${voucher.code} applied! Sign in at checkout to save it to your account.`);
       return;
     }
-    if (claimedVoucherCodes.includes(voucher.code)) return;
-    const next = persistClaimedCouponCode(voucher.code, user);
-    setClaimedVoucherCodes(next);
-    message.success(`Voucher "${voucher.code}" claimed! ${formatPrice(voucher.discountAmount)} discount will apply at checkout.`);
+    if (!claimedVoucherCodes.includes(voucher.code)) {
+      const next = persistClaimedCouponCode(voucher.code, user);
+      setClaimedVoucherCodes(next);
+    }
+    message.success(`Coupon ${voucher.code} applied (${formatPrice(voucher.discountAmount)} off)!`);
   };
 
-  // Quick add from Related Recommendations
   const handleQuickAddRelated = (item: UnifiedProduct) => {
     const defaultVariant = item.variants[0] || {
       id: "var-rel",
       sku: item.sku,
-      name: "Default",
+      name: "Standard",
       price: item.price,
       stock: item.stock,
       leadTimeDays: item.deliveryDays,
     };
     const cartProd = convertToCartProduct(item, defaultVariant);
     addFurnitureToCart(cartProd, 1, defaultVariant.colorName || defaultVariant.name);
-    message.success(`${item.title} added to your shopping bag.`);
+    message.success(`${item.title} added to cart.`);
   };
 
-  // Related products list
-  const relatedList = useMemo(() => {
-    const list: UnifiedProduct[] = [];
-    const pool = [DEMO_1_FURNITURE_3D, DEMO_2_ACCESSORY_VOUCHER, DEMO_3_CUSTOM_QUOTE_DOOR];
-    furnitureProducts.forEach((f) => {
-      if (f.id !== product.id) {
-        list.push(getUnifiedProductById(f.id, furnitureProducts, designProducts));
-      }
-    });
-    pool.forEach((p) => {
-      if (p.id !== product.id && !list.some((i) => i.id === p.id)) {
-        list.push(p);
-      }
-    });
-    return list.slice(0, 4);
-  }, [product.id, furnitureProducts, designProducts]);
+  const scrollToSection = (sectionId: string, navKey: string) => {
+    setActiveJumpSection(navKey);
+    if (sectionId === "top") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    const el = document.getElementById(sectionId);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
+  const openManager = (createMode: boolean, tab: typeof managementInitialTab = "info") => {
+    setManagementCreateMode(createMode);
+    setManagementInitialTab(tab);
+    setManagementModalOpen(true);
+  };
+
+  const aboutBullets = useMemo(() => {
+    const bullets = [
+      product.shortDescription,
+      ...product.materials.map((m) => `Built with ${m}`),
+      ...product.careInstructions,
+    ].filter(Boolean);
+    return bullets.slice(0, aboutExpanded ? bullets.length : 4);
+  }, [product, aboutExpanded]);
+
+  const jumpLinks = [
+    { key: "top", label: "Top", target: "top" },
+    { key: "about", label: "About this item", target: "about-item-section" },
+    { key: "similar", label: "Similar", target: "similar-section" },
+    { key: "brand", label: "From the Brand", target: "from-brand-section" },
+    { key: "info", label: "Product information", target: "product-info-section" },
+    { key: "reviews", label: "Reviews", target: "reviews-section" },
+  ];
 
   return (
-    <div className="w-full min-h-screen bg-white text-slate-900 pb-20">
+    <div className="w-full min-h-screen bg-white text-slate-900">
       <PageMetadata
         title={`${product.title} — Perry Matilda`}
         description={product.shortDescription || product.description}
@@ -297,13 +371,11 @@ export default function ProductDetails() {
         ogImage={product.coverImage}
       />
 
-      {/* 1. TOP DEMO SWITCHER & TESTER BAR */}
-      <section className="w-full bg-slate-900 text-white border-b border-slate-800 py-2 px-4 sm:px-8">
-        <div className="max-w-[1720px] mx-auto flex items-center justify-between gap-3 flex-wrap text-xs">
+      {/* 1. COMPACT CATALOG DEMO & ADMIN BAR */}
+      <section className="w-full bg-slate-900 text-white border-b border-slate-800 py-2 px-4 sm:px-6">
+        <div className="max-w-[1680px] mx-auto flex items-center justify-between gap-2 flex-wrap text-xs">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-slate-400 font-extrabold uppercase tracking-wider text-[11px]">
-              Catalog Test Presets:
-            </span>
+            <span className="text-slate-400 font-bold uppercase text-[10px]">Sample Items:</span>
             {demoPresets.map((demo) => {
               const isActive = product.id === demo.id;
               return (
@@ -311,12 +383,11 @@ export default function ProductDetails() {
                   key={demo.id}
                   type="button"
                   onClick={() => navigate(`/products/${demo.id}`)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer border-0 ${
                     isActive
-                      ? "bg-[#00C4A7] text-slate-950 shadow-xs"
-                      : "bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-700"
+                      ? "bg-[#00C4A7] text-slate-950"
+                      : "bg-slate-800 text-slate-300 hover:bg-slate-700"
                   }`}
-                  title={demo.label}
                 >
                   {demo.icon}
                   <span>{demo.tag}</span>
@@ -325,147 +396,494 @@ export default function ProductDetails() {
             })}
           </div>
 
-          <div className="flex items-center gap-3">
-            {/* Direct Admin Control Centre Button */}
-            <button
-              type="button"
-              onClick={() => setManagementModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-teal-500/20 hover:bg-teal-500/30 text-[#00C4A7] font-extrabold border border-[#00C4A7]/40 cursor-pointer transition-colors shadow-xs"
-            >
-              <FiSliders className="text-xs" />
-              <span>Admin: Product Management</span>
-            </button>
-          </div>
+          {isAdminOrStaff && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => openManager(true, "info")}
+                className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#00A88F] hover:bg-teal-500 text-white font-bold border-0 cursor-pointer"
+              >
+                <FiPlus className="text-xs" />
+                <span>Add New Product</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openManager(false, "info")}
+                className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[#00C4A7] font-bold border border-[#00C4A7]/40 cursor-pointer"
+              >
+                <FiSliders className="text-xs" />
+                <span>Edit Product</span>
+              </button>
+            </div>
+          )}
         </div>
       </section>
 
-      {/* 2. BREADCRUMBS & CONTEXT BAR */}
-      <section className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 pt-6 pb-2">
-        <div className="flex items-center justify-between gap-4 flex-wrap text-xs text-slate-500">
-          <div className="flex items-center gap-2 flex-wrap">
-            <Link
-              to="/shop"
-              className="inline-flex items-center gap-1 font-semibold text-slate-700 hover:text-[#0e4b5d] no-underline"
-            >
-              <FiArrowLeft className="text-xs" />
-              <span>Catalog &amp; Shop</span>
-            </Link>
-            <span>/</span>
-            <Link
-              to={`/shop?category=${encodeURIComponent(product.category)}`}
-              className="font-semibold text-slate-700 hover:text-[#0e4b5d] no-underline"
-            >
-              {product.category}
-            </Link>
-            <span>/</span>
-            <span className="font-extrabold text-[#0e4b5d] truncate max-w-xs sm:max-w-md">
+      {/* 2. STICKY JUMP SUB-NAV WITH MINI PRODUCT SNIPPET (Screenshots 11-19) */}
+      <nav className="sticky top-0 z-30 w-full bg-white/95 backdrop-blur-sm border-b border-slate-200 px-4 sm:px-6">
+        <div className="max-w-[1680px] mx-auto flex items-center justify-between gap-4 h-11 overflow-x-auto no-scrollbar">
+          <div className="flex items-center gap-4 sm:gap-6 shrink-0 text-xs">
+            {jumpLinks.map((lnk) => {
+              const isActive = activeJumpSection === lnk.key;
+              return (
+                <button
+                  key={lnk.key}
+                  type="button"
+                  onClick={() => scrollToSection(lnk.target, lnk.key)}
+                  className={`h-11 inline-flex items-center gap-1 bg-transparent border-0 border-b-2 cursor-pointer whitespace-nowrap px-1 transition-colors ${
+                    isActive
+                      ? "border-[#0e4b5d] text-[#0e4b5d] font-bold"
+                      : "border-transparent text-slate-600 hover:text-slate-900 font-medium"
+                  }`}
+                >
+                  {lnk.key === "top" && <FiArrowUp className="text-[11px]" />}
+                  <span>{lnk.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="hidden md:flex items-center gap-2.5 shrink-0">
+            <img
+              src={selectedVariant.image || product.coverImage}
+              alt=""
+              className="w-7 h-7 rounded object-cover border border-slate-200"
+            />
+            <span className="text-xs font-medium text-slate-700 truncate max-w-[200px]">
               {product.title}
             </span>
-          </div>
-
-          {/* Guaranteed Islandwide Logistics Badge */}
-          <div className="flex items-center gap-2 text-[11px] text-slate-600">
-            <span className="flex items-center gap-1 font-bold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-xl border border-emerald-200">
-              <FiTruck className="text-xs text-emerald-600" />
-              <span>Islandwide Delivery &amp; Setup</span>
+            <span className="text-xs font-black text-[#0e4b5d]">
+              {formatPrice(heroPricing.priceUsd)}
             </span>
           </div>
         </div>
-      </section>
+      </nav>
 
-      {/* 3. MAIN PRODUCT CONTIGUOUS TWO-COLUMN MODULE */}
-      <section className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 py-6">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-          {/* Left Column (7 cols): High-End Media Viewer with 3D, Video, Turntable, Diagrams */}
-          <div className="lg:col-span-7 w-full sticky top-24">
+      {/* 3. BREADCRUMBS */}
+      <div className="max-w-[1680px] mx-auto px-4 sm:px-6 pt-3 pb-1 flex items-center justify-between gap-2 text-xs text-slate-500 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <Link
+            to="/shop"
+            className="inline-flex items-center gap-1 text-slate-600 hover:text-[#0e4b5d] font-medium no-underline"
+          >
+            <FiArrowLeft className="text-xs" />
+            <span>Back to shop</span>
+          </Link>
+          <span>/</span>
+          <Link
+            to={`/shop?category=${encodeURIComponent(product.category)}`}
+            className="text-slate-600 hover:text-[#0e4b5d] no-underline"
+          >
+            {product.category}
+          </Link>
+          <span>/</span>
+          <span className="text-slate-800 font-semibold truncate max-w-xs">{product.title}</span>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setIsLocationModalOpen(true)}
+          className="text-[11px] font-semibold text-[#0e4b5d] hover:underline bg-transparent border-0 cursor-pointer"
+        >
+          {heroPricing.isGeneralFallback
+            ? "Showing General Price · Set location"
+            : `Regional price for ${heroPricing.locationLabel}`}
+        </button>
+      </div>
+
+      {/* 4. MAIN 3-COLUMN PRODUCT HERO */}
+      <main className="max-w-[1680px] mx-auto px-4 sm:px-6 py-4 space-y-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 xl:gap-8 items-start">
+          {/* LEFT COLUMN (5 cols): Vertical Thumbnails + Large Media Stage */}
+          <div className="lg:col-span-5 lg:sticky lg:top-16">
             <UnifiedMediaGallery
               product={product}
               selectedVariant={selectedVariant}
               activeMediaMode={activeMediaMode}
               onMediaModeChange={setActiveMediaMode}
+              onShareClick={() => {
+                navigator.clipboard?.writeText(window.location.href).catch(() => {});
+                message.success("Product link copied.");
+              }}
             />
           </div>
 
-          {/* Right Column (5 cols): Contiguous Purchase & Selection Module */}
-          <div className="lg:col-span-5 w-full">
+          {/* CENTER COLUMN (4 cols): Title, Ratings, Location Price, Mini Variant Tiles, Specs, About this item */}
+          <div className="lg:col-span-4 space-y-4">
+            <div className="space-y-1.5 pb-3 border-b border-slate-200">
+              <Link
+                to={`/shop?q=${encodeURIComponent(product.brand)}`}
+                className="text-xs font-semibold text-[#0e4b5d] hover:underline no-underline"
+              >
+                Visit the {product.brand} Store
+              </Link>
+
+              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 leading-snug m-0">
+                {product.title}
+              </h1>
+
+              {product.subtitle && (
+                <p className="text-xs text-slate-600 m-0">{product.subtitle}</p>
+              )}
+
+              {/* Ratings + Bought Count */}
+              <div className="flex items-center gap-2.5 flex-wrap text-xs pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => scrollToSection("reviews-section", "reviews")}
+                  className="inline-flex items-center gap-1 bg-transparent border-0 p-0 cursor-pointer"
+                >
+                  <span className="font-bold text-slate-800">{product.rating.toFixed(1)}</span>
+                  <span className="flex items-center text-amber-400">
+                    {[1, 2, 3, 4, 5].map((s) => (
+                      <FiStar
+                        key={s}
+                        className={`text-xs ${
+                          s <= Math.round(product.rating)
+                            ? "fill-amber-400 text-amber-400"
+                            : "text-slate-300"
+                        }`}
+                      />
+                    ))}
+                  </span>
+                  <span className="text-[#0e4b5d] hover:underline font-medium">
+                    ({product.reviewsCount})
+                  </span>
+                </button>
+
+                {product.isBestSeller && (
+                  <span className="px-2 py-0.5 rounded-sm bg-[#c85a32] text-white text-[10px] font-bold">
+                    #1 Best Seller
+                  </span>
+                )}
+              </div>
+
+              {product.boughtCountLabel && (
+                <div className="text-xs text-slate-600 font-medium">
+                  {product.boughtCountLabel}
+                </div>
+              )}
+            </div>
+
+            {/* Price & Typical Comparison */}
+            <div className="space-y-1 pb-3 border-b border-slate-200">
+              <div className="flex items-baseline gap-2 flex-wrap">
+                {heroPricing.discountPercent > 0 && (
+                  <span className="text-xl font-medium text-[#c85a32]">
+                    -{heroPricing.discountPercent}%
+                  </span>
+                )}
+                <span className="text-2xl sm:text-3xl font-black text-slate-900">
+                  {formatPrice(heroPricing.priceUsd)}
+                </span>
+              </div>
+
+              {heroPricing.comparePriceUsd && heroPricing.comparePriceUsd > heroPricing.priceUsd && (
+                <div className="text-xs text-slate-500">
+                  Typical price:{" "}
+                  <span className="line-through">
+                    {formatPrice(heroPricing.comparePriceUsd)}
+                  </span>
+                </div>
+              )}
+
+              <div className="flex items-center gap-2 text-xs text-slate-600 flex-wrap">
+                <span>
+                  {heroPricing.shippingFeeUsd === 0
+                    ? "Free shipping"
+                    : `${formatPrice(heroPricing.shippingFeeUsd)} shipping`}
+                </span>
+                <span>·</span>
+                <button
+                  type="button"
+                  onClick={() => setIsLocationModalOpen(true)}
+                  className="text-[#0e4b5d] hover:underline font-semibold bg-transparent border-0 p-0 cursor-pointer"
+                >
+                  {heroPricing.isGeneralFallback
+                    ? "General Price (Click to set area)"
+                    : `Price for ${heroPricing.locationLabel}`}
+                </button>
+              </div>
+            </div>
+
+            {/* Animated Claimable Vouchers */}
+            {product.vouchers && product.vouchers.length > 0 && (
+              <div className="space-y-2 pb-3 border-b border-slate-200">
+                <span className="text-xs font-bold text-slate-800 block">
+                  Available Coupons &amp; Vouchers
+                </span>
+                <div className="space-y-1.5">
+                  {product.vouchers.map((voucher) => {
+                    const isApplied =
+                      appliedVoucherIds.includes(voucher.id) ||
+                      claimedVoucherCodes.includes(voucher.code);
+                    return (
+                      <div
+                        key={voucher.id}
+                        className="flex items-center justify-between gap-2 p-2 rounded-lg bg-teal-50/60 border border-teal-200 text-xs"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <VoucherShimmerChip label={voucher.badgeLabel || "Save"} />
+                          <span className="font-semibold text-slate-800 truncate">
+                            {voucher.title}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleClaimVoucher(voucher)}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold shrink-0 cursor-pointer border transition-all ${
+                            isApplied
+                              ? "bg-emerald-600 text-white border-emerald-600"
+                              : "bg-white hover:bg-[#0e4b5d] hover:text-white text-[#0e4b5d] border-[#0e4b5d]"
+                          }`}
+                        >
+                          {isApplied ? "✓ Applied" : "Apply"}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Visual Mini-Image Variant Option Tiles (Screenshot 14) */}
+            {product.variants.length > 0 && (
+              <div className="space-y-2 pb-3 border-b border-slate-200">
+                <div className="text-xs text-slate-700">
+                  Option:{" "}
+                  <strong className="text-slate-900">
+                    {selectedVariant.colorName || selectedVariant.name}
+                  </strong>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {product.variants.map((v) => {
+                    const isSelected = v.id === selectedVariant.id;
+                    const vPrice = resolveProductPricing({
+                      basePriceUsd: v.price,
+                      baseComparePriceUsd: v.comparePrice,
+                      defaultShippingUsd: product.shippingCostUsd ?? 12,
+                      defaultDays: v.leadTimeDays || product.deliveryDays,
+                      locationRules: product.locationPrices,
+                    });
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedVariant(v);
+                          if (v.image) setActiveMediaMode("photo");
+                        }}
+                        className={`flex flex-col p-2 rounded-lg border text-left cursor-pointer transition-all bg-white ${
+                          isSelected
+                            ? "border-2 border-[#0e4b5d] bg-teal-50/30 shadow-2xs"
+                            : "border-slate-200 hover:border-slate-400"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 mb-1">
+                          <img
+                            src={v.image || product.coverImage}
+                            alt={v.colorName || v.name}
+                            className="w-9 h-9 rounded object-cover border border-slate-200 shrink-0"
+                          />
+                          <span className="text-[11px] font-bold text-slate-900 line-clamp-2 leading-tight">
+                            {v.colorName || v.name}
+                          </span>
+                        </div>
+                        <span className="text-[11px] font-extrabold text-[#0e4b5d]">
+                          {formatPrice(vPrice.priceUsd)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Compact Spec Key-Value List */}
+            <div className="pb-3 border-b border-slate-200 text-xs">
+              <table className="w-full">
+                <tbody className="divide-y divide-slate-100">
+                  <tr>
+                    <th className="py-1 pr-3 text-left font-bold text-slate-700 w-1/3">Brand</th>
+                    <td className="py-1 text-slate-900">{product.brand}</td>
+                  </tr>
+                  <tr>
+                    <th className="py-1 pr-3 text-left font-bold text-slate-700">Material</th>
+                    <td className="py-1 text-slate-900">{product.materials[0] || "Premium Finish"}</td>
+                  </tr>
+                  <tr>
+                    <th className="py-1 pr-3 text-left font-bold text-slate-700">Size</th>
+                    <td className="py-1 text-slate-900">
+                      {selectedVariant.dimensions ||
+                        `${product.dimensions.width} × ${product.dimensions.depth} × ${product.dimensions.height} ${product.dimensions.unit}`}
+                    </td>
+                  </tr>
+                  <tr>
+                    <th className="py-1 pr-3 text-left font-bold text-slate-700">Item code</th>
+                    <td className="py-1 text-slate-900 font-mono">{selectedVariant.sku}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            {/* Sustainability Pill */}
+            {product.sustainabilityFeatures && product.sustainabilityFeatures.length > 0 && (
+              <div className="pb-2">
+                <button
+                  type="button"
+                  onClick={() => setSustainabilityOpen((v) => !v)}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-transparent border-0 p-0 cursor-pointer"
+                >
+                  <FiCheck />
+                  <span>{product.sustainabilityFeatures.length} Eco-friendly features</span>
+                  {sustainabilityOpen ? <FiChevronUp /> : <FiChevronDown />}
+                </button>
+                {sustainabilityOpen && (
+                  <ul className="mt-1.5 list-disc list-inside text-xs text-slate-600 space-y-0.5 pl-1">
+                    {product.sustainabilityFeatures.map((feat, i) => (
+                      <li key={i}>{feat}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            {/* About this item */}
+            <div id="about-item-section" className="space-y-2 pb-3 border-b border-slate-200">
+              <h2 className="text-sm font-extrabold text-slate-900 m-0">About this item</h2>
+              <ul className="list-disc list-inside text-xs sm:text-[13px] text-slate-700 space-y-1.5 m-0 pl-1 leading-relaxed">
+                {aboutBullets.map((line, i) => (
+                  <li key={i}>{line}</li>
+                ))}
+              </ul>
+              <div className="flex items-center gap-4 pt-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setAboutExpanded((v) => !v)}
+                  className="text-[#0e4b5d] hover:underline font-semibold bg-transparent border-0 p-0 cursor-pointer"
+                >
+                  {aboutExpanded ? "Show less" : "Show more"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollToSection("product-info-section", "info")}
+                  className="text-[#0e4b5d] hover:underline font-semibold bg-transparent border-0 p-0 cursor-pointer"
+                >
+                  See more product details
+                </button>
+              </div>
+            </div>
+
+            {/* Compatibility / Fitting Notice Box */}
+            {product.compatibilityNotice && (
+              <div className="p-3 rounded-lg border border-amber-300 bg-amber-50/70 flex items-start gap-2.5 text-xs">
+                <FiAlertTriangle className="text-amber-600 text-base shrink-0 mt-0.5" />
+                <div>
+                  <strong className="text-slate-900 block">
+                    {product.compatibilityNotice.title}
+                  </strong>
+                  <span className="text-slate-700">{product.compatibilityNotice.message}</span>
+                </div>
+              </div>
+            )}
+
+            {/* Quick What's in the box */}
+            <div className="space-y-1.5 text-xs">
+              <h3 className="text-xs font-extrabold text-slate-900 m-0">What&apos;s in the box</h3>
+              <ul className="list-disc list-inside text-slate-700 space-y-0.5 m-0 pl-1">
+                {product.whatIncluded.slice(0, 4).map((item, idx) => (
+                  <li key={idx}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          {/* RIGHT COLUMN (3 cols): Buy Box */}
+          <div className="lg:col-span-3">
             <UnifiedPurchaseModule
               product={product}
               selectedVariant={selectedVariant}
-              onSelectVariant={(v) => {
-                setSelectedVariant(v);
-                if (v.image) setActiveMediaMode("photo");
-              }}
               onPrimaryAction={handlePrimaryAction}
+              onBuyNowAction={handleBuyNow}
               onOpenQuoteModal={() => setQuoteModalOpen(true)}
-              onClaimVoucher={handleClaimVoucher}
-              claimedVoucherCodes={claimedVoucherCodes}
-              isAdminOrStaff={isAdminOrStaff}
-              onOpenProductManager={() => setManagementModalOpen(true)}
             />
           </div>
         </div>
-      </section>
 
-      {/* 4. CONFIGURABLE SECTION REGISTRY (Ordered by Admin sectionOrder) */}
-      <section className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 space-y-10 py-6">
-        {/* Render sections in admin-configured order */}
-        {product.sectionOrder
-          .filter((sec) => !product.hiddenSections.includes(sec))
-          .map((sectionKey) => {
-            switch (sectionKey) {
-              case "bundle_offer":
-                return (
-                  <UnifiedBundleCard
-                    key="bundle_offer"
-                    product={product}
-                    onAddBundleToCart={handleAddBundleToBag}
-                  />
-                );
+        {/* 5. CONFIGURABLE SECTIONS: FBT/BUNDLES, 6-COL RELATED CAROUSELS, PRODUCT INFO, DELIVERY, REVIEWS */}
+        <div className="space-y-4">
+          {product.sectionOrder
+            .filter((sec) => !product.hiddenSections.includes(sec))
+            .map((sectionKey) => {
+              switch (sectionKey) {
+                case "bundle_offer":
+                  return (
+                    <UnifiedBundleCard
+                      key="bundle_offer"
+                      product={product}
+                      allProducts={allUnifiedProducts}
+                      onAddBundleToCart={handleAddBundleToBag}
+                      onQuickAddProduct={handleQuickAddRelated}
+                    />
+                  );
+                case "related_recommendations":
+                  return (
+                    <UnifiedRelatedProducts
+                      key="related_recommendations"
+                      product={product}
+                      allProducts={allUnifiedProducts}
+                      onQuickAdd={handleQuickAddRelated}
+                      isOperator={isAdminOrStaff}
+                      onOpenLinkingModal={() => openManager(false, "merchandising")}
+                    />
+                  );
+                case "product_details_tabs":
+                  return (
+                    <UnifiedProductTabs
+                      key="product_details_tabs"
+                      product={product}
+                      isOperator={isAdminOrStaff}
+                      onManageMediaOrDetails={() => openManager(false, "media")}
+                    />
+                  );
+                case "delivery_estimator":
+                  return (
+                    <UnifiedDeliveryEstimator
+                      key="delivery_estimator"
+                      product={product}
+                    />
+                  );
+                case "customer_reviews_qa":
+                  return (
+                    <UnifiedReviewsAndQA
+                      key="customer_reviews_qa"
+                      product={product}
+                    />
+                  );
+                default:
+                  return null;
+              }
+            })}
+        </div>
+      </main>
 
-              case "product_details_tabs":
-                return (
-                  <UnifiedProductTabs
-                    key="product_details_tabs"
-                    product={product}
-                  />
-                );
+      {/* 6. BACK TO TOP FULL-WIDTH BAR ABOVE FOOTER (Screenshot 1) */}
+      <div className="mt-10 w-full">
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+          className="w-full py-3.5 bg-[#0c3c4b] hover:bg-[#0e4b5d] text-white text-xs font-bold tracking-wide cursor-pointer border-0 transition-colors"
+        >
+          Back to top
+        </button>
+      </div>
 
-              case "delivery_estimator":
-                return (
-                  <UnifiedDeliveryEstimator
-                    key="delivery_estimator"
-                    product={product}
-                  />
-                );
-
-              case "customer_reviews_qa":
-                return (
-                  <UnifiedReviewsAndQA
-                    key="customer_reviews_qa"
-                    product={product}
-                  />
-                );
-
-              case "related_recommendations":
-                return (
-                  <UnifiedRelatedProducts
-                    key="related_recommendations"
-                    relatedProducts={relatedList}
-                    onQuickAdd={handleQuickAddRelated}
-                  />
-                );
-
-              default:
-                return null;
-            }
-          })}
-      </section>
-
-      {/* 5. STICKY MOBILE ACTION BAR (<15% viewport height) */}
+      {/* 7. STICKY MOBILE BAR */}
       <UnifiedMobileActionBar
         product={product}
         selectedVariant={selectedVariant}
-        totalPriceUsd={selectedVariant.price}
+        totalPriceUsd={heroPricing.priceUsd}
         onPrimaryAction={() =>
           handlePrimaryAction({
             variant: selectedVariant,
@@ -476,8 +894,7 @@ export default function ProductDetails() {
         onOpenQuoteModal={() => setQuoteModalOpen(true)}
       />
 
-      {/* 6. MODALS */}
-      {/* Request Wholesale Quote Modal */}
+      {/* 8. MODALS */}
       <RequestQuoteModal
         open={quoteModalOpen}
         onClose={() => setQuoteModalOpen(false)}
@@ -485,20 +902,28 @@ export default function ProductDetails() {
         productId={product.id}
         categoryName={product.category}
         onSubmitted={(orderId) => {
-          message.success(`Quotation request #${orderId || "RFQ"} submitted. Our engineering desk will contact you within 2 hours.`);
+          message.success(
+            `Quote request #${orderId || "RFQ"} sent. Our team will contact you shortly.`
+          );
           setQuoteModalOpen(false);
         }}
       />
 
-      {/* Admin Product Management Control Centre Modal */}
       {managementModalOpen && (
         <UnifiedProductManagementModal
           product={product}
           isOpen={managementModalOpen}
+          initialCreateMode={managementCreateMode}
+          initialTab={managementInitialTab}
           onClose={() => setManagementModalOpen(false)}
           onProductUpdated={(updated) => {
             setProduct(updated);
-            setSelectedVariant(updated.variants[0]);
+            if (updated.id !== product.id) {
+              navigate(`/products/${updated.id}`);
+            }
+          }}
+          onProductDeleted={() => {
+            navigate("/shop");
           }}
         />
       )}

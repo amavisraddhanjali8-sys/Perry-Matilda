@@ -1,9 +1,13 @@
-import { asc, desc, eq, or } from "drizzle-orm";
+import { and, asc, desc, eq, or } from "drizzle-orm";
 import { db, isMemoryFallbackActive, markDatabaseOffline } from "./index.ts";
 import {
   auctions,
+  bankTransfers,
   contentGuides,
   coupons,
+  enterpriseOrders,
+  financialLedger,
+  invoices,
   marketingCampaigns,
   negotiatedOffers,
   promotions,
@@ -1741,11 +1745,116 @@ export async function deleteContentGuide(idOrSlug: string): Promise<boolean> {
 // ============================================================================
 // PHASE 051: ENTERPRISE ORDER MANAGEMENT ENGINE
 // ============================================================================
+function mapEnterpriseOrderRow(r: typeof enterpriseOrders.$inferSelect): EnterpriseOrderRecord {
+  return {
+    id: r.id,
+    orderNumber: r.orderNumber,
+    orderType: r.orderType as OrderType,
+    customerUserId: r.customerUserId ?? null,
+    customerName: r.customerName,
+    customerEmail: r.customerEmail,
+    customerPhone: r.customerPhone || "",
+    customerBusinessTier: (r.customerBusinessTier as BusinessTier) || "REGULAR",
+    items: (Array.isArray(r.items) ? r.items : []) as unknown as EnterpriseOrderRecord["items"],
+    financials: (r.financials || {}) as unknown as EnterpriseOrderRecord["financials"],
+    orderStatus: r.orderStatus as OrderStatus,
+    paymentStatus: r.paymentStatus as EnterpriseOrderRecord["paymentStatus"],
+    paymentMethod: r.paymentMethod,
+    shippingAddress: (r.shippingAddress || {}) as Record<string, string>,
+    documents: (Array.isArray(r.documents) ? r.documents : []) as unknown as EnterpriseOrderRecord["documents"],
+    notes: (Array.isArray(r.notes) ? r.notes : []) as unknown as EnterpriseOrderRecord["notes"],
+    events: (Array.isArray(r.events) ? r.events : []) as unknown as EnterpriseOrderRecord["events"],
+    createdAt: r.createdAt.toISOString(),
+    updatedAt: r.updatedAt.toISOString(),
+  };
+}
+
+function mapBankTransferRow(r: typeof bankTransfers.$inferSelect): BankTransferRecord {
+  return {
+    id: r.transferNumber,
+    transferNumber: r.transferNumber,
+    orderNumber: r.orderNumber,
+    depositorName: r.depositorName,
+    bankName: r.bankName,
+    transactionReference: r.transactionReference,
+    transferAmount: Number(r.transferAmount || 0),
+    currency: r.currency,
+    slipImageUrl: r.slipImageUrl || "",
+    status: r.status as BankTransferRecord["status"],
+    verifiedByUserId: r.verifiedByUserId ?? undefined,
+    verificationNotes: r.verificationNotes || undefined,
+    reviewedAt: r.reviewedAt ? r.reviewedAt.toISOString() : undefined,
+    createdAt: r.createdAt.toISOString(),
+  };
+}
+
+function mapInvoiceRow(r: typeof invoices.$inferSelect): InvoiceRecord {
+  return {
+    id: r.invoiceNumber,
+    invoiceNumber: r.invoiceNumber,
+    orderId: r.orderId,
+    orderNumber: r.orderNumber,
+    invoiceType: r.invoiceType as InvoiceType,
+    version: r.version,
+    issueDate: r.issueDate,
+    dueDate: r.dueDate,
+    currency: r.currency,
+    customerDetails: (r.customerDetails || {}) as unknown as InvoiceRecord["customerDetails"],
+    companyDetails: (r.companyDetails || {}) as unknown as InvoiceRecord["companyDetails"],
+    lineItems: (Array.isArray(r.lineItems) ? r.lineItems : []) as unknown as InvoiceRecord["lineItems"],
+    subtotal: Number(r.subtotal || 0),
+    taxAmount: Number(r.taxAmount || 0),
+    discountAmount: Number(r.discountAmount || 0),
+    totalAmount: Number(r.totalAmount || 0),
+    paidAmount: Number(r.paidAmount || 0),
+    balanceDue: Number(r.balanceDue || 0),
+    status: r.status as InvoiceRecord["status"],
+    previousVersions: (Array.isArray(r.previousVersions)
+      ? r.previousVersions
+      : []) as unknown as InvoiceRecord["previousVersions"],
+  };
+}
+
+function mapFinancialLedgerRow(r: typeof financialLedger.$inferSelect): FinancialLedgerEntry {
+  return {
+    id: r.entryNumber,
+    entryNumber: r.entryNumber,
+    entryType: r.entryType as FinancialLedgerEntry["entryType"],
+    orderId: r.orderId,
+    orderNumber: r.orderNumber,
+    amount: Number(r.amount || 0),
+    currency: r.currency,
+    referenceId: r.referenceId,
+    notes: r.notes || "",
+    authorizedBy: r.authorizedBy,
+    createdAt: r.createdAt.toISOString(),
+  };
+}
+
 export async function listEnterpriseOrders(filters?: {
   customerUserId?: number;
   status?: string;
   orderType?: string;
 }): Promise<EnterpriseOrderRecord[]> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const conditions = [];
+      if (filters?.customerUserId) conditions.push(eq(enterpriseOrders.customerUserId, filters.customerUserId));
+      if (filters?.status) conditions.push(eq(enterpriseOrders.orderStatus, filters.status));
+      if (filters?.orderType) conditions.push(eq(enterpriseOrders.orderType, filters.orderType));
+      const rows =
+        conditions.length > 0
+          ? await db
+              .select()
+              .from(enterpriseOrders)
+              .where(and(...conditions))
+              .orderBy(desc(enterpriseOrders.createdAt))
+          : await db.select().from(enterpriseOrders).orderBy(desc(enterpriseOrders.createdAt));
+      return rows.map(mapEnterpriseOrderRow);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   const store = getMemoryStore();
   return store.enterpriseOrders.filter((o) => {
     if (filters?.customerUserId && o.customerUserId !== filters.customerUserId) return false;
@@ -1756,6 +1865,26 @@ export async function listEnterpriseOrders(filters?: {
 }
 
 export async function getEnterpriseOrderById(idOrNumber: string | number): Promise<EnterpriseOrderRecord | null> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const numId = Number(idOrNumber);
+      const rows = Number.isFinite(numId)
+        ? await db
+            .select()
+            .from(enterpriseOrders)
+            .where(or(eq(enterpriseOrders.id, numId), eq(enterpriseOrders.orderNumber, String(idOrNumber))))
+            .limit(1)
+        : await db
+            .select()
+            .from(enterpriseOrders)
+            .where(eq(enterpriseOrders.orderNumber, String(idOrNumber)))
+            .limit(1);
+      if (rows[0]) return mapEnterpriseOrderRow(rows[0]);
+      return null;
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   const store = getMemoryStore();
   return (
     store.enterpriseOrders.find(
@@ -1856,17 +1985,49 @@ export async function createEnterpriseOrder(input: {
     updatedAt: now.toISOString(),
   };
 
-  store.enterpriseOrders.unshift(orderRecord);
+  let persisted = orderRecord;
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [inserted] = await db
+        .insert(enterpriseOrders)
+        .values({
+          orderNumber,
+          orderType: orderRecord.orderType,
+          customerUserId: orderRecord.customerUserId,
+          customerName: orderRecord.customerName,
+          customerEmail: orderRecord.customerEmail,
+          customerPhone: orderRecord.customerPhone,
+          customerBusinessTier: orderRecord.customerBusinessTier,
+          items: orderRecord.items as unknown as Array<Record<string, unknown>>,
+          financials: orderRecord.financials as unknown as Record<string, unknown>,
+          orderStatus: orderRecord.orderStatus,
+          paymentStatus: orderRecord.paymentStatus,
+          paymentMethod: orderRecord.paymentMethod,
+          shippingAddress: orderRecord.shippingAddress,
+          documents: orderRecord.documents as unknown as Array<Record<string, unknown>>,
+          notes: orderRecord.notes as unknown as Array<Record<string, unknown>>,
+          events: orderRecord.events as unknown as Array<Record<string, unknown>>,
+        })
+        .returning();
+      if (inserted) {
+        persisted = mapEnterpriseOrderRow(inserted);
+      }
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
+  store.enterpriseOrders.unshift(persisted);
 
   // Auto-record initial ledger if trade credit
   if (input.paymentMethod === "TRADE_CREDIT") {
     await appendFinancialLedgerEntry({
       entryType: "CREDIT_ISSUED",
-      orderId: orderRecord.id,
-      orderNumber: orderRecord.orderNumber,
+      orderId: persisted.id,
+      orderNumber: persisted.orderNumber,
       amount: input.financials.totalOrderAmount,
       currency: "USD",
-      referenceId: orderRecord.orderNumber,
+      referenceId: persisted.orderNumber,
       notes: "Authorized Net-30 Trade Credit financing issued for verified trade partner.",
       authorizedBy: "trade_credit_governance",
     });
@@ -1885,7 +2046,7 @@ export async function createEnterpriseOrder(input: {
     metadata: { orderNumber, orderType: input.orderType, total: input.financials.totalOrderAmount },
   }).catch(() => null);
 
-  return orderRecord;
+  return persisted;
 }
 
 export async function updateEnterpriseOrderStatus(
@@ -1894,20 +2055,50 @@ export async function updateEnterpriseOrderStatus(
   actor: string,
   description: string
 ): Promise<EnterpriseOrderRecord | null> {
+  const existing = await getEnterpriseOrderById(orderId);
+  if (!existing) return null;
+
+  const updatedEvents = [
+    {
+      eventId: `evt-${Date.now()}`,
+      status,
+      description,
+      actor,
+      timestamp: new Date().toISOString(),
+    },
+    ...(existing.events || []),
+  ];
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [row] = await db
+        .update(enterpriseOrders)
+        .set({
+          orderStatus: status,
+          events: updatedEvents as unknown as Array<Record<string, unknown>>,
+          updatedAt: new Date(),
+        })
+        .where(eq(enterpriseOrders.id, existing.id))
+        .returning();
+      if (row) {
+        const mapped = mapEnterpriseOrderRow(row);
+        const store = getMemoryStore();
+        const memIdx = store.enterpriseOrders.findIndex((o) => o.id === existing.id || o.orderNumber === existing.orderNumber);
+        if (memIdx >= 0) store.enterpriseOrders[memIdx] = mapped;
+        return mapped;
+      }
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
   const store = getMemoryStore();
-  const order = store.enterpriseOrders.find((o) => o.id === orderId);
+  const order = store.enterpriseOrders.find((o) => o.id === orderId || o.orderNumber === existing.orderNumber);
   if (!order) return null;
 
   order.orderStatus = status;
   order.updatedAt = new Date().toISOString();
-  order.events.unshift({
-    eventId: `evt-${Date.now()}`,
-    status,
-    description,
-    actor,
-    timestamp: new Date().toISOString(),
-  });
-
+  order.events = updatedEvents;
   return order;
 }
 
@@ -1920,19 +2111,41 @@ export async function addOrderDocument(
     version?: number;
   }
 ): Promise<EnterpriseOrderRecord | null> {
+  const existing = await getEnterpriseOrderById(orderId);
+  if (!existing) return null;
+
+  const updatedDocs = [
+    {
+      docId: `doc-${Date.now()}`,
+      docType: doc.docType,
+      docNumber: doc.docNumber,
+      fileUrl: doc.fileUrl,
+      issuedAt: new Date().toISOString(),
+      version: doc.version || 1,
+    },
+    ...(existing.documents || []),
+  ];
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [row] = await db
+        .update(enterpriseOrders)
+        .set({
+          documents: updatedDocs as unknown as Array<Record<string, unknown>>,
+          updatedAt: new Date(),
+        })
+        .where(eq(enterpriseOrders.id, existing.id))
+        .returning();
+      if (row) return mapEnterpriseOrderRow(row);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
   const store = getMemoryStore();
-  const order = store.enterpriseOrders.find((o) => o.id === orderId);
+  const order = store.enterpriseOrders.find((o) => o.id === orderId || o.orderNumber === existing.orderNumber);
   if (!order) return null;
-
-  order.documents.unshift({
-    docId: `doc-${Date.now()}`,
-    docType: doc.docType,
-    docNumber: doc.docNumber,
-    fileUrl: doc.fileUrl,
-    issuedAt: new Date().toISOString(),
-    version: doc.version || 1,
-  });
-
+  order.documents = updatedDocs;
   return order;
 }
 
@@ -1945,19 +2158,41 @@ export async function addOrderNote(
     isCustomerVisible: boolean;
   }
 ): Promise<EnterpriseOrderRecord | null> {
+  const existing = await getEnterpriseOrderById(orderId);
+  if (!existing) return null;
+
+  const updatedNotes = [
+    {
+      noteId: `note-${Date.now()}`,
+      authorName: note.authorName,
+      authorRole: note.authorRole,
+      text: note.text,
+      isCustomerVisible: note.isCustomerVisible,
+      createdAt: new Date().toISOString(),
+    },
+    ...(existing.notes || []),
+  ];
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [row] = await db
+        .update(enterpriseOrders)
+        .set({
+          notes: updatedNotes as unknown as Array<Record<string, unknown>>,
+          updatedAt: new Date(),
+        })
+        .where(eq(enterpriseOrders.id, existing.id))
+        .returning();
+      if (row) return mapEnterpriseOrderRow(row);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
   const store = getMemoryStore();
-  const order = store.enterpriseOrders.find((o) => o.id === orderId);
+  const order = store.enterpriseOrders.find((o) => o.id === orderId || o.orderNumber === existing.orderNumber);
   if (!order) return null;
-
-  order.notes.unshift({
-    noteId: `note-${Date.now()}`,
-    authorName: note.authorName,
-    authorRole: note.authorRole,
-    text: note.text,
-    isCustomerVisible: note.isCustomerVisible,
-    createdAt: new Date().toISOString(),
-  });
-
+  order.notes = updatedNotes;
   return order;
 }
 
@@ -2017,19 +2252,43 @@ export async function processPaymentGatewayWebhook(
   processedGatewayEventIds.add(eventPayload.eventId);
 
   const isSuccess = eventPayload.status.toUpperCase() === "SUCCESS" || eventPayload.status.toUpperCase() === "PAID";
-  const store = getMemoryStore();
-  const order = store.enterpriseOrders.find((o) => o.orderNumber === eventPayload.orderNumber);
+  const order = await getEnterpriseOrderById(eventPayload.orderNumber);
 
   if (isSuccess && order) {
-    order.paymentStatus = "PAID_IN_FULL";
-    order.orderStatus = "ADVANCE_PAID";
-    order.events.unshift({
-      eventId: `evt-pay-${Date.now()}`,
-      status: "ADVANCE_PAID",
-      description: `Verified ${provider} gateway callback confirmed payment of $${eventPayload.amount}. Ref: ${eventPayload.transactionReference}`,
-      actor: `GATEWAY_WEBHOOK_${provider}`,
-      timestamp: new Date().toISOString(),
-    });
+    const updatedEvents = [
+      {
+        eventId: `evt-pay-${Date.now()}`,
+        status: "ADVANCE_PAID" as OrderStatus,
+        description: `Verified ${provider} gateway callback confirmed payment of $${eventPayload.amount}. Ref: ${eventPayload.transactionReference}`,
+        actor: `GATEWAY_WEBHOOK_${provider}`,
+        timestamp: new Date().toISOString(),
+      },
+      ...(order.events || []),
+    ];
+
+    if (!isMemoryFallbackActive()) {
+      try {
+        await db
+          .update(enterpriseOrders)
+          .set({
+            paymentStatus: "PAID_IN_FULL",
+            orderStatus: "ADVANCE_PAID",
+            events: updatedEvents as unknown as Array<Record<string, unknown>>,
+            updatedAt: new Date(),
+          })
+          .where(eq(enterpriseOrders.id, order.id));
+      } catch (err) {
+        markDatabaseOffline(err);
+      }
+    }
+
+    const store = getMemoryStore();
+    const memOrder = store.enterpriseOrders.find((o) => o.orderNumber === eventPayload.orderNumber);
+    if (memOrder) {
+      memOrder.paymentStatus = "PAID_IN_FULL";
+      memOrder.orderStatus = "ADVANCE_PAID";
+      memOrder.events = updatedEvents;
+    }
 
     // Append to immutable financial ledger
     await appendFinancialLedgerEntry({
@@ -2059,6 +2318,20 @@ export async function processPaymentGatewayWebhook(
 // PHASE 054: BANK TRANSFER PROCESSING
 // ============================================================================
 export async function listBankTransfers(status?: string): Promise<BankTransferRecord[]> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const rows = status
+        ? await db
+            .select()
+            .from(bankTransfers)
+            .where(eq(bankTransfers.status, status))
+            .orderBy(desc(bankTransfers.createdAt))
+        : await db.select().from(bankTransfers).orderBy(desc(bankTransfers.createdAt));
+      return rows.map(mapBankTransferRow);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   const store = getMemoryStore();
   return store.bankTransfers.filter((b) => (status ? b.status === status : true));
 }
@@ -2076,7 +2349,30 @@ export async function submitBankTransferSlip(
     createdAt: new Date().toISOString(),
   };
 
-  store.bankTransfers.unshift(record);
+  let persisted = record;
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [row] = await db
+        .insert(bankTransfers)
+        .values({
+          transferNumber,
+          orderNumber: input.orderNumber,
+          depositorName: input.depositorName,
+          bankName: input.bankName,
+          transactionReference: input.transactionReference,
+          transferAmount: String(input.transferAmount),
+          currency: input.currency || "USD",
+          slipImageUrl: input.slipImageUrl || "",
+          status: "PENDING_VERIFICATION",
+        })
+        .returning();
+      if (row) persisted = mapBankTransferRow(row);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
+  store.bankTransfers.unshift(persisted);
 
   await createAuditLog({
     eventId: `EVT-BT-${Date.now()}`,
@@ -2090,7 +2386,7 @@ export async function submitBankTransferSlip(
     metadata: { transferNumber, orderNumber: input.orderNumber },
   }).catch(() => null);
 
-  return record;
+  return persisted;
 }
 
 export async function reviewBankTransfer(
@@ -2101,26 +2397,72 @@ export async function reviewBankTransfer(
     notes: string;
   }
 ): Promise<BankTransferRecord | null> {
+  let transfer: BankTransferRecord | null = null;
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [row] = await db
+        .update(bankTransfers)
+        .set({
+          status: decision.status,
+          verifiedByUserId: decision.verifiedByUserId,
+          verificationNotes: decision.notes,
+          reviewedAt: new Date(),
+        })
+        .where(eq(bankTransfers.transferNumber, id))
+        .returning();
+      if (row) transfer = mapBankTransferRow(row);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
   const store = getMemoryStore();
-  const transfer = store.bankTransfers.find((b) => b.id === id || b.transferNumber === id);
+  const memTransfer = store.bankTransfers.find((b) => b.id === id || b.transferNumber === id);
+  if (memTransfer) {
+    memTransfer.status = decision.status;
+    memTransfer.verifiedByUserId = decision.verifiedByUserId;
+    memTransfer.verificationNotes = decision.notes;
+    memTransfer.reviewedAt = new Date().toISOString();
+    if (!transfer) transfer = memTransfer;
+  }
+
   if (!transfer) return null;
 
-  transfer.status = decision.status;
-  transfer.verifiedByUserId = decision.verifiedByUserId;
-  transfer.verificationNotes = decision.notes;
-  transfer.reviewedAt = new Date().toISOString();
-
-  const order = store.enterpriseOrders.find((o) => o.orderNumber === transfer.orderNumber);
+  const order = await getEnterpriseOrderById(transfer.orderNumber);
   if (order && decision.status === "VERIFIED_APPROVED") {
-    order.paymentStatus = "PAID_IN_FULL";
-    order.orderStatus = "ADVANCE_PAID";
-    order.events.unshift({
-      eventId: `evt-bt-appr-${Date.now()}`,
-      status: "ADVANCE_PAID",
-      description: `Finance verified bank deposit of $${transfer.transferAmount} (${transfer.bankName}). Note: ${decision.notes}`,
-      actor: "Finance Auditor",
-      timestamp: new Date().toISOString(),
-    });
+    const updatedEvents = [
+      {
+        eventId: `evt-bt-appr-${Date.now()}`,
+        status: "ADVANCE_PAID" as OrderStatus,
+        description: `Finance verified bank deposit of $${transfer.transferAmount} (${transfer.bankName}). Note: ${decision.notes}`,
+        actor: "Finance Auditor",
+        timestamp: new Date().toISOString(),
+      },
+      ...(order.events || []),
+    ];
+
+    if (!isMemoryFallbackActive()) {
+      try {
+        await db
+          .update(enterpriseOrders)
+          .set({
+            paymentStatus: "PAID_IN_FULL",
+            orderStatus: "ADVANCE_PAID",
+            events: updatedEvents as unknown as Array<Record<string, unknown>>,
+            updatedAt: new Date(),
+          })
+          .where(eq(enterpriseOrders.id, order.id));
+      } catch (err) {
+        markDatabaseOffline(err);
+      }
+    }
+
+    const memOrder = store.enterpriseOrders.find((o) => o.orderNumber === transfer.orderNumber);
+    if (memOrder) {
+      memOrder.paymentStatus = "PAID_IN_FULL";
+      memOrder.orderStatus = "ADVANCE_PAID";
+      memOrder.events = updatedEvents;
+    }
 
     await appendFinancialLedgerEntry({
       entryType: "DEPOSIT_RECEIVED",
@@ -2141,11 +2483,34 @@ export async function reviewBankTransfer(
 // PHASE 058: INVOICE GENERATION & HISTORICAL REVISION TRACKING
 // ============================================================================
 export async function listInvoices(orderId?: number): Promise<InvoiceRecord[]> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const rows = orderId
+        ? await db.select().from(invoices).where(eq(invoices.orderId, orderId)).orderBy(desc(invoices.createdAt))
+        : await db.select().from(invoices).orderBy(desc(invoices.createdAt));
+      return rows.map(mapInvoiceRow);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   const store = getMemoryStore();
   return store.invoices.filter((i) => (orderId ? i.orderId === orderId : true));
 }
 
 export async function getInvoiceById(id: string): Promise<InvoiceRecord | null> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const rows = await db
+        .select()
+        .from(invoices)
+        .where(eq(invoices.invoiceNumber, id))
+        .limit(1);
+      if (rows[0]) return mapInvoiceRow(rows[0]);
+      return null;
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   const store = getMemoryStore();
   return store.invoices.find((i) => i.id === id || i.invoiceNumber === id) || null;
 }
@@ -2157,7 +2522,9 @@ export async function generateInvoiceForOrder(
   revisionReason?: string
 ): Promise<InvoiceRecord> {
   const store = getMemoryStore();
-  const order = store.enterpriseOrders.find((o) => o.id === orderId);
+  const order = await getEnterpriseOrderById(orderId);
+  const existingForOrder = await listInvoices(orderId);
+  const existing = existingForOrder.find((i) => i.invoiceType === invoiceType);
   const now = new Date();
   const year = now.getFullYear();
 
@@ -2175,9 +2542,6 @@ export async function generateInvoiceForOrder(
       : "SRV";
 
   const invoiceNumber = `${prefix}-${year}-${Math.floor(1000 + Math.random() * 9000)}`;
-
-  // Find existing invoice to increment version
-  const existing = store.invoices.find((i) => i.orderId === orderId && i.invoiceType === invoiceType);
   const nextVersion = existing ? existing.version + 1 : 1;
 
   const total = order ? order.financials.totalOrderAmount : 1250.0;
@@ -2234,8 +2598,41 @@ export async function generateInvoiceForOrder(
       : [],
   };
 
-  store.invoices.unshift(record);
-  return record;
+  let persisted = record;
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [row] = await db
+        .insert(invoices)
+        .values({
+          invoiceNumber,
+          orderId,
+          orderNumber: record.orderNumber,
+          invoiceType,
+          version: nextVersion,
+          issueDate: record.issueDate,
+          dueDate: record.dueDate,
+          currency: record.currency,
+          customerDetails: record.customerDetails,
+          companyDetails: record.companyDetails,
+          lineItems: record.lineItems as unknown as Array<Record<string, unknown>>,
+          subtotal: String(record.subtotal),
+          taxAmount: String(record.taxAmount),
+          discountAmount: String(record.discountAmount),
+          totalAmount: String(record.totalAmount),
+          paidAmount: String(record.paidAmount),
+          balanceDue: String(record.balanceDue),
+          status: record.status,
+          previousVersions: (record.previousVersions || []) as unknown as Array<Record<string, unknown>>,
+        })
+        .returning();
+      if (row) persisted = mapInvoiceRow(row);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
+  store.invoices.unshift(persisted);
+  return persisted;
 }
 
 // ============================================================================
@@ -2336,6 +2733,24 @@ export async function listFinancialLedger(filters?: {
   entryType?: string;
   orderNumber?: string;
 }): Promise<FinancialLedgerEntry[]> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const conditions = [];
+      if (filters?.entryType) conditions.push(eq(financialLedger.entryType, filters.entryType));
+      if (filters?.orderNumber) conditions.push(eq(financialLedger.orderNumber, filters.orderNumber));
+      const rows =
+        conditions.length > 0
+          ? await db
+              .select()
+              .from(financialLedger)
+              .where(and(...conditions))
+              .orderBy(desc(financialLedger.createdAt))
+          : await db.select().from(financialLedger).orderBy(desc(financialLedger.createdAt));
+      return rows.map(mapFinancialLedgerRow);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   const store = getMemoryStore();
   return store.financialLedger.filter((e) => {
     if (filters?.entryType && e.entryType !== filters.entryType) return false;
@@ -2356,8 +2771,31 @@ export async function appendFinancialLedgerEntry(
     createdAt: new Date().toISOString(),
   };
 
+  let persisted = record;
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [row] = await db
+        .insert(financialLedger)
+        .values({
+          entryNumber,
+          entryType: entry.entryType,
+          orderId: entry.orderId,
+          orderNumber: entry.orderNumber,
+          amount: String(entry.amount),
+          currency: entry.currency || "USD",
+          referenceId: entry.referenceId,
+          notes: entry.notes || "",
+          authorizedBy: entry.authorizedBy,
+        })
+        .returning();
+      if (row) persisted = mapFinancialLedgerRow(row);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
   // Append-only guarantee: entries are added to the audit trail
-  store.financialLedger.unshift(record);
+  store.financialLedger.unshift(persisted);
 
   await createAuditLog({
     eventId: `EVT-LEDGER-${Date.now()}`,
@@ -2371,10 +2809,10 @@ export async function appendFinancialLedgerEntry(
     metadata: { entryNumber, entryType: entry.entryType, amount: entry.amount },
   }).catch(() => null);
 
-  return record;
+  return persisted;
 }
 
 export async function getFinancialReconciliationReport(): Promise<FinancialReconciliationSummary> {
-  const store = getMemoryStore();
-  return computeFinancialReconciliation(store.financialLedger);
+  const entries = await listFinancialLedger();
+  return computeFinancialReconciliation(entries);
 }

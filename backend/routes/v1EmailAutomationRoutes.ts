@@ -1,6 +1,7 @@
 import express, { type Request, type Response } from "express";
 import { emailAutomationStore } from "../db/emailAutomationStore.ts";
 import { renderMasterHtmlEmail, EMAIL_CATEGORIES, MASTER_EMAIL_TEMPLATES } from "../../shared/ecommerceEmailMasterRegister.ts";
+import { requireAdminOrStaff } from "../middleware/auth.ts";
 
 export const v1EmailAutomationRouter = express.Router();
 
@@ -61,7 +62,7 @@ v1EmailAutomationRouter.get("/templates/:id", (req: Request, res: Response) => {
 });
 
 // 4. Update template
-v1EmailAutomationRouter.put("/templates/:id", (req: Request, res: Response) => {
+v1EmailAutomationRouter.put("/templates/:id", requireAdminOrStaff, (req: Request, res: Response) => {
   try {
     const operator = req.headers["x-operator-name"] ? String(req.headers["x-operator-name"]) : "Admin";
     const updated = emailAutomationStore.updateTemplate(req.params.id, req.body, operator);
@@ -76,7 +77,7 @@ v1EmailAutomationRouter.put("/templates/:id", (req: Request, res: Response) => {
 });
 
 // 5. Rollback template
-v1EmailAutomationRouter.post("/templates/:id/rollback", (req: Request, res: Response) => {
+v1EmailAutomationRouter.post("/templates/:id/rollback", requireAdminOrStaff, (req: Request, res: Response) => {
   try {
     const targetVersion = Number(req.body.version);
     if (!targetVersion) {
@@ -116,7 +117,7 @@ v1EmailAutomationRouter.post("/preview", (req: Request, res: Response) => {
 });
 
 // 7. Send test email
-v1EmailAutomationRouter.post("/send-test", (req: Request, res: Response) => {
+v1EmailAutomationRouter.post("/send-test", requireAdminOrStaff, (req: Request, res: Response) => {
   try {
     const { templateId, recipientEmail, recipientName, customVariables } = req.body;
     if (!recipientEmail) {
@@ -182,7 +183,7 @@ v1EmailAutomationRouter.get("/signatures", (_req: Request, res: Response) => {
   }
 });
 
-v1EmailAutomationRouter.put("/signatures/:key", (req: Request, res: Response) => {
+v1EmailAutomationRouter.put("/signatures/:key", requireAdminOrStaff, (req: Request, res: Response) => {
   try {
     const operator = req.headers["x-operator-name"] ? String(req.headers["x-operator-name"]) : "Admin";
     const updated = emailAutomationStore.updateSignature(req.params.key as never, req.body, operator);
@@ -201,7 +202,7 @@ v1EmailAutomationRouter.get("/rules", (_req: Request, res: Response) => {
   }
 });
 
-v1EmailAutomationRouter.put("/rules/:id", (req: Request, res: Response) => {
+v1EmailAutomationRouter.put("/rules/:id", requireAdminOrStaff, (req: Request, res: Response) => {
   try {
     const operator = req.headers["x-operator-name"] ? String(req.headers["x-operator-name"]) : "Admin";
     const updated = emailAutomationStore.updateAutomationRule(req.params.id, req.body, operator);
@@ -212,7 +213,7 @@ v1EmailAutomationRouter.put("/rules/:id", (req: Request, res: Response) => {
 });
 
 // 11. Queue & Retry
-v1EmailAutomationRouter.get("/queue", (_req: Request, res: Response) => {
+v1EmailAutomationRouter.get("/queue", requireAdminOrStaff, (_req: Request, res: Response) => {
   try {
     return res.json({ success: true, data: emailAutomationStore.getQueue() });
   } catch (err) {
@@ -220,7 +221,7 @@ v1EmailAutomationRouter.get("/queue", (_req: Request, res: Response) => {
   }
 });
 
-v1EmailAutomationRouter.post("/queue/:id/retry", (req: Request, res: Response) => {
+v1EmailAutomationRouter.post("/queue/:id/retry", requireAdminOrStaff, (req: Request, res: Response) => {
   try {
     const ok = emailAutomationStore.retryQueueItem(req.params.id);
     return res.json({ success: ok, message: ok ? "Queue item retried successfully." : "Retry attempted." });
@@ -230,7 +231,7 @@ v1EmailAutomationRouter.post("/queue/:id/retry", (req: Request, res: Response) =
 });
 
 // 12. Delivery Logs
-v1EmailAutomationRouter.get("/logs", (_req: Request, res: Response) => {
+v1EmailAutomationRouter.get("/logs", requireAdminOrStaff, (_req: Request, res: Response) => {
   try {
     return res.json({ success: true, data: emailAutomationStore.getDeliveryLogs(100) });
   } catch (err) {
@@ -239,7 +240,7 @@ v1EmailAutomationRouter.get("/logs", (_req: Request, res: Response) => {
 });
 
 // 13. Suppression List
-v1EmailAutomationRouter.get("/suppression", (_req: Request, res: Response) => {
+v1EmailAutomationRouter.get("/suppression", requireAdminOrStaff, (_req: Request, res: Response) => {
   try {
     return res.json({ success: true, data: emailAutomationStore.getSuppressionList() });
   } catch (err) {
@@ -247,7 +248,7 @@ v1EmailAutomationRouter.get("/suppression", (_req: Request, res: Response) => {
   }
 });
 
-v1EmailAutomationRouter.post("/suppression", (req: Request, res: Response) => {
+v1EmailAutomationRouter.post("/suppression", requireAdminOrStaff, (req: Request, res: Response) => {
   try {
     const { email, reason } = req.body;
     if (!email) return res.status(400).json({ success: false, message: "Email is required." });
@@ -258,7 +259,7 @@ v1EmailAutomationRouter.post("/suppression", (req: Request, res: Response) => {
   }
 });
 
-v1EmailAutomationRouter.delete("/suppression/:email", (req: Request, res: Response) => {
+v1EmailAutomationRouter.delete("/suppression/:email", requireAdminOrStaff, (req: Request, res: Response) => {
   try {
     const ok = emailAutomationStore.removeSuppression(req.params.email);
     return res.json({ success: ok, message: ok ? "Removed from suppression." : "Entry not found." });
@@ -291,7 +292,7 @@ v1EmailAutomationRouter.get("/settings", (_req: Request, res: Response) => {
   }
 });
 
-v1EmailAutomationRouter.put("/settings", (req: Request, res: Response) => {
+v1EmailAutomationRouter.put("/settings", requireAdminOrStaff, (req: Request, res: Response) => {
   try {
     const { brand, provider } = req.body;
     if (brand) emailAutomationStore.updateBrandConfig(brand);
@@ -310,7 +311,7 @@ v1EmailAutomationRouter.put("/settings", (req: Request, res: Response) => {
 });
 
 // 16. Audit Logs
-v1EmailAutomationRouter.get("/audit", (_req: Request, res: Response) => {
+v1EmailAutomationRouter.get("/audit", requireAdminOrStaff, (_req: Request, res: Response) => {
   try {
     return res.json({ success: true, data: emailAutomationStore.getAuditLogs(50) });
   } catch (err) {

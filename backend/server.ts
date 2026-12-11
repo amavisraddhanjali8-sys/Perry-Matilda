@@ -175,6 +175,14 @@ import {
   rejectAdApprovalSubmission,
   withdrawAdApprovalSubmission,
 } from "./services/adApprovalService.ts";
+import {
+  deleteUnifiedProductStore,
+  getUnifiedProductStore,
+  listUnifiedProductsStore,
+  upsertUnifiedProductStore,
+} from "./db/locationAndUnifiedRepos.ts";
+import { listAllUnifiedProducts, type UnifiedProduct } from "../shared/unifiedProductTypes.ts";
+import { FURNITURE_CATALOG } from "../frontend/src/data/furnitureCatalog.ts";
 import { randomBytes, randomInt } from "node:crypto";
 import QRCode from "qrcode";
 import {
@@ -355,7 +363,7 @@ function parseCliFlag(flagName: string): string | undefined {
   return undefined;
 }
 
-const app = express();
+export const app = express();
 const PORT =
   parseInt(
     parseCliFlag("--port") ||
@@ -375,7 +383,7 @@ app.use(cors({
   origin: true,
   credentials: true,
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "X-Step-Token"],
+  allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "X-Step-Token", "X-Operator-Name"],
 }));
 app.use(express.json({ limit: "25mb" }));
 app.use(express.urlencoded({ extended: true, limit: "25mb" }));
@@ -3166,29 +3174,208 @@ interface StoredApprovalSettingsPayload {
   updatedBy: string;
 }
 
-const storedProductDesigns: Record<string, StoredDesignPayload> = {};
-let storedApprovalSettings: StoredApprovalSettingsPayload = {
+const PRODUCT_DESIGNS_DOC_KEY = "product_designs_cms";
+const PRODUCT_APPROVAL_SETTINGS_DOC_KEY = "product_approval_settings_cms";
+const DEFAULT_PRODUCT_APPROVAL_SETTINGS: StoredApprovalSettingsPayload = {
   delegationMode: "ASSIGNED_ROLES",
   allowedRoles: ["admin", "product_manager", "catalogue_manager"],
   assignedAccounts: ["admin@innovistafabriconix.lk", "curator@innovistafabriconix.lk"],
   requireTwoSignoffs: false,
-  updatedAt: new Date().toISOString(),
+  updatedAt: "2026-01-01T00:00:00.000Z",
   updatedBy: "System",
 };
 
+async function loadStoredProductDesigns(): Promise<Record<string, StoredDesignPayload>> {
+  const doc = await getCmsDoc<{ items?: Record<string, StoredDesignPayload> }>(
+    PRODUCT_DESIGNS_DOC_KEY,
+    { items: {} }
+  );
+  return doc?.items && typeof doc.items === "object" ? { ...doc.items } : {};
+}
+
+async function saveStoredProductDesigns(map: Record<string, StoredDesignPayload>): Promise<void> {
+  await setCmsDoc(PRODUCT_DESIGNS_DOC_KEY, { items: map } as unknown as Record<string, unknown>);
+}
+
 app.get("/api/v1/products/designs", async (_req: Request, res: Response) => {
-  return res.json({ data: storedProductDesigns });
+  const designs = await loadStoredProductDesigns();
+  return res.json({ data: designs });
+});
+
+// Unified Product Catalog Full CRUD (Create / Read / Update / Delete) + Search & Manual Linking
+app.get("/api/v1/products/unified", async (_req: Request, res: Response) => {
+  try {
+    const store = await listUnifiedProductsStore();
+    return res.json({ data: store });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.get("/api/v1/products/search/linkable", async (req: Request, res: Response) => {
+  try {
+    const q = String(req.query.q || "").trim().toLowerCase();
+    const excludeId = String(req.query.excludeId || "").trim().toLowerCase();
+    const [store, dbDesigns] = await Promise.all([listUnifiedProductsStore(), listProducts()]);
+    const deletedSet = new Set(store.deletedIds.map((d) => d.toLowerCase()));
+
+    // Combine FURNITURE_CATALOG + DB designs + server unified overrides
+    const allUnified = listAllUnifiedProducts(FURNITURE_CATALOG, dbDesigns).filter(
+      (p) => !deletedSet.has(p.id.toLowerCase())
+    );
+    const mergedMap = new Map<string, UnifiedProduct>();
+    for (const p of allUnified) {
+      mergedMap.set(p.id.toLowerCase(), {
+        ...p,
+        ...(store.items[p.id] || {}),
+      } as UnifiedProduct);
+    }
+    for (const [k, v] of Object.entries(store.items)) {
+      if (!deletedSet.has(k.toLowerCase()) && v?.title && !mergedMap.has(k.toLowerCase())) {
+        mergedMap.set(k.toLowerCase(), v as UnifiedProduct);
+      }
+    }
+
+    const candidates = Array.from(mergedMap.values())
+      .filter((p) => p.id.toLowerCase() !== excludeId)
+      .filter((p) => {
+        if (!q) return true;
+        const haystack = [
+          p.id,
+          p.sku,
+          p.title,
+          p.subtitle || "",
+          p.brand || "",
+          p.category || "",
+          p.room || "",
+          ...(p.keywords || []),
+          ...(p.seo?.keywords || []),
+        ]
+          .join(" ")
+          .toLowerCase();
+        return haystack.includes(q);
+      })
+      .slice(0, 40)
+      .map((p) => ({
+        id: p.id,
+        title: p.title,
+        sku: p.sku,
+        category: p.category,
+        brand: p.brand,
+        price: p.price,
+        comparePrice: p.comparePrice,
+        coverImage: p.coverImage,
+        keywords: p.keywords || [],
+      }));
+
+    return res.json({ data: candidates });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.get("/api/v1/products/unified/:id", async (req: Request, res: Response) => {
+  try {
+    const prodId = String(req.params.id || "").trim();
+    const found = await getUnifiedProductStore(prodId);
+    if (!found) {
+      return res.status(404).json({ message: "Unified product record not found" });
+    }
+    return res.json({ data: found });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.post("/api/v1/products/unified", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const body = req.body || {};
+    const title = String(body.title || "").trim();
+    if (!title) {
+      return res.status(400).json({ message: "Product title is required." });
+    }
+    const rawId =
+      String(body.id || "")
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9-]+/g, "-")
+        .replace(/^-|-$/g, "") ||
+      `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}-${Date.now().toString(36)}`;
+
+    const saved = await upsertUnifiedProductStore(rawId, {
+      ...body,
+      id: rawId,
+      slug: body.slug || rawId,
+      title,
+      status: body.status || "published",
+    });
+    return res.status(201).json({ message: "Product created", data: saved });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+async function handleUpdateUnifiedProduct(req: AuthRequest, res: Response) {
+  try {
+    const prodId = String(req.params.id || "").trim();
+    if (!prodId) return res.status(400).json({ message: "Product ID is required." });
+    const saved = await upsertUnifiedProductStore(prodId, {
+      ...(req.body || {}),
+      id: prodId,
+    });
+    return res.json({ message: "Product saved", data: saved });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+}
+
+app.put("/api/v1/products/unified/:id", requireAdminOrStaff, handleUpdateUnifiedProduct);
+app.patch("/api/v1/products/unified/:id", requireAdminOrStaff, handleUpdateUnifiedProduct);
+
+app.delete("/api/v1/products/unified/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const prodId = String(req.params.id || "").trim();
+    if (!prodId) return res.status(400).json({ message: "Product ID is required." });
+    await deleteUnifiedProductStore(prodId);
+    // Also remove underlying architectural design row if one exists for this ID
+    await deleteProductRecord(prodId).catch(() => false);
+    return res.json({ message: "Product deleted", deleted: true, id: prodId });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
+});
+
+app.put("/api/v1/products/:id/links", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const prodId = String(req.params.id || "").trim();
+    if (!prodId) return res.status(400).json({ message: "Product ID is required." });
+    const body = req.body || {};
+    const patch: Partial<UnifiedProduct> = {};
+    if (Array.isArray(body.relatedProductIds)) patch.relatedProductIds = body.relatedProductIds.map(String);
+    if (Array.isArray(body.similarProductIds)) patch.similarProductIds = body.similarProductIds.map(String);
+    if (Array.isArray(body.frequentlyBoughtTogetherIds)) {
+      patch.frequentlyBoughtTogetherIds = body.frequentlyBoughtTogetherIds.map(String);
+    }
+    if (Array.isArray(body.keywords)) patch.keywords = body.keywords.map(String);
+
+    const saved = await upsertUnifiedProductStore(prodId, patch);
+    return res.json({ message: "Product links & keywords updated", data: saved });
+  } catch (err) {
+    return res.status(500).json({ message: (err as Error).message });
+  }
 });
 
 app.get("/api/v1/products/:id/design", async (req: Request, res: Response) => {
   const prodId = String(req.params.id);
-  const design = storedProductDesigns[prodId] || null;
+  const designs = await loadStoredProductDesigns();
+  const design = designs[prodId] || null;
   return res.json({ data: design });
 });
 
-app.post("/api/v1/products/:id/design", async (req: AuthRequest, res: Response) => {
+app.post("/api/v1/products/:id/design", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   const prodId = String(req.params.id);
   const body = req.body || {};
+  const designs = await loadStoredProductDesigns();
   const draft: StoredDesignPayload = {
     ...body,
     productId: prodId,
@@ -3197,13 +3384,15 @@ app.post("/api/v1/products/:id/design", async (req: AuthRequest, res: Response) 
     designerRole: body.designerRole || req.user?.role || "designer",
     submittedAt: new Date().toISOString(),
   };
-  storedProductDesigns[prodId] = draft;
+  designs[prodId] = draft;
+  await saveStoredProductDesigns(designs);
   return res.status(200).json({ message: "Design draft saved", data: draft });
 });
 
-app.post("/api/v1/products/:id/design/submit", async (req: AuthRequest, res: Response) => {
+app.post("/api/v1/products/:id/design/submit", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   const prodId = String(req.params.id);
   const body = req.body || {};
+  const designs = await loadStoredProductDesigns();
   const pending: StoredDesignPayload = {
     ...body,
     productId: prodId,
@@ -3212,13 +3401,15 @@ app.post("/api/v1/products/:id/design/submit", async (req: AuthRequest, res: Res
     designerRole: body.designerRole || req.user?.role || "designer",
     submittedAt: new Date().toISOString(),
   };
-  storedProductDesigns[prodId] = pending;
+  designs[prodId] = pending;
+  await saveStoredProductDesigns(designs);
   return res.status(200).json({ message: "Design submitted for approval", data: pending });
 });
 
-app.post("/api/v1/products/:id/design/approve", async (req: AuthRequest, res: Response) => {
+app.post("/api/v1/products/:id/design/approve", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   const prodId = String(req.params.id);
-  const existing = storedProductDesigns[prodId] || {
+  const designs = await loadStoredProductDesigns();
+  const existing = designs[prodId] || {
     productId: prodId,
     status: "draft",
     designedBy: "Designer",
@@ -3232,13 +3423,15 @@ app.post("/api/v1/products/:id/design/approve", async (req: AuthRequest, res: Re
     approvedAt: new Date().toISOString(),
     rejectionReason: undefined,
   };
-  storedProductDesigns[prodId] = approved;
+  designs[prodId] = approved;
+  await saveStoredProductDesigns(designs);
   return res.json({ message: "Product design approved and published", data: approved });
 });
 
-app.post("/api/v1/products/:id/design/reject", async (req: AuthRequest, res: Response) => {
+app.post("/api/v1/products/:id/design/reject", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   const prodId = String(req.params.id);
-  const existing = storedProductDesigns[prodId] || {
+  const designs = await loadStoredProductDesigns();
+  const existing = designs[prodId] || {
     productId: prodId,
     status: "draft",
     designedBy: "Designer",
@@ -3250,27 +3443,41 @@ app.post("/api/v1/products/:id/design/reject", async (req: AuthRequest, res: Res
     status: "rejected",
     rejectionReason: req.body?.reason || "Requires revision before publication.",
   };
-  storedProductDesigns[prodId] = rejected;
+  designs[prodId] = rejected;
+  await saveStoredProductDesigns(designs);
   return res.json({ message: "Product design rejected", data: rejected });
 });
 
 app.get("/api/v1/products/approvals/settings", async (_req: Request, res: Response) => {
-  return res.json({ data: storedApprovalSettings });
+  const settings = await getCmsDoc<StoredApprovalSettingsPayload>(
+    PRODUCT_APPROVAL_SETTINGS_DOC_KEY,
+    DEFAULT_PRODUCT_APPROVAL_SETTINGS
+  );
+  return res.json({ data: settings });
 });
 
-app.post("/api/v1/products/approvals/settings", async (req: AuthRequest, res: Response) => {
+app.post("/api/v1/products/approvals/settings", requireAdminOnly, async (req: AuthRequest, res: Response) => {
   const body = req.body || {};
-  storedApprovalSettings = {
-    ...storedApprovalSettings,
+  const current = await getCmsDoc<StoredApprovalSettingsPayload>(
+    PRODUCT_APPROVAL_SETTINGS_DOC_KEY,
+    DEFAULT_PRODUCT_APPROVAL_SETTINGS
+  );
+  const nextSettings: StoredApprovalSettingsPayload = {
+    ...current,
     ...body,
     updatedAt: new Date().toISOString(),
     updatedBy: req.user?.email || "Administrator",
   };
-  return res.json({ message: "Approval delegation settings saved", data: storedApprovalSettings });
+  await setCmsDoc(
+    PRODUCT_APPROVAL_SETTINGS_DOC_KEY,
+    nextSettings as unknown as Record<string, unknown>
+  );
+  return res.json({ message: "Approval delegation settings saved", data: nextSettings });
 });
 
-app.get("/api/v1/products/approvals/pending", async (_req: Request, res: Response) => {
-  const pending = Object.values(storedProductDesigns).filter(
+app.get("/api/v1/products/approvals/pending", requireAdminOrStaff, async (_req: Request, res: Response) => {
+  const designs = await loadStoredProductDesigns();
+  const pending = Object.values(designs).filter(
     (d: StoredDesignPayload) => d && d.status === "pending_approval"
   );
   return res.json({ data: pending, total: pending.length });
@@ -3349,7 +3556,14 @@ app.delete("/designs/deleteDesign", requireAdminOrStaff, async (req: AuthRequest
       req.body?.DesignID ||
       req.body?.designId ||
       req.body?.id;
-    await deleteProductRecord(String(id || ""));
+    const rawId = String(id || "").trim();
+    if (!rawId) {
+      return res.status(400).json({ message: "Design ID is required." });
+    }
+    const deleted = await deleteProductRecord(rawId);
+    if (!deleted) {
+      return res.status(404).json({ message: "Design not found" });
+    }
     return res.json({ message: "Design deleted" });
   } catch (err) {
     return res.status(500).json({ message: (err as Error).message });
@@ -3918,25 +4132,65 @@ app.post("/api/commerce/calculate", async (req: Request, res: Response) => {
 // Production-Grade Order Placement with Advance Deposit & Multi-Tier Support
 app.post("/api/commerce/checkout", publicSubmissionRateLimiter, optionalAuth, async (req: AuthRequest, res: Response) => {
   try {
-    const {
-      clientName,
-      clientEmail,
-      clientPhone,
-      items,
-      paymentPlan = "FULL",
-      paymentMethod = "BANK_TRANSFER",
-      whiteGloveInstallation = false,
-      shippingAddress = {},
-      notes = "",
-      referenceNumber = "",
-    } = req.body || {};
+    const body = (req.body || {}) as Record<string, unknown>;
+    const resolvedClientName = String(body.clientName || body.customerName || "").trim();
+    const resolvedClientEmail = String(body.clientEmail || body.customerEmail || "").trim();
+    const resolvedClientPhone = String(body.clientPhone || body.customerPhone || "").trim();
+    const rawItems = Array.isArray(body.items) ? body.items : [];
+    const rawPlan = String(body.paymentPlan || "FULL").trim();
+    const normalizedPaymentPlan = (
+      rawPlan === "deposit_50"
+        ? "ADVANCE_50"
+        : rawPlan === "deposit_30"
+        ? "ADVANCE_30"
+        : rawPlan === "full"
+        ? "FULL"
+        : rawPlan.toUpperCase()
+    ) as "FULL" | "ADVANCE_30" | "ADVANCE_50" | "TRADE_NET30";
+    const rawMethod = String(body.paymentMethod || "BANK_TRANSFER").trim().toLowerCase();
+    const normalizedPaymentMethod = (
+      rawMethod === "card" || rawMethod === "card_online"
+        ? "CARD_ONLINE"
+        : rawMethod === "trade_credit"
+        ? "TRADE_CREDIT"
+        : rawMethod === "corporate_invoice"
+        ? "CORPORATE_INVOICE"
+        : "BANK_TRANSFER"
+    ) as "BANK_TRANSFER" | "CARD_ONLINE" | "TRADE_CREDIT" | "CORPORATE_INVOICE";
+    const whiteGloveInstallation = Boolean(
+      body.whiteGloveInstallation ?? body.whiteGloveDelivery ?? false
+    );
+    const shippingAddress: Record<string, unknown> =
+      typeof body.shippingAddress === "string"
+        ? { line1: body.shippingAddress }
+        : body.shippingAddress && typeof body.shippingAddress === "object"
+        ? (body.shippingAddress as Record<string, unknown>)
+        : {};
+    const notes = String(body.notes || (body.couponCode ? `Promo code: ${body.couponCode}` : "") || "");
+    const referenceNumber = String(body.referenceNumber || "");
+    const currency = String(body.currency || "USD").trim().toUpperCase() || "USD";
 
-    if (!clientName || !clientEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmail)) {
+    if (!resolvedClientName || !resolvedClientEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(resolvedClientEmail)) {
       return res.status(400).json({ message: "Valid client name and email address are required." });
     }
-    if (!Array.isArray(items) || items.length === 0) {
+    if (rawItems.length === 0) {
       return res.status(400).json({ message: "At least one product item is required to checkout." });
     }
+
+    const normalizedItems = rawItems.map((raw) => {
+      const it = (raw || {}) as Record<string, unknown>;
+      const resolvedBase = Number(it.basePrice ?? it.unitPrice ?? 0) || 0;
+      const resolvedQty = Math.max(1, Math.floor(Number(it.quantity ?? 1) || 1));
+      return {
+        productId: it.productId ? String(it.productId) : undefined,
+        productName: String(it.productName || it.name || "Architectural Furniture Piece"),
+        image: typeof it.image === "string" ? it.image : "/assets/furnish/furnish_irul_chair_1796498690100.jpg",
+        selectedColor: typeof it.selectedColor === "string" ? it.selectedColor : "Default",
+        quantity: resolvedQty,
+        basePrice: resolvedBase,
+        customization: it.customization as SelectedCustomization | undefined,
+      };
+    });
 
     // Retrieve user trade profile if logged in
     let businessTier: BusinessTier = "REGULAR";
@@ -3950,62 +4204,97 @@ app.post("/api/commerce/checkout", publicSubmissionRateLimiter, optionalAuth, as
     }
 
     const customOpts = await listCustomizationOptions();
-    const calc = calculateCheckoutOrder(
+    let calc = calculateCheckoutOrder(
       {
-        items,
+        items: normalizedItems,
         customerBusinessTier: businessTier,
         tradeDiscountPercent: tradeDiscount,
-        paymentPlan,
+        paymentPlan: normalizedPaymentPlan,
         whiteGloveInstallation,
       },
       customOpts
     );
 
-    const isCard = paymentMethod === "CARD_ONLINE";
+    if (currency === "LKR") {
+      const itemizedLkrSubtotal = normalizedItems.reduce(
+        (sum, item) => sum + item.basePrice * item.quantity,
+        0
+      );
+      const explicitSubtotal = Number(body.subtotalLkr);
+      const explicitDiscount = Number(body.discountAmountLkr) || 0;
+      const explicitDelivery = Number(body.deliveryFeeLkr) || 0;
+      const explicitTotal = Number(body.totalAmountLkr);
+      const effectiveSubtotal =
+        Number.isFinite(explicitSubtotal) && explicitSubtotal > 0
+          ? explicitSubtotal
+          : itemizedLkrSubtotal;
+      const computedTotal =
+        Number.isFinite(explicitTotal) && explicitTotal > 0
+          ? explicitTotal
+          : Math.max(0, effectiveSubtotal - explicitDiscount + explicitDelivery);
+      const depositPercent =
+        normalizedPaymentPlan === "ADVANCE_30"
+          ? 30
+          : normalizedPaymentPlan === "ADVANCE_50"
+          ? 50
+          : normalizedPaymentPlan === "TRADE_NET30"
+          ? 0
+          : 100;
+      const depositRequired = Math.round((computedTotal * depositPercent) / 100);
+      calc = {
+        ...calc,
+        subtotal: effectiveSubtotal,
+        tradeDiscountAmount: explicitDiscount || calc.tradeDiscountAmount,
+        deliveryFee: explicitDelivery,
+        totalOrderAmount: computedTotal,
+        depositPercent,
+        depositRequired,
+        balanceRemaining: Math.max(0, computedTotal - depositRequired),
+      };
+    }
+
+    const isCard = normalizedPaymentMethod === "CARD_ONLINE";
     const paymentStatus = isCard
       ? calc.depositPercent === 100
         ? "PAID_IN_FULL"
         : "DEPOSIT_PAID"
       : "PENDING";
 
-    const orderDesigns = items.map((it: {
-      productId?: string;
-      productName: string;
-      image?: string;
-      selectedColor?: string;
-      quantity?: number;
-      basePrice?: number;
-      customization?: SelectedCustomization;
-    }) => ({
+    const orderDesigns = normalizedItems.map((it) => ({
       Design_Name: it.productName,
-      Design_Image: it.image || "/assets/furnish/furnish_irul_chair_1796498690100.jpg",
-      Color: it.selectedColor || "Default",
-      Quantity: it.quantity || 1,
-      UnitPrice: it.basePrice || 0,
-      Subtotal: (it.basePrice || 0) * (it.quantity || 1),
+      Design_Image: it.image,
+      Color: it.selectedColor,
+      Quantity: it.quantity,
+      UnitPrice: it.basePrice,
+      Subtotal: it.basePrice * it.quantity,
       Customization: (it.customization ? { ...it.customization } : {}) as Record<string, unknown>,
     }));
 
     const createdOrder = await createOrderRecord({
       Order_Status: paymentStatus === "PAID_IN_FULL" ? "VIEWORDER" : "PENDING",
-      Client_Name: clientName,
-      Client_Email: clientEmail,
-      Client_Number: clientPhone || "",
+      Client_Name: resolvedClientName,
+      Client_Email: resolvedClientEmail,
+      Client_Number: resolvedClientPhone,
       Inquiry_Type: "Direct Order",
-      Subject: `Order for ${items.length} items (${paymentPlan})`,
-      Notes: notes || "",
+      Subject: `Order for ${normalizedItems.length} items (${normalizedPaymentPlan})`,
+      Notes: notes,
       Source: "furnish_storefront",
-      currency: "USD",
+      currency,
       totalAmount: calc.totalOrderAmount,
-      paymentType: paymentPlan === "ADVANCE_30" || paymentPlan === "ADVANCE_50" ? "MILESTONE_ADVANCE" : paymentPlan === "TRADE_NET30" ? "TRADE_CREDIT" : "FULL",
+      paymentType:
+        normalizedPaymentPlan === "ADVANCE_30" || normalizedPaymentPlan === "ADVANCE_50"
+          ? "MILESTONE_ADVANCE"
+          : normalizedPaymentPlan === "TRADE_NET30"
+          ? "TRADE_CREDIT"
+          : "FULL",
       depositPercent: calc.depositPercent,
       depositAmount: calc.depositRequired,
       balanceDue: isCard ? calc.balanceRemaining : calc.totalOrderAmount,
       paymentStatus,
-      paymentMethod,
+      paymentMethod: normalizedPaymentMethod,
       tradeDiscountPercent: calc.tradeDiscountPercent,
       tradeDiscountAmount: calc.tradeDiscountAmount,
-      installationRequired: Boolean(whiteGloveInstallation),
+      installationRequired: whiteGloveInstallation,
       shippingAddress,
       Designs: orderDesigns,
     });
@@ -4014,12 +4303,12 @@ app.post("/api/commerce/checkout", publicSubmissionRateLimiter, optionalAuth, as
     const txn = await createPaymentTransaction({
       orderId: Number(createdOrder.OrderID.replace(/\D/g, "") || Date.now() % 100000),
       amount: isCard ? calc.depositRequired : 0,
-      currency: "USD",
+      currency,
       paymentType: calc.depositPercent < 100 ? "ADVANCE_DEPOSIT" : "FULL_PAYMENT",
-      paymentMethod,
+      paymentMethod: normalizedPaymentMethod,
       referenceNumber: referenceNumber || `REF-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
       metadata: {
-        paymentPlan,
+        paymentPlan: normalizedPaymentPlan,
         depositPercent: calc.depositPercent,
         depositRequired: calc.depositRequired,
         balanceRemaining: calc.balanceRemaining,
@@ -4031,7 +4320,7 @@ app.post("/api/commerce/checkout", publicSubmissionRateLimiter, optionalAuth, as
     // Register active warranty certificates for ordered items
     const generatedWarranties: WarrantyRecord[] = [];
     if (req.user?.userId) {
-      for (const item of items) {
+      for (const item of normalizedItems) {
         const w = await createWarranty({
           orderId: Number(createdOrder.OrderID.replace(/\D/g, "") || 1),
           customerUserId: req.user.userId,
@@ -4045,14 +4334,15 @@ app.post("/api/commerce/checkout", publicSubmissionRateLimiter, optionalAuth, as
     }
 
     await recordAuditEvent(req, {
-      targetIdentifier: clientEmail,
+      targetIdentifier: resolvedClientEmail,
       action: "COMMERCE_ORDER_CHECKOUT",
       category: "COMMERCE",
       status: "SUCCESS",
       severity: "INFO",
-      details: `Order ${createdOrder.OrderID} placed. Total: $${calc.totalOrderAmount}, Deposit: $${calc.depositRequired} (${paymentPlan}).`,
+      details: `Order ${createdOrder.OrderID} placed. Total: ${currency} ${calc.totalOrderAmount}, Deposit: ${currency} ${calc.depositRequired} (${normalizedPaymentPlan}).`,
       metadata: {
         orderCode: createdOrder.OrderID,
+        currency,
         calculation: calc,
         paymentStatus,
       },
@@ -4061,6 +4351,7 @@ app.post("/api/commerce/checkout", publicSubmissionRateLimiter, optionalAuth, as
     return res.status(201).json({
       message: "Order placed successfully!",
       order: createdOrder,
+      data: createdOrder,
       transaction: txn,
       calculation: calc,
       warranties: generatedWarranties,
@@ -4733,7 +5024,13 @@ app.delete("/feedback/deleteFeedback", requireAdminOrStaff, async (req: AuthRequ
         req.body?.feedbackId ||
         req.body?.id
     );
-    await deleteFeedbackRecord(id);
+    if (!Number.isFinite(id) || id <= 0) {
+      return res.status(400).json({ message: "Valid feedback ID is required." });
+    }
+    const deleted = await deleteFeedbackRecord(id);
+    if (!deleted) {
+      return res.status(404).json({ message: "Feedback not found" });
+    }
     return res.json({ message: "Feedback deleted", data: await listFeedbacks() });
   } catch (err) {
     return res.status(500).json({ message: (err as Error).message });
@@ -4758,6 +5055,9 @@ app.post("/feedback/createFeedback", publicSubmissionRateLimiter, optionalAuth, 
 app.put("/feedback/updateFeedback/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
     const id = Number(req.params.id);
+    if (!Number.isFinite(id) || id <= 0) {
+      return res.status(400).json({ message: "Valid feedback ID is required." });
+    }
     const updated = await updateFeedbackRecord(id, req.body || {});
     if (!updated) return res.status(404).json({ message: "Feedback not found" });
     return res.json({
@@ -4773,6 +5073,9 @@ app.put("/feedback/updateFeedback/:id", requireAdminOrStaff, async (req: AuthReq
 app.patch("/feedback/toggleHome/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
     const id = Number(req.params.id);
+    if (!Number.isFinite(id) || id <= 0) {
+      return res.status(400).json({ message: "Valid feedback ID is required." });
+    }
     const all = await listFeedbacks();
     const target = all.find((f) => f.Feed_backId === id);
     if (!target) return res.status(404).json({ message: "Feedback not found" });
@@ -7938,7 +8241,15 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error("Failed to start server:", err);
-  process.exit(1);
-});
+const isTestExecution =
+  process.env.NODE_ENV === "test" ||
+  process.execArgv.includes("--test") ||
+  process.argv.includes("--test") ||
+  process.argv.some((arg) => arg.endsWith(".test.ts"));
+
+if (!isTestExecution) {
+  startServer().catch((err) => {
+    console.error("Failed to start server:", err);
+    process.exit(1);
+  });
+}

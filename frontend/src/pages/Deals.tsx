@@ -13,10 +13,12 @@ import {
   FiLock,
   FiEdit2,
   FiPlus,
+  FiTrash2,
 } from "react-icons/fi";
 import { useAuth } from "../Context/AuthContext";
 import { isOperatorRole } from "../../../shared/roleHelpers";
 import { useFurniture } from "../Context/useFurniture";
+import { authFetch } from "../utils/adminPortalHelpers";
 import PageMetadata from "../components/PageMetadata";
 import ShowroomProductCard from "../components/furnish/ShowroomProductCard";
 import ProductCardColorModal from "../components/ProductCardColorModal";
@@ -24,10 +26,12 @@ import PromoCardSetupModal from "../components/PromoCardSetupModal";
 import {
   JUST_CLAIMED_PROMO_KEY,
   PENDING_CLAIM_CODE_KEY,
+  PROMO_CARDS_UPDATED_EVENT,
   PROMO_WALLET_EVENT,
   normalizePromoCode,
   persistClaimedCouponCode,
   readClaimedCouponCodes,
+  isOfferInTimeframe,
   type PromoOfferItem,
 } from "../../../shared/promoHelpers";
 
@@ -38,7 +42,7 @@ export default function Deals() {
   const [cardColorModalOpen, setCardColorModalOpen] = useState(false);
   const [promoEditorOpen, setPromoEditorOpen] = useState(false);
   const [editingPromoCard, setEditingPromoCard] = useState<PromoOfferItem | null>(null);
-  const { products, setIsCartOpen, promoCards } = useFurniture();
+  const { products, setIsCartOpen, promoCards, refreshPromoCards } = useFurniture();
   const [claimedCodes, setClaimedCodes] = useState<string[]>(() =>
     isLoggedIn ? readClaimedCouponCodes(user) : []
   );
@@ -96,6 +100,40 @@ export default function Deals() {
     }, 1000);
     return () => clearInterval(timer);
   }, []);
+
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const handleDeletePromoCard = async (v: PromoOfferItem, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (confirmDeleteId !== v.id) {
+      setConfirmDeleteId(v.id);
+      return;
+    }
+    try {
+      const res = await authFetch(`/api/v1/commerce/promo-cards/${encodeURIComponent(v.id)}`, {
+        method: "DELETE",
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        message?: string;
+        requiresApproval?: boolean;
+      };
+      setConfirmDeleteId(null);
+      if (res.status === 202 || data?.requiresApproval) {
+        message.info(data?.message || "Promo card removal submitted for Admin approval.");
+        return;
+      }
+      if (!res.ok) {
+        message.error(data?.message || "Failed to delete promo card.");
+        return;
+      }
+      window.dispatchEvent(new Event("innovista-api-cache-clear"));
+      window.dispatchEvent(new CustomEvent(PROMO_CARDS_UPDATED_EVENT));
+      void refreshPromoCards();
+      message.success(data?.message || `Promo card "${v.code}" removed.`);
+    } catch {
+      message.error("Network error deleting promo card.");
+    }
+  };
 
   const handleVoucherAction = (v: PromoOfferItem) => {
     const isAuto = v.claimMode === "AUTOMATIC";
@@ -249,18 +287,24 @@ export default function Deals() {
           </div>
         )}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-          {promoCards.filter((v) => v.isActive !== false).slice(0, 8).map((v) => {
+          {promoCards
+            .filter((v) =>
+              isOperatorRole(user?.role) ? true : v.isActive !== false && isOfferInTimeframe(v)
+            )
+            .map((v) => {
             const isAuto = v.claimMode === "AUTOMATIC";
             const isClaimed = !isAuto && claimedCodes.includes(v.code);
+            const isPaused = v.isActive === false;
+            const isExpired = !isOfferInTimeframe(v);
             return (
               <div
                 key={v.id}
-                className={`rounded-xl p-2.5 bg-gradient-to-br ${v.palette.bodyGradient} text-white shadow-sm space-y-1.5 flex flex-col justify-between`}
+                className={`rounded-xl p-2.5 bg-gradient-to-br ${v.palette.bodyGradient} ${isPaused ? "opacity-75" : ""} text-white shadow-sm space-y-1.5 flex flex-col justify-between`}
               >
                 <div>
                   <div className="flex items-center justify-between gap-1 mb-0.5">
                     <span className="text-[8.5px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-white/20">
-                      {isAuto ? "Auto-Applied" : "Claimable"} · {v.badge}
+                      {isPaused ? "Paused" : isExpired ? "Expired" : isAuto ? "Auto-Applied" : "Claimable"} · {v.badge}
                     </span>
                     <span className="font-extrabold text-xs text-amber-200 tabular-nums">
                       {v.discountDisplay}
@@ -278,19 +322,39 @@ export default function Deals() {
                   </span>
                   <div className="flex items-center gap-1">
                     {isOperatorRole(user?.role) && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setEditingPromoCard(v);
-                          setPromoEditorOpen(true);
-                        }}
-                        aria-label={`Edit promo card ${v.code}`}
-                        title="Edit promo card"
-                        className="px-1.5 py-0.5 rounded bg-black/25 hover:bg-black/45 text-white text-[9.5px] font-bold cursor-pointer border-0 inline-flex items-center gap-0.5"
-                      >
-                        <FiEdit2 className="text-[9px]" />
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingPromoCard(v);
+                            setPromoEditorOpen(true);
+                          }}
+                          aria-label={`Edit promo card ${v.code}`}
+                          title="Edit promo card"
+                          className="px-1.5 py-0.5 rounded bg-black/25 hover:bg-black/45 text-white text-[9.5px] font-bold cursor-pointer border-0 inline-flex items-center gap-0.5"
+                        >
+                          <FiEdit2 className="text-[9px]" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => void handleDeletePromoCard(v, e)}
+                          aria-label={`Delete promo card ${v.code}`}
+                          title={
+                            confirmDeleteId === v.id
+                              ? "Click again to confirm deletion"
+                              : "Delete promo card"
+                          }
+                          className={`px-1.5 py-0.5 rounded text-white text-[9.5px] font-bold cursor-pointer border-0 inline-flex items-center gap-0.5 ${
+                            confirmDeleteId === v.id
+                              ? "bg-rose-600 hover:bg-rose-700"
+                              : "bg-black/25 hover:bg-rose-600/80"
+                          }`}
+                        >
+                          <FiTrash2 className="text-[9px]" />
+                          {confirmDeleteId === v.id && <span>?</span>}
+                        </button>
+                      </>
                     )}
                     {(isAuto || isClaimed) && (
                       <button
@@ -375,7 +439,7 @@ export default function Deals() {
       </section>
 
       {/* Flash Sale Product Shelf with Live Stock Progress Bar */}
-      <section className="max-w-[1800px] w-full mx-auto px-2 sm:px-4 lg:px-6 xl:px-8 pt-10 space-y-6">
+      <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 pt-10 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <span className="text-xs font-bold uppercase tracking-wider text-[#0e4b5d]">
@@ -436,9 +500,9 @@ export default function Deals() {
           </div>
         </div>
 
-        {/* 8 PRODUCT CARDS IN A ROW ON PC & DESKTOP VIEWS */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-2 sm:gap-2.5">
-          {filteredDeals.slice(0, 16).map((item) => (
+        {/* 6 PRODUCT CARDS IN A ROW ON PC & DESKTOP VIEWS */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-5 xl:gap-6">
+          {filteredDeals.slice(0, 18).map((item) => (
             <ShowroomProductCard
               key={item.id}
               product={item}
@@ -464,6 +528,9 @@ export default function Deals() {
             onClose={() => {
               setPromoEditorOpen(false);
               setEditingPromoCard(null);
+            }}
+            onSaved={() => {
+              void refreshPromoCards();
             }}
           />
         </>

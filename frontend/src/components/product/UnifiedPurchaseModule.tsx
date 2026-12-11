@@ -1,16 +1,12 @@
-import { useState, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   FiCheck,
-  FiClock,
+  FiGift,
   FiHeart,
   FiLayers,
-  FiMinus,
-  FiPlus,
-  FiShield,
+  FiLock,
+  FiMapPin,
   FiShoppingBag,
-  FiSliders,
-  FiStar,
-  FiTag,
   FiTruck,
 } from "react-icons/fi";
 import { MdOutlineStraighten } from "react-icons/md";
@@ -18,48 +14,60 @@ import type {
   UnifiedProduct,
   UnifiedProductVariant,
   UnifiedProductAddOn,
-  UnifiedProductVoucher,
 } from "../../../../shared/unifiedProductTypes";
+import { buildDeliveryArrivalLabel } from "../../../../shared/locationPricingHelpers";
 import { useFurniture } from "../../Context/useFurniture";
+import { BlueGiftBoxBadge } from "../ProductCardBadges";
 
 interface UnifiedPurchaseModuleProps {
   product: UnifiedProduct;
   selectedVariant: UnifiedProductVariant;
-  onSelectVariant: (variant: UnifiedProductVariant) => void;
   onPrimaryAction: (payload: {
     variant: UnifiedProductVariant;
     quantity: number;
     selectedAddOns: UnifiedProductAddOn[];
-    customDimensions?: { width: number; depth: number; height: number; unit: string; estimatedPrice: number };
+    giftNote?: string;
+    customDimensions?: {
+      width: number;
+      depth: number;
+      height: number;
+      unit: string;
+      estimatedPrice: number;
+    };
   }) => void;
-  onSecondaryAction?: () => void;
+  onBuyNowAction?: (payload: {
+    variant: UnifiedProductVariant;
+    quantity: number;
+    selectedAddOns: UnifiedProductAddOn[];
+    giftNote?: string;
+  }) => void;
   onOpenQuoteModal: () => void;
-  onClaimVoucher?: (voucher: UnifiedProductVoucher) => void;
-  claimedVoucherCodes?: string[];
-  isAdminOrStaff?: boolean;
-  onOpenProductManager?: () => void;
 }
 
 export default function UnifiedPurchaseModule({
   product,
   selectedVariant,
-  onSelectVariant,
   onPrimaryAction,
-  onSecondaryAction,
+  onBuyNowAction,
   onOpenQuoteModal,
-  onClaimVoucher,
-  claimedVoucherCodes = [],
-  isAdminOrStaff = false,
-  onOpenProductManager,
 }: UnifiedPurchaseModuleProps) {
-  const { formatPrice, toggleWishlist, isInWishlist } = useFurniture();
+  const {
+    formatPrice,
+    toggleWishlist,
+    isInWishlist,
+    customerLocation,
+    setIsLocationModalOpen,
+    resolveProductPricing,
+  } = useFurniture();
 
   const [quantity, setQuantity] = useState(1);
   const [selectedAddOnIds, setSelectedAddOnIds] = useState<string[]>(() =>
     product.compatibleAddOns.filter((a) => a.defaultSelected).map((a) => a.id)
   );
+  const [includeGiftBox, setIncludeGiftBox] = useState(Boolean(product.giftOffer?.enabled));
+  const [giftMessage, setGiftMessage] = useState("");
 
-  // Custom Dimensions state (when product supports custom sizes)
+  // Custom Dimensions state
   const [customWidth, setCustomWidth] = useState(
     product.customDimensions?.minWidth || product.dimensions.width
   );
@@ -74,6 +82,31 @@ export default function UnifiedPurchaseModule({
   );
   const [isCustomMode, setIsCustomMode] = useState(false);
 
+  // Live dispatch cutoff countdown
+  const [countdownText, setCountdownText] = useState("5 hrs 18 mins");
+  useEffect(() => {
+    const updateCountdown = () => {
+      const now = new Date();
+      const cutoff = new Date(now);
+      cutoff.setHours(18, 0, 0, 0);
+      if (now >= cutoff) cutoff.setDate(cutoff.getDate() + 1);
+      const diffMs = cutoff.getTime() - now.getTime();
+      const hrs = Math.floor(diffMs / 3600000);
+      const mins = Math.floor((diffMs % 3600000) / 60000);
+      setCountdownText(`${hrs} hrs ${mins} mins`);
+    };
+    updateCountdown();
+    const t = setInterval(updateCountdown, 30000);
+    return () => clearInterval(t);
+  }, []);
+
+  useEffect(() => {
+    setSelectedAddOnIds(product.compatibleAddOns.filter((a) => a.defaultSelected).map((a) => a.id));
+    setIncludeGiftBox(Boolean(product.giftOffer?.enabled));
+    setQuantity(1);
+    setIsCustomMode(false);
+  }, [product]);
+
   const selectedAddOns = useMemo(
     () => product.compatibleAddOns.filter((a) => selectedAddOnIds.includes(a.id)),
     [product.compatibleAddOns, selectedAddOnIds]
@@ -84,34 +117,26 @@ export default function UnifiedPurchaseModule({
     [selectedAddOns]
   );
 
-  // Calculate live custom dimension price if active
   const calculatedCustomPriceUsd = useMemo(() => {
     if (!isCustomMode || !product.customDimensions) return null;
     const factor = customUnit === "cm" ? 0.01 : customUnit === "inches" ? 0.0254 : 0.001;
-    const widthMeters = customWidth * factor;
-    const heightMeters = customHeight * factor;
-    const areaSqMeters = Math.max(0.5, widthMeters * heightMeters);
-    const calculated = areaSqMeters * product.customDimensions.basePricePerSqMeter;
-    return Math.max(product.price, Math.round(calculated));
+    const areaSqMeters = Math.max(0.5, customWidth * factor * (customHeight * factor));
+    return Math.max(product.price, Math.round(areaSqMeters * product.customDimensions.basePricePerSqMeter));
   }, [isCustomMode, product.customDimensions, customWidth, customHeight, customUnit, product.price]);
 
-  // Active unit price based on variant or custom sizing
-  const currentUnitBaseUsd = calculatedCustomPriceUsd !== null ? calculatedCustomPriceUsd : selectedVariant.price;
-  const totalPriceUsd = (currentUnitBaseUsd + addOnsTotalUsd) * quantity;
-  const compareTotalPriceUsd = selectedVariant.comparePrice
-    ? (selectedVariant.comparePrice + addOnsTotalUsd) * quantity
-    : undefined;
+  const locationResolved = resolveProductPricing({
+    basePriceUsd: calculatedCustomPriceUsd !== null ? calculatedCustomPriceUsd : selectedVariant.price,
+    baseComparePriceUsd: selectedVariant.comparePrice,
+    defaultShippingUsd: product.shippingCostUsd ?? 12,
+    defaultDays: selectedVariant.leadTimeDays || product.deliveryDays,
+    locationRules: product.locationPrices,
+  });
 
-  const discountPercent = compareTotalPriceUsd && compareTotalPriceUsd > totalPriceUsd
-    ? Math.round(((compareTotalPriceUsd - totalPriceUsd) / compareTotalPriceUsd) * 100)
-    : 0;
-
-  // Free delivery threshold progress (calculated in LKR or USD)
-  const freeThresholdUsd = product.freeDeliveryThresholdUsd || 100;
-  const deliveryProgressPct = Math.min(100, Math.round((totalPriceUsd / freeThresholdUsd) * 100));
-  const amountToFreeDeliveryUsd = Math.max(0, freeThresholdUsd - totalPriceUsd);
-
+  const totalPriceUsd = (locationResolved.priceUsd + addOnsTotalUsd) * quantity;
+  const arrivalDateLabel = buildDeliveryArrivalLabel(locationResolved.estimatedDays);
   const inWish = isInWishlist(product.id);
+  const isQuoteOnly =
+    product.primaryAction === "REQUEST_QUOTE" || product.primaryAction === "ADD_TO_QUOTE_CART";
 
   const toggleAddOn = (id: string) => {
     setSelectedAddOnIds((prev) =>
@@ -119,38 +144,13 @@ export default function UnifiedPurchaseModule({
     );
   };
 
-  // Primary Action text
-  const primaryActionLabel = useMemo(() => {
-    switch (product.primaryAction) {
-      case "ADD_TO_BAG":
-        return "Add to Bag";
-      case "BUY_NOW":
-        return "Buy Now with 1-Click";
-      case "REQUEST_QUOTE":
-        return "Get Wholesale Quote";
-      case "ADD_TO_QUOTE_CART":
-        return "Add to Quote Cart";
-      case "ORDER_SAMPLE":
-        return "Order Material Sample";
-      case "PREORDER":
-        return "Pre-Order for Next Batch";
-      case "NOTIFY_ME":
-        return "Notify Me When In Stock";
-      default:
-        return "Add to Bag";
-    }
-  }, [product.primaryAction]);
-
-  const handlePrimaryClick = () => {
-    if (product.primaryAction === "REQUEST_QUOTE") {
-      onOpenQuoteModal();
-      return;
-    }
-    onPrimaryAction({
-      variant: selectedVariant,
-      quantity,
-      selectedAddOns,
-      customDimensions: isCustomMode && calculatedCustomPriceUsd !== null
+  const buildPayload = () => ({
+    variant: selectedVariant,
+    quantity,
+    selectedAddOns,
+    giftNote: includeGiftBox ? giftMessage.trim() || "Complimentary Gift Box" : undefined,
+    customDimensions:
+      isCustomMode && calculatedCustomPriceUsd !== null
         ? {
             width: customWidth,
             depth: customDepth,
@@ -159,549 +159,320 @@ export default function UnifiedPurchaseModule({
             estimatedPrice: calculatedCustomPriceUsd,
           }
         : undefined,
-    });
-  };
+  });
 
   return (
-    <div className="w-full flex flex-col gap-6">
-      {/* 1. Header & Title Block */}
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2 text-xs text-slate-500">
-            <span className="font-semibold text-[#0e4b5d] uppercase tracking-wider">
-              {product.brand}
-            </span>
-            {product.collection && (
-              <>
-                <span>·</span>
-                <span>{product.collection}</span>
-              </>
-            )}
-            <span>·</span>
-            <span className="text-slate-400 font-mono text-[11px]">SKU: {selectedVariant.sku}</span>
-          </div>
-
-          {/* Admin Control Centre Trigger */}
-          {isAdminOrStaff && (
-            <button
-              type="button"
-              onClick={onOpenProductManager}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-teal-50 hover:bg-teal-100 border border-teal-200 text-[#0e4b5d] text-xs font-bold cursor-pointer transition-colors shadow-xs"
-              title="Open Product Management Control Centre"
-            >
-              <FiSliders className="text-xs" />
-              <span>Edit in Product Management</span>
-            </button>
-          )}
-        </div>
-
-        <h1 className="text-2xl sm:text-3xl lg:text-3.5xl font-extrabold text-slate-900 tracking-tight leading-tight">
-          {product.title}
-        </h1>
-
-        {product.subtitle && (
-          <p className="text-sm font-medium text-slate-600">
-            {product.subtitle}
-          </p>
-        )}
-
-        {/* Social Proof & Rating Strip */}
-        <div className="flex items-center gap-3 pt-1 text-xs">
-          <div className="flex items-center gap-1 text-amber-500">
-            {[1, 2, 3, 4, 5].map((star) => (
-              <FiStar
-                key={star}
-                className={`text-sm ${
-                  star <= Math.round(product.rating)
-                    ? "fill-amber-400 text-amber-400"
-                    : "text-slate-200"
-                }`}
-              />
-            ))}
-            <span className="font-extrabold text-slate-900 ml-1">
-              {product.rating.toFixed(1)}
-            </span>
-          </div>
-          <span className="text-slate-300">|</span>
-          <a
-            href="#reviews-section"
-            className="text-slate-600 hover:text-[#0e4b5d] font-semibold underline underline-offset-2"
+    <aside className="w-full rounded-xl border border-slate-200 bg-white p-4 space-y-3.5 shadow-2xs sticky top-16">
+      {/* 1. Price & Location Indicator */}
+      <div className="space-y-1">
+        <div className="flex items-baseline justify-between gap-2 flex-wrap">
+          <span className="text-2xl font-black text-slate-900 tracking-tight">
+            {formatPrice(totalPriceUsd)}
+          </span>
+          <span
+            className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+              locationResolved.isGeneralFallback
+                ? "bg-slate-100 text-slate-700"
+                : "bg-teal-50 text-[#0e4b5d]"
+            }`}
           >
-            {product.reviewsCount} Verified Reviews
-          </a>
-          <span className="text-slate-300">|</span>
-          <span className="inline-flex items-center gap-1 text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60">
-            <FiCheck className="text-xs" /> Verified Specification
+            {locationResolved.isGeneralFallback ? "General Price" : locationResolved.locationLabel}
           </span>
         </div>
+
+        <p className="text-xs text-slate-600 m-0">
+          {locationResolved.shippingFeeUsd === 0
+            ? "FREE delivery available"
+            : `${formatPrice(locationResolved.shippingFeeUsd)} shipping & handling`}
+        </p>
       </div>
 
-      {/* 2. Badges & Urgent Discovery Strip */}
-      {product.badges && product.badges.length > 0 && (
-        <div className="flex items-center gap-2 flex-wrap">
-          {product.badges.map((badge, idx) => (
-            <span
-              key={idx}
-              className={`px-2.5 py-1 text-xs font-bold rounded-lg border ${
-                idx === 0
-                  ? "bg-rose-50 text-rose-700 border-rose-200"
-                  : "bg-slate-50 text-slate-700 border-slate-200"
-              }`}
-            >
-              {badge}
-            </span>
-          ))}
+      {/* 2. Delivery ETA + Countdown */}
+      <div className="text-xs text-slate-700 space-y-1">
+        <div>
+          Delivery <strong className="text-slate-900">{arrivalDateLabel}</strong>
+        </div>
+        <div className="text-slate-600">
+          Or faster dispatch. Order within{" "}
+          <span className="text-emerald-700 font-bold">{countdownText}</span>
+        </div>
+      </div>
 
-          {product.flashSale && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-lg bg-amber-50 text-amber-800 border border-amber-200">
-              <FiClock className="text-amber-600" />
-              <span>Flash Deal · {product.flashSale.discountPercent}% OFF</span>
-            </span>
+      {/* 3. Clickable Deliver-to Location Trigger */}
+      <button
+        type="button"
+        onClick={() => setIsLocationModalOpen(true)}
+        className="w-full flex items-center gap-1.5 text-left text-xs text-[#0e4b5d] hover:text-[#c85a32] hover:underline font-semibold bg-transparent border-0 p-0 cursor-pointer"
+      >
+        <FiMapPin className="shrink-0 text-sm" />
+        <span>
+          {customerLocation
+            ? `Deliver to ${customerLocation.label}`
+            : "Deliver to — Set your location (using General Price)"}
+        </span>
+      </button>
+
+      {/* 4. Stock Status */}
+      <div>
+        {selectedVariant.stock > 0 ? (
+          <span className="text-sm font-bold text-emerald-700">
+            In Stock ({selectedVariant.stock} ready)
+          </span>
+        ) : (
+          <span className="text-sm font-bold text-[#c85a32]">
+            Made to order ({selectedVariant.leadTimeDays} days)
+          </span>
+        )}
+      </div>
+
+      {/* 5. Quantity Selector */}
+      <div className="flex items-center gap-2">
+        <label htmlFor="buybox-qty" className="text-xs font-bold text-slate-700">
+          Quantity:
+        </label>
+        <select
+          id="buybox-qty"
+          value={quantity}
+          onChange={(e) => setQuantity(Number(e.target.value))}
+          className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-xs font-bold text-slate-900 cursor-pointer"
+        >
+          {Array.from({ length: Math.min(10, Math.max(1, selectedVariant.stock || 5)) }).map(
+            (_, idx) => (
+              <option key={idx + 1} value={idx + 1}>
+                {idx + 1}
+              </option>
+            )
           )}
-        </div>
-      )}
-
-      {/* 3. Price Display & Currency Selector */}
-      <div className="p-4 sm:p-5 rounded-3xl bg-slate-50/80 border border-slate-200/90 flex flex-col gap-3">
-        <div className="flex items-baseline justify-between gap-3 flex-wrap">
-          <div className="flex items-baseline gap-2.5">
-            <span className="text-3xl sm:text-4xl font-black text-[#0e4b5d] tracking-tight">
-              {formatPrice(totalPriceUsd)}
-            </span>
-
-            {compareTotalPriceUsd && compareTotalPriceUsd > totalPriceUsd && (
-              <span className="text-lg sm:text-xl font-bold text-slate-400 line-through">
-                {formatPrice(compareTotalPriceUsd)}
-              </span>
-            )}
-
-            {discountPercent > 0 && (
-              <span className="px-2 py-0.5 text-xs font-black bg-rose-600 text-white rounded-md tracking-wider">
-                SAVE {discountPercent}%
-              </span>
-            )}
-          </div>
-
-          {/* Standard System Currency Indicator */}
-          <div className="flex items-center gap-1.5 text-xs bg-white px-2.5 py-1 rounded-xl border border-slate-200 shadow-xs">
-            <span className="text-[10px] font-bold text-slate-500 uppercase">Currency:</span>
-            <span className="font-extrabold text-[#0e4b5d]">LKR (Rs)</span>
-          </div>
-        </div>
-
-        {/* Stock / Lead Time Urgency */}
-        <div className="flex items-center justify-between text-xs text-slate-600 border-t border-slate-200/80 pt-2.5">
-          <div className="flex items-center gap-2">
-            <span
-              className={`w-2 h-2 rounded-full ${
-                selectedVariant.stock > 3 ? "bg-emerald-500" : "bg-amber-500"
-              }`}
-            />
-            {selectedVariant.stock > 0 ? (
-              <span className="font-semibold text-slate-800">
-                In Stock ({selectedVariant.stock} available) · Dispatches in {selectedVariant.leadTimeDays} days
-              </span>
-            ) : (
-              <span className="font-semibold text-rose-700">
-                Made to order · {selectedVariant.leadTimeDays} days fabrication
-              </span>
-            )}
-          </div>
-
-          <span className="text-slate-500">VAT &amp; Islandwide Logistics Included</span>
-        </div>
+        </select>
       </div>
 
-      {/* 4. Temu-Style Claimable Vouchers Strip */}
-      {product.vouchers && product.vouchers.length > 0 && (
-        <div className="flex flex-col gap-2 p-3.5 rounded-2xl bg-gradient-to-r from-amber-50/70 via-orange-50/50 to-amber-50/70 border border-amber-200/80">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
-              <FiTag className="text-amber-700 text-sm" />
-              <span>Available Vouchers &amp; Instant Codes</span>
-            </span>
-            <span className="text-[11px] text-amber-800 font-medium">Claim &amp; apply automatically</span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-1">
-            {product.vouchers.map((voucher) => {
-              const isClaimed = claimedVoucherCodes.includes(voucher.code);
-              return (
-                <div
-                  key={voucher.id}
-                  className="flex items-center justify-between gap-2 bg-white/95 px-3 py-2 rounded-xl border border-amber-200 shadow-xs"
-                >
-                  <div className="flex flex-col min-w-0">
-                    <span className="text-xs font-black text-amber-900 truncate">
-                      {voucher.title}
-                    </span>
-                    <span className="text-[10px] text-slate-500">
-                      Code: <strong className="text-slate-800">{voucher.code}</strong> (Min: {formatPrice(voucher.minSpendAmount)})
-                    </span>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => onClaimVoucher?.(voucher)}
-                    disabled={isClaimed}
-                    className={`px-2.5 py-1 text-xs font-bold rounded-lg cursor-pointer transition-colors shrink-0 ${
-                      isClaimed
-                        ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                        : "bg-amber-600 hover:bg-amber-700 text-white"
-                    }`}
-                  >
-                    {isClaimed ? "✓ Claimed" : "Claim Code"}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* 5. Variant Swatches & Options */}
-      {product.variants.length > 1 && (
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-              Finish / Color:{" "}
-              <strong className="text-[#0e4b5d] font-black normal-case">
-                {selectedVariant.colorName || selectedVariant.name}
-              </strong>
-            </span>
-            <span className="text-xs text-slate-500 font-mono">
-              {selectedVariant.size || selectedVariant.material}
-            </span>
-          </div>
-
-          {/* Swatches Grid */}
-          <div className="flex items-center gap-2.5 flex-wrap">
-            {product.variants.map((v) => {
-              const isSelected = v.id === selectedVariant.id;
-              return (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => onSelectVariant(v)}
-                  className={`group flex items-center gap-2 px-3 py-1.5 rounded-xl border-2 transition-all cursor-pointer ${
-                    isSelected
-                      ? "border-[#0e4b5d] bg-slate-50 shadow-xs"
-                      : "border-slate-200 hover:border-slate-300 bg-white"
-                  }`}
-                  title={`${v.name} — ${formatPrice(v.price)}`}
-                >
-                  {v.colorHex && (
-                    <span
-                      className="w-4 h-4 rounded-full border border-slate-300 shadow-2xs shrink-0"
-                      style={{ backgroundColor: v.colorHex }}
-                    />
-                  )}
-                  <div className="flex flex-col text-left">
-                    <span className="text-xs font-bold text-slate-900 group-hover:text-[#0e4b5d]">
-                      {v.colorName || v.name}
-                    </span>
-                    <span className="text-[10px] text-slate-500 font-medium">
-                      {formatPrice(v.price)}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* 6. Custom Dimension Inquiries (For Made-to-Order & Architectural Glazing) */}
+      {/* 6. Custom Size Calculator (when enabled) */}
       {product.customDimensions?.enabled && (
-        <div className="p-4 rounded-2xl bg-teal-50/60 border border-teal-200/90 flex flex-col gap-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-teal-950 flex items-center gap-1.5">
-              <MdOutlineStraighten className="text-sm text-teal-800" />
-              <span>Custom Made-to-Order Dimensions</span>
+        <div className="p-2.5 rounded-lg bg-teal-50/70 border border-teal-200 space-y-2 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-bold text-[#0e4b5d] inline-flex items-center gap-1">
+              <MdOutlineStraighten /> Custom Size
             </span>
-
             <button
               type="button"
-              onClick={() => setIsCustomMode((prev) => !prev)}
-              className="text-xs font-bold text-teal-800 hover:underline cursor-pointer"
+              onClick={() => setIsCustomMode((p) => !p)}
+              className="text-[11px] font-bold text-[#0e4b5d] underline bg-transparent border-0 cursor-pointer"
             >
-              {isCustomMode ? "Use Standard Size" : "Calculate Custom Dimensions →"}
+              {isCustomMode ? "Standard" : "Customize"}
             </button>
           </div>
-
           {isCustomMode && (
-            <div className="flex flex-col gap-3 pt-2 border-t border-teal-200/80">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <div>
-                  <label className="text-[10px] font-bold text-teal-900 uppercase">Width ({customUnit})</label>
-                  <input
-                    type="number"
-                    min={product.customDimensions.minWidth}
-                    max={product.customDimensions.maxWidth}
-                    value={customWidth}
-                    onChange={(e) => setCustomWidth(Number(e.target.value))}
-                    className="w-full mt-1 px-2.5 py-1.5 text-xs font-bold text-slate-900 bg-white border border-teal-300 rounded-lg focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold text-teal-900 uppercase">Depth ({customUnit})</label>
-                  <input
-                    type="number"
-                    value={customDepth}
-                    onChange={(e) => setCustomDepth(Number(e.target.value))}
-                    className="w-full mt-1 px-2.5 py-1.5 text-xs font-bold text-slate-900 bg-white border border-teal-300 rounded-lg focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold text-teal-900 uppercase">Height ({customUnit})</label>
-                  <input
-                    type="number"
-                    min={product.customDimensions.minHeight}
-                    max={product.customDimensions.maxHeight}
-                    value={customHeight}
-                    onChange={(e) => setCustomHeight(Number(e.target.value))}
-                    className="w-full mt-1 px-2.5 py-1.5 text-xs font-bold text-slate-900 bg-white border border-teal-300 rounded-lg focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold text-teal-900 uppercase">Unit</label>
-                  <select
-                    value={customUnit}
-                    onChange={(e) => setCustomUnit(e.target.value as typeof customUnit)}
-                    className="w-full mt-1 px-2.5 py-1.5 text-xs font-bold text-slate-900 bg-white border border-teal-300 rounded-lg focus:outline-none"
-                  >
-                    <option value="mm">Millimetres (mm)</option>
-                    <option value="cm">Centimetres (cm)</option>
-                    <option value="inches">Inches (in)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between text-xs text-teal-900 pt-1">
-                <span>
-                  Estimated Custom Lead Time: <strong>{product.customDimensions.customLeadTimeDays} days</strong>
-                </span>
-                <span className="font-extrabold text-[#0e4b5d]">
-                  Calculated: {formatPrice(calculatedCustomPriceUsd || product.price)}
-                </span>
-              </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <input
+                type="number"
+                value={customWidth}
+                onChange={(e) => setCustomWidth(Number(e.target.value))}
+                placeholder={`W (${customUnit})`}
+                className="px-2 py-1 rounded border border-teal-300 bg-white text-[11px]"
+              />
+              <input
+                type="number"
+                value={customHeight}
+                onChange={(e) => setCustomHeight(Number(e.target.value))}
+                placeholder={`H (${customUnit})`}
+                className="px-2 py-1 rounded border border-teal-300 bg-white text-[11px]"
+              />
+              <input
+                type="number"
+                value={customDepth}
+                onChange={(e) => setCustomDepth(Number(e.target.value))}
+                placeholder={`D (${customUnit})`}
+                className="px-2 py-1 rounded border border-teal-300 bg-white text-[11px]"
+              />
+              <select
+                value={customUnit}
+                onChange={(e) => setCustomUnit(e.target.value as typeof customUnit)}
+                className="px-2 py-1 rounded border border-teal-300 bg-white text-[11px]"
+              >
+                <option value="mm">mm</option>
+                <option value="cm">cm</option>
+                <option value="inches">in</option>
+              </select>
             </div>
           )}
         </div>
       )}
 
-      {/* 7. Alibaba-Inspired Wholesale & B2B Tier Pricing */}
-      {product.wholesale?.enabled && (
-        <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col gap-2.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-              <FiLayers className="text-slate-600" />
-              <span>Wholesale &amp; Studio Trade Pricing</span>
-            </span>
-            <span className="text-[11px] font-semibold text-slate-500">
-              MOQ: {product.wholesale.moq} units
-            </span>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2 text-center text-xs">
-            {product.wholesale.tiers.map((tier, idx) => (
-              <div
-                key={idx}
-                className="p-2 rounded-xl bg-white border border-slate-200 flex flex-col"
+      {/* 7. Compatible Add-Ons */}
+      {product.compatibleAddOns.length > 0 && (
+        <div className="space-y-1.5 pt-1 border-t border-slate-100">
+          <span className="text-[11px] font-bold text-slate-700 block">Add extras:</span>
+          {product.compatibleAddOns.map((addon) => {
+            const checked = selectedAddOnIds.includes(addon.id);
+            return (
+              <label
+                key={addon.id}
+                className="flex items-start justify-between gap-2 text-[11px] text-slate-700 cursor-pointer"
               >
-                <span className="text-[11px] text-slate-500 font-bold">
-                  {tier.maxQty ? `${tier.minQty}–${tier.maxQty} pcs` : `≥ ${tier.minQty} pcs`}
+                <span className="flex items-start gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleAddOn(addon.id)}
+                    className="mt-0.5 accent-[#0e4b5d] cursor-pointer"
+                  />
+                  <span>{addon.name}</span>
                 </span>
-                <span className="text-xs font-black text-[#0e4b5d] mt-0.5">
-                  {formatPrice(tier.unitPrice)}
+                <span className="font-bold text-[#0e4b5d] shrink-0">
+                  +{formatPrice(addon.price)}
                 </span>
-                <span className="text-[9px] text-slate-400 font-medium">
-                  {tier.leadTimeDays}d lead time
-                </span>
+              </label>
+            );
+          })}
+        </div>
+      )}
+
+      {/* 8. Primary Action Buttons */}
+      <div className="space-y-2 pt-1">
+        {isQuoteOnly ? (
+          <button
+            type="button"
+            onClick={onOpenQuoteModal}
+            className="w-full py-2.5 px-4 rounded-full bg-[#0e4b5d] hover:bg-[#093542] text-white text-xs font-bold cursor-pointer border-0 transition-colors flex items-center justify-center gap-1.5"
+          >
+            <FiShoppingBag />
+            <span>Request Custom Quote</span>
+          </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => onPrimaryAction(buildPayload())}
+              className="w-full py-2.5 px-4 rounded-full bg-[#00A88F] hover:bg-[#0e4b5d] text-white text-xs font-bold cursor-pointer border-0 transition-colors shadow-xs"
+            >
+              Add to Cart
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onBuyNowAction
+                  ? onBuyNowAction(buildPayload())
+                  : onPrimaryAction(buildPayload())
+              }
+              className="w-full py-2.5 px-4 rounded-full bg-[#0e4b5d] hover:bg-[#082a35] text-white text-xs font-bold cursor-pointer border-0 transition-colors"
+            >
+              Buy Now
+            </button>
+          </>
+        )}
+      </div>
+
+      {/* 9. Ships From / Sold By / Returns Mini Table */}
+      <div className="text-[11px] text-slate-600 space-y-1 pt-2 border-t border-slate-100">
+        <div className="grid grid-cols-3 gap-1">
+          <span className="text-slate-400">Ships from</span>
+          <span className="col-span-2 text-slate-800 font-medium">Perry Matilda</span>
+        </div>
+        <div className="grid grid-cols-3 gap-1">
+          <span className="text-slate-400">Sold by</span>
+          <span className="col-span-2 text-[#0e4b5d] font-medium truncate">{product.brand}</span>
+        </div>
+        <div className="grid grid-cols-3 gap-1">
+          <span className="text-slate-400">Returns</span>
+          <span className="col-span-2 text-slate-800">{product.returnPolicyDays}-day easy returns</span>
+        </div>
+        <div className="grid grid-cols-3 gap-1">
+          <span className="text-slate-400">Payment</span>
+          <span className="col-span-2 text-slate-800 inline-flex items-center gap-1">
+            <FiLock className="text-[10px]" /> Secure transaction
+          </span>
+        </div>
+      </div>
+
+      {/* 10. Gift Box & Free Gift Perks */}
+      <div className="pt-2 border-t border-slate-200 space-y-2">
+        <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={includeGiftBox}
+            onChange={(e) => setIncludeGiftBox(e.target.checked)}
+            className="accent-[#0e4b5d] cursor-pointer"
+          />
+          <FiGift className="text-blue-600 shrink-0" />
+          <span>Add a gift box &amp; gift message</span>
+        </label>
+
+        {includeGiftBox && (
+          <input
+            type="text"
+            value={giftMessage}
+            onChange={(e) => setGiftMessage(e.target.value)}
+            placeholder="Write a short gift note..."
+            className="w-full px-2.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50/40 text-xs text-slate-800 focus:outline-none focus:border-[#0e4b5d]"
+          />
+        )}
+
+        {product.giftOffer?.enabled && (
+          <div className="p-2.5 rounded-xl bg-gradient-to-r from-blue-50 to-teal-50 border border-blue-200 flex items-center gap-2.5 text-xs">
+            <BlueGiftBoxBadge color="#2563eb" title="Free gift offer" />
+            <div className="min-w-0">
+              <div className="font-extrabold text-blue-950 truncate">
+                {product.giftOffer.title || "Free Gift Included"}
               </div>
+              <div className="text-[11px] text-blue-800 truncate">
+                {product.giftOffer.giftItemName}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 11. Wholesale Summary Link */}
+      {product.wholesale?.enabled && (
+        <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-700 space-y-1">
+          <div className="font-bold text-[#0e4b5d] inline-flex items-center gap-1">
+            <FiLayers /> Bulk Order Pricing (Min {product.wholesale.moq} pcs)
+          </div>
+          <div className="flex flex-wrap gap-x-3 gap-y-0.5">
+            {product.wholesale.tiers.slice(0, 2).map((t, i) => (
+              <span key={i}>
+                {t.maxQty ? `${t.minQty}–${t.maxQty}` : `${t.minQty}+`}:{" "}
+                <strong>{formatPrice(t.unitPrice)}</strong>
+              </span>
             ))}
           </div>
         </div>
       )}
 
-      {/* 8. Compatible Add-Ons Selection */}
-      {product.compatibleAddOns.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-            Compatible Add-ons &amp; Protection:
-          </span>
-
-          <div className="flex flex-col gap-2">
-            {product.compatibleAddOns.map((addon) => {
-              const isChecked = selectedAddOnIds.includes(addon.id);
-              return (
-                <label
-                  key={addon.id}
-                  className={`flex items-center justify-between p-3 rounded-2xl border transition-all cursor-pointer ${
-                    isChecked
-                      ? "bg-teal-50/50 border-teal-300 shadow-2xs"
-                      : "bg-white border-slate-200 hover:border-slate-300"
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <input
-                      type="checkbox"
-                      checked={isChecked}
-                      onChange={() => toggleAddOn(addon.id)}
-                      className="w-4 h-4 accent-[#0e4b5d] rounded-md cursor-pointer"
-                    />
-                    <div className="flex flex-col min-w-0">
-                      <span className="text-xs font-bold text-slate-900 truncate">
-                        {addon.name}
-                      </span>
-                      {addon.description && (
-                        <span className="text-[11px] text-slate-500 truncate">
-                          {addon.description}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <span className="text-xs font-black text-[#0e4b5d] shrink-0 ml-2">
-                    +{formatPrice(addon.price)}
-                  </span>
-                </label>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* 9. Free Islandwide Delivery Progress */}
-      <div className="flex flex-col gap-1.5 p-3 rounded-2xl bg-slate-50 border border-slate-200/80">
-        <div className="flex items-center justify-between text-xs">
-          <span className="font-semibold text-slate-700 flex items-center gap-1.5">
-            <FiTruck className="text-[#0e4b5d]" />
-            {deliveryProgressPct >= 100 ? (
-              <strong className="text-emerald-700 font-bold">
-                ✓ Free Islandwide White-Glove Setup Unlocked!
-              </strong>
+      {/* 12. Free Delivery Check + Add to List */}
+      <div className="pt-2 border-t border-slate-200 space-y-2">
+        <div className="text-[11px] text-slate-600 flex items-center gap-1.5">
+          <FiTruck className="text-[#0e4b5d] shrink-0" />
+          <span>
+            {totalPriceUsd >= (product.freeDeliveryThresholdUsd || 100) ? (
+              <span className="text-emerald-700 font-bold inline-flex items-center gap-1">
+                <FiCheck /> Qualifies for Free White-Glove Setup
+              </span>
             ) : (
               <span>
-                Add <strong>{formatPrice(amountToFreeDeliveryUsd)}</strong> more for Free Delivery
+                Add{" "}
+                <strong>
+                  {formatPrice((product.freeDeliveryThresholdUsd || 100) - totalPriceUsd)}
+                </strong>{" "}
+                more for Free Setup
               </span>
             )}
           </span>
-          <span className="font-bold text-slate-500">{deliveryProgressPct}%</span>
         </div>
 
-        <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
-          <div
-            className="h-full bg-gradient-to-r from-[#00A68D] to-[#0e4b5d] transition-all duration-300"
-            style={{ width: `${deliveryProgressPct}%` }}
-          />
-        </div>
+        <button
+          type="button"
+          onClick={() => toggleWishlist(product.id)}
+          className={`w-full py-2 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition-colors flex items-center justify-center gap-1.5 ${
+            inWish
+              ? "bg-rose-50 border-rose-300 text-rose-700"
+              : "bg-slate-50 hover:bg-slate-100 border-slate-300 text-slate-800"
+          }`}
+        >
+          <FiHeart className={inWish ? "fill-rose-500 text-rose-500" : ""} />
+          <span>{inWish ? "Saved in Your List" : "Add to List"}</span>
+        </button>
       </div>
-
-      {/* 10. Quantity & Primary Action Buttons */}
-      <div className="flex flex-col gap-3 pt-2">
-        <div className="flex items-center gap-3">
-          {/* Quantity Stepper */}
-          <div className="flex items-center bg-slate-100 rounded-2xl p-1 border border-slate-200">
-            <button
-              type="button"
-              onClick={() => setQuantity((prev) => Math.max(1, prev - 1))}
-              className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-white transition-colors cursor-pointer"
-              aria-label="Decrease quantity"
-            >
-              <FiMinus className="text-xs" />
-            </button>
-            <span className="w-10 text-center text-sm font-black text-slate-900 select-none">
-              {quantity}
-            </span>
-            <button
-              type="button"
-              onClick={() => setQuantity((prev) => Math.min(selectedVariant.stock || 99, prev + 1))}
-              className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-white transition-colors cursor-pointer"
-              aria-label="Increase quantity"
-            >
-              <FiPlus className="text-xs" />
-            </button>
-          </div>
-
-          {/* Primary Action Button */}
-          <button
-            type="button"
-            onClick={handlePrimaryClick}
-            className="flex-1 py-3.5 px-6 rounded-2xl bg-[#0e4b5d] hover:bg-[#093542] text-white text-sm font-extrabold shadow-md hover:shadow-lg transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-98"
-          >
-            <FiShoppingBag className="text-base" />
-            <span>{primaryActionLabel}</span>
-          </button>
-
-          {/* Wishlist Toggle Button */}
-          <button
-            type="button"
-            onClick={() => toggleWishlist(product.id)}
-            className={`p-3.5 rounded-2xl border-2 transition-all cursor-pointer flex items-center justify-center ${
-              inWish
-                ? "bg-rose-50 border-rose-300 text-rose-600"
-                : "bg-white border-slate-200 text-slate-600 hover:border-slate-300"
-            }`}
-            aria-label="Save to Wishlist"
-            title={inWish ? "In your Wishlist" : "Save to Wishlist"}
-          >
-            <FiHeart className={`text-lg ${inWish ? "fill-rose-500 text-rose-500" : ""}`} />
-          </button>
-        </div>
-
-        {/* Secondary Action (Quote / Sample / Share) */}
-        {product.secondaryAction && (
-          <div className="flex items-center gap-2">
-            {product.secondaryAction === "REQUEST_QUOTE" && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (onSecondaryAction) {
-                    onSecondaryAction();
-                  } else {
-                    onOpenQuoteModal();
-                  }
-                }}
-                className="w-full py-2.5 px-4 rounded-xl border border-slate-300 hover:border-[#0e4b5d] text-[#0e4b5d] text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
-              >
-                <span>Request Custom Architectural Quote</span>
-              </button>
-            )}
-
-            {product.secondaryAction === "DOWNLOAD_SPEC" && (
-              <a
-                href="#spec-pdf"
-                onClick={() => onSecondaryAction?.()}
-                className="w-full py-2.5 px-4 rounded-xl border border-slate-300 hover:border-[#0e4b5d] text-[#0e4b5d] text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 no-underline"
-              >
-                <span>Download Engineering CAD/PDF Specification</span>
-              </a>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* 11. Trust Badges & Assurances */}
-      <div className="grid grid-cols-3 gap-2 pt-3 border-t border-slate-200/80 text-center text-[11px] text-slate-600">
-        <div className="flex flex-col items-center gap-1 p-2 bg-slate-50/70 rounded-xl">
-          <FiShield className="text-[#0e4b5d] text-base" />
-          <span className="font-bold text-slate-800">{product.warrantyYears}-Year Warranty</span>
-          <span className="text-[10px] text-slate-400">Craftsmanship Guarantee</span>
-        </div>
-
-        <div className="flex flex-col items-center gap-1 p-2 bg-slate-50/70 rounded-xl">
-          <FiTruck className="text-[#0e4b5d] text-base" />
-          <span className="font-bold text-slate-800">White-Glove Setup</span>
-          <span className="text-[10px] text-slate-400">Room-of-choice positioning</span>
-        </div>
-
-        <div className="flex flex-col items-center gap-1 p-2 bg-slate-50/70 rounded-xl">
-          <FiCheck className="text-[#0e4b5d] text-base" />
-          <span className="font-bold text-slate-800">{product.returnPolicyDays}-Day Returns</span>
-          <span className="text-[10px] text-slate-400">Hassle-free collection</span>
-        </div>
-      </div>
-    </div>
+    </aside>
   );
 }

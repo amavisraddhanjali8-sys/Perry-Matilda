@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
@@ -12,6 +12,7 @@ import {
   FiPause,
   FiPlay,
   FiRotateCw,
+  FiShare2,
   FiVideo,
   FiX,
 } from "react-icons/fi";
@@ -21,9 +22,9 @@ import type { UnifiedProduct, UnifiedProductVariant } from "../../../../shared/u
 interface UnifiedMediaGalleryProps {
   product: UnifiedProduct;
   selectedVariant?: UnifiedProductVariant;
-  onSelectVariantColor?: (variantId: string) => void;
   activeMediaMode?: "photo" | "3d" | "video" | "turntable" | "diagrams";
   onMediaModeChange?: (mode: "photo" | "3d" | "video" | "turntable" | "diagrams") => void;
+  onShareClick?: () => void;
 }
 
 export default function UnifiedMediaGallery({
@@ -31,6 +32,7 @@ export default function UnifiedMediaGallery({
   selectedVariant,
   activeMediaMode = "photo",
   onMediaModeChange,
+  onShareClick,
 }: UnifiedMediaGalleryProps) {
   const [mode, setMode] = useState<"photo" | "3d" | "video" | "turntable" | "diagrams">(activeMediaMode);
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
@@ -39,7 +41,6 @@ export default function UnifiedMediaGallery({
   const [isHoverZooming, setIsHoverZooming] = useState(false);
   const [zoomCoords, setZoomCoords] = useState({ x: 50, y: 50 });
 
-  // 3D Three.js scene refs & states
   const threeMountRef = useRef<HTMLDivElement>(null);
   const [autoRotate, setAutoRotate] = useState(true);
   const [wireframe, setWireframe] = useState(false);
@@ -48,7 +49,6 @@ export default function UnifiedMediaGallery({
   const controlsRef = useRef<OrbitControls | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
 
-  // Sync mode from prop if provided
   useEffect(() => {
     if (activeMediaMode) setMode(activeMediaMode);
   }, [activeMediaMode]);
@@ -58,14 +58,28 @@ export default function UnifiedMediaGallery({
     onMediaModeChange?.(newMode);
   };
 
-  // Compile media items
-  const photos = product.mediaGallery.filter((m) => m.type === "photo" || m.type === "lifestyle");
-  const diagrams = product.dimensionDiagrams || [];
-  const turntableFrames = product.turntableFrames && product.turntableFrames.length > 0
-    ? product.turntableFrames
-    : photos.map((p) => p.url);
+  const photos = useMemo(() => {
+    const base = (product.mediaGallery || []).filter(
+      (m) => m.type === "photo" || m.type === "lifestyle" || m.type === "diagram"
+    );
+    if (base.length > 0) return base;
+    return [
+      {
+        id: "cover",
+        type: "photo" as const,
+        url: product.coverImage,
+        altText: product.title,
+        caption: product.title,
+      },
+    ];
+  }, [product.mediaGallery, product.coverImage, product.title]);
 
-  // When variant changes, find and activate matching photo if available
+  const diagrams = product.dimensionDiagrams || [];
+  const turntableFrames =
+    product.turntableFrames && product.turntableFrames.length > 0
+      ? product.turntableFrames
+      : photos.map((p) => p.url);
+
   useEffect(() => {
     if (selectedVariant?.image) {
       const matchIdx = photos.findIndex(
@@ -84,7 +98,6 @@ export default function UnifiedMediaGallery({
     caption: product.title,
   };
 
-  // Keyboard navigation for gallery & lightbox
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (mode !== "photo") return;
@@ -100,13 +113,13 @@ export default function UnifiedMediaGallery({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [mode, photos.length, lightboxOpen]);
 
-  // Three.js interactive 3D model initialization
+  // Three.js interactive 3D viewer
   useEffect(() => {
     if (mode !== "3d" || !threeMountRef.current) return;
 
     const container = threeMountRef.current;
-    const width = container.clientWidth || 640;
-    const height = container.clientHeight || 520;
+    const width = container.clientWidth || 560;
+    const height = container.clientHeight || 460;
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xf8fafc);
@@ -136,7 +149,6 @@ export default function UnifiedMediaGallery({
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
-    // Studio ground shadow plate
     const shadowGeo = new THREE.PlaneGeometry(12, 12);
     const shadowMat = new THREE.ShadowMaterial({ opacity: 0.14 });
     const shadowPlane = new THREE.Mesh(shadowGeo, shadowMat);
@@ -145,12 +157,9 @@ export default function UnifiedMediaGallery({
     shadowPlane.receiveShadow = true;
     scene.add(shadowPlane);
 
-    // Warm Studio Lighting Rig
     const keyLight = new THREE.DirectionalLight(0xfffaed, 2.2);
     keyLight.position.set(5, 7, 5);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.width = 1024;
-    keyLight.shadow.mapSize.height = 1024;
     scene.add(keyLight);
 
     const fillLight = new THREE.DirectionalLight(0xe0f2fe, 1.1);
@@ -161,7 +170,6 @@ export default function UnifiedMediaGallery({
     rimLight.position.set(0, 5, -5);
     scene.add(rimLight);
 
-    // Dynamic procedural showcase model (Architectural / Furniture piece)
     const activeColorHex = selectedVariant?.colorHex || "#c85a32";
     const seatMaterial = new THREE.MeshStandardMaterial({
       color: new THREE.Color(activeColorHex),
@@ -179,34 +187,25 @@ export default function UnifiedMediaGallery({
     });
 
     const modelGroup = new THREE.Group();
-
-    // Sculptural Shell
-    const seatGeo = new THREE.CylinderGeometry(0.85, 0.65, 0.45, 32);
-    const seatMesh = new THREE.Mesh(seatGeo, seatMaterial);
+    const seatMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.65, 0.45, 32), seatMaterial);
     seatMesh.position.y = 0.55;
     seatMesh.castShadow = true;
     modelGroup.add(seatMesh);
 
-    // Ergonomic Curved Backrest
-    const backGeo = new THREE.TorusGeometry(0.78, 0.22, 24, 48, Math.PI);
-    const backMesh = new THREE.Mesh(backGeo, seatMaterial);
+    const backMesh = new THREE.Mesh(new THREE.TorusGeometry(0.78, 0.22, 24, 48, Math.PI), seatMaterial);
     backMesh.rotation.x = Math.PI / 2;
     backMesh.rotation.z = Math.PI;
     backMesh.position.set(0, 1.05, 0.1);
     backMesh.castShadow = true;
     modelGroup.add(backMesh);
 
-    // Swivel / Architectural Column
-    const colGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.45, 16);
-    const colMesh = new THREE.Mesh(colGeo, metalMaterial);
+    const colMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.45, 16), metalMaterial);
     colMesh.position.y = 0.24;
     colMesh.castShadow = true;
     modelGroup.add(colMesh);
 
-    // 4-Star Architectural Swivel Base
     for (let i = 0; i < 4; i++) {
-      const legGeo = new THREE.BoxGeometry(0.72, 0.04, 0.08);
-      const legMesh = new THREE.Mesh(legGeo, metalMaterial);
+      const legMesh = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.04, 0.08), metalMaterial);
       legMesh.position.set(0.32, 0.03, 0);
       legMesh.rotation.y = (i * Math.PI) / 2;
       legMesh.castShadow = true;
@@ -215,13 +214,12 @@ export default function UnifiedMediaGallery({
 
     scene.add(modelGroup);
 
-    // Orbit Controls
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.minDistance = 1.8;
     controls.maxDistance = 7.0;
-    controls.maxPolarAngle = Math.PI / 2 - 0.02; // prevent going below floor
+    controls.maxPolarAngle = Math.PI / 2 - 0.02;
     controls.autoRotate = autoRotate;
     controls.autoRotateSpeed = 1.8;
     controlsRef.current = controls;
@@ -236,8 +234,8 @@ export default function UnifiedMediaGallery({
 
     const handleResize = () => {
       if (!container) return;
-      const w = container.clientWidth || 640;
-      const h = container.clientHeight || 520;
+      const w = container.clientWidth || 560;
+      const h = container.clientHeight || 460;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
@@ -253,7 +251,6 @@ export default function UnifiedMediaGallery({
     };
   }, [mode, autoRotate, wireframe, selectedVariant?.colorHex]);
 
-  // Sync color changes directly into 3D material
   useEffect(() => {
     if (materialRef.current && selectedVariant?.colorHex) {
       materialRef.current.color.copy(new THREE.Color(selectedVariant.colorHex));
@@ -261,25 +258,18 @@ export default function UnifiedMediaGallery({
     }
   }, [selectedVariant?.colorHex]);
 
-  // Camera presets handler
   const setCameraView = (view: "front" | "angle" | "side" | "top") => {
     setCameraPreset(view);
     if (!cameraRef.current || !controlsRef.current) return;
     const cam = cameraRef.current;
-    if (view === "front") {
-      cam.position.set(0, 1.2, 4.2);
-    } else if (view === "angle") {
-      cam.position.set(3.2, 2.4, 3.6);
-    } else if (view === "side") {
-      cam.position.set(4.2, 1.2, 0);
-    } else if (view === "top") {
-      cam.position.set(0, 5.0, 0.1);
-    }
+    if (view === "front") cam.position.set(0, 1.2, 4.2);
+    else if (view === "angle") cam.position.set(3.2, 2.4, 3.6);
+    else if (view === "side") cam.position.set(4.2, 1.2, 0);
+    else cam.position.set(0, 5.0, 0.1);
     controlsRef.current.target.set(0, 0.7, 0);
     controlsRef.current.update();
   };
 
-  // Hover Zoom handler on main image
   const handleMouseMoveZoom = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const x = ((e.clientX - rect.left) / rect.width) * 100;
@@ -287,48 +277,51 @@ export default function UnifiedMediaGallery({
     setZoomCoords({ x: Math.max(0, Math.min(100, x)), y: Math.max(0, Math.min(100, y)) });
   };
 
+  const visibleThumbs = photos.slice(0, 6);
+  const overflowCount = Math.max(0, photos.length - 6);
+
   return (
-    <div className="w-full flex flex-col gap-4">
-      {/* Media Mode Tabs */}
-      <div className="flex items-center gap-1.5 p-1 bg-slate-100/90 rounded-2xl w-fit flex-wrap border border-slate-200/80 shadow-xs">
+    <div className="w-full flex flex-col gap-3">
+      {/* Compact Mode Switcher Tabs */}
+      <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
         <button
           type="button"
           onClick={() => handleModeSwitch("photo")}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-bold border transition-colors cursor-pointer ${
             mode === "photo"
-              ? "bg-white text-[#0e4b5d] shadow-xs"
-              : "text-slate-600 hover:text-slate-900"
+              ? "bg-[#0e4b5d] text-white border-[#0e4b5d]"
+              : "bg-slate-50 text-slate-600 border-slate-200 hover:border-slate-300"
           }`}
         >
-          <FiCamera className="text-sm" />
-          <span>Photo Gallery ({photos.length})</span>
+          <FiCamera className="text-xs" />
+          <span>Photos ({photos.length})</span>
         </button>
 
         <button
           type="button"
           onClick={() => handleModeSwitch("3d")}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-bold border transition-colors cursor-pointer ${
             mode === "3d"
-              ? "bg-[#0e4b5d] text-white shadow-xs"
-              : "text-slate-600 hover:text-slate-900"
+              ? "bg-[#0e4b5d] text-white border-[#0e4b5d]"
+              : "bg-slate-50 text-slate-600 border-slate-200 hover:border-slate-300"
           }`}
         >
-          <FiBox className="text-sm" />
-          <span>Interactive 3D Studio</span>
+          <FiBox className="text-xs" />
+          <span>3D View</span>
         </button>
 
-        {product.videoUrl && (
+        {(product.videoUrl || (product.videos && product.videos.length > 0)) && (
           <button
             type="button"
             onClick={() => handleModeSwitch("video")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-bold border transition-colors cursor-pointer ${
               mode === "video"
-                ? "bg-white text-[#0e4b5d] shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
+                ? "bg-[#0e4b5d] text-white border-[#0e4b5d]"
+                : "bg-slate-50 text-slate-600 border-slate-200 hover:border-slate-300"
             }`}
           >
-            <FiVideo className="text-sm" />
-            <span>360° Video</span>
+            <FiVideo className="text-xs" />
+            <span>Video</span>
           </button>
         )}
 
@@ -336,14 +329,14 @@ export default function UnifiedMediaGallery({
           <button
             type="button"
             onClick={() => handleModeSwitch("turntable")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-bold border transition-colors cursor-pointer ${
               mode === "turntable"
-                ? "bg-white text-[#0e4b5d] shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
+                ? "bg-[#0e4b5d] text-white border-[#0e4b5d]"
+                : "bg-slate-50 text-slate-600 border-slate-200 hover:border-slate-300"
             }`}
           >
-            <FiRotateCw className="text-sm" />
-            <span>Turntable View</span>
+            <FiRotateCw className="text-xs" />
+            <span>360° Spin</span>
           </button>
         )}
 
@@ -351,314 +344,310 @@ export default function UnifiedMediaGallery({
           <button
             type="button"
             onClick={() => handleModeSwitch("diagrams")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-bold border transition-colors cursor-pointer ${
               mode === "diagrams"
-                ? "bg-white text-[#0e4b5d] shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
+                ? "bg-[#0e4b5d] text-white border-[#0e4b5d]"
+                : "bg-slate-50 text-slate-600 border-slate-200 hover:border-slate-300"
             }`}
           >
-            <MdOutlineStraighten className="text-sm" />
-            <span>Dimensions &amp; Diagrams</span>
+            <MdOutlineStraighten className="text-xs" />
+            <span>Size Guide</span>
           </button>
         )}
       </div>
 
-      {/* Main Viewport Container */}
-      <div className="relative w-full aspect-4/3 sm:aspect-16/11 lg:aspect-4/3 rounded-3xl overflow-hidden bg-slate-50 border border-slate-200/80 shadow-xs select-none">
-        {/* 1. PHOTO GALLERY MODE */}
-        {mode === "photo" && (
-          <div
-            className="relative w-full h-full flex items-center justify-center cursor-zoom-in group"
-            onMouseEnter={() => setIsHoverZooming(true)}
-            onMouseLeave={() => setIsHoverZooming(false)}
-            onMouseMove={handleMouseMoveZoom}
-            onClick={() => setLightboxOpen(true)}
-          >
-            <img
-              src={activePhoto.url}
-              alt={activePhoto.altText || product.title}
-              referrerPolicy="no-referrer"
-              className={`w-full h-full object-cover transition-transform duration-200 ease-out ${
-                isHoverZooming ? "scale-125" : "scale-100"
-              }`}
-              style={
-                isHoverZooming
-                  ? {
-                      transformOrigin: `${zoomCoords.x}% ${zoomCoords.y}%`,
-                    }
-                  : undefined
-              }
-              onError={(e) => {
-                // Fallback to primary product image
-                if (e.currentTarget.src !== product.coverImage) {
-                  e.currentTarget.src = product.coverImage;
-                }
-              }}
-            />
+      {/* Main Gallery Layout: Left Vertical Thumbnail Strip + Large Viewer */}
+      <div className="flex flex-col-reverse sm:flex-row gap-3 items-start">
+        {/* Left Vertical Thumbnail Rail (up to 6 thumbs + overflow tile) */}
+        {photos.length > 0 && (
+          <div className="flex sm:flex-col gap-2 w-full sm:w-14 md:w-16 shrink-0 overflow-x-auto sm:overflow-visible no-scrollbar">
+            {visibleThumbs.map((item, idx) => {
+              const isSelected = mode === "photo" && activePhotoIdx === idx;
+              return (
+                <button
+                  key={item.id || idx}
+                  type="button"
+                  onMouseEnter={() => {
+                    setActivePhotoIdx(idx);
+                    if (mode !== "photo") setMode("photo");
+                  }}
+                  onClick={() => {
+                    setActivePhotoIdx(idx);
+                    if (mode !== "photo") setMode("photo");
+                  }}
+                  className={`relative w-14 h-14 sm:w-full sm:h-14 rounded-lg overflow-hidden shrink-0 border-2 transition-all cursor-pointer bg-slate-50 ${
+                    isSelected
+                      ? "border-[#0e4b5d] ring-2 ring-[#0e4b5d]/20"
+                      : "border-slate-200 hover:border-[#00A88F]"
+                  }`}
+                >
+                  <img
+                    src={item.url}
+                    alt={item.altText || `View ${idx + 1}`}
+                    className="w-full h-full object-cover"
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                  />
+                </button>
+              );
+            })}
 
-            {/* Subtle Gradient Scrim & Caption */}
-            {activePhoto.caption && (
-              <div className="absolute bottom-0 inset-x-0 p-4 bg-gradient-to-t from-slate-950/70 via-slate-950/20 to-transparent pointer-events-none">
-                <p className="text-xs font-medium text-white/95 drop-shadow-xs">
-                  {activePhoto.caption}
-                </p>
+            {overflowCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(true)}
+                className="w-14 h-14 sm:w-full sm:h-14 rounded-lg border border-slate-300 bg-slate-100 hover:bg-slate-200 text-[#0e4b5d] font-extrabold text-xs flex items-center justify-center shrink-0 cursor-pointer"
+                title="View all photos"
+              >
+                {overflowCount}+
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Main Stage */}
+        <div className="flex-1 w-full">
+          <div className="relative w-full aspect-square sm:aspect-[4/3.6] rounded-xl overflow-hidden bg-slate-100/50 border border-slate-200/70 select-none">
+            {mode === "photo" && (
+              <div
+                className="relative w-full h-full flex items-center justify-center cursor-zoom-in group"
+                onMouseEnter={() => setIsHoverZooming(true)}
+                onMouseLeave={() => setIsHoverZooming(false)}
+                onMouseMove={handleMouseMoveZoom}
+                onClick={() => setLightboxOpen(true)}
+              >
+                <img
+                  src={activePhoto.url}
+                  alt={activePhoto.altText || product.title}
+                  referrerPolicy="no-referrer"
+                  className={`w-full h-full object-cover transition-transform duration-200 ease-out ${
+                    isHoverZooming ? "scale-125" : "scale-100"
+                  }`}
+                  style={
+                    isHoverZooming
+                      ? { transformOrigin: `${zoomCoords.x}% ${zoomCoords.y}%` }
+                      : undefined
+                  }
+                  onError={(e) => {
+                    if (e.currentTarget.src !== product.coverImage) {
+                      e.currentTarget.src = product.coverImage;
+                    }
+                  }}
+                />
+
+                {/* Top Right Share & Fullscreen */}
+                <div className="absolute top-3 right-3 flex items-center gap-1.5">
+                  {onShareClick && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onShareClick();
+                      }}
+                      className="p-2 rounded-full bg-white/90 hover:bg-white text-slate-700 shadow-sm border border-slate-200 cursor-pointer"
+                      aria-label="Share product"
+                      title="Share"
+                    >
+                      <FiShare2 className="text-xs" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setLightboxOpen(true);
+                    }}
+                    className="p-2 rounded-full bg-white/90 hover:bg-white text-slate-700 shadow-sm border border-slate-200 cursor-pointer"
+                    aria-label="Expand image fullscreen"
+                    title="Full view"
+                  >
+                    <FiMaximize2 className="text-xs" />
+                  </button>
+                </div>
+
+                {photos.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActivePhotoIdx((prev) => (prev - 1 + photos.length) % photos.length);
+                      }}
+                      className="absolute left-2.5 top-1/2 -translate-y-1/2 p-2 rounded-full bg-white/90 hover:bg-white text-slate-800 shadow-sm cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity"
+                      aria-label="Previous photo"
+                    >
+                      <FiChevronLeft className="text-sm" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActivePhotoIdx((prev) => (prev + 1) % photos.length);
+                      }}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-2 rounded-full bg-white/90 hover:bg-white text-slate-800 shadow-sm cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity"
+                      aria-label="Next photo"
+                    >
+                      <FiChevronRight className="text-sm" />
+                    </button>
+                  </>
+                )}
               </div>
             )}
 
-            {/* Fullscreen Expand Affordance */}
+            {mode === "3d" && (
+              <div className="relative w-full h-full bg-slate-50 flex flex-col">
+                <div ref={threeMountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
+                <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5 bg-white/90 backdrop-blur-sm px-2.5 py-1 rounded-xl border border-slate-200 shadow-xs text-[11px]">
+                  {(["front", "angle", "side", "top"] as const).map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setCameraView(preset)}
+                      className={`px-2 py-0.5 font-bold rounded capitalize cursor-pointer ${
+                        cameraPreset === preset
+                          ? "bg-[#0e4b5d] text-white"
+                          : "text-slate-700 hover:bg-slate-100"
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+                <div className="absolute bottom-3 inset-x-3 flex items-center justify-between gap-2 bg-white/95 backdrop-blur-sm px-3 py-2 rounded-xl border border-slate-200 text-[11px]">
+                  <span className="flex items-center gap-1.5 text-slate-600">
+                    <FiCompass />
+                    <span>Drag to rotate · Scroll to zoom</span>
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setAutoRotate((prev) => !prev)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 font-bold rounded-lg cursor-pointer ${
+                        autoRotate ? "bg-teal-50 text-teal-800 border border-teal-200" : "bg-slate-100 text-slate-700"
+                      }`}
+                    >
+                      {autoRotate ? <FiPause /> : <FiPlay />}
+                      <span>{autoRotate ? "Pause" : "Spin"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setWireframe((prev) => !prev)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 font-bold rounded-lg cursor-pointer ${
+                        wireframe ? "bg-cyan-50 text-cyan-800 border border-cyan-200" : "bg-slate-100 text-slate-700"
+                      }`}
+                    >
+                      <MdOutlineArchitecture />
+                      <span>Frame</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {mode === "video" && (product.videoUrl || product.videos?.[0]?.url) && (
+              <div className="relative w-full h-full bg-black flex items-center justify-center">
+                <video
+                  src={product.videoUrl || product.videos?.[0]?.url}
+                  controls
+                  autoPlay
+                  loop
+                  playsInline
+                  className="w-full h-full object-contain"
+                />
+              </div>
+            )}
+
+            {mode === "turntable" && (
+              <div className="relative w-full h-full flex flex-col items-center justify-center bg-slate-50">
+                <img
+                  src={turntableFrames[turntableFrame % turntableFrames.length]}
+                  alt="360 view"
+                  className="w-full h-full object-contain"
+                />
+                <div className="absolute bottom-3 inset-x-4 bg-white/95 p-2.5 rounded-xl border border-slate-200 shadow-sm flex items-center gap-3 text-xs">
+                  <span className="font-bold text-slate-700 shrink-0">
+                    {Math.round((turntableFrame / turntableFrames.length) * 360)}°
+                  </span>
+                  <input
+                    type="range"
+                    min="0"
+                    max={turntableFrames.length - 1}
+                    value={turntableFrame}
+                    onChange={(e) => setTurntableFrame(Number(e.target.value))}
+                    className="flex-1 accent-[#0e4b5d] cursor-pointer"
+                  />
+                </div>
+              </div>
+            )}
+
+            {mode === "diagrams" && diagrams.length > 0 && (
+              <div className="relative w-full h-full flex flex-col p-4 bg-slate-50 overflow-y-auto">
+                <h4 className="text-xs font-bold text-slate-900 mb-1.5">{diagrams[0].title}</h4>
+                {diagrams[0].notes && (
+                  <p className="text-[11px] text-slate-600 mb-3 bg-white p-2 rounded-lg border border-slate-200">
+                    {diagrams[0].notes}
+                  </p>
+                )}
+                <div className="flex-1 flex items-center justify-center bg-white rounded-xl border border-slate-200 p-3">
+                  <img src={diagrams[0].image} alt={diagrams[0].title} className="max-h-72 object-contain" />
+                </div>
+              </div>
+            )}
+          </div>
+
+          {mode === "photo" && (
             <button
               type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setLightboxOpen(true);
-              }}
-              className="absolute top-4 right-4 p-2.5 rounded-xl bg-white/90 hover:bg-white text-slate-800 shadow-md backdrop-blur-xs transition-all cursor-pointer opacity-90 hover:opacity-100"
-              aria-label="Expand image fullscreen"
-              title="Click to expand"
+              onClick={() => setLightboxOpen(true)}
+              className="mt-2 w-full text-center text-xs font-semibold text-[#0e4b5d] hover:underline cursor-pointer bg-transparent border-0"
             >
-              <FiMaximize2 className="text-sm" />
+              Click to see full view
             </button>
-
-            {/* Prev / Next Arrows */}
-            {photos.length > 1 && (
-              <>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setActivePhotoIdx((prev) => (prev - 1 + photos.length) % photos.length);
-                  }}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-white/90 hover:bg-white text-slate-800 shadow-md backdrop-blur-xs transition-all cursor-pointer opacity-0 group-hover:opacity-100"
-                  aria-label="Previous photo"
-                >
-                  <FiChevronLeft className="text-base" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setActivePhotoIdx((prev) => (prev + 1) % photos.length);
-                  }}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-white/90 hover:bg-white text-slate-800 shadow-md backdrop-blur-xs transition-all cursor-pointer opacity-0 group-hover:opacity-100"
-                  aria-label="Next photo"
-                >
-                  <FiChevronRight className="text-base" />
-                </button>
-              </>
-            )}
-          </div>
-        )}
-
-        {/* 2. INTERACTIVE 3D STUDIO MODE */}
-        {mode === "3d" && (
-          <div className="relative w-full h-full bg-slate-50 flex flex-col">
-            <div ref={threeMountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
-
-            {/* 3D Viewport HUD Overlay */}
-            <div className="absolute top-4 left-4 flex flex-wrap items-center gap-2 bg-white/90 backdrop-blur-md px-3 py-1.5 rounded-2xl border border-slate-200/80 shadow-xs">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                Preset View:
-              </span>
-              <button
-                type="button"
-                onClick={() => setCameraView("front")}
-                className={`px-2 py-0.5 text-xs font-bold rounded-lg cursor-pointer transition-colors ${
-                  cameraPreset === "front" ? "bg-[#0e4b5d] text-white" : "text-slate-700 hover:bg-slate-100"
-                }`}
-              >
-                Front
-              </button>
-              <button
-                type="button"
-                onClick={() => setCameraView("angle")}
-                className={`px-2 py-0.5 text-xs font-bold rounded-lg cursor-pointer transition-colors ${
-                  cameraPreset === "angle" ? "bg-[#0e4b5d] text-white" : "text-slate-700 hover:bg-slate-100"
-                }`}
-              >
-                45° Angle
-              </button>
-              <button
-                type="button"
-                onClick={() => setCameraView("side")}
-                className={`px-2 py-0.5 text-xs font-bold rounded-lg cursor-pointer transition-colors ${
-                  cameraPreset === "side" ? "bg-[#0e4b5d] text-white" : "text-slate-700 hover:bg-slate-100"
-                }`}
-              >
-                Side Profile
-              </button>
-              <button
-                type="button"
-                onClick={() => setCameraView("top")}
-                className={`px-2 py-0.5 text-xs font-bold rounded-lg cursor-pointer transition-colors ${
-                  cameraPreset === "top" ? "bg-[#0e4b5d] text-white" : "text-slate-700 hover:bg-slate-100"
-                }`}
-              >
-                Top View
-              </button>
-            </div>
-
-            {/* Bottom Controls Bar */}
-            <div className="absolute bottom-4 inset-x-4 flex items-center justify-between gap-3 bg-white/95 backdrop-blur-md px-4 py-2.5 rounded-2xl border border-slate-200/80 shadow-md">
-              <div className="flex items-center gap-2 text-xs text-slate-600">
-                <FiCompass className="text-slate-400" />
-                <span>Drag to orbit · Pinch or scroll to zoom</span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setAutoRotate((prev) => !prev)}
-                  className={`inline-flex items-center gap-1 px-3 py-1 text-xs font-bold rounded-xl cursor-pointer transition-colors ${
-                    autoRotate ? "bg-teal-50 text-teal-800 border border-teal-200" : "bg-slate-100 text-slate-700"
-                  }`}
-                  title="Toggle automatic turntable rotation"
-                >
-                  {autoRotate ? <FiPause className="text-xs" /> : <FiPlay className="text-xs" />}
-                  <span>{autoRotate ? "Auto-Spin On" : "Auto-Spin Off"}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setWireframe((prev) => !prev)}
-                  className={`inline-flex items-center gap-1 px-3 py-1 text-xs font-bold rounded-xl cursor-pointer transition-colors ${
-                    wireframe ? "bg-cyan-50 text-cyan-800 border border-cyan-200" : "bg-slate-100 text-slate-700"
-                  }`}
-                  title="Toggle architectural wireframe structure"
-                >
-                  <MdOutlineArchitecture className="text-sm" />
-                  <span>Wireframe</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* 3. 360° VIDEO MODE */}
-        {mode === "video" && product.videoUrl && (
-          <div className="relative w-full h-full bg-black flex items-center justify-center">
-            <video
-              src={product.videoUrl}
-              controls
-              autoPlay
-              loop
-              playsInline
-              className="w-full h-full object-contain"
-            />
-          </div>
-        )}
-
-        {/* 4. TURNTABLE VIEW MODE */}
-        {mode === "turntable" && (
-          <div className="relative w-full h-full flex flex-col items-center justify-center bg-slate-50">
-            <img
-              src={turntableFrames[turntableFrame % turntableFrames.length]}
-              alt="Turntable angle"
-              className="w-full h-full object-contain"
-            />
-
-            <div className="absolute bottom-4 inset-x-8 bg-white/90 backdrop-blur-md p-3 rounded-2xl border border-slate-200 shadow-md flex items-center gap-4">
-              <span className="text-xs font-bold text-slate-700 shrink-0">
-                Angle: {Math.round((turntableFrame / turntableFrames.length) * 360)}°
-              </span>
-              <input
-                type="range"
-                min="0"
-                max={turntableFrames.length - 1}
-                value={turntableFrame}
-                onChange={(e) => setTurntableFrame(Number(e.target.value))}
-                className="flex-1 accent-[#0e4b5d] cursor-pointer"
-                aria-label="Rotate turntable angle"
-              />
-            </div>
-          </div>
-        )}
-
-        {/* 5. DIAGRAMS & DIMENSIONS MODE */}
-        {mode === "diagrams" && diagrams.length > 0 && (
-          <div className="relative w-full h-full flex flex-col p-6 bg-slate-50 overflow-y-auto">
-            <h4 className="text-sm font-bold text-slate-900 mb-2">
-              {diagrams[0].title}
-            </h4>
-            {diagrams[0].notes && (
-              <p className="text-xs text-slate-600 mb-4 bg-white p-3 rounded-xl border border-slate-200">
-                {diagrams[0].notes}
-              </p>
-            )}
-            <div className="flex-1 w-full flex items-center justify-center bg-white rounded-2xl border border-slate-200 p-4">
-              <img
-                src={diagrams[0].image}
-                alt={diagrams[0].title}
-                className="max-h-[360px] object-contain"
-              />
-            </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
-      {/* Thumbnails Carousel */}
-      {photos.length > 1 && (
-        <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar py-1">
-          {photos.map((item, idx) => (
-            <button
-              key={item.id || idx}
-              type="button"
-              onClick={() => {
-                setActivePhotoIdx(idx);
-                if (mode !== "photo") setMode("photo");
-              }}
-              className={`relative w-20 h-16 sm:w-24 sm:h-20 rounded-xl overflow-hidden shrink-0 border-2 transition-all cursor-pointer ${
-                mode === "photo" && activePhotoIdx === idx
-                  ? "border-[#0e4b5d] ring-2 ring-[#0e4b5d]/20 scale-102"
-                  : "border-slate-200 hover:border-slate-300 opacity-80 hover:opacity-100"
-              }`}
-            >
-              <img
-                src={item.url}
-                alt={item.altText || `Thumbnail ${idx + 1}`}
-                className="w-full h-full object-cover"
-                loading="lazy"
-              />
-              {item.variantId && (
-                <span className="absolute bottom-1 right-1 w-2.5 h-2.5 rounded-full bg-[#00A68D] border border-white" />
-              )}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Fullscreen Lightbox Modal */}
+      {/* Fullscreen Lightbox */}
       {lightboxOpen && (
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex flex-col items-center justify-center p-4 gap-4"
           onClick={() => setLightboxOpen(false)}
         >
           <button
             type="button"
             onClick={() => setLightboxOpen(false)}
-            className="absolute top-6 right-6 p-3 rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer transition-colors"
+            className="absolute top-5 right-5 p-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer"
             aria-label="Close fullscreen view"
           >
             <FiX className="text-xl" />
           </button>
 
-          <div
-            className="relative max-w-5xl max-h-[85vh] flex items-center justify-center"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <div className="max-w-4xl max-h-[75vh] flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
             <img
               src={activePhoto.url}
               alt={activePhoto.altText || product.title}
-              className="max-w-full max-h-[80vh] object-contain rounded-2xl shadow-2xl"
+              className="max-w-full max-h-[75vh] object-contain rounded-xl shadow-2xl"
             />
-            {activePhoto.caption && (
-              <p className="absolute -bottom-8 text-sm text-slate-300 text-center w-full">
-                {activePhoto.caption}
-              </p>
-            )}
           </div>
+
+          {photos.length > 1 && (
+            <div className="flex items-center gap-2 overflow-x-auto max-w-2xl p-1" onClick={(e) => e.stopPropagation()}>
+              {photos.map((p, idx) => (
+                <button
+                  key={p.id || idx}
+                  type="button"
+                  onClick={() => setActivePhotoIdx(idx)}
+                  className={`w-14 h-14 rounded-lg overflow-hidden border-2 cursor-pointer shrink-0 ${
+                    idx === activePhotoIdx ? "border-[#00C4A7]" : "border-white/30 opacity-70 hover:opacity-100"
+                  }`}
+                >
+                  <img src={p.url} alt="" className="w-full h-full object-cover" />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

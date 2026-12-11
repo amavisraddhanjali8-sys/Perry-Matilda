@@ -371,7 +371,7 @@ export default function ProductCatalogBrowser({
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-2 sm:gap-2.5 items-stretch">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-5 xl:gap-6 items-stretch">
           {filteredDesigns.map((design) => (
             <ProductSystemCard key={design.DesignID} design={design} />
           ))}

@@ -107,7 +107,9 @@ function mapPromoCardRow(row: typeof promoCards.$inferSelect, idx: number): Prom
 }
 
 async function syncPromoCardsToCmsDoc(items: PromoOfferItem[]): Promise<void> {
-  await setCmsDoc(PROMO_CARDS_DOC_KEY, { items } as unknown as Record<string, unknown>).catch(() => null);
+  await setCmsDoc(PROMO_CARDS_DOC_KEY, { seeded: true, items } as unknown as Record<string, unknown>).catch(
+    () => null
+  );
 }
 
 export async function listPromoCards(activeOnly = false): Promise<PromoOfferItem[]> {
@@ -126,9 +128,12 @@ export async function listPromoCards(activeOnly = false): Promise<PromoOfferItem
       if (rows.length > 0) {
         return filterActive(rows.map((r, idx) => mapPromoCardRow(r, idx)));
       }
-      // If Postgres table is empty, migrate/seed from cmsDoc/default once
+      // If Postgres table is empty, migrate/seed from cmsDoc/default once unless explicitly seeded-empty
       const cmsRaw = await getCmsDoc<PromoCardsCmsDoc>(PROMO_CARDS_DOC_KEY, DEFAULT_PROMO_CARDS_DOC);
       const cmsDoc = normalizePromoCardsDoc(cmsRaw);
+      if (cmsRaw?.seeded === true && cmsDoc.items.length === 0) {
+        return [];
+      }
       for (const [idx, c] of cmsDoc.items.entries()) {
         await db
           .insert(promoCards)
@@ -180,7 +185,8 @@ export async function listPromoCards(activeOnly = false): Promise<PromoOfferItem
 
 export async function createPromoCard(
   input: Partial<PromoOfferItem>,
-  actor?: { role?: string; email?: string }
+  actor?: { role?: string; email?: string },
+  options?: { allowOverwrite?: boolean }
 ): Promise<PromoOfferItem> {
   const existing = await listPromoCards(false);
   const candidate = normalizePromoOfferItem(
@@ -196,6 +202,9 @@ export async function createPromoCard(
 
   const normalizedCode = normalizePromoCode(candidate.code);
   const duplicateIdx = existing.findIndex((item) => item.code.toUpperCase() === normalizedCode);
+  if (duplicateIdx >= 0 && !options?.allowOverwrite) {
+    throw new Error(`A promo card with code "${normalizedCode}" already exists.`);
+  }
   const resolvedId = duplicateIdx >= 0 ? existing[duplicateIdx].id : candidate.id;
   const savedCard: PromoOfferItem = { ...candidate, id: resolvedId };
 
@@ -311,24 +320,37 @@ export async function updatePromoCard(
     updatedAt: new Date().toISOString(),
   };
 
-  // Recompute derived display strings and palette automatically if core pricing/mode fields changed without explicit overrides
+  // Recompute derived display strings and palette automatically if core pricing/mode fields changed without explicit new overrides
+  const discountChanged =
+    (patch.discountValue !== undefined && Number(patch.discountValue) !== Number(current.discountValue)) ||
+    (patch.discountType !== undefined && patch.discountType !== current.discountType);
+  const modeChanged = patch.claimMode !== undefined && patch.claimMode !== current.claimMode;
+  const minSpendChanged =
+    patch.minSpendLkr !== undefined && Number(patch.minSpendLkr) !== Number(current.minSpendLkr);
+
   if (
-    patch.discountDisplay === undefined &&
-    (patch.discountValue !== undefined || patch.discountType !== undefined)
+    discountChanged &&
+    (patch.discountDisplay === undefined || patch.discountDisplay === current.discountDisplay)
   ) {
     delete mergedDraft.discountDisplay;
   }
   if (
-    patch.discountSuffix === undefined &&
-    (patch.discountType !== undefined || patch.claimMode !== undefined)
+    (discountChanged || modeChanged) &&
+    (patch.discountSuffix === undefined || patch.discountSuffix === current.discountSuffix)
   ) {
     delete mergedDraft.discountSuffix;
   }
   if (
-    patch.conditionSnippet === undefined &&
-    (patch.minSpendLkr !== undefined || patch.claimMode !== undefined)
+    (minSpendChanged || modeChanged) &&
+    (patch.conditionSnippet === undefined || patch.conditionSnippet === current.conditionSnippet)
   ) {
     delete mergedDraft.conditionSnippet;
+  }
+  if (
+    (discountChanged || modeChanged || minSpendChanged) &&
+    (patch.description === undefined || patch.description === current.description)
+  ) {
+    delete mergedDraft.description;
   }
   if (patch.palette === undefined && patch.badgeType !== undefined) {
     mergedDraft.palette = PROMO_BADGE_PALETTES[patch.badgeType];
@@ -346,8 +368,9 @@ export async function updatePromoCard(
   if (!isMemoryFallbackActive()) {
     try {
       const [row] = await db
-        .update(promoCards)
-        .set({
+        .insert(promoCards)
+        .values({
+          cardKey: updated.id,
           code: updated.code,
           claimMode: updated.claimMode,
           ruleType: updated.ruleType,
@@ -373,11 +396,45 @@ export async function updatePromoCard(
           perUserLimit: updated.perUserLimit,
           tradeOnly: Boolean(updated.tradeOnly),
           isActive: updated.isActive !== false,
+          createdByRole: updated.createdByRole || "",
+          createdByEmail: updated.createdByEmail || "",
           terms: updated.terms || [],
           palette: updated.palette as unknown as Record<string, string>,
-          updatedAt: new Date(),
+          sortOrder: idx,
         })
-        .where(eq(promoCards.cardKey, current.id))
+        .onConflictDoUpdate({
+          target: promoCards.cardKey,
+          set: {
+            code: updated.code,
+            claimMode: updated.claimMode,
+            ruleType: updated.ruleType,
+            badge: updated.badge,
+            badgeType: updated.badgeType,
+            title: updated.title,
+            discountDisplay: updated.discountDisplay,
+            discountSuffix: updated.discountSuffix,
+            discountType: updated.discountType,
+            discountValue: updated.discountValue,
+            conditionSnippet: updated.conditionSnippet,
+            description: updated.description,
+            minSpendLkr: updated.minSpendLkr,
+            validFrom: updated.validFrom,
+            validUntil: updated.validUntil,
+            eligibleCategory: updated.eligibleCategory,
+            eligibleItemCategories: updated.eligibleItemCategories || [],
+            eligibleProductIds: updated.eligibleProductIds || [],
+            eligibleAccountRoles: updated.eligibleAccountRoles || [],
+            barcodeNumber: updated.barcodeNumber,
+            dealRoute: updated.dealRoute,
+            dealLabel: updated.dealLabel,
+            perUserLimit: updated.perUserLimit,
+            tradeOnly: Boolean(updated.tradeOnly),
+            isActive: updated.isActive !== false,
+            terms: updated.terms || [],
+            palette: updated.palette as unknown as Record<string, string>,
+            updatedAt: new Date(),
+          },
+        })
         .returning();
       if (row) {
         const mapped = mapPromoCardRow(row, idx);
@@ -771,10 +828,14 @@ async function applySubmissionPayload(
   }
 
   if (submission.type === "PROMO_CARD_CREATE") {
-    const created = await createPromoCard(submission.payload as Partial<PromoOfferItem>, {
-      role: submission.submittedByRole,
-      email: submission.submittedByEmail,
-    });
+    const created = await createPromoCard(
+      submission.payload as Partial<PromoOfferItem>,
+      {
+        role: submission.submittedByRole,
+        email: submission.submittedByEmail,
+      },
+      { allowOverwrite: true }
+    );
     return { promoCard: created };
   }
 
@@ -791,7 +852,10 @@ async function applySubmissionPayload(
   }
 
   if (submission.type === "PROMO_CARD_DELETE") {
-    const cardId = submission.targetId || String(submission.payload.id || "");
+    const cardId =
+      submission.targetId ||
+      submission.targetKey ||
+      String(submission.payload.id || submission.payload.code || "");
     const deleted = await deletePromoCard(cardId);
     if (!deleted) {
       throw new Error("Target promo card was already removed.");

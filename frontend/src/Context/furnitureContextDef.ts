@@ -9,6 +9,12 @@ import type {
   ProductPageDesignConfig,
   ApprovalDelegationSettings,
 } from "../../../shared/productDesignAndBundleHelpers";
+import type {
+  DetectedLocation,
+  LocationZone,
+  ProductLocationPriceRule,
+  ResolvedPriceResult,
+} from "../../../shared/locationPricingHelpers";
 
 export interface FurnitureContextType {
   products: FurnitureProduct[];
@@ -17,6 +23,7 @@ export interface FurnitureContextType {
   promotions: Promotion[];
   promoCards: PromoOfferItem[];
   catalogLoading: boolean;
+  unifiedVersion: number;
   refreshCatalog: () => Promise<void>;
   selectedCategory: string;
   setSelectedCategory: (cat: string) => void;
@@ -31,6 +38,25 @@ export interface FurnitureContextType {
   setCurrency: (c: CurrencyCode) => void;
   formatPrice: (amountInUSD: number, targetCurrency?: CurrencyCode) => string;
   convertPrice: (amountInUSD: number, targetCurrency?: CurrencyCode) => number;
+
+  // Location Tracking & Regional Pricing (falls back strictly to General Price)
+  customerLocation: DetectedLocation | null;
+  locationZones: LocationZone[];
+  locationDetecting: boolean;
+  isGeneralPriceFallback: boolean;
+  isLocationModalOpen: boolean;
+  setIsLocationModalOpen: (open: boolean) => void;
+  detectLocationAuto: (useGps?: boolean) => Promise<void>;
+  setManualLocation: (loc: Partial<DetectedLocation>) => Promise<void>;
+  clearLocationToGeneral: () => void;
+  refreshLocationZones: () => Promise<void>;
+  resolveProductPricing: (params: {
+    basePriceUsd: number;
+    baseComparePriceUsd?: number;
+    defaultShippingUsd?: number;
+    defaultDays?: number;
+    locationRules?: ProductLocationPriceRule[];
+  }) => ResolvedPriceResult;
 
   // Cart operations
   cart: CartItem[];

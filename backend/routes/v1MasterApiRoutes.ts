@@ -1,4 +1,4 @@
-import express, { type Request, type Response } from "express";
+import express, { type NextFunction, type Request, type Response } from "express";
 import { requireAuth, requireAdminOrStaff, type AuthRequest } from "../middleware/auth.ts";
 import {
   listAuditLogs,
@@ -100,9 +100,12 @@ v1MasterApiRouter.get("/products", async (req: Request, res: Response) => {
   }
 });
 
-v1MasterApiRouter.get("/products/:slug", async (req: Request, res: Response) => {
+v1MasterApiRouter.get("/products/:slug", async (req: Request, res: Response, next: NextFunction) => {
   try {
     const slug = String(req.params.slug || "").toLowerCase();
+    if (["unified", "designs", "search", "approvals"].includes(slug)) {
+      return next();
+    }
     const items = await listProducts();
     const found = items.find(
       (p) =>

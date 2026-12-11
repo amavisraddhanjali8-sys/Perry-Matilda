@@ -1,430 +1,471 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   FiChevronDown,
   FiChevronUp,
   FiDownload,
-  FiHelpCircle,
-  FiLayers,
-  FiPackage,
+  FiPlay,
   FiShield,
-  FiTool,
+  FiStar,
+  FiVideo,
+  FiX,
 } from "react-icons/fi";
-import { MdOutlineStraighten } from "react-icons/md";
+import { Link } from "react-router-dom";
 import type { UnifiedProduct } from "../../../../shared/unifiedProductTypes";
+import { useFurniture } from "../../Context/useFurniture";
 
 interface UnifiedProductTabsProps {
   product: UnifiedProduct;
+  isOperator?: boolean;
+  onManageMediaOrDetails?: () => void;
 }
 
-type TabKey = "features" | "specs" | "assembly" | "faqs" | "warranty";
+export default function UnifiedProductTabs({
+  product,
+  isOperator = false,
+  onManageMediaOrDetails,
+}: UnifiedProductTabsProps) {
+  const { formatPrice, resolveProductPricing } = useFurniture();
 
-export default function UnifiedProductTabs({ product }: UnifiedProductTabsProps) {
-  const [activeTab, setActiveTab] = useState<TabKey>("features");
-  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
-  const [faqSearch, setFaqSearch] = useState("");
+  const [featuresOpen, setFeaturesOpen] = useState(true);
+  const [itemDetailsOpen, setItemDetailsOpen] = useState(true);
+  const [measurementsOpen, setMeasurementsOpen] = useState(false);
+  const [additionalOpen, setAdditionalOpen] = useState(false);
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null);
+  const [activeVideo, setActiveVideo] = useState<{ title: string; url: string } | null>(null);
 
-  const faqs = product.faqs || [];
-  const filteredFaqs = faqSearch.trim()
-    ? faqs.filter(
-        (f) =>
-          f.question.toLowerCase().includes(faqSearch.toLowerCase()) ||
-          f.answer.toLowerCase().includes(faqSearch.toLowerCase())
-      )
-    : faqs;
+  const itemDetailsRows = useMemo(() => {
+    const customEntries = Object.entries(product.itemDetails || {});
+    if (customEntries.length > 0) return customEntries;
+    return [
+      ["Brand", product.brand],
+      ["Category", product.category],
+      ["SKU", product.sku],
+      ["Collection", product.collection || "Core Line"],
+      ["Room", product.room || "Any Room"],
+      ["Materials", product.materials.join(", ") || "Standard"],
+    ];
+  }, [product]);
+
+  const measurementRows = useMemo(() => {
+    const customEntries = Object.entries(product.measurements || {});
+    if (customEntries.length > 0) return customEntries;
+    return [
+      [
+        "Overall Size",
+        `${product.dimensions.width} × ${product.dimensions.depth} × ${product.dimensions.height} ${product.dimensions.unit}`,
+      ],
+      ["Item Weight", product.weightKg ? `${product.weightKg} kg` : "Standard"],
+      ["Box Count", String(product.packageSpecs?.boxCount || 1)],
+      ["Doorway Access", product.packageSpecs?.doorwayAccessMin || "Standard Doorway"],
+    ];
+  }, [product]);
+
+  const additionalRows = useMemo(() => {
+    const customEntries = Object.entries(product.additionalDetails || {});
+    if (customEntries.length > 0) return customEntries;
+    return [
+      ["Assembly", product.assemblyRequired ? "Simple setup required" : "Arrives ready to use"],
+      ["Care Guide", product.careInstructions.join(" · ") || "Wipe with dry soft cloth"],
+      ["Warranty", `${product.warrantyYears}-Year Guarantee`],
+      ["Returns", `${product.returnPolicyDays}-Day Easy Returns`],
+    ];
+  }, [product]);
+
+  const videosList = useMemo(() => {
+    if (product.videos && product.videos.length > 0) return product.videos;
+    const list: NonNullable<UnifiedProduct["videos"]> = [];
+    if (product.videoUrl) {
+      list.push({
+        id: "vid-main",
+        title: `${product.title} — Product Overview`,
+        url: product.videoUrl,
+        thumbnailUrl: product.coverImage,
+        duration: "0:45",
+        linkedProductId: product.id,
+        linkedProductTitle: product.title,
+        linkedProductPrice: product.price,
+        linkedProductRating: product.rating,
+      });
+    }
+    return list;
+  }, [product]);
 
   return (
-    <div className="w-full bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden">
-      {/* Tab Navigation Header */}
-      <div className="flex items-center gap-1 p-2 bg-slate-50 border-b border-slate-200/80 overflow-x-auto no-scrollbar">
-        <button
-          type="button"
-          onClick={() => setActiveTab("features")}
-          className={`flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-extrabold rounded-2xl transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-            activeTab === "features"
-              ? "bg-white text-[#0e4b5d] shadow-xs"
-              : "text-slate-600 hover:text-slate-900"
-          }`}
-        >
-          <FiLayers className="text-sm" />
-          <span>Product Features</span>
-        </button>
+    <div id="product-info-section" className="w-full space-y-8">
+      {/* 1. TWO-COLUMN PRODUCT INFORMATION ACCORDIONS (Screenshot 8 layout) */}
+      <section className="pt-4 border-t border-slate-200 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 m-0">
+            Product information
+          </h2>
+          {isOperator && onManageMediaOrDetails && (
+            <button
+              type="button"
+              onClick={onManageMediaOrDetails}
+              className="text-xs font-bold text-[#0e4b5d] hover:underline bg-transparent border-0 cursor-pointer"
+            >
+              Edit Specs &amp; Videos
+            </button>
+          )}
+        </div>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab("specs")}
-          className={`flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-extrabold rounded-2xl transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-            activeTab === "specs"
-              ? "bg-white text-[#0e4b5d] shadow-xs"
-              : "text-slate-600 hover:text-slate-900"
-          }`}
-        >
-          <MdOutlineStraighten className="text-base" />
-          <span>Technical Specs &amp; Dimensions</span>
-        </button>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+          {/* Left Column: Features & Specs + Warranty & Support */}
+          <div className="space-y-4">
+            <div className="border-t border-b border-slate-200">
+              <button
+                type="button"
+                onClick={() => setFeaturesOpen((prev) => !prev)}
+                className="w-full flex items-center justify-between py-3 px-2 bg-slate-50/80 hover:bg-slate-100/80 text-left font-bold text-sm text-slate-900 cursor-pointer border-0"
+              >
+                <span>Features &amp; Specs</span>
+                {featuresOpen ? <FiChevronUp /> : <FiChevronDown />}
+              </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab("assembly")}
-          className={`flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-extrabold rounded-2xl transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-            activeTab === "assembly"
-              ? "bg-white text-[#0e4b5d] shadow-xs"
-              : "text-slate-600 hover:text-slate-900"
-          }`}
-        >
-          <FiTool className="text-sm" />
-          <span>Assembly, Care &amp; Downloads</span>
-        </button>
+              {featuresOpen && (
+                <div className="p-3 sm:p-4 space-y-3 text-xs text-slate-700 bg-white">
+                  {product.featureTable && (
+                    <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-slate-50 text-slate-700 border-b border-slate-200">
+                          <tr>
+                            {product.featureTable.headers.map((h, i) => (
+                              <th key={i} className="px-3 py-2 font-bold">
+                                {h}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {product.featureTable.rows.map((row, rIdx) => (
+                            <tr key={rIdx}>
+                              {row.map((cell, cIdx) => (
+                                <td key={cIdx} className="px-3 py-2">
+                                  {cell}
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
 
-        <button
-          type="button"
-          onClick={() => setActiveTab("faqs")}
-          className={`flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-extrabold rounded-2xl transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-            activeTab === "faqs"
-              ? "bg-white text-[#0e4b5d] shadow-xs"
-              : "text-slate-600 hover:text-slate-900"
-          }`}
-        >
-          <FiHelpCircle className="text-sm" />
-          <span>Frequently Asked Questions ({faqs.length})</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("warranty")}
-          className={`flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-extrabold rounded-2xl transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-            activeTab === "warranty"
-              ? "bg-white text-[#0e4b5d] shadow-xs"
-              : "text-slate-600 hover:text-slate-900"
-          }`}
-        >
-          <FiShield className="text-sm" />
-          <span>Warranty &amp; Returns</span>
-        </button>
-      </div>
-
-      {/* Tab Panels */}
-      <div className="p-6 sm:p-8">
-        {/* 1. FEATURES TAB */}
-        {activeTab === "features" && (
-          <div className="flex flex-col gap-6">
-            <div>
-              <h3 className="text-lg font-bold text-slate-900 mb-2">
-                Craftsmanship &amp; Architectural Highlights
-              </h3>
-              <p className="text-sm text-slate-600 leading-relaxed max-w-3xl">
-                {product.description}
-              </p>
-            </div>
-
-            {/* Feature Table if present */}
-            {product.featureTable && (
-              <div className="overflow-x-auto rounded-2xl border border-slate-200">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-700">
-                    <tr>
-                      {product.featureTable.headers.map((h, i) => (
-                        <th key={i} className="px-4 py-3 font-extrabold">
-                          {h}
-                        </th>
+                  <div>
+                    <span className="font-bold text-slate-900 block mb-1">Key Materials</span>
+                    <ul className="list-disc list-inside space-y-1 text-slate-600 m-0 pl-1">
+                      {product.materials.map((m, idx) => (
+                        <li key={idx}>{m}</li>
                       ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 text-slate-600">
-                    {product.featureTable.rows.map((row, rIdx) => (
-                      <tr key={rIdx} className="hover:bg-slate-50/50">
-                        {row.map((cell, cIdx) => (
-                          <td key={cIdx} className="px-4 py-3">
-                            {cell}
-                          </td>
+                    </ul>
+                  </div>
+
+                  {product.downloads && product.downloads.length > 0 && (
+                    <div className="pt-2 space-y-1.5">
+                      <span className="font-bold text-slate-900 block">Guides &amp; Downloads</span>
+                      <div className="flex flex-wrap gap-2">
+                        {product.downloads.map((doc) => (
+                          <a
+                            key={doc.id}
+                            href={doc.url}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-[#0e4b5d] no-underline"
+                          >
+                            <FiDownload />
+                            <span>{doc.title}</span>
+                          </a>
                         ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {/* Highlights Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col gap-2">
-                <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                  Materials &amp; Composition
-                </span>
-                <ul className="text-xs text-slate-600 space-y-1.5 list-disc list-inside">
-                  {product.materials.map((m, idx) => (
-                    <li key={idx}>{m}</li>
-                  ))}
-                </ul>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col gap-2">
-                <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                  What&apos;s Included In The Box
-                </span>
-                <ul className="text-xs text-slate-600 space-y-1.5 list-disc list-inside">
-                  {product.whatIncluded.map((item, idx) => (
-                    <li key={idx}>{item}</li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* 2. SPECS & DIMENSIONS TAB */}
-        {activeTab === "specs" && (
-          <div className="flex flex-col gap-6">
-            <h3 className="text-lg font-bold text-slate-900">
-              Technical Dimensions &amp; Doorway Clearance
-            </h3>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col">
-                <span className="text-slate-400 font-bold uppercase text-[10px]">
-                  Assembled Dimensions
-                </span>
-                <span className="text-base font-extrabold text-slate-900 mt-1">
-                  {product.dimensions.width} × {product.dimensions.depth} × {product.dimensions.height} {product.dimensions.unit}
-                </span>
-                <span className="text-slate-500 mt-0.5">Width × Depth × Height</span>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col">
-                <span className="text-slate-400 font-bold uppercase text-[10px]">
-                  Net Weight
-                </span>
-                <span className="text-base font-extrabold text-slate-900 mt-1">
-                  {product.weightKg ? `${product.weightKg} kg` : "Lightweight & Sturdy"}
-                </span>
-                <span className="text-slate-500 mt-0.5">Solid structural components</span>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col">
-                <span className="text-slate-400 font-bold uppercase text-[10px]">
-                  Bulky Delivery Clearance
-                </span>
-                <span className="text-base font-extrabold text-[#0e4b5d] mt-1">
-                  {product.packageSpecs?.doorwayAccessMin || "Standard Entryway Clears"}
-                </span>
-                <span className="text-slate-500 mt-0.5">Recommended minimum opening</span>
-              </div>
-            </div>
-
-            {/* Packaging Details for Bulky Goods */}
-            {product.packageSpecs && (
-              <div className="p-4 rounded-2xl bg-amber-50/50 border border-amber-200 flex flex-col gap-1 text-xs">
-                <span className="font-bold text-amber-950 flex items-center gap-1.5">
-                  <FiPackage className="text-amber-800" />
-                  <span>Packaging &amp; Crate Specifications:</span>
-                </span>
-                <p className="text-amber-900/80">
-                  Shipped in <strong>{product.packageSpecs.boxCount} crate(s)</strong>: {product.packageSpecs.dimensions} ({product.packageSpecs.weight}).
-                  Our white-glove team unpacks and positions the product directly into your room of choice.
-                </p>
-              </div>
-            )}
-
-            {/* Performance Spec Table (for architectural systems) */}
-            {product.performance && (
-              <div className="mt-2">
-                <h4 className="text-sm font-bold text-slate-900 mb-3">
-                  Laboratory Performance Ratings
-                </h4>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-                  <div className="p-3 rounded-xl bg-white border border-slate-200">
-                    <span className="text-[10px] text-slate-400 uppercase font-bold">Airtightness</span>
-                    <p className="font-bold text-slate-900 mt-0.5">{product.performance.airtightness}</p>
-                  </div>
-                  <div className="p-3 rounded-xl bg-white border border-slate-200">
-                    <span className="text-[10px] text-slate-400 uppercase font-bold">Water-Tightness</span>
-                    <p className="font-bold text-slate-900 mt-0.5">{product.performance.watertightness}</p>
-                  </div>
-                  <div className="p-3 rounded-xl bg-white border border-slate-200">
-                    <span className="text-[10px] text-slate-400 uppercase font-bold">Thermal U-Factor</span>
-                    <p className="font-bold text-slate-900 mt-0.5">{product.performance.thermalInsulation}</p>
-                  </div>
-                  <div className="p-3 rounded-xl bg-white border border-slate-200">
-                    <span className="text-[10px] text-slate-400 uppercase font-bold">Sound Insulation</span>
-                    <p className="font-bold text-slate-900 mt-0.5">{product.performance.soundInsulation}</p>
-                  </div>
-                  <div className="p-3 rounded-xl bg-white border border-slate-200">
-                    <span className="text-[10px] text-slate-400 uppercase font-bold">Wind Resistance</span>
-                    <p className="font-bold text-slate-900 mt-0.5">{product.performance.windResistance}</p>
-                  </div>
-                  <div className="p-3 rounded-xl bg-white border border-slate-200">
-                    <span className="text-[10px] text-slate-400 uppercase font-bold">Extrusion Wall</span>
-                    <p className="font-bold text-slate-900 mt-0.5">{product.performance.wallThickness}</p>
-                  </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
-              </div>
-            )}
-          </div>
-        )}
+              )}
+            </div>
 
-        {/* 3. ASSEMBLY & DOWNLOADS TAB */}
-        {activeTab === "assembly" && (
-          <div className="flex flex-col gap-6">
-            <div>
-              <h3 className="text-lg font-bold text-slate-900 mb-2">
-                Assembly Guide &amp; Maintenance Protocol
+            {/* Warranty & Support Plain Text Block */}
+            <div className="px-1 space-y-2 text-xs text-slate-700 leading-relaxed">
+              <h3 className="text-xs font-extrabold text-slate-900 m-0 flex items-center gap-1.5">
+                <FiShield className="text-[#0e4b5d]" />
+                <span>Warranty &amp; Support</span>
               </h3>
-              <p className="text-xs text-slate-600 mb-4">
-                {product.assemblyRequired
-                  ? "Standard assembly required. Follow the supplied pictorial booklet or utilize our complimentary technician setup."
-                  : "Arrives pre-assembled and inspected by quality assurance. No customer assembly required."}
+              <p className="m-0">
+                <strong>{product.returnPolicyDays}-Day Easy Returns:</strong> {product.returnPolicyDetails}
+              </p>
+              <p className="m-0">
+                <strong>{product.warrantyYears}-Year Product Warranty:</strong> {product.warrantySummary}
               </p>
             </div>
+          </div>
 
-            {/* Care Instructions */}
-            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col gap-2">
-              <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                Care &amp; Cleaning Instructions
-              </span>
-              <ul className="text-xs text-slate-600 space-y-1.5 list-disc list-inside">
-                {product.careInstructions.map((instruction, idx) => (
-                  <li key={idx}>{instruction}</li>
-                ))}
-              </ul>
-            </div>
-
-            {/* Downloadable Documents (PDF, CAD) */}
-            {product.downloads && product.downloads.length > 0 && (
-              <div className="flex flex-col gap-3">
-                <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                  Technical Downloads &amp; BIM Specifications
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {product.downloads.map((doc) => (
-                    <a
-                      key={doc.id}
-                      href={doc.url}
-                      className="flex items-center justify-between p-3.5 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 transition-colors no-underline group"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-xl bg-teal-50 text-[#0e4b5d] flex items-center justify-center font-black text-xs">
-                          {doc.fileType}
-                        </div>
-                        <div className="flex flex-col min-w-0">
-                          <span className="text-xs font-bold text-slate-900 group-hover:text-[#0e4b5d] truncate">
-                            {doc.title}
-                          </span>
-                          <span className="text-[10px] text-slate-400">
-                            Verified Official Document
-                          </span>
-                        </div>
-                      </div>
-                      <FiDownload className="text-slate-400 group-hover:text-[#0e4b5d] text-base" />
-                    </a>
-                  ))}
+          {/* Right Column: Item details, Measurements, Additional details */}
+          <div className="divide-y divide-slate-200 border-t border-b border-slate-200">
+            {/* Item Details Accordion */}
+            <div>
+              <button
+                type="button"
+                onClick={() => setItemDetailsOpen((prev) => !prev)}
+                className="w-full flex items-center justify-between py-3 px-2 bg-slate-50/80 hover:bg-slate-100/80 text-left font-bold text-sm text-slate-900 cursor-pointer border-0"
+              >
+                <span>Item details</span>
+                {itemDetailsOpen ? <FiChevronUp /> : <FiChevronDown />}
+              </button>
+              {itemDetailsOpen && (
+                <div className="p-3 bg-white">
+                  <table className="w-full text-xs">
+                    <tbody className="divide-y divide-slate-100">
+                      {itemDetailsRows.map(([k, v]) => (
+                        <tr key={k}>
+                          <th className="py-1.5 pr-3 text-left font-bold text-slate-600 w-2/5">
+                            {k}
+                          </th>
+                          <td className="py-1.5 text-slate-900">{v}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* 4. FAQS TAB */}
-        {activeTab === "faqs" && (
-          <div className="flex flex-col gap-5">
-            <div className="flex items-center justify-between gap-4 flex-wrap">
-              <div>
-                <h3 className="text-lg font-bold text-slate-900">
-                  Frequently Asked Questions
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Direct answers from Perry Matilda product specialists and technical engineering.
-                </p>
-              </div>
-
-              {/* FAQ Search */}
-              <input
-                type="text"
-                placeholder="Search questions..."
-                value={faqSearch}
-                onChange={(e) => setFaqSearch(e.target.value)}
-                className="px-3.5 py-1.5 text-xs text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none w-52"
-              />
+              )}
             </div>
 
-            <div className="flex flex-col gap-2.5">
-              {filteredFaqs.map((faq, idx) => {
-                const isOpen = openFaqIndex === idx;
-                return (
-                  <div
-                    key={faq.id || idx}
-                    className="rounded-2xl border border-slate-200 overflow-hidden bg-white"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
-                      className="w-full flex items-center justify-between p-4 text-left font-bold text-xs sm:text-sm text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
-                    >
-                      <span>{faq.question}</span>
-                      {isOpen ? (
-                        <FiChevronUp className="text-slate-400 shrink-0 ml-2" />
-                      ) : (
-                        <FiChevronDown className="text-slate-400 shrink-0 ml-2" />
-                      )}
-                    </button>
-                    {isOpen && (
-                      <div className="px-4 pb-4 pt-1 text-xs text-slate-600 leading-relaxed border-t border-slate-100 bg-slate-50/50">
-                        {faq.answer}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* 5. WARRANTY & RETURNS TAB */}
-        {activeTab === "warranty" && (
-          <div className="flex flex-col gap-6">
-            <div className="flex items-start gap-4 p-5 rounded-2xl bg-teal-50/60 border border-teal-200">
-              <div className="w-12 h-12 rounded-2xl bg-teal-600 text-white flex items-center justify-center text-xl shrink-0">
-                <FiShield />
-              </div>
-              <div className="flex flex-col gap-1">
-                <h4 className="text-sm font-extrabold text-teal-950">
-                  {product.warrantyYears}-Year Comprehensive Craftsmanship Guarantee
-                </h4>
-                <p className="text-xs text-teal-900/80 leading-relaxed">
-                  {product.warrantySummary}
-                </p>
-              </div>
+            {/* Measurements Accordion */}
+            <div>
+              <button
+                type="button"
+                onClick={() => setMeasurementsOpen((prev) => !prev)}
+                className="w-full flex items-center justify-between py-3 px-2 bg-slate-50/80 hover:bg-slate-100/80 text-left font-bold text-sm text-slate-900 cursor-pointer border-0"
+              >
+                <span>Measurements</span>
+                {measurementsOpen ? <FiChevronUp /> : <FiChevronDown />}
+              </button>
+              {measurementsOpen && (
+                <div className="p-3 bg-white">
+                  <table className="w-full text-xs">
+                    <tbody className="divide-y divide-slate-100">
+                      {measurementRows.map(([k, v]) => (
+                        <tr key={k}>
+                          <th className="py-1.5 pr-3 text-left font-bold text-slate-600 w-2/5">
+                            {k}
+                          </th>
+                          <td className="py-1.5 text-slate-900">{v}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col gap-1.5">
-                <span className="font-bold text-slate-800 uppercase tracking-wider text-[11px]">
-                  30-Day Hassle-Free Returns
-                </span>
-                <p className="text-slate-600 leading-relaxed">
-                  {product.returnPolicyDetails}
-                </p>
-              </div>
+            {/* Additional Details Accordion */}
+            <div>
+              <button
+                type="button"
+                onClick={() => setAdditionalOpen((prev) => !prev)}
+                className="w-full flex items-center justify-between py-3 px-2 bg-slate-50/80 hover:bg-slate-100/80 text-left font-bold text-sm text-slate-900 cursor-pointer border-0"
+              >
+                <span>Additional details</span>
+                {additionalOpen ? <FiChevronUp /> : <FiChevronDown />}
+              </button>
+              {additionalOpen && (
+                <div className="p-3 bg-white space-y-3">
+                  <table className="w-full text-xs">
+                    <tbody className="divide-y divide-slate-100">
+                      {additionalRows.map(([k, v]) => (
+                        <tr key={k}>
+                          <th className="py-1.5 pr-3 text-left font-bold text-slate-600 w-2/5">
+                            {k}
+                          </th>
+                          <td className="py-1.5 text-slate-900">{v}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
 
-              {product.supplierInfo && (
-                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col gap-1.5">
-                  <span className="font-bold text-slate-800 uppercase tracking-wider text-[11px]">
-                    Verified Manufacturer / Workshop
-                  </span>
-                  <p className="text-slate-600">
-                    Fabricated by <strong>{product.supplierInfo.name}</strong> ({product.supplierInfo.location}), operating with {product.supplierInfo.yearsExperience} years of continuous architectural excellence.
-                  </p>
-                  <div className="flex items-center gap-1.5 pt-1 flex-wrap">
-                    {product.supplierInfo.certifications.map((c, i) => (
-                      <span key={i} className="px-2 py-0.5 bg-white border border-slate-200 rounded text-[10px] font-bold text-slate-700">
-                        {c}
-                      </span>
-                    ))}
-                  </div>
+                  {product.faqs && product.faqs.length > 0 && (
+                    <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                      <span className="text-xs font-bold text-slate-800 block">Quick FAQs</span>
+                      {product.faqs.map((faq, idx) => {
+                        const open = openFaqIndex === idx;
+                        return (
+                          <div key={faq.id || idx} className="border border-slate-200 rounded-lg">
+                            <button
+                              type="button"
+                              onClick={() => setOpenFaqIndex(open ? null : idx)}
+                              className="w-full flex items-center justify-between p-2.5 text-left text-xs font-semibold text-slate-900 cursor-pointer bg-slate-50/50 border-0"
+                            >
+                              <span>{faq.question}</span>
+                              {open ? <FiChevronUp /> : <FiChevronDown />}
+                            </button>
+                            {open && (
+                              <div className="p-2.5 text-xs text-slate-600 bg-white">
+                                {faq.answer}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* 2. PRODUCT DESCRIPTION & WHAT'S IN THE BOX (Screenshots 7 & 9 style) */}
+      <section className="pt-4 border-t border-slate-200 space-y-5">
+        <div>
+          <h2 className="text-lg font-extrabold text-slate-900 mb-2">Product Description</h2>
+          <div className="text-xs sm:text-sm text-slate-700 leading-relaxed space-y-2 max-w-4xl">
+            <p className="m-0 font-semibold text-slate-900">{product.title}</p>
+            <p className="m-0">{product.description}</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-1 pt-2 text-xs text-slate-600">
+              <div>
+                <strong>Material:</strong> {product.materials.join(", ")}
+              </div>
+              <div>
+                <strong>Size:</strong> {product.dimensions.width} × {product.dimensions.depth} ×{" "}
+                {product.dimensions.height} {product.dimensions.unit}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="pt-3 border-t border-slate-200">
+          <h3 className="text-base font-extrabold text-slate-900 mb-2">What&apos;s in the box</h3>
+          <ul className="list-disc list-inside text-xs sm:text-sm text-slate-700 space-y-1 m-0 pl-1">
+            {product.whatIncluded.map((item, idx) => (
+              <li key={idx}>{item}</li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      {/* 3. VIDEOS SECTION (Screenshots 7 & 10: 3-column video cards) */}
+      <section id="videos-section" className="pt-4 border-t border-slate-200 space-y-4">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div>
+            <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 m-0">Videos</h2>
+            <p className="text-xs text-slate-600 m-0 mt-0.5">
+              See this product in action and close-up details.
+            </p>
+          </div>
+
+          {isOperator && onManageMediaOrDetails && (
+            <button
+              type="button"
+              onClick={onManageMediaOrDetails}
+              className="px-4 py-1.5 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-800 cursor-pointer"
+            >
+              Manage product videos
+            </button>
+          )}
+        </div>
+
+        {videosList.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {videosList.map((vid) => {
+              const linkedPrice =
+                vid.linkedProductPrice !== undefined
+                  ? resolveProductPricing({
+                      basePriceUsd: vid.linkedProductPrice,
+                      defaultDays: product.deliveryDays,
+                    }).priceUsd
+                  : resolveProductPricing({
+                      basePriceUsd: product.price,
+                      defaultDays: product.deliveryDays,
+                      locationRules: product.locationPrices,
+                    }).priceUsd;
+
+              return (
+                <div
+                  key={vid.id}
+                  className="rounded-xl border border-slate-200 overflow-hidden bg-white flex flex-col"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setActiveVideo({ title: vid.title, url: vid.url })}
+                    className="relative aspect-video w-full bg-slate-900 overflow-hidden cursor-pointer border-0 p-0 group"
+                  >
+                    <img
+                      src={vid.thumbnailUrl || product.coverImage}
+                      alt={vid.title}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 opacity-90"
+                      referrerPolicy="no-referrer"
+                    />
+                    <div className="absolute inset-0 bg-black/25 flex items-center justify-center">
+                      <span className="w-12 h-12 rounded-full bg-slate-900/80 text-white flex items-center justify-center text-lg shadow-lg group-hover:bg-[#0e4b5d] transition-colors">
+                        <FiPlay className="ml-0.5" />
+                      </span>
+                    </div>
+                    {vid.duration && (
+                      <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-bold">
+                        {vid.duration}
+                      </span>
+                    )}
+                  </button>
+
+                  <div className="p-3 flex items-center gap-2.5 bg-slate-50/70 border-t border-slate-200">
+                    <img
+                      src={vid.thumbnailUrl || product.coverImage}
+                      alt=""
+                      className="w-11 h-11 rounded object-cover border border-slate-200 shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <Link
+                        to={`/products/${vid.linkedProductId || product.id}`}
+                        className="text-xs font-bold text-[#0e4b5d] hover:underline no-underline line-clamp-1 block"
+                      >
+                        {vid.linkedProductTitle || vid.title}
+                      </Link>
+                      <div className="flex items-center gap-1.5 text-[11px] mt-0.5">
+                        <span className="font-bold text-slate-700 inline-flex items-center gap-0.5">
+                          {(vid.linkedProductRating || product.rating).toFixed(1)}
+                          <FiStar className="fill-amber-400 text-amber-400 text-[10px]" />
+                        </span>
+                        <span className="font-extrabold text-slate-900">
+                          {formatPrice(linkedPrice)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="p-4 rounded-xl border border-dashed border-slate-300 text-xs text-slate-500 flex items-center gap-2">
+            <FiVideo className="text-slate-400 text-base" />
+            <span>No video clips added for this product yet.</span>
+          </div>
         )}
-      </div>
+      </section>
+
+      {/* Inline Video Player Modal */}
+      {activeVideo && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setActiveVideo(null)}
+        >
+          <div
+            className="relative w-full max-w-3xl bg-black rounded-2xl overflow-hidden shadow-2xl border border-slate-800"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-3 bg-slate-900 text-white text-xs font-bold">
+              <span>{activeVideo.title}</span>
+              <button
+                type="button"
+                onClick={() => setActiveVideo(null)}
+                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer border-0"
+              >
+                <FiX />
+              </button>
+            </div>
+            <video src={activeVideo.url} controls autoPlay playsInline className="w-full max-h-[75vh]" />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

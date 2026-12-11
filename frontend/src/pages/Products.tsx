@@ -258,10 +258,10 @@ export default function Products() {
   // Product cards grid columns class
   const productGridClass =
     productCardSize === "compact"
-      ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-2.5"
+      ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-5"
       : productCardSize === "large"
-      ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
-      : "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4";
+      ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5"
+      : "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-5 xl:gap-6";
 
   const isCategorySelected = selectedCatSlug !== "all";
 
@@ -291,7 +291,7 @@ export default function Products() {
 
       {/* 2. CATEGORIES OVERVIEW MODE (When NO category is selected) */}
       {!isCategorySelected && (
-        <section className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 pt-8 sm:pt-10 pb-12 space-y-6">
+        <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 pt-8 sm:pt-10 pb-12 space-y-6">
           <div className="bg-white rounded-xl border border-slate-200/90 p-5 sm:p-7 shadow-xs space-y-6">
             {/* Header & Controls */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100">
@@ -407,7 +407,7 @@ export default function Products() {
 
       {/* 3. CATEGORY SPECIFIC VIEW (When a category IS selected) */}
       {isCategorySelected && (
-        <section className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-6 sm:py-8 space-y-6">
+        <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 py-6 sm:py-8 space-y-6">
           {/* Active Category Header & Subcategory Navigation */}
           <div className="bg-white rounded-xl border border-slate-200/90 p-4 sm:p-6 shadow-xs space-y-4">
             {/* Top row: Return to categories & title */}

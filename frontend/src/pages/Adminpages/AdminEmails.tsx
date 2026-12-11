@@ -347,6 +347,24 @@ export default function AdminEmails() {
     }
   };
 
+  const handleToggleRule = async (rule: AutomationRuleConfig, nextEnabled: boolean) => {
+    try {
+      const res = await AxiosConfig.put(`/api/v1/emails/rules/${encodeURIComponent(rule.id)}`, {
+        isEnabled: nextEnabled,
+      });
+      if (res.data?.success) {
+        setRules((prev) =>
+          prev.map((r) => (r.id === rule.id ? { ...r, isEnabled: nextEnabled } : r))
+        );
+        message.success(
+          `Automation rule "${rule.name}" ${nextEnabled ? "enabled" : "paused"}.`
+        );
+      }
+    } catch {
+      message.error("Failed to update automation rule.");
+    }
+  };
+
   // Dynamic variable insertion helper
   const handleInsertVariable = (token: string) => {
     setEditBodyHtml((prev) => prev + ` {{${token}}}`);
@@ -806,8 +824,12 @@ export default function AdminEmails() {
                           key: "isEnabled",
                           width: 90,
                           align: "center",
-                          render: (enabled: boolean) => (
-                            <Switch checked={enabled} size="small" />
+                          render: (enabled: boolean, rec: AutomationRuleConfig) => (
+                            <Switch
+                              checked={enabled}
+                              size="small"
+                              onChange={(checked) => void handleToggleRule(rec, checked)}
+                            />
                           ),
                         },
                       ]}

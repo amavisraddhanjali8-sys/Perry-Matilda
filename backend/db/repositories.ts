@@ -2053,6 +2053,9 @@ export async function listOrders() {
             Quantity: it.quantity,
             UnitPrice: it.unitPrice ? Number(it.unitPrice) : undefined,
             Subtotal: it.subtotal ? Number(it.subtotal) : undefined,
+            ...(it.customizationDetails && Object.keys(it.customizationDetails).length > 0
+              ? { Customization: it.customizationDetails }
+              : {}),
             ...(it.notes ? { Notes: it.notes } : {}),
           },
         })),
@@ -2180,6 +2183,8 @@ export async function createOrderRecord(input: {
         productSlug: productRow?.slug || "",
         selectedColor: entry.Color || "",
         selectedSize: entry.Size || "",
+        customizationDetails:
+          entry.Customization && typeof entry.Customization === "object" ? entry.Customization : {},
         quantity: qty,
         unitPrice: numericUnit !== null && Number.isFinite(numericUnit) ? String(numericUnit) : null,
         subtotal,
@@ -3377,15 +3382,19 @@ export async function listPurchaseOrders(supplierId?: number): Promise<PurchaseO
   if (isMemoryFallbackActive()) return listPurchaseOrdersMem(supplierId);
   try {
     await ensureDatabaseSeeded();
-    const query = db
+    const baseQuery = db
       .select({
         po: purchaseOrders,
         supplierName: suppliers.name,
       })
       .from(purchaseOrders)
-      .leftJoin(suppliers, eq(purchaseOrders.supplierId, suppliers.id))
-      .orderBy(desc(purchaseOrders.createdAt));
-    const rows = await query;
+      .leftJoin(suppliers, eq(purchaseOrders.supplierId, suppliers.id));
+    const rows =
+      supplierId !== undefined && Number.isFinite(supplierId)
+        ? await baseQuery
+            .where(eq(purchaseOrders.supplierId, supplierId))
+            .orderBy(desc(purchaseOrders.createdAt))
+        : await baseQuery.orderBy(desc(purchaseOrders.createdAt));
     return rows.map(({ po, supplierName }) => ({
       id: po.id,
       poNumber: po.poNumber,

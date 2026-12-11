@@ -25,11 +25,11 @@ export default function FurnishProductGrid() {
       ? products
       : products.filter((p) => p.room === selectedRoom);
 
-  // Show up to 16 products so on 8-column desktop views there are 1-2 complete 8-card rows
-  const displayProducts = filtered.slice(0, 16);
+  // Show up to 12 products so on 6-column desktop views there are 1-2 complete 6-card rows
+  const displayProducts = filtered.slice(0, 12);
 
   return (
-    <section className="w-full max-w-[1800px] mx-auto px-2 sm:px-4 lg:px-6 xl:px-8 py-6 sm:py-10">
+    <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 py-6 sm:py-10">
       {/* Section Header with Room Tabs and Currency Switcher */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 sm:gap-4 mb-5 sm:mb-6">
         <div>
@@ -82,8 +82,8 @@ export default function FurnishProductGrid() {
         </div>
       </div>
 
-      {/* 8 PRODUCT CARDS IN A ROW ON PC & DESKTOP VIEWS */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-2 sm:gap-2.5">
+      {/* 6 PRODUCT CARDS IN A ROW ON PC & DESKTOP VIEWS */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-5 xl:gap-6">
         {displayProducts.map((product) => (
           <ShowroomProductCard
             key={product.id}

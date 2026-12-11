@@ -26,6 +26,12 @@ function clearApiGetCache(): void {
   inFlightGets.clear();
 }
 
+if (typeof window !== "undefined") {
+  window.addEventListener("innovista-api-cache-clear", () => {
+    clearApiGetCache();
+  });
+}
+
 const rawGet = AxiosConfig.get.bind(AxiosConfig);
 
 AxiosConfig.get = (function cachedDeduplicatedGet<

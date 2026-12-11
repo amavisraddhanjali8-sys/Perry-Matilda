@@ -488,8 +488,13 @@ export function normalizePromoOfferItem(
       ? "AUTO OFF"
       : "OFF";
 
-  const eligibleItemCategories = Array.isArray(raw?.eligibleItemCategories)
-    ? raw.eligibleItemCategories.map((c) => String(c).trim().toLowerCase()).filter(Boolean)
+  const rawItemCategories = Array.isArray(raw?.eligibleItemCategories)
+    ? raw.eligibleItemCategories
+    : Array.isArray((raw as { eligibleCategories?: unknown } | undefined)?.eligibleCategories)
+    ? ((raw as { eligibleCategories: unknown[] }).eligibleCategories)
+    : null;
+  const eligibleItemCategories = rawItemCategories
+    ? rawItemCategories.map((c) => String(c).trim().toLowerCase()).filter(Boolean)
     : undefined;
   const eligibleProductIds = Array.isArray(raw?.eligibleProductIds)
     ? raw.eligibleProductIds.map((p) => String(p).trim()).filter(Boolean)
@@ -583,10 +588,12 @@ export function normalizePromoOfferItem(
 }
 
 export interface PromoCardsCmsDoc {
+  seeded?: boolean;
   items: PromoOfferItem[];
 }
 
 export const DEFAULT_PROMO_CARDS_DOC: PromoCardsCmsDoc = {
+  seeded: false,
   items: PROMO_OFFERS.map((o, idx) => normalizePromoOfferItem(o, idx)),
 };
 
@@ -595,11 +602,16 @@ export function normalizePromoCardsDoc(
 ): PromoCardsCmsDoc {
   const list = Array.isArray(raw?.items) ? raw.items : [];
   if (list.length === 0) {
+    if (raw?.seeded === true) {
+      return { seeded: true, items: [] };
+    }
     return {
+      seeded: true,
       items: PROMO_OFFERS.map((o, idx) => normalizePromoOfferItem(o, idx)),
     };
   }
   return {
+    seeded: true,
     items: list.map((item, idx) => normalizePromoOfferItem(item, idx)),
   };
 }

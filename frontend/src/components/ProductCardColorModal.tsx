@@ -89,7 +89,12 @@ export default function ProductCardColorModal({ open, onClose }: ProductCardColo
   }, [open, theme]);
 
   const handleChange = (key: keyof ProductCardTheme, val: string) => {
-    setDraft((prev) => ({ ...prev, [key]: val }));
+    const usesBoxSurface = key === "cardBg" || key === "cardBorder" || key === "dealBg";
+    setDraft((prev) => ({
+      ...prev,
+      [key]: val,
+      ...(usesBoxSurface ? { transparentSurface: false } : {}),
+    }));
   };
 
   const handleApply = () => {
@@ -169,16 +174,28 @@ export default function ProductCardColorModal({ open, onClose }: ProductCardColo
         <div className="p-3 bg-slate-100/80 rounded-none border border-slate-200 space-y-2">
           <div className="flex items-center justify-between text-xs font-bold text-slate-500">
             <span>Live Card Preview (Standard vs Special Deal):</span>
-            <span className="text-[10px] text-teal-800 font-semibold">Zero-radius edge-to-edge</span>
+            <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={draft.transparentSurface !== false}
+                onChange={(e) =>
+                  setDraft((prev) => ({ ...prev, transparentSurface: e.target.checked }))
+                }
+                className="accent-[#0e4b5d] cursor-pointer"
+              />
+              <span>Borderless / No White Box</span>
+            </label>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             {/* Standard Preview Card */}
             <div
-              className="border rounded-none p-2 space-y-2 flex flex-col justify-between"
+              className="rounded-none p-2 space-y-2 flex flex-col justify-between"
               style={{
-                backgroundColor: draft.cardBg,
-                borderColor: draft.cardBorder,
+                backgroundColor: draft.transparentSurface !== false ? "transparent" : draft.cardBg,
+                borderColor: draft.transparentSurface !== false ? "transparent" : draft.cardBorder,
+                borderWidth: draft.transparentSurface !== false ? "0px" : "1px",
+                borderStyle: "solid",
               }}
             >
               <div className="relative aspect-[4/3] bg-slate-200 w-full rounded-none overflow-hidden flex items-center justify-center">
@@ -206,10 +223,12 @@ export default function ProductCardColorModal({ open, onClose }: ProductCardColo
 
             {/* Deal Preview Card */}
             <div
-              className="border-2 rounded-none p-2 space-y-2 flex flex-col justify-between"
+              className="rounded-none p-2 space-y-2 flex flex-col justify-between"
               style={{
-                backgroundColor: draft.dealBg,
-                borderColor: draft.dealBorder,
+                backgroundColor: draft.transparentSurface !== false ? "transparent" : draft.dealBg,
+                borderColor: draft.transparentSurface !== false ? "transparent" : draft.dealBorder,
+                borderWidth: draft.transparentSurface !== false ? "0px" : "2px",
+                borderStyle: "solid",
               }}
             >
               <div className="relative aspect-[4/3] bg-amber-100 w-full rounded-none overflow-hidden flex items-center justify-center">

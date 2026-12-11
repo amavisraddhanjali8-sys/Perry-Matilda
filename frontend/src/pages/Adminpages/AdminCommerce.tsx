@@ -207,6 +207,7 @@ export default function AdminCommerce() {
         return;
       }
       if (res.ok) {
+        window.dispatchEvent(new Event("innovista-api-cache-clear"));
         window.dispatchEvent(new CustomEvent(PROMO_CARDS_UPDATED_EVENT));
         message.success(card.isActive === false ? "Promo card activated live" : "Promo card paused live");
         void fetchCommerceData();
@@ -230,6 +231,7 @@ export default function AdminCommerce() {
         return;
       }
       if (res.ok) {
+        window.dispatchEvent(new Event("innovista-api-cache-clear"));
         window.dispatchEvent(new CustomEvent(PROMO_CARDS_UPDATED_EVENT));
         message.success("Promo card removed live");
         void fetchCommerceData();

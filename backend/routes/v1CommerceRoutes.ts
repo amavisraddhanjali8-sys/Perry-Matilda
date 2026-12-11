@@ -68,6 +68,13 @@ import {
 import { optionalAuth, requireAuth, requireAdminOrStaff, type AuthRequest } from "../middleware/auth.ts";
 import { listProducts } from "../db/repositories.ts";
 import { isAdminPublisherRole, isOperatorRole } from "../../shared/roleHelpers.ts";
+import {
+  createLocationZone,
+  deleteLocationZone,
+  listLocationZones,
+  resolveDetectedLocationInput,
+  updateLocationZone,
+} from "../db/locationAndUnifiedRepos.ts";
 import { LKR_RATE_PER_USD } from "../../shared/currencyHelpers.ts";
 import {
   createPromoCard,
@@ -308,6 +315,22 @@ v1CommerceRouter.get("/promo-cards", async (req: Request, res: Response) => {
   }
 });
 
+v1CommerceRouter.get("/promo-cards/:id", async (req: Request, res: Response) => {
+  try {
+    const cardId = String(req.params.id || "").trim().toLowerCase();
+    const cards = await listPromoCards(false);
+    const found = cards.find(
+      (c) => c.id.toLowerCase() === cardId || c.code.toLowerCase() === cardId
+    );
+    if (!found) {
+      return res.status(404).json({ success: false, message: "Promo card not found" });
+    }
+    return res.json({ success: true, data: found });
+  } catch (err) {
+    return res.status(500).json({ message: safeCommerceErr(err) });
+  }
+});
+
 v1CommerceRouter.post("/promo-cards", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
   try {
     const body = (req.body || {}) as Record<string, unknown>;
@@ -350,7 +373,11 @@ v1CommerceRouter.post("/promo-cards", requireAdminOrStaff, async (req: AuthReque
       data: created,
     });
   } catch (err) {
-    return res.status(500).json({ message: safeCommerceErr(err) });
+    const msg = safeCommerceErr(err);
+    if (/already exists/i.test(msg)) {
+      return res.status(409).json({ message: msg });
+    }
+    return res.status(500).json({ message: msg });
   }
 });
 
@@ -1796,3 +1823,92 @@ v1CommerceRouter.get("/finance/reconciliation", requireAdminOrStaff, async (_req
     return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
+
+// ============================================================================
+// LOCATION DETECTION & REGIONAL PRICING ZONES CRUD
+// ============================================================================
+async function handleDetectLocation(req: Request, res: Response) {
+  try {
+    const zones = await listLocationZones();
+    const src = req.method === "POST" ? req.body || {} : req.query || {};
+    const latRaw = src.lat !== undefined ? Number(src.lat) : undefined;
+    const lngRaw = src.lng !== undefined ? Number(src.lng) : undefined;
+    const headerCountry = String(
+      req.headers["x-vercel-ip-country"] || req.headers["cf-ipcountry"] || ""
+    ).trim();
+    const headerCity = String(req.headers["x-vercel-ip-city"] || "").trim();
+    const headerRegion = String(req.headers["x-vercel-ip-country-region"] || "").trim();
+
+    const result = resolveDetectedLocationInput({
+      city: src.city ? String(src.city) : undefined,
+      region: src.region ? String(src.region) : undefined,
+      country: src.country ? String(src.country) : undefined,
+      postalCode: src.postalCode ? String(src.postalCode) : undefined,
+      lat: Number.isFinite(latRaw) ? latRaw : undefined,
+      lng: Number.isFinite(lngRaw) ? lngRaw : undefined,
+      headerCountry: headerCountry && headerCountry !== "XX" ? headerCountry : undefined,
+      headerCity: headerCity || undefined,
+      headerRegion: headerRegion || undefined,
+      zones,
+    });
+
+    return res.json({ data: result });
+  } catch (err) {
+    return res.status(500).json({ message: safeCommerceErr(err) });
+  }
+}
+
+v1CommerceRouter.get("/location/detect", handleDetectLocation);
+v1CommerceRouter.post("/location/detect", handleDetectLocation);
+
+v1CommerceRouter.get("/location-zones", async (_req: Request, res: Response) => {
+  try {
+    const zones = await listLocationZones();
+    return res.json({ data: zones });
+  } catch (err) {
+    return res.status(500).json({ message: safeCommerceErr(err) });
+  }
+});
+
+v1CommerceRouter.post("/location-zones", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    if (!req.body?.name) {
+      return res.status(400).json({ message: "Zone name is required." });
+    }
+    const created = await createLocationZone(req.body || {});
+    return res.status(201).json({ message: "Location zone saved", data: created });
+  } catch (err) {
+    return res.status(500).json({ message: safeCommerceErr(err) });
+  }
+});
+
+v1CommerceRouter.patch("/location-zones/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const updated = await updateLocationZone(String(req.params.id || ""), req.body || {});
+    if (!updated) return res.status(404).json({ message: "Location zone not found" });
+    return res.json({ message: "Location zone updated", data: updated });
+  } catch (err) {
+    return res.status(500).json({ message: safeCommerceErr(err) });
+  }
+});
+
+v1CommerceRouter.put("/location-zones/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const updated = await updateLocationZone(String(req.params.id || ""), req.body || {});
+    if (!updated) return res.status(404).json({ message: "Location zone not found" });
+    return res.json({ message: "Location zone updated", data: updated });
+  } catch (err) {
+    return res.status(500).json({ message: safeCommerceErr(err) });
+  }
+});
+
+v1CommerceRouter.delete("/location-zones/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const deleted = await deleteLocationZone(String(req.params.id || ""));
+    if (!deleted) return res.status(404).json({ message: "Location zone not found" });
+    return res.json({ message: "Location zone deleted", deleted: true });
+  } catch (err) {
+    return res.status(500).json({ message: safeCommerceErr(err) });
+  }
+});
+

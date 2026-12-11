@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   FiFilter,
+  FiGrid,
+  FiList,
   FiRotateCcw,
   FiSearch,
   FiShoppingBag,
@@ -21,6 +23,10 @@ import {
   getAllUnifiedItems,
   type UnifiedItem,
 } from "../data/platformTaxonomy";
+import {
+  listAllUnifiedProducts,
+  loadDeletedUnifiedProductIds,
+} from "../../../shared/unifiedProductTypes";
 import { SUPPORTED_CURRENCY_CODES } from "../../../shared/currencyHelpers";
 
 export default function Shop() {
@@ -34,14 +40,62 @@ export default function Shop() {
     currency,
     setCurrency,
     formatPrice,
+    unifiedVersion,
     activeCustomizerProduct,
     closeCustomizer,
   } = useFurniture();
 
-  // Combine EVERY product in the system (both architectural designs & furniture catalog)
+  // Combine EVERY product in the system (architectural, furniture & admin-created unified products), respecting deletes
   const allPlatformItems: UnifiedItem[] = useMemo(() => {
-    return getAllUnifiedItems(designProducts, products);
-  }, [designProducts, products]);
+    const deletedSet = new Set(loadDeletedUnifiedProductIds().map((d) => d.toLowerCase()));
+    const baseItems = getAllUnifiedItems(designProducts, products).filter((item) => {
+      const lookupId =
+        item.department === "architectural"
+          ? String(item.numericId || item.id.replace(/^arch-/, ""))
+          : String(item.rawFurniture?.id || item.id.replace(/^furn-/, ""));
+      return !deletedSet.has(lookupId.toLowerCase()) && !deletedSet.has(item.id.toLowerCase());
+    });
+
+    const unifiedRecords = listAllUnifiedProducts(products, designProducts);
+    const existingLookup = new Set(
+      baseItems.map((item) =>
+        (item.department === "architectural"
+          ? String(item.numericId || item.id.replace(/^arch-/, ""))
+          : String(item.rawFurniture?.id || item.id.replace(/^furn-/, ""))
+        ).toLowerCase()
+      )
+    );
+
+    const extraCreated: UnifiedItem[] = unifiedRecords
+      .filter((u) => !existingLookup.has(u.id.toLowerCase()) && !deletedSet.has(u.id.toLowerCase()))
+      .map((u) => ({
+        id: u.id,
+        name: u.title,
+        category: u.category,
+        categorySlug: u.category.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+        subCategory: u.collection || u.category,
+        department: u.primaryAction === "REQUEST_QUOTE" ? "architectural" : "furniture",
+        price: u.price,
+        originalPrice: u.comparePrice,
+        image: u.coverImage,
+        images: [u.coverImage, ...(u.mediaGallery?.map((m) => m.url) || [])],
+        colors: (u.variants || []).map((v) => ({
+          name: v.colorName || v.name,
+          hex: v.colorHex || "#0e4b5d",
+          previewImage: v.image || u.coverImage,
+        })),
+        rating: u.rating || 4.8,
+        reviewsCount: u.reviewsCount || 12,
+        isBestSeller: Boolean(u.isBestSeller),
+        isOnSale: Boolean(u.comparePrice && u.comparePrice > u.price),
+        has3dModel: Boolean(u.model3dUrl),
+        hasVideo: Boolean(u.videoUrl || (u.videos && u.videos.length > 0)),
+        room: u.room?.toLowerCase(),
+      }));
+
+    void unifiedVersion;
+    return [...baseItems, ...extraCreated];
+  }, [designProducts, products, unifiedVersion]);
 
   // Compute maximum catalog price in USD
   const maxCatalogPrice = useMemo(() => {
@@ -58,14 +112,21 @@ export default function Shop() {
     minPrice: 0,
     maxPrice: maxCatalogPrice,
     colorFamily: "all",
+    brand: "all",
     onSaleOnly: searchParams.get("sale") === "true",
     bestSellerOnly: false,
     has3dOnly: false,
+    bundleOnly: false,
+    giftOnly: false,
+    voucherOnly: false,
   }));
 
   const [searchQuery, setSearchQuery] = useState<string>(searchParams.get("q") || "");
   const [sortOrder, setSortOrder] = useState<"featured" | "price-asc" | "price-desc" | "rating" | "name-asc">("featured");
   const [cardSize, setCardSize] = useState<CardSizeOption>("default");
+  const [viewLayout, setViewLayout] = useState<"grid" | "horizontal">(() =>
+    searchParams.get("q") ? "horizontal" : "grid"
+  );
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [showDesktopSidebar, setShowDesktopSidebar] = useState(false);
 
@@ -118,9 +179,13 @@ export default function Shop() {
       minPrice: 0,
       maxPrice: maxCatalogPrice,
       colorFamily: "all",
+      brand: "all",
       onSaleOnly: false,
       bestSellerOnly: false,
       has3dOnly: false,
+      bundleOnly: false,
+      giftOnly: false,
+      voucherOnly: false,
     };
     setFilters(resetState);
     setSearchQuery("");
@@ -131,17 +196,22 @@ export default function Shop() {
   // Filtered and sorted items across the entire platform
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const unifiedAll = listAllUnifiedProducts(products, designProducts);
+    const unifiedMap = new Map(unifiedAll.map((u) => [u.id.toLowerCase(), u]));
 
     const result = allPlatformItems.filter((item) => {
-      // 1. Department match
+      const lookupId =
+        item.department === "architectural"
+          ? String(item.numericId || item.id.replace(/^arch-/, ""))
+          : String(item.rawFurniture?.id || item.id.replace(/^furn-/, ""));
+      const uRecord = unifiedMap.get(lookupId.toLowerCase()) || unifiedMap.get(item.id.toLowerCase());
+
       if (filters.department !== "all" && item.department !== filters.department) {
         return false;
       }
-      // 2. Category match
       if (filters.categorySlug !== "all" && item.categorySlug !== filters.categorySlug) {
         return false;
       }
-      // 3. Subcategory match
       if (filters.subCategorySlug !== "all") {
         const subLower = (item.subCategory || "").toLowerCase();
         const targetLower = filters.subCategorySlug.toLowerCase();
@@ -149,42 +219,54 @@ export default function Shop() {
           return false;
         }
       }
-      // 4. Room / Space match
       if (filters.room !== "all") {
         if (item.department === "furniture" && item.room !== filters.room) {
           return false;
         }
       }
-      // 5. Price ceiling
       if (item.price > filters.maxPrice) {
         return false;
       }
-      // 6. Color / Finish match
       if (filters.colorFamily !== "all") {
         const hasColor = item.colors.some((c) =>
           c.name.toLowerCase().includes(filters.colorFamily.toLowerCase())
         );
         if (!hasColor) return false;
       }
-      // 7. On sale toggle
+      if (filters.brand && filters.brand !== "all") {
+        const itemBrand =
+          uRecord?.brand ||
+          (item.department === "architectural" ? "Innovista Fabriconix" : "Perry Matilda Atelier");
+        if (itemBrand.toLowerCase() !== filters.brand.toLowerCase()) return false;
+      }
       if (filters.onSaleOnly && !item.isOnSale) {
         return false;
       }
-      // 8. Best seller toggle
       if (filters.bestSellerOnly && !item.isBestSeller) {
         return false;
       }
-      // 9. 3D Model toggle
       if (filters.has3dOnly && !item.has3dModel) {
         return false;
       }
-      // 10. Search query
+      if (filters.bundleOnly) {
+        const hasB = Boolean(uRecord?.bundleOffer?.enabled ?? item.rawFurniture?.bundleOffer?.enabled);
+        if (!hasB) return false;
+      }
+      if (filters.giftOnly) {
+        const hasG = Boolean(uRecord?.giftOffer?.enabled || item.isBestSeller || item.price >= 120);
+        if (!hasG) return false;
+      }
+      if (filters.voucherOnly) {
+        const hasV = Boolean(uRecord?.vouchers && uRecord.vouchers.length > 0);
+        if (!hasV) return false;
+      }
       if (q) {
         const nameMatch = item.name.toLowerCase().includes(q);
         const catMatch = item.category.toLowerCase().includes(q);
         const subMatch = (item.subCategory || "").toLowerCase().includes(q);
         const colorMatch = item.colors.some((c) => c.name.toLowerCase().includes(q));
-        if (!nameMatch && !catMatch && !subMatch && !colorMatch) {
+        const kwMatch = (uRecord?.keywords || []).some((kw) => kw.toLowerCase().includes(q));
+        if (!nameMatch && !catMatch && !subMatch && !colorMatch && !kwMatch) {
           return false;
         }
       }
@@ -192,7 +274,6 @@ export default function Shop() {
       return true;
     });
 
-    // Sorting
     return [...result].sort((a, b) => {
       if (sortOrder === "price-asc") return a.price - b.price;
       if (sortOrder === "price-desc") return b.price - a.price;
@@ -200,7 +281,7 @@ export default function Shop() {
       if (sortOrder === "name-asc") return a.name.localeCompare(b.name);
       return (b.isBestSeller ? 1 : 0) - (a.isBestSeller ? 1 : 0);
     });
-  }, [allPlatformItems, filters, searchQuery, sortOrder]);
+  }, [allPlatformItems, designProducts, filters, products, searchQuery, sortOrder]);
 
   const activeFiltersCount =
     (filters.department !== "all" ? 1 : 0) +
@@ -208,20 +289,24 @@ export default function Shop() {
     (filters.subCategorySlug !== "all" ? 1 : 0) +
     (filters.room !== "all" ? 1 : 0) +
     (filters.colorFamily !== "all" ? 1 : 0) +
+    (filters.brand && filters.brand !== "all" ? 1 : 0) +
     (filters.maxPrice < maxCatalogPrice ? 1 : 0) +
     (filters.onSaleOnly ? 1 : 0) +
     (filters.bestSellerOnly ? 1 : 0) +
     (filters.has3dOnly ? 1 : 0) +
+    (filters.bundleOnly ? 1 : 0) +
+    (filters.giftOnly ? 1 : 0) +
+    (filters.voucherOnly ? 1 : 0) +
     (searchQuery.trim() ? 1 : 0);
 
-  // Responsive grid class based on card size and sidebar mode: 8 product cards in a row on PC and desktop!
+  // Responsive grid class based on card size and sidebar mode: 6 product cards in a row on PC and desktop!
   const gridClass = !showDesktopSidebar
-    ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-2 sm:gap-2.5"
+    ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-5 xl:gap-6"
     : cardSize === "compact"
-    ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 2xl:grid-cols-8 gap-2"
+    ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3.5 sm:gap-4 xl:gap-5"
     : cardSize === "large"
-    ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"
-    : "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-8 gap-2.5";
+    ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"
+    : "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4 sm:gap-5";
 
   const promoLead = promotions[0];
 
@@ -235,7 +320,7 @@ export default function Shop() {
       />
 
       {/* TOP HEADER & PROMO STRIP (Minimal, Clean) */}
-      <section className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 pt-4 sm:pt-6">
+      <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 pt-4 sm:pt-6">
         <div className="bg-[#0e4b5d] text-white rounded-md p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 border border-[#0e4b5d]">
           <div>
             <span className="text-[10px] font-bold text-teal-300 uppercase tracking-widest">
@@ -271,7 +356,7 @@ export default function Shop() {
       </section>
 
       {/* TOP SEARCH & ENHANCED FILTER BAR */}
-      <section className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 pt-4 pb-2">
+      <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 pt-4 pb-2">
         <div className="bg-white rounded-md border border-slate-200/90 p-3 sm:p-4 space-y-3 shadow-xs">
           {/* Top Search Input */}
           <div className="flex flex-col sm:flex-row items-stretch gap-2.5">
@@ -342,16 +427,50 @@ export default function Shop() {
             </button>
           </div>
 
-          {/* Secondary Controls Bar: Sorter, Card Size, Currency, Result Count */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 text-xs text-slate-600">
+          {/* Secondary Controls Bar: Amazon-style Result Count, View Toggle, Filters, Sorter */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 text-xs text-slate-700">
             <div className="flex items-center gap-2">
               <span className="font-bold text-slate-900 tabular-nums">
-                {filteredItems.length}
+                {filteredItems.length === 0 ? "0" : `1–${filteredItems.length}`} of {allPlatformItems.length} results
               </span>
-              <span>of {allPlatformItems.length} products found</span>
+              {searchQuery.trim() && (
+                <span>
+                  for <strong className="text-[#c85a32]">&ldquo;{searchQuery.trim()}&rdquo;</strong>
+                </span>
+              )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Grid vs List View Toggle (Screenshots 17-19) */}
+              <div className="inline-flex rounded-md border border-slate-200 overflow-hidden bg-slate-50">
+                <button
+                  type="button"
+                  onClick={() => setViewLayout("grid")}
+                  className={`px-2.5 py-1 text-xs font-semibold flex items-center gap-1 cursor-pointer border-0 ${
+                    viewLayout === "grid"
+                      ? "bg-[#0e4b5d] text-white"
+                      : "bg-transparent text-slate-600 hover:bg-white"
+                  }`}
+                  title="6-per-row grid view"
+                >
+                  <FiGrid className="text-xs" />
+                  <span>Grid</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewLayout("horizontal")}
+                  className={`px-2.5 py-1 text-xs font-semibold flex items-center gap-1 cursor-pointer border-0 ${
+                    viewLayout === "horizontal"
+                      ? "bg-[#0e4b5d] text-white"
+                      : "bg-transparent text-slate-600 hover:bg-white"
+                  }`}
+                  title="Detailed list view"
+                >
+                  <FiList className="text-xs" />
+                  <span>List</span>
+                </button>
+              </div>
+
               {/* Desktop Filter Sidebar Toggle */}
               <button
                 type="button"
@@ -361,10 +480,10 @@ export default function Shop() {
                     ? "bg-[#0e4b5d] text-white border-[#0e4b5d]"
                     : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
                 }`}
-                title={showDesktopSidebar ? "Switch to 8-card full width view" : "Open filter sidebar"}
+                title={showDesktopSidebar ? "Hide filter sidebar for full 6-column width" : "Open filter sidebar"}
               >
                 <FiFilter className="text-xs" />
-                <span>{showDesktopSidebar ? "8-Card Grid" : "Filters Sidebar"}</span>
+                <span>{showDesktopSidebar ? "Hide Filters" : "Filters"}</span>
               </button>
 
               {/* Admin Card Colors Customizer Button */}
@@ -381,7 +500,7 @@ export default function Shop() {
               )}
 
               {/* Card Size Selector */}
-              <div className="flex items-center gap-1">
+              <div className="hidden sm:flex items-center gap-1">
                 <span className="text-[11px] font-bold text-slate-400 uppercase">Size:</span>
                 {(["compact", "default", "large"] as const).map((sz) => (
                   <button
@@ -399,7 +518,7 @@ export default function Shop() {
                 ))}
               </div>
 
-              {/* Currency Selector (Default LKR) */}
+              {/* Currency Selector */}
               <div className="flex items-center gap-1">
                 <span className="text-[11px] font-bold text-slate-400 uppercase">Curr:</span>
                 <select
@@ -529,10 +648,10 @@ export default function Shop() {
         </div>
       </section>
 
-      {/* MAIN BODY: OPTIONAL SIDEBAR + 8-CARD GRID */}
-      <section className="w-full max-w-[1800px] mx-auto px-2 sm:px-4 lg:px-6 xl:px-8 py-6 flex-1">
-        <div className="grid grid-cols-12 gap-4 items-start">
-          {/* LEFT SIDEBAR (Desktop, Collapsible for 8-card grid) */}
+      {/* MAIN BODY: OPTIONAL SIDEBAR + 6-CARD GRID */}
+      <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 py-6 flex-1">
+        <div className="grid grid-cols-12 gap-5 items-start">
+          {/* LEFT SIDEBAR (Desktop, Collapsible for 6-card grid) */}
           {showDesktopSidebar && (
             <div className="hidden lg:block lg:col-span-3 sticky top-20 animate-fadeIn">
               <ShopCategorySidebar
@@ -565,6 +684,17 @@ export default function Shop() {
                   Reset All Filters
                 </button>
               </div>
+            ) : viewLayout === "horizontal" ? (
+              <div className="space-y-1">
+                {filteredItems.map((item) => (
+                  <UnifiedProductCard
+                    key={item.id}
+                    item={item}
+                    size={cardSize}
+                    layout="horizontal"
+                  />
+                ))}
+              </div>
             ) : (
               <div className={gridClass}>
                 {filteredItems.map((item) => (
@@ -572,6 +702,7 @@ export default function Shop() {
                     key={item.id}
                     item={item}
                     size={cardSize}
+                    layout="grid"
                   />
                 ))}
               </div>

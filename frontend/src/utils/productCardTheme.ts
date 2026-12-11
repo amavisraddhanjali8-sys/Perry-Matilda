@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 
 export interface ProductCardTheme {
+  transparentSurface?: boolean;
   cardBg: string;
   cardBorder: string;
   dealBg: string;
@@ -14,6 +15,7 @@ export interface ProductCardTheme {
 }
 
 export const DEFAULT_PRODUCT_CARD_THEME: ProductCardTheme = {
+  transparentSurface: true,
   cardBg: "#ffffff",
   cardBorder: "#e2e8f0",
   dealBg: "#fffdf5",

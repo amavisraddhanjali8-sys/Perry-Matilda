@@ -14,12 +14,16 @@ import {
   FiGrid,
   FiPhone,
   FiLogOut,
+  FiMapPin,
+  FiNavigation,
+  FiCheck,
 } from "react-icons/fi";
 import { useFurniture } from "../../Context/useFurniture";
 import { useAuth } from "../../Context/AuthContext";
 import BrandLogo from "../BrandLogo";
 import TopPromoRibbon from "./TopPromoRibbon";
 import { SUPPORTED_CURRENCY_CODES } from "../../../../shared/currencyHelpers";
+import { buildDeliveryArrivalLabel } from "../../../../shared/locationPricingHelpers";
 
 const DEPARTMENTS = [
   {
@@ -81,6 +85,15 @@ export default function FurnishNavbar() {
     setSearchQuery,
     currency,
     setCurrency,
+    customerLocation,
+    locationZones,
+    locationDetecting,
+    isGeneralPriceFallback,
+    isLocationModalOpen,
+    setIsLocationModalOpen,
+    detectLocationAuto,
+    setManualLocation,
+    clearLocationToGeneral,
   } = useFurniture();
   const { isLoggedIn, user, logout } = useAuth();
   const navigate = useNavigate();
@@ -91,6 +104,9 @@ export default function FurnishNavbar() {
   const [departmentsMenuOpen, setDepartmentsMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [searchCategory, setSearchCategory] = useState("all");
+  const [manualCityInput, setManualCityInput] = useState("");
+  const [manualPostalInput, setManualPostalInput] = useState("");
+  const [locationNotice, setLocationNotice] = useState("");
 
   const searchContainerRef = useRef<HTMLDivElement>(null);
   const accountRef = useRef<HTMLDivElement>(null);
@@ -123,10 +139,26 @@ export default function FurnishNavbar() {
     e.preventDefault();
     const trimmed = searchQuery.trim();
     setIsSearchFocused(false);
+    const params = new URLSearchParams();
+    if (trimmed) params.set("q", trimmed);
+    if (searchCategory && searchCategory !== "all") {
+      if (searchCategory === "architectural") {
+        navigate(trimmed ? `/categories?q=${encodeURIComponent(trimmed)}` : "/categories");
+        return;
+      }
+      const catMap: Record<string, string> = {
+        sofas: "sofa",
+        chairs: "chair",
+        tables: "table",
+        lighting: "lamp",
+      };
+      params.set("category", catMap[searchCategory] || searchCategory);
+    }
+    const qs = params.toString();
     if (location.pathname === "/categories" || location.pathname === "/products") {
-      navigate(trimmed ? `/categories?q=${encodeURIComponent(trimmed)}` : "/categories");
+      navigate(qs ? `/shop?${qs}` : "/shop");
     } else {
-      navigate(trimmed ? `/shop?q=${encodeURIComponent(trimmed)}` : "/shop");
+      navigate(qs ? `/shop?${qs}` : "/shop");
     }
   };
 
@@ -197,15 +229,39 @@ export default function FurnishNavbar() {
         </div>
 
         {/* Primary Navbar Header Zone */}
-        <div className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 h-16 sm:h-20 flex items-center justify-between gap-4 sm:gap-8">
-          {/* Brand Wordmark Logo */}
-          <NavLink
-            to="/"
-            aria-label="Perry Matilda Home"
-            className="flex items-center gap-2 no-underline shrink-0 select-none group py-1"
-          >
-            <BrandLogo className="h-12 sm:h-16 w-auto transition-transform duration-200 group-hover:scale-[1.02]" />
-          </NavLink>
+        <div className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 h-16 sm:h-20 flex items-center justify-between gap-3 sm:gap-6">
+          {/* Brand Wordmark Logo + Deliver To Location Trigger */}
+          <div className="flex items-center gap-3 shrink-0">
+            <NavLink
+              to="/"
+              aria-label="Perry Matilda Home"
+              className="flex items-center gap-2 no-underline shrink-0 select-none group py-1"
+            >
+              <BrandLogo className="h-12 sm:h-16 w-auto transition-transform duration-200 group-hover:scale-[1.02]" />
+            </NavLink>
+
+            <button
+              type="button"
+              onClick={() => {
+                setLocationNotice("");
+                setIsLocationModalOpen(true);
+              }}
+              className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-transparent hover:border-slate-200 hover:bg-slate-50 text-left transition-colors cursor-pointer"
+              title="Change delivery location and regional prices"
+            >
+              <FiMapPin className="text-[#0e4b5d] text-base shrink-0 mt-0.5" />
+              <div className="leading-tight">
+                <div className="text-[10px] text-slate-500 font-medium">
+                  {isGeneralPriceFallback ? "Showing" : "Deliver to"}
+                </div>
+                <div className="text-xs font-bold text-slate-900 max-w-[140px] truncate">
+                  {isGeneralPriceFallback
+                    ? "General Price"
+                    : customerLocation?.label || customerLocation?.city || "Sri Lanka"}
+                </div>
+              </div>
+            </button>
+          </div>
 
           {/* Central AI-Powered Search Bar with Predictive Dropdown (Matching Image 1 & 5) */}
           <div
@@ -587,7 +643,22 @@ export default function FurnishNavbar() {
               </NavLink>
             </div>
 
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-end">
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsLocationModalOpen(true);
+                  setMobileMenuOpen(false);
+                }}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0e4b5d] cursor-pointer"
+              >
+                <FiMapPin />
+                <span>
+                  {isGeneralPriceFallback
+                    ? "General Price (Set Location)"
+                    : `Deliver to ${customerLocation?.label || customerLocation?.city}`}
+                </span>
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -602,6 +673,168 @@ export default function FurnishNavbar() {
           </div>
         )}
       </header>
+
+      {/* Location Tracking & Regional Pricing Modal */}
+      {isLocationModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 bg-[#0e4b5d] text-white flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <FiMapPin className="text-cyan-300" />
+                <div>
+                  <h3 className="text-sm font-bold m-0">Choose your delivery location</h3>
+                  <p className="text-[11px] text-cyan-100/90 m-0">
+                    Prices, shipping fees, and delivery dates update by region.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsLocationModalOpen(false)}
+                className="p-1.5 rounded-full hover:bg-white/15 text-white cursor-pointer border-0 bg-transparent"
+                aria-label="Close location picker"
+              >
+                <FiX />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              {/* Active Status Banner */}
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 text-xs">
+                <div>
+                  <div className="text-[11px] font-semibold text-slate-500">Current pricing mode</div>
+                  <div className="font-bold text-slate-900 mt-0.5">
+                    {isGeneralPriceFallback
+                      ? "General Price (Standard Catalog Rate)"
+                      : `${customerLocation?.label || customerLocation?.city}${customerLocation?.country ? `, ${customerLocation.country}` : ""}`}
+                  </div>
+                </div>
+                {!isGeneralPriceFallback && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearLocationToGeneral();
+                      setLocationNotice("Location cleared — showing General Price.");
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-[11px] font-bold text-slate-700 hover:bg-white cursor-pointer"
+                  >
+                    Use General Price
+                  </button>
+                )}
+              </div>
+
+              {/* GPS / Auto Detect */}
+              <button
+                type="button"
+                disabled={locationDetecting}
+                onClick={async () => {
+                  setLocationNotice("");
+                  await detectLocationAuto(true);
+                  setLocationNotice(
+                    "If location access is unavailable or blocked, prices automatically stay on General Price."
+                  );
+                }}
+                className="w-full py-2.5 px-4 rounded-xl bg-[#00A88F] hover:bg-[#008f7a] text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <FiNavigation />
+                <span>{locationDetecting ? "Detecting location..." : "Auto-detect my location"}</span>
+              </button>
+
+              {locationNotice && (
+                <p className="text-[11px] text-slate-600 bg-teal-50/60 border border-teal-100 rounded-lg px-3 py-2 m-0">
+                  {locationNotice}
+                </p>
+              )}
+
+              {/* Quick Zones Selector */}
+              <div className="space-y-2">
+                <div className="text-xs font-bold text-slate-700">Or select a delivery region</div>
+                <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
+                  {locationZones
+                    .filter((z) => z.isActive !== false)
+                    .map((zone) => {
+                      const active = !isGeneralPriceFallback && customerLocation?.zoneKey === zone.zoneKey;
+                      return (
+                        <button
+                          key={zone.zoneKey}
+                          type="button"
+                          onClick={async () => {
+                            await setManualLocation({
+                              city: zone.cities[0] || zone.name,
+                              region: zone.region,
+                              country: zone.country,
+                              zoneKey: zone.zoneKey,
+                              label: zone.cities[0] || zone.name,
+                            });
+                            setIsLocationModalOpen(false);
+                          }}
+                          className={`w-full text-left p-2.5 rounded-xl border transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                            active
+                              ? "border-[#0e4b5d] bg-[#0e4b5d]/5"
+                              : "border-slate-200 hover:border-slate-300 bg-white"
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                              <span>{zone.name}</span>
+                              {active && <FiCheck className="text-[#00A88F]" />}
+                            </div>
+                            <div className="text-[11px] text-slate-500 truncate">
+                              {zone.cities.slice(0, 4).join(", ")} · Est. {buildDeliveryArrivalLabel(zone.estimatedDays)}
+                            </div>
+                          </div>
+                          <span className="text-[11px] font-bold text-[#0e4b5d] shrink-0">
+                            {formatPrice(zone.shippingFeeUsd)} ship
+                          </span>
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
+
+              {/* Manual City / Postal Code Input */}
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!manualCityInput.trim() && !manualPostalInput.trim()) return;
+                  await setManualLocation({
+                    city: manualCityInput.trim(),
+                    postalCode: manualPostalInput.trim() || undefined,
+                  });
+                  setManualCityInput("");
+                  setManualPostalInput("");
+                  setIsLocationModalOpen(false);
+                }}
+                className="pt-3 border-t border-slate-100 space-y-2"
+              >
+                <div className="text-xs font-bold text-slate-700">Or enter city / postal code</div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={manualCityInput}
+                    onChange={(e) => setManualCityInput(e.target.value)}
+                    placeholder="City (e.g. Colombo, Kandy)"
+                    className="flex-1 px-3 py-2 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[#0e4b5d]"
+                  />
+                  <input
+                    type="text"
+                    value={manualPostalInput}
+                    onChange={(e) => setManualPostalInput(e.target.value)}
+                    placeholder="Postal"
+                    className="w-24 px-3 py-2 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[#0e4b5d]"
+                  />
+                  <button
+                    type="submit"
+                    className="px-3.5 py-2 rounded-lg bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs font-bold cursor-pointer shrink-0"
+                  >
+                    Apply
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

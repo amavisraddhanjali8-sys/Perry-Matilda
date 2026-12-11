@@ -20,9 +20,13 @@ export interface ShopFilters {
   minPrice: number;
   maxPrice: number;
   colorFamily: string;
+  brand?: string;
   onSaleOnly: boolean;
   bestSellerOnly: boolean;
   has3dOnly: boolean;
+  bundleOnly?: boolean;
+  giftOnly?: boolean;
+  voucherOnly?: boolean;
 }
 
 interface ShopCategorySidebarProps {
@@ -134,19 +138,31 @@ export default function ShopCategorySidebar({
     filters.subCategorySlug !== "all" ||
     filters.room !== "all" ||
     filters.colorFamily !== "all" ||
+    (filters.brand && filters.brand !== "all") ||
     filters.maxPrice < maxCatalogPrice ||
     filters.onSaleOnly ||
     filters.bestSellerOnly ||
-    filters.has3dOnly;
+    filters.has3dOnly ||
+    Boolean(filters.bundleOnly) ||
+    Boolean(filters.giftOnly) ||
+    Boolean(filters.voucherOnly);
+
+  const brandNames = Array.from(
+    new Set(
+      allItems
+        .map((i) => (i as { brand?: string }).brand || (i.department === "architectural" ? "Innovista Fabriconix" : "Perry Matilda Atelier"))
+        .filter(Boolean)
+    )
+  );
 
   return (
-    <aside className="w-full bg-white rounded-md border border-slate-200/90 p-4 space-y-5 text-slate-800">
+    <aside className="w-full bg-transparent pr-2 space-y-5 text-slate-800">
       {/* Sidebar Header */}
-      <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+      <div className="flex items-center justify-between pb-2.5 border-b border-slate-200">
         <div className="flex items-center gap-2">
           <FiLayers className="text-[#0e4b5d] text-base" />
-          <h2 className="text-sm font-bold uppercase tracking-wider text-slate-900 m-0">
-            Categories &amp; Filters
+          <h2 className="text-sm font-bold text-slate-900 m-0">
+            Refine Results
           </h2>
         </div>
         {hasActiveFilters && (
@@ -436,38 +452,94 @@ export default function ShopCategorySidebar({
         </div>
       </div>
 
-      {/* 6. SPECIAL FILTERS & TOGGLES */}
-      <div className="pt-2 border-t border-slate-100 space-y-2 text-xs font-medium">
-        <div className="text-xs font-bold text-slate-900">Special Filters</div>
+      {/* 6. BRANDS FACET CHECKBOXES */}
+      {brandNames.length > 0 && (
+        <div className="pt-2 border-t border-slate-200 space-y-1.5 text-xs">
+          <div className="text-xs font-bold text-slate-900">Brands</div>
+          {brandNames.map((bName) => {
+            const checked = filters.brand === bName;
+            return (
+              <label key={bName} className="flex items-center gap-2 py-0.5 cursor-pointer hover:text-[#0e4b5d]">
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() =>
+                    onChangeFilters({
+                      ...filters,
+                      brand: checked ? "all" : bName,
+                    })
+                  }
+                  className="rounded-sm accent-[#0e4b5d] w-3.5 h-3.5 cursor-pointer"
+                />
+                <span className={checked ? "font-bold text-[#0e4b5d]" : "text-slate-700"}>{bName}</span>
+              </label>
+            );
+          })}
+        </div>
+      )}
 
-        <label className="flex items-center justify-between p-1.5 rounded-md hover:bg-slate-50 cursor-pointer">
-          <span className="text-slate-700 text-xs">On Sale / Promotion</span>
+      {/* 7. DEALS, BUNDLES, GIFTS & VOUCHERS */}
+      <div className="pt-2 border-t border-slate-200 space-y-1.5 text-xs font-medium">
+        <div className="text-xs font-bold text-slate-900">Deals &amp; Perks</div>
+
+        <label className="flex items-center gap-2 py-0.5 cursor-pointer">
           <input
             type="checkbox"
             checked={filters.onSaleOnly}
             onChange={(e) => onChangeFilters({ ...filters, onSaleOnly: e.target.checked })}
-            className="rounded-sm accent-[#0e4b5d] w-4 h-4 cursor-pointer"
+            className="rounded-sm accent-[#0e4b5d] w-3.5 h-3.5 cursor-pointer"
           />
+          <span className="text-slate-700">Special Deals</span>
         </label>
 
-        <label className="flex items-center justify-between p-1.5 rounded-md hover:bg-slate-50 cursor-pointer">
-          <span className="text-slate-700 text-xs">Best Sellers / Top Rated</span>
+        <label className="flex items-center gap-2 py-0.5 cursor-pointer">
           <input
             type="checkbox"
             checked={filters.bestSellerOnly}
             onChange={(e) => onChangeFilters({ ...filters, bestSellerOnly: e.target.checked })}
-            className="rounded-sm accent-[#0e4b5d] w-4 h-4 cursor-pointer"
+            className="rounded-sm accent-[#0e4b5d] w-3.5 h-3.5 cursor-pointer"
           />
+          <span className="text-slate-700">Best Sellers</span>
         </label>
 
-        <label className="flex items-center justify-between p-1.5 rounded-md hover:bg-slate-50 cursor-pointer">
-          <span className="text-slate-700 text-xs">Has 3D / 360° Studio</span>
+        <label className="flex items-center gap-2 py-0.5 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={Boolean(filters.bundleOnly)}
+            onChange={(e) => onChangeFilters({ ...filters, bundleOnly: e.target.checked })}
+            className="rounded-sm accent-[#0e4b5d] w-3.5 h-3.5 cursor-pointer"
+          />
+          <span className="text-slate-700">Bundle Deals</span>
+        </label>
+
+        <label className="flex items-center gap-2 py-0.5 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={Boolean(filters.giftOnly)}
+            onChange={(e) => onChangeFilters({ ...filters, giftOnly: e.target.checked })}
+            className="rounded-sm accent-[#0e4b5d] w-3.5 h-3.5 cursor-pointer"
+          />
+          <span className="text-slate-700">Includes Free Gift</span>
+        </label>
+
+        <label className="flex items-center gap-2 py-0.5 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={Boolean(filters.voucherOnly)}
+            onChange={(e) => onChangeFilters({ ...filters, voucherOnly: e.target.checked })}
+            className="rounded-sm accent-[#0e4b5d] w-3.5 h-3.5 cursor-pointer"
+          />
+          <span className="text-slate-700">Has Voucher</span>
+        </label>
+
+        <label className="flex items-center gap-2 py-0.5 cursor-pointer">
           <input
             type="checkbox"
             checked={filters.has3dOnly}
             onChange={(e) => onChangeFilters({ ...filters, has3dOnly: e.target.checked })}
-            className="rounded-sm accent-[#0e4b5d] w-4 h-4 cursor-pointer"
+            className="rounded-sm accent-[#0e4b5d] w-3.5 h-3.5 cursor-pointer"
           />
+          <span className="text-slate-700">3D View Available</span>
         </label>
       </div>
     </aside>

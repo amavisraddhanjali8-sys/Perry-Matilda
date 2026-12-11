@@ -64,19 +64,27 @@ function ProductCard({
     setQuoteModalOpen(true);
   };
 
+  const isTransparent = cardTheme.transparentSurface !== false;
+
   return (
     <div
       ref={cardRef}
       key={id}
       onClick={handleOpenDetail}
-      style={{
-        backgroundColor: cardTheme.cardBg,
-        borderColor: cardTheme.cardBorder,
-      }}
-      className="group relative flex flex-col w-full max-w-[440px] rounded-none border transition-all duration-200 hover:shadow-lg cursor-pointer overflow-hidden"
+      style={
+        isTransparent
+          ? undefined
+          : {
+              backgroundColor: cardTheme.cardBg,
+              borderColor: cardTheme.cardBorder,
+            }
+      }
+      className={`group relative flex flex-col w-full max-w-[440px] rounded-none transition-all duration-200 cursor-pointer overflow-hidden ${
+        isTransparent ? "bg-transparent border-0" : "border hover:shadow-lg"
+      }`}
     >
       {/* 1. Flush Edge-to-Edge Image at Full Top */}
-      <div className="relative w-full aspect-[4/3] bg-slate-100 overflow-hidden rounded-none shrink-0">
+      <div className="relative w-full aspect-[4/3] overflow-hidden rounded-none shrink-0">
         <img
           src={image}
           alt={title}
@@ -122,7 +130,7 @@ function ProductCard({
               );
             }}
             aria-label="Add to wishlist"
-            className="w-7 h-7 rounded-none bg-white/90 backdrop-blur-xs flex items-center justify-center text-slate-600 hover:text-red-500 hover:bg-white shadow-xs cursor-pointer border border-slate-200 transition-colors"
+            className="w-7 h-7 rounded-none bg-white/85 backdrop-blur-xs flex items-center justify-center text-slate-600 hover:text-red-500 hover:bg-white shadow-xs cursor-pointer border border-white/70 transition-colors"
           >
             <FiHeart
               className={`text-xs ${
@@ -134,7 +142,7 @@ function ProductCard({
       </div>
 
       {/* 2. Below Image: Price Only + Action Buttons (Title/desc/dots stripped) */}
-      <div className="p-3 flex flex-col justify-between flex-1 gap-2.5">
+      <div className={`flex flex-col justify-between flex-1 gap-2.5 ${isTransparent ? "pt-2.5 pb-1 px-0" : "p-3"}`}>
         <div className="flex items-baseline gap-2 pt-0.5">
           <span
             style={{ color: cardTheme.priceColor }}
@@ -154,7 +162,7 @@ function ProductCard({
           <button
             type="button"
             onClick={handleQuoteClick}
-            className="w-full py-2 px-2 rounded-none border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center justify-center gap-1 cursor-pointer transition-colors"
+            className="w-full py-2 px-2 rounded-none border border-slate-300/90 bg-transparent hover:bg-slate-900/5 text-slate-700 text-xs font-bold flex items-center justify-center gap-1 cursor-pointer transition-colors"
           >
             <FiFileText className="text-xs" />
             <span className="truncate">Quote</span>
@@ -166,7 +174,7 @@ function ProductCard({
               handleOpenDetail();
             }}
             style={{ backgroundColor: cardTheme.buttonBg }}
-            className="w-full py-2 px-2 rounded-none text-white text-xs font-bold hover:brightness-110 flex items-center justify-center gap-1 cursor-pointer transition-all shadow-xs"
+            className="w-full py-2 px-2 rounded-none text-white text-xs font-bold hover:brightness-110 flex items-center justify-center gap-1 cursor-pointer transition-all"
           >
             <FiEye className="text-xs" />
             <span className="truncate">Buy / View</span>

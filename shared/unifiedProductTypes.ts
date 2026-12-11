@@ -9,6 +9,7 @@ import type {
   ProductAdvantageItem,
 } from "./productCatalogHelpers";
 import type { ProductBundleOffer } from "./productDesignAndBundleHelpers";
+import type { ProductLocationPriceRule } from "./locationPricingHelpers";
 
 export type ProductPublishStatus = "published" | "draft" | "scheduled";
 
@@ -258,10 +259,46 @@ export interface UnifiedProduct {
   qaItems: ProductQaItem[];
 
   // Merchandising
+  keywords?: string[];
   relatedProductIds: string[];
+  similarProductIds?: string[];
   frequentlyBoughtTogetherIds?: string[];
   replacementPartIds?: string[];
   alternativeProductIds?: string[];
+
+  // Location Pricing, Gift, Extra Product Details & Videos
+  locationPrices?: ProductLocationPriceRule[];
+  giftOffer?: {
+    enabled: boolean;
+    title: string;
+    giftItemName: string;
+    description: string;
+    minQty: number;
+    freeGiftWrap: boolean;
+    badgeText?: string;
+  };
+  compatibilityNotice?: {
+    title: string;
+    message: string;
+    severity?: "info" | "warning";
+  };
+  sustainabilityFeatures?: string[];
+  boughtCountLabel?: string;
+  shippingCostUsd?: number;
+  itemDetails?: Record<string, string>;
+  measurements?: Record<string, string>;
+  additionalDetails?: Record<string, string>;
+  videos?: Array<{
+    id: string;
+    title: string;
+    url: string;
+    thumbnailUrl: string;
+    duration?: string;
+    linkedProductId?: string;
+    linkedProductTitle?: string;
+    linkedProductPrice?: number;
+    linkedProductRating?: number;
+  }>;
 
   // Page Section Layout
   sectionOrder: ProductSectionKey[];
@@ -1507,8 +1544,9 @@ export function convertDesignItemToUnified(d: DesignItem): UnifiedProduct {
   };
 }
 
-// Local storage key for admin product customisations
+// Local storage key for admin product customisations & deleted markers
 export const UNIFIED_PRODUCT_OVERRIDE_KEY = "innovista_unified_product_overrides_v1";
+export const UNIFIED_PRODUCT_DELETED_KEY = "innovista_unified_product_deleted_v1";
 
 export function loadStoredProductOverrides(): Record<string, Partial<UnifiedProduct>> {
   if (typeof window === "undefined") return {};
@@ -1520,15 +1558,64 @@ export function loadStoredProductOverrides(): Record<string, Partial<UnifiedProd
   }
 }
 
+export function loadDeletedUnifiedProductIds(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(UNIFIED_PRODUCT_DELETED_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function hydrateServerUnifiedOverrides(
+  items: Array<Partial<UnifiedProduct> & { id: string }>,
+  deletedIds: string[] = []
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    const current = loadStoredProductOverrides();
+    for (const item of items) {
+      if (item && item.id) {
+        current[String(item.id)] = { ...current[String(item.id)], ...item };
+      }
+    }
+    localStorage.setItem(UNIFIED_PRODUCT_OVERRIDE_KEY, JSON.stringify(current));
+    if (Array.isArray(deletedIds)) {
+      localStorage.setItem(UNIFIED_PRODUCT_DELETED_KEY, JSON.stringify(deletedIds));
+    }
+    window.dispatchEvent(new CustomEvent("unified-product-updated", { detail: { productId: "*" } }));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function saveProductOverride(productId: string, override: Partial<UnifiedProduct>): void {
   if (typeof window === "undefined") return;
   try {
     const current = loadStoredProductOverrides();
-    current[productId] = { ...current[productId], ...override };
+    current[productId] = { ...current[productId], ...override, id: productId };
     localStorage.setItem(UNIFIED_PRODUCT_OVERRIDE_KEY, JSON.stringify(current));
+    const deleted = loadDeletedUnifiedProductIds().filter((d) => d !== productId);
+    localStorage.setItem(UNIFIED_PRODUCT_DELETED_KEY, JSON.stringify(deleted));
     window.dispatchEvent(new CustomEvent("unified-product-updated", { detail: { productId } }));
   } catch (err) {
     console.error("Failed to save product override:", err);
+  }
+}
+
+export function removeStoredProduct(productId: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const current = loadStoredProductOverrides();
+    delete current[productId];
+    localStorage.setItem(UNIFIED_PRODUCT_OVERRIDE_KEY, JSON.stringify(current));
+    const deleted = Array.from(new Set([...loadDeletedUnifiedProductIds(), productId]));
+    localStorage.setItem(UNIFIED_PRODUCT_DELETED_KEY, JSON.stringify(deleted));
+    window.dispatchEvent(new CustomEvent("unified-product-updated", { detail: { productId } }));
+  } catch (err) {
+    console.error("Failed to delete product locally:", err);
   }
 }
 
@@ -1542,6 +1629,141 @@ export function clearProductOverride(productId: string): void {
   } catch (err) {
     console.error("Failed to clear product override:", err);
   }
+}
+
+export function listAllUnifiedProducts(
+  furnitureCatalog: FurnitureProduct[] = [],
+  designCatalog: DesignItem[] = []
+): UnifiedProduct[] {
+  const overrides = loadStoredProductOverrides();
+  const deletedSet = new Set(loadDeletedUnifiedProductIds().map((d) => d.toLowerCase()));
+  const map = new Map<string, UnifiedProduct>();
+
+  for (const demo of [DEMO_1_FURNITURE_3D, DEMO_2_ACCESSORY_VOUCHER, DEMO_3_CUSTOM_QUOTE_DOOR]) {
+    if (!deletedSet.has(demo.id.toLowerCase())) {
+      map.set(demo.id.toLowerCase(), { ...demo, ...(overrides[demo.id] || {}) } as UnifiedProduct);
+    }
+  }
+
+  for (const f of furnitureCatalog) {
+    if (deletedSet.has(f.id.toLowerCase())) continue;
+    const u = convertFurnitureToUnified(f);
+    map.set(u.id.toLowerCase(), { ...u, ...(overrides[u.id] || {}) } as UnifiedProduct);
+  }
+
+  for (const d of designCatalog) {
+    const idKey = String(d.DesignID).toLowerCase();
+    if (deletedSet.has(idKey)) continue;
+    const u = convertDesignItemToUnified(d);
+    map.set(idKey, { ...u, ...(overrides[u.id] || {}) } as UnifiedProduct);
+  }
+
+  // Also include any custom products created purely in unified overrides/DB
+  for (const [key, val] of Object.entries(overrides)) {
+    const lower = key.toLowerCase();
+    if (deletedSet.has(lower)) continue;
+    if (!map.has(lower) && val && val.title) {
+      map.set(lower, {
+        ...DEMO_1_FURNITURE_3D,
+        id: key,
+        slug: val.slug || key,
+        sku: val.sku || `SKU-${key.toUpperCase()}`,
+        relatedProductIds: [],
+        ...val,
+      } as UnifiedProduct);
+    }
+  }
+
+  return Array.from(map.values()).filter((p) => p.status !== "draft");
+}
+
+export function resolveRelatedUnifiedProducts(
+  target: UnifiedProduct,
+  allProducts: UnifiedProduct[],
+  mode: "related" | "similar" | "fbt" | "deals" | "bestsellers" = "related",
+  limit = 12
+): UnifiedProduct[] {
+  const pool = allProducts.filter((p) => p.id !== target.id);
+  const byId = new Map(pool.map((p) => [p.id.toLowerCase(), p]));
+
+  const manualIds =
+    mode === "fbt"
+      ? target.frequentlyBoughtTogetherIds || []
+      : mode === "similar"
+      ? target.similarProductIds || target.relatedProductIds || []
+      : target.relatedProductIds || [];
+
+  const manualResolved: UnifiedProduct[] = [];
+  const seen = new Set<string>();
+
+  for (const id of manualIds) {
+    const hit = byId.get(String(id).trim().toLowerCase());
+    if (hit && !seen.has(hit.id)) {
+      seen.add(hit.id);
+      manualResolved.push(hit);
+    }
+  }
+
+  if (manualResolved.length >= limit) {
+    return manualResolved.slice(0, limit);
+  }
+
+  // Keyword + category + mode scoring for dynamic recommendations
+  const targetTokens = new Set(
+    [
+      ...(target.keywords || []),
+      ...(target.seo?.keywords || []),
+      target.category,
+      target.room || "",
+      ...target.title.split(/\s+/),
+    ]
+      .map((s) => s.trim().toLowerCase())
+      .filter((s) => s.length >= 3)
+  );
+
+  const scored = pool
+    .filter((p) => !seen.has(p.id))
+    .filter((p) => {
+      if (mode === "deals") {
+        return Boolean(p.flashSale) || Boolean(p.comparePrice && p.comparePrice > p.price) || Boolean(p.isSuperSale);
+      }
+      if (mode === "bestsellers") {
+        return Boolean(p.isBestSeller) || p.rating >= 4.7;
+      }
+      return true;
+    })
+    .map((candidate) => {
+      let score = 0;
+      if (candidate.category.toLowerCase() === target.category.toLowerCase()) score += 5;
+      if (target.room && candidate.room?.toLowerCase() === target.room.toLowerCase()) score += 4;
+      const candText = [
+        candidate.title,
+        candidate.category,
+        candidate.shortDescription,
+        ...(candidate.keywords || []),
+        ...(candidate.seo?.keywords || []),
+      ]
+        .join(" ")
+        .toLowerCase();
+      for (const token of targetTokens) {
+        if (candText.includes(token)) score += 2;
+      }
+      if (candidate.isBestSeller) score += 1;
+      return { candidate, score };
+    })
+    .sort((a, b) => b.score - a.score || b.candidate.rating - a.candidate.rating)
+    .map((entry) => entry.candidate);
+
+  const combined = [...manualResolved, ...scored];
+  if (combined.length < limit && (mode === "deals" || mode === "bestsellers")) {
+    for (const p of pool) {
+      if (!combined.some((c) => c.id === p.id)) {
+        combined.push(p);
+      }
+      if (combined.length >= limit) break;
+    }
+  }
+  return combined.slice(0, limit);
 }
 
 export function getUnifiedProductById(
@@ -1566,7 +1788,29 @@ export function getUnifiedProductById(
     return { ...base, ...(overrides[base.id] || {}) } as UnifiedProduct;
   }
 
-  // 2. Check furniture catalog
+  // 2. Check custom/server override match by key or slug
+  for (const [ovKey, ovVal] of Object.entries(overrides)) {
+    if (
+      ovKey.toLowerCase() === cleanKey ||
+      (ovVal.slug && ovVal.slug.toLowerCase() === cleanKey)
+    ) {
+      const fSeed = furnitureCatalog.find((f) => f.id.toLowerCase() === ovKey.toLowerCase());
+      if (fSeed) return { ...convertFurnitureToUnified(fSeed), ...ovVal } as UnifiedProduct;
+      const dSeed = designCatalog.find((d) => String(d.DesignID).toLowerCase() === ovKey.toLowerCase());
+      if (dSeed) return { ...convertDesignItemToUnified(dSeed), ...ovVal } as UnifiedProduct;
+      if (ovVal.title) {
+        return {
+          ...DEMO_1_FURNITURE_3D,
+          id: ovKey,
+          slug: ovVal.slug || ovKey,
+          relatedProductIds: [],
+          ...ovVal,
+        } as UnifiedProduct;
+      }
+    }
+  }
+
+  // 3. Check furniture catalog
   const fMatch = furnitureCatalog.find(
     (f) =>
       f.id.toLowerCase() === cleanKey ||
@@ -1577,7 +1821,7 @@ export function getUnifiedProductById(
     return { ...unified, ...(overrides[unified.id] || {}) } as UnifiedProduct;
   }
 
-  // 3. Check design catalog
+  // 4. Check design catalog
   const dMatch = designCatalog.find(
     (d) =>
       String(d.DesignID).toLowerCase() === cleanKey ||

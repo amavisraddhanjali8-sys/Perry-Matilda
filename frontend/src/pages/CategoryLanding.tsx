@@ -290,7 +290,7 @@ export default function CategoryLanding() {
       </section>
 
       {/* 3. Category Scoped Enhanced Filter & Product Grid */}
-      <section className="w-full max-w-[1640px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 pb-14">
+      <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 pb-14">
         <PageAdBannerSlideshow pageKey="category" />
         <ProductCatalogBrowser
           designs={designs}

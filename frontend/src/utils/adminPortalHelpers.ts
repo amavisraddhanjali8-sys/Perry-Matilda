@@ -449,11 +449,70 @@ export function formatCurrencyLkr(amount: number): string {
   }).format(safe)}`;
 }
 
-export function authFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+let authFetchRefreshPromise: Promise<string | null> | null = null;
+
+async function refreshAccessTokenForFetch(): Promise<string | null> {
+  if (typeof window === "undefined") return null;
+  if (authFetchRefreshPromise) return authFetchRefreshPromise;
+
+  const refreshToken =
+    sessionStorage.getItem("refreshToken") ||
+    localStorage.getItem("refreshToken");
+  if (!refreshToken) return null;
+
+  authFetchRefreshPromise = (async () => {
+    try {
+      const res = await fetch("/api/auth/refresh", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ refreshToken }),
+      });
+      if (!res.ok) return null;
+      const data = (await res.json().catch(() => ({}))) as {
+        accessToken?: string;
+        refreshToken?: string;
+      };
+      if (!data.accessToken) return null;
+      sessionStorage.setItem("accessToken", data.accessToken);
+      if (data.refreshToken) {
+        sessionStorage.setItem("refreshToken", data.refreshToken);
+      }
+      window.dispatchEvent(new Event("innovista-auth-sync"));
+      return data.accessToken;
+    } catch {
+      return null;
+    } finally {
+      authFetchRefreshPromise = null;
+    }
+  })();
+
+  return authFetchRefreshPromise;
+}
+
+export async function authFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const method = String(init.method || "GET").toUpperCase();
+  const isMutation = method !== "GET" && method !== "HEAD" && method !== "OPTIONS";
   const token = typeof window !== "undefined" ? sessionStorage.getItem("accessToken") : null;
   const headers = new Headers(init.headers || {});
   if (token && !headers.has("Authorization")) {
     headers.set("Authorization", `Bearer ${token}`);
   }
-  return fetch(input, { ...init, headers });
+
+  let res = await fetch(input, { ...init, headers });
+  if (res.status === 401) {
+    const newToken = await refreshAccessTokenForFetch();
+    if (newToken) {
+      const retryHeaders = new Headers(init.headers || {});
+      retryHeaders.set("Authorization", `Bearer ${newToken}`);
+      res = await fetch(input, { ...init, headers: retryHeaders });
+    }
+  }
+
+  if (isMutation && typeof window !== "undefined") {
+    window.dispatchEvent(new Event("innovista-api-cache-clear"));
+  }
+  return res;
 }

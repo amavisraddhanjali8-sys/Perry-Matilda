@@ -92,3 +92,22 @@ export const BlueGiftBoxBadge: React.FC<{
     </div>
   );
 };
+
+/**
+ * Animated Voucher / Coupon Badge for cards and detail views
+ */
+export const VoucherShimmerChip: React.FC<{
+  label?: string;
+  onClick?: (e: React.MouseEvent) => void;
+}> = ({ label = "Save with voucher", onClick }) => {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold tracking-tight transition-transform hover:scale-[1.03] cursor-pointer shadow-xs animate-pulse border-0"
+    >
+      <span className="px-1 bg-white text-emerald-700 font-black text-[9px]">SAVE</span>
+      <span>{label}</span>
+    </button>
+  );
+};

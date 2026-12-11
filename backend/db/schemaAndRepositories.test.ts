@@ -71,6 +71,13 @@ test("PostgreSQL Drizzle schema defines all expected tables, columns, indexes, a
     { table: schema.chatbotAiCache, name: "chatbot_ai_cache" },
     { table: schema.chatbotAiUsage, name: "chatbot_ai_usage" },
     { table: schema.chatbotConfigHistory, name: "chatbot_config_history" },
+    { table: schema.promoCards, name: "promo_cards" },
+    { table: schema.promotions, name: "promotions" },
+    { table: schema.coupons, name: "coupons" },
+    { table: schema.enterpriseOrders, name: "enterprise_orders" },
+    { table: schema.bankTransfers, name: "bank_transfers" },
+    { table: schema.invoices, name: "invoices" },
+    { table: schema.financialLedger, name: "financial_ledger" },
   ];
 
   for (const item of expectedTableConfigs) {
@@ -78,6 +85,12 @@ test("PostgreSQL Drizzle schema defines all expected tables, columns, indexes, a
     assert.equal(cfg.name, item.name);
     assert.ok(cfg.columns.length > 0, `${item.name} should have columns`);
   }
+
+  const promoCardsCfg = getTableConfig(schema.promoCards);
+  assert.ok(
+    promoCardsCfg.indexes.some((i) => i.config.name === "idx_promo_cards_rule_type"),
+    "promo_cards should have idx_promo_cards_rule_type"
+  );
 
   const usersCfg = getTableConfig(schema.users);
   const userColNames = new Set(usersCfg.columns.map((c) => c.name));

@@ -7,8 +7,8 @@ export default function FurnishBestSellers() {
   const { products } = useFurniture();
   const [startIndex, setStartIndex] = useState(0);
 
-  // Take 8 best-seller products for the 8-card grid
-  const bestSellers = products.filter((p) => p.isBestSeller).length >= 8
+  // Take 6 best-seller products for the 6-card grid
+  const bestSellers = products.filter((p) => p.isBestSeller).length >= 6
     ? products.filter((p) => p.isBestSeller)
     : products.slice(0, 12);
 
@@ -25,10 +25,10 @@ export default function FurnishBestSellers() {
   const visibleItems = [
     ...bestSellers.slice(startIndex),
     ...bestSellers.slice(0, startIndex),
-  ].slice(0, 8);
+  ].slice(0, 6);
 
   return (
-    <section className="w-full max-w-[1800px] mx-auto px-2 sm:px-4 lg:px-6 xl:px-8 py-6 sm:py-10">
+    <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 py-6 sm:py-10">
       <div className="flex items-center justify-between mb-5 sm:mb-6">
         <div>
           <span className="text-[10px] sm:text-xs font-bold text-teal-800 uppercase tracking-widest">
@@ -60,8 +60,8 @@ export default function FurnishBestSellers() {
         </div>
       </div>
 
-      {/* 8 PRODUCT CARDS IN A ROW ON PC & DESKTOP VIEWS */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-2 sm:gap-2.5">
+      {/* 6 PRODUCT CARDS IN A ROW ON PC & DESKTOP VIEWS */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-5 xl:gap-6">
         {visibleItems.map((product) => (
           <ShowroomProductCard
             key={`best-${product.id}`}

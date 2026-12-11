@@ -7,6 +7,7 @@ import {
 } from "../data/furnitureCatalog";
 import { FurnitureContext } from "./furnitureContextDef";
 import type { ProductCustomizationPayload, Promotion } from "../../../shared/commercePlatformHelpers";
+import { isOperatorRole } from "../../../shared/roleHelpers";
 import {
   DEFAULT_DESIGNS_CATALOG,
   DEFAULT_PRODUCT_CATEGORIES,
@@ -33,12 +34,28 @@ import {
   normalizePromoOfferItem,
   type PromoOfferItem,
 } from "../../../shared/promoHelpers";
+import {
+  DEFAULT_LOCATION_ZONES,
+  LOCATION_STORAGE_KEY,
+  LOCATION_UPDATED_EVENT,
+  matchZoneForLocation,
+  normalizeLocationZone,
+  resolveLocationPricing,
+  type DetectedLocation,
+  type LocationZone,
+  type ProductLocationPriceRule,
+} from "../../../shared/locationPricingHelpers";
+import {
+  hydrateServerUnifiedOverrides,
+  type UnifiedProduct,
+} from "../../../shared/unifiedProductTypes";
 
 const STORAGE_KEY_CURRENCY = "furnish_currency";
 const STORAGE_KEY_CART = "furnish_cart";
 const STORAGE_KEY_WISHLIST = "furnish_wishlist";
 const STORAGE_KEY_DESIGNS = "furnish_product_designs";
 const STORAGE_KEY_APPROVAL_SETTINGS = "furnish_approval_settings";
+const LOCATION_CLEARED_KEY = "innovista_location_cleared_v1";
 
 export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // Currency state - locked strictly to LKR per system-wide currency policy
@@ -180,6 +197,168 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [promotions, setPromotions] = useState<Promotion[]>([]);
   const [promoCards, setPromoCards] = useState<PromoOfferItem[]>(PROMO_OFFERS);
   const [catalogLoading, setCatalogLoading] = useState<boolean>(false);
+  const [unifiedVersion, setUnifiedVersion] = useState<number>(1);
+
+  // Location Tracking & Zone Pricing State (strict General Price fallback when unknown/cleared)
+  const [locationZones, setLocationZones] = useState<LocationZone[]>(DEFAULT_LOCATION_ZONES);
+  const [locationDetecting, setLocationDetecting] = useState<boolean>(false);
+  const [isLocationModalOpen, setIsLocationModalOpen] = useState<boolean>(false);
+  const [customerLocation, setCustomerLocation] = useState<DetectedLocation | null>(() => {
+    try {
+      if (localStorage.getItem(LOCATION_CLEARED_KEY) === "1") return null;
+      const saved = localStorage.getItem(LOCATION_STORAGE_KEY);
+      return saved ? (JSON.parse(saved) as DetectedLocation) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const isGeneralPriceFallback = useMemo(() => {
+    if (!customerLocation) return true;
+    return !matchZoneForLocation(customerLocation, locationZones);
+  }, [customerLocation, locationZones]);
+
+  const persistLocation = useCallback((loc: DetectedLocation | null) => {
+    setCustomerLocation(loc);
+    try {
+      if (loc) {
+        localStorage.removeItem(LOCATION_CLEARED_KEY);
+        localStorage.setItem(LOCATION_STORAGE_KEY, JSON.stringify(loc));
+      } else {
+        localStorage.setItem(LOCATION_CLEARED_KEY, "1");
+        localStorage.removeItem(LOCATION_STORAGE_KEY);
+      }
+      window.dispatchEvent(new Event(LOCATION_UPDATED_EVENT));
+    } catch {
+      // ignore storage failure
+    }
+  }, []);
+
+  const refreshLocationZones = useCallback(async () => {
+    try {
+      const res = await AxiosConfig.get<{ data?: LocationZone[] }>(
+        "/api/v1/commerce/location-zones",
+        { headers: { "x-no-cache": "true" } }
+      );
+      if (Array.isArray(res.data?.data) && res.data.data.length > 0) {
+        setLocationZones(res.data.data.map((z, idx) => normalizeLocationZone(z, idx)));
+      }
+    } catch {
+      // keep default zones
+    }
+  }, []);
+
+  const detectLocationAuto = useCallback(
+    async (useGps = true) => {
+      setLocationDetecting(true);
+      try {
+        let coords: { lat: number; lng: number } | null = null;
+        if (useGps && typeof navigator !== "undefined" && navigator.geolocation) {
+          coords = await new Promise<{ lat: number; lng: number } | null>((resolve) => {
+            const timer = setTimeout(() => resolve(null), 5000);
+            navigator.geolocation.getCurrentPosition(
+              (pos) => {
+                clearTimeout(timer);
+                resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+              },
+              () => {
+                clearTimeout(timer);
+                resolve(null);
+              },
+              { enableHighAccuracy: false, timeout: 4500, maximumAge: 300000 }
+            );
+          });
+        }
+
+        const res = await AxiosConfig.post<{
+          data?: {
+            location: DetectedLocation | null;
+            zone: LocationZone | null;
+            isGeneralFallback: boolean;
+          };
+        }>("/api/v1/commerce/location/detect", coords || {});
+
+        const payload = res.data?.data;
+        if (payload && !payload.isGeneralFallback && payload.location) {
+          persistLocation(payload.location);
+        } else {
+          // Strict fallback to General Price when location cannot be verified
+          persistLocation(null);
+        }
+      } catch {
+        persistLocation(null);
+      } finally {
+        setLocationDetecting(false);
+      }
+    },
+    [persistLocation]
+  );
+
+  const setManualLocation = useCallback(
+    async (loc: Partial<DetectedLocation>) => {
+      setLocationDetecting(true);
+      try {
+        const res = await AxiosConfig.post<{
+          data?: {
+            location: DetectedLocation | null;
+            zone: LocationZone | null;
+            isGeneralFallback: boolean;
+          };
+        }>("/api/v1/commerce/location/detect", loc);
+        const payload = res.data?.data;
+        if (payload && !payload.isGeneralFallback && payload.location) {
+          persistLocation({ ...payload.location, source: "manual" });
+          return;
+        }
+      } catch {
+        // local zone matching fallback below
+      } finally {
+        setLocationDetecting(false);
+      }
+
+      const candidate: DetectedLocation = {
+        country: loc.country || "Sri Lanka",
+        region: loc.region || "",
+        city: loc.city || loc.region || loc.country || "",
+        postalCode: loc.postalCode,
+        zoneKey: loc.zoneKey,
+        source: "manual",
+        label: loc.label || loc.city || loc.region || loc.country || "General Price",
+      };
+      const matched = matchZoneForLocation(candidate, locationZones);
+      if (matched) {
+        persistLocation({
+          ...candidate,
+          zoneKey: matched.zoneKey,
+          label: candidate.city || matched.name,
+        });
+      } else {
+        persistLocation(null);
+      }
+    },
+    [locationZones, persistLocation]
+  );
+
+  const clearLocationToGeneral = useCallback(() => {
+    persistLocation(null);
+  }, [persistLocation]);
+
+  const resolveProductPricing = useCallback(
+    (params: {
+      basePriceUsd: number;
+      baseComparePriceUsd?: number;
+      defaultShippingUsd?: number;
+      defaultDays?: number;
+      locationRules?: ProductLocationPriceRule[];
+    }) => {
+      return resolveLocationPricing({
+        ...params,
+        location: customerLocation,
+        zones: locationZones,
+      });
+    },
+    [customerLocation, locationZones]
+  );
 
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [selectedRoom, setSelectedRoom] = useState<string>("drawing");
@@ -217,10 +396,22 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isWishlistOpen, setIsWishlistOpen] = useState(false);
 
+  const isCurrentSessionOperator = useCallback((): boolean => {
+    try {
+      const raw = sessionStorage.getItem("userProfile");
+      if (!raw) return false;
+      const parsed = JSON.parse(raw) as { role?: string };
+      return isOperatorRole(parsed?.role);
+    } catch {
+      return false;
+    }
+  }, []);
+
   const refreshPromoCards = useCallback(async () => {
     try {
+      const activeOnly = !isCurrentSessionOperator();
       const res = await AxiosConfig.get<{ data?: Partial<PromoOfferItem>[] }>(
-        "/api/v1/commerce/promo-cards?activeOnly=true",
+        `/api/v1/commerce/promo-cards?activeOnly=${activeOnly ? "true" : "false"}`,
         { headers: { "x-no-cache": "true" } }
       );
       if (Array.isArray(res.data?.data)) {
@@ -229,20 +420,40 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     } catch {
       // keep existing promoCards fallback
     }
-  }, []);
+  }, [isCurrentSessionOperator]);
 
   const refreshCatalog = useCallback(async () => {
     setCatalogLoading(true);
     try {
-      const [prodRes, catRes, promoRes, promoCardsRes, designConfigsRes, approvalSettingsRes] =
-        await Promise.allSettled([
-          AxiosConfig.get<{ data?: Partial<DesignItem>[] }>("/api/products"),
-          AxiosConfig.get<{ data?: Partial<ProductCategory>[] }>("/products/categories"),
-          AxiosConfig.get<{ promotions?: Promotion[] }>("/api/v1/commerce/promotions?activeOnly=true"),
-          AxiosConfig.get<{ data?: Partial<PromoOfferItem>[] }>("/api/v1/commerce/promo-cards?activeOnly=true"),
-          AxiosConfig.get<{ data?: Record<string, ProductPageDesignConfig> }>("/api/v1/products/designs"),
-          AxiosConfig.get<{ data?: ApprovalDelegationSettings }>("/api/v1/products/approvals/settings"),
-        ]);
+      const activeOnly = !isCurrentSessionOperator();
+      const [
+        prodRes,
+        catRes,
+        promoRes,
+        promoCardsRes,
+        designConfigsRes,
+        approvalSettingsRes,
+        unifiedRes,
+        zonesRes,
+      ] = await Promise.allSettled([
+        AxiosConfig.get<{ data?: Partial<DesignItem>[] }>("/api/products"),
+        AxiosConfig.get<{ data?: Partial<ProductCategory>[] }>("/products/categories"),
+        AxiosConfig.get<{ promotions?: Promotion[] }>("/api/v1/commerce/promotions?activeOnly=true"),
+        AxiosConfig.get<{ data?: Partial<PromoOfferItem>[] }>(
+          `/api/v1/commerce/promo-cards?activeOnly=${activeOnly ? "true" : "false"}`
+        ),
+        AxiosConfig.get<{ data?: Record<string, ProductPageDesignConfig> }>("/api/v1/products/designs"),
+        AxiosConfig.get<{ data?: ApprovalDelegationSettings }>("/api/v1/products/approvals/settings"),
+        AxiosConfig.get<{
+          data?: {
+            items?: Record<string, Partial<UnifiedProduct> & { id: string }>;
+            deletedIds?: string[];
+          };
+        }>("/api/v1/products/unified", { headers: { "x-no-cache": "true" } }),
+        AxiosConfig.get<{ data?: LocationZone[] }>("/api/v1/commerce/location-zones", {
+          headers: { "x-no-cache": "true" },
+        }),
+      ]);
 
       if (
         prodRes.status === "fulfilled" &&
@@ -279,21 +490,59 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (approvalSettingsRes.status === "fulfilled" && approvalSettingsRes.value.data?.data) {
         setApprovalSettings(approvalSettingsRes.value.data.data);
       }
+      if (unifiedRes.status === "fulfilled" && unifiedRes.value.data?.data) {
+        const itemsObj = unifiedRes.value.data.data.items || {};
+        const deletedList = unifiedRes.value.data.data.deletedIds || [];
+        hydrateServerUnifiedOverrides(Object.values(itemsObj), deletedList);
+        setUnifiedVersion((v) => v + 1);
+      }
+      if (zonesRes.status === "fulfilled" && Array.isArray(zonesRes.value.data?.data)) {
+        setLocationZones(zonesRes.value.data.data.map((z, idx) => normalizeLocationZone(z, idx)));
+      }
     } finally {
       setCatalogLoading(false);
     }
-  }, []);
+  }, [isCurrentSessionOperator]);
 
   useEffect(() => {
     refreshCatalog();
+    // Silent initial IP/header detection only if customer never picked or cleared location
+    try {
+      const hasSaved = Boolean(localStorage.getItem(LOCATION_STORAGE_KEY));
+      const wasCleared = localStorage.getItem(LOCATION_CLEARED_KEY) === "1";
+      if (!hasSaved && !wasCleared) {
+        AxiosConfig.get<{
+          data?: { location: DetectedLocation | null; isGeneralFallback: boolean };
+        }>("/api/v1/commerce/location/detect")
+          .then((res) => {
+            const d = res.data?.data;
+            if (d && !d.isGeneralFallback && d.location) {
+              persistLocation(d.location);
+            }
+          })
+          .catch(() => {
+            // Keep General Price fallback silently
+          });
+      }
+    } catch {
+      // ignore
+    }
+
     const handlePromoCardsRefresh = () => {
       void refreshPromoCards();
     };
+    const handleUnifiedUpdated = () => {
+      setUnifiedVersion((v) => v + 1);
+    };
     window.addEventListener(PROMO_CARDS_UPDATED_EVENT, handlePromoCardsRefresh);
+    window.addEventListener("innovista-auth-sync", handlePromoCardsRefresh);
+    window.addEventListener("unified-product-updated", handleUnifiedUpdated);
     return () => {
       window.removeEventListener(PROMO_CARDS_UPDATED_EVENT, handlePromoCardsRefresh);
+      window.removeEventListener("innovista-auth-sync", handlePromoCardsRefresh);
+      window.removeEventListener("unified-product-updated", handleUnifiedUpdated);
     };
-  }, [refreshCatalog, refreshPromoCards]);
+  }, [refreshCatalog, refreshPromoCards, persistLocation]);
 
   useEffect(() => {
     try {
@@ -620,6 +869,7 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         promotions,
         promoCards,
         catalogLoading,
+        unifiedVersion,
         refreshCatalog,
         selectedCategory,
         setSelectedCategory,
@@ -632,6 +882,17 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setCurrency,
         formatPrice,
         convertPrice,
+        customerLocation,
+        locationZones,
+        locationDetecting,
+        isGeneralPriceFallback,
+        isLocationModalOpen,
+        setIsLocationModalOpen,
+        detectLocationAuto,
+        setManualLocation,
+        clearLocationToGeneral,
+        refreshLocationZones,
+        resolveProductPricing,
         cart,
         cartCount,
         cartSubtotal,
