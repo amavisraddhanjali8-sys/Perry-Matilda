@@ -2,8 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   CHARACTER_POSES,
+  PERRY_MATILDA_RIG_ASSETS,
   buildContactDeckOrder,
   buildContactShuffleCards,
+  buildTelHref,
   composeSplitFullName,
   getContactCardTheme,
   getContactIntentMeta,
@@ -77,4 +79,11 @@ test("getContactCardTheme provides distinct gradients and labels per card kind",
     assert.ok(theme.gradient.includes("linear-gradient"));
     assert.ok(theme.ctaLabel.length > 4);
   }
+});
+
+test("buildTelHref sanitizes phone numbers and rig assets include callBase", () => {
+  assert.equal(buildTelHref("+94 76 081 8098"), "tel:+94760818098");
+  assert.equal(buildTelHref("(555) 019-2834"), "tel:5550192834");
+  assert.equal(buildTelHref(""), "tel:+94760818098");
+  assert.equal(PERRY_MATILDA_RIG_ASSETS.callBase, "/assets/perry-matilda/call-base.jpg");
 });

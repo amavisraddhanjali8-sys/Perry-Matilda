@@ -1,15 +1,30 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { App as AntdApp } from "antd";
-import { FiAlertTriangle, FiTrash2 } from "react-icons/fi";
+import {
+  FiAlertTriangle,
+  FiCheck,
+  FiRepeat,
+  FiRotateCcw,
+  FiSliders,
+  FiTrash2,
+} from "react-icons/fi";
 import {
   PROMO_BADGE_PALETTES,
   PROMO_CARDS_UPDATED_EVENT,
+  PROMO_GRADIENT_PRESETS,
   STANDARD_DELIVERY_FEE_LKR,
+  clampGradientAngle,
+  getPromoPaletteDisplayName,
   normalizePromoOfferItem,
+  normalizePromoPalette,
+  resolvePromoTicketStyle,
+  sanitizeHexColor,
   type PromoClaimMode,
+  type PromoGradientPreset,
   type PromoOfferItem,
   type PromoRuleType,
+  type PromoTicketPalette,
 } from "../../../shared/promoHelpers";
 import {
   formatRoleLabel,
@@ -21,6 +36,7 @@ import { useAuth } from "../Context/AuthContext";
 import { useFurniture } from "../Context/useFurniture";
 import { authFetch } from "../utils/adminPortalHelpers";
 import { AD_APPROVALS_UPDATED_EVENT } from "./AdApprovalQueuePanel";
+import { PromoTicketBarcode } from "./PromoTicketVisuals";
 import { Button, Modal } from "./designSystem";
 
 export interface ProductPromoScope {
@@ -34,7 +50,72 @@ interface PromoCardSetupModalProps {
   onClose: () => void;
   editingCard?: PromoOfferItem | null;
   defaultProductScope?: ProductPromoScope | null;
+  initialSection?: "details" | "colors";
   onSaved?: (result: { requiresApproval: boolean; message: string }) => void;
+}
+
+function HexColorInput({
+  value,
+  label,
+  onChange,
+}: {
+  value: string;
+  label: string;
+  onChange: (nextHex: string) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+
+  useEffect(() => {
+    setDraft(value);
+  }, [value]);
+
+  const commit = (raw: string) => {
+    const trimmed = raw.trim();
+    if (/^#?([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(trimmed)) {
+      const normalized = sanitizeHexColor(trimmed, value);
+      setDraft(normalized);
+      onChange(normalized);
+    } else {
+      setDraft(value);
+    }
+  };
+
+  return (
+    <div className="flex items-center gap-1.5">
+      <input
+        type="color"
+        value={value}
+        aria-label={`${label} color swatch`}
+        onChange={(e) => {
+          const normalized = sanitizeHexColor(e.target.value, value);
+          setDraft(normalized);
+          onChange(normalized);
+        }}
+        className="w-6 h-6 rounded border border-slate-300 cursor-pointer p-0 bg-transparent shrink-0"
+      />
+      <input
+        type="text"
+        value={draft}
+        maxLength={7}
+        aria-label={`${label} hex color`}
+        onChange={(e) => {
+          const next = e.target.value;
+          setDraft(next);
+          if (/^#?[0-9A-Fa-f]{6}$/.test(next.trim())) {
+            onChange(sanitizeHexColor(next, value));
+          }
+        }}
+        onBlur={() => commit(draft)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            commit(draft);
+          }
+        }}
+        className="w-full min-w-0 px-1.5 py-0.5 rounded border border-slate-200 bg-white font-mono text-[10px] uppercase text-slate-800"
+      />
+    </div>
+  );
 }
 
 const ACCOUNT_ROLE_OPTIONS = [
@@ -97,6 +178,7 @@ export default function PromoCardSetupModal({
   onClose,
   editingCard,
   defaultProductScope,
+  initialSection = "details",
   onSaved,
 }: PromoCardSetupModalProps) {
   const { message } = AntdApp.useApp();
@@ -105,6 +187,7 @@ export default function PromoCardSetupModal({
   const { products, designProducts } = useFurniture();
   const isAdmin = isAdminPublisherRole(user?.role);
   const isOperator = isOperatorRole(user?.role);
+  const colorStudioRef = useRef<HTMLDivElement | null>(null);
 
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -117,6 +200,9 @@ export default function PromoCardSetupModal({
   const [title, setTitle] = useState("");
   const [badge, setBadge] = useState("Specific Items");
   const [badgeType, setBadgeType] = useState<PromoOfferItem["badgeType"]>("featured");
+  const [palette, setPalette] = useState<PromoTicketPalette>(() => ({
+    ...PROMO_BADGE_PALETTES.featured,
+  }));
   const [discountType, setDiscountType] = useState<PromoOfferItem["discountType"]>("PERCENTAGE");
   const [discountValue, setDiscountValue] = useState<number>(15);
   const [minSpendLkr, setMinSpendLkr] = useState<number>(25000);
@@ -150,6 +236,7 @@ export default function PromoCardSetupModal({
       setTitle(editingCard.title);
       setBadge(editingCard.badge);
       setBadgeType(editingCard.badgeType);
+      setPalette(normalizePromoPalette(editingCard.palette, editingCard.badgeType));
       setDiscountType(editingCard.discountType);
       setDiscountValue(
         editingCard.discountType === "FREE_DELIVERY"
@@ -188,6 +275,7 @@ export default function PromoCardSetupModal({
     setTitle(scopedName ? `${scopedName} Offer` : "Seasonal Showroom Offer");
     setBadge(scopedName ? "Item Promo" : "Seasonal Offer");
     setBadgeType("featured");
+    setPalette({ ...PROMO_BADGE_PALETTES.featured });
     setDiscountType("PERCENTAGE");
     setDiscountValue(15);
     setMinSpendLkr(25000);
@@ -206,6 +294,53 @@ export default function PromoCardSetupModal({
     setTermsText("");
     setIsActive(true);
   }, [open, editingCard, defaultProductScope]);
+
+  useEffect(() => {
+    if (!open || initialSection !== "colors") return;
+    const timer = window.setTimeout(() => {
+      colorStudioRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [open, initialSection]);
+
+  const updatePaletteField = (patch: Partial<PromoTicketPalette>) => {
+    setPalette((prev) =>
+      normalizePromoPalette(
+        {
+          ...prev,
+          ...patch,
+          presetId: undefined,
+        },
+        badgeType
+      )
+    );
+  };
+
+  const handleSelectPreset = (preset: PromoGradientPreset) => {
+    setBadgeType(preset.badgeType);
+    setPalette({ ...preset.palette });
+  };
+
+  const handleSwapGradient = () => {
+    setPalette((prev) =>
+      normalizePromoPalette(
+        {
+          ...prev,
+          presetId: undefined,
+          bodyStart: prev.bodyEnd,
+          bodyEnd: prev.bodyStart,
+          stubStart: prev.stubEnd,
+          stubEnd: prev.stubStart,
+          pillTone: prev.bodyEnd,
+        },
+        badgeType
+      )
+    );
+  };
+
+  const handleResetPalette = () => {
+    setPalette({ ...PROMO_BADGE_PALETTES[badgeType] });
+  };
 
   const toggleRole = (roleId: string) => {
     setSelectedRoles((prev) =>
@@ -250,8 +385,8 @@ export default function PromoCardSetupModal({
     const items: Array<{ id: string; label: string }> = [
       ...products.map((p) => ({ id: String(p.id), label: `${p.name} (${p.id})` })),
       ...designProducts.map((d) => ({
-        id: String(d.id),
-        label: `${d.title || d.name || `Design ${d.id}`} (${d.id})`,
+        id: String(d.DesignID),
+        label: `${d.Design_Name || `Design ${d.DesignID}`} (${d.DesignID})`,
       })),
     ];
     const q = productPickerQuery.trim().toLowerCase();
@@ -372,7 +507,7 @@ export default function PromoCardSetupModal({
         parsedTerms.length > 0
           ? parsedTerms
           : undefined,
-      palette: PROMO_BADGE_PALETTES[badgeType],
+      palette: normalizePromoPalette(palette, badgeType),
     });
 
     const payload = {
@@ -486,7 +621,10 @@ export default function PromoCardSetupModal({
     }
   };
 
-  const previewGrad = PROMO_BADGE_PALETTES[badgeType].bodyGradient;
+  const previewStyle = resolvePromoTicketStyle(palette, badgeType);
+  const activePaletteName = getPromoPaletteDisplayName(palette, badgeType);
+  const hasMiddleStop = Boolean(previewStyle.palette.bodyVia);
+  const previewIsLong = previewDiscountText.length > 5;
 
   return (
     <Modal
@@ -571,24 +709,397 @@ export default function PromoCardSetupModal({
           </div>
         )}
 
-        {/* Live Mini Ticket Preview */}
-        <div
-          className={`rounded-xl p-2.5 bg-gradient-to-r ${previewGrad} text-white flex items-center justify-between gap-3 shadow-xs`}
-        >
-          <div className="min-w-0">
-            <span className="text-[9px] font-bold uppercase tracking-wider text-white/85 block">
-              {badge || "Promo"} · {claimMode === "AUTOMATIC" ? "AUTO APPLY" : "SIGN IN & CLAIM"}
+        {/* Faithful Live Perforated Ticket Preview */}
+        <div className="rounded-2xl bg-slate-100/90 border border-slate-200 p-3.5 sm:p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2 text-[10.5px]">
+            <span className="font-bold uppercase tracking-wider text-slate-600">
+              Live Storefront Ticket Preview
             </span>
-            <span className="text-sm font-black block truncate">
-              {previewDiscountText} {previewSuffixText} — {title || "Promo Title"}
-            </span>
-            <span className="text-[10px] text-white/85 font-mono block">
-              Code: {(code || "AUTO").toUpperCase()} · Min: {formatLkr(minSpendLkr)}
+            <span className="font-semibold text-slate-500">
+              {activePaletteName} · {previewStyle.palette.angle}°
             </span>
           </div>
-          <span className="px-2 py-0.5 rounded bg-white/25 text-[10px] font-bold uppercase shrink-0">
-            {ruleType.replace(/_/g, " ")}
-          </span>
+
+          <div className="grid grid-cols-1 sm:grid-cols-[1fr_118px] gap-3 items-stretch">
+            {/* Horizontal Perforated Ticket */}
+            <div
+              className="relative overflow-hidden rounded-2xl flex min-h-[126px]"
+              style={{
+                background: previewStyle.bodyBackground,
+                boxShadow: previewStyle.boxShadow,
+              }}
+            >
+              <span
+                aria-hidden="true"
+                className="w-5 h-5 rounded-full bg-slate-100 absolute -left-2.5 top-1/2 -translate-y-1/2 z-20"
+                style={{ boxShadow: "inset -2px 0 3px rgba(15, 23, 42, 0.08)" }}
+              />
+              <span
+                aria-hidden="true"
+                className="w-5 h-5 rounded-full bg-slate-100 absolute -right-2.5 top-1/2 -translate-y-1/2 z-20"
+                style={{ boxShadow: "inset 2px 0 3px rgba(15, 23, 42, 0.08)" }}
+              />
+              <div
+                className="w-[42px] shrink-0 flex items-center justify-center select-none pl-1"
+                style={{
+                  background: previewStyle.stubBackground,
+                  borderRight: `1px solid ${previewStyle.stubDividerColor}`,
+                }}
+              >
+                <span
+                  className="[writing-mode:vertical-rl] rotate-180 uppercase tracking-[0.22em] font-semibold text-[10px]"
+                  style={{
+                    color: previewStyle.inkColor,
+                    textShadow: previewStyle.textShadow,
+                  }}
+                >
+                  {claimMode === "AUTOMATIC" ? "AUTO OFF" : "DISCOUNT"}
+                </span>
+              </div>
+              <div className="flex-1 px-3.5 py-2.5 pr-4 flex flex-col justify-between min-w-0">
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="shrink-0">
+                    <span
+                      className={`font-black tracking-tight leading-none tabular-nums whitespace-nowrap block ${
+                        previewIsLong ? "text-[19px]" : "text-[30px]"
+                      }`}
+                      style={{
+                        color: previewStyle.inkColor,
+                        textShadow: previewStyle.headlineShadow,
+                      }}
+                    >
+                      {previewDiscountText}
+                    </span>
+                    <div className="mt-2">
+                      <PromoTicketBarcode
+                        value={barcodeNumber || editingCard?.barcodeNumber || "1234567890"}
+                        compact
+                        barColor={previewStyle.barcodeColor}
+                        labelColor={previewStyle.barcodeLabelColor}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex-1 min-w-0 text-left pl-1">
+                    <p
+                      className="text-[11px] font-bold leading-snug m-0 line-clamp-2"
+                      style={{
+                        color: previewStyle.inkColor,
+                        textShadow: previewStyle.textShadow,
+                      }}
+                    >
+                      {title || "Seasonal Showroom Offer"}
+                    </p>
+                    <p
+                      className="text-[10px] leading-snug m-0 mt-1 line-clamp-2"
+                      style={{
+                        color: previewStyle.inkMutedColor,
+                        textShadow: previewStyle.textShadow,
+                      }}
+                    >
+                      {claimMode === "AUTOMATIC" ? "Auto-applies" : "Sign in & claim"} · Min{" "}
+                      {formatLkr(Math.max(0, Number(minSpendLkr) || 0))}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-1.5 flex items-center justify-between gap-2">
+                  <span
+                    className="text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md truncate max-w-[120px]"
+                    style={{
+                      backgroundColor: previewStyle.isLightAction
+                        ? "rgba(255, 255, 255, 0.18)"
+                        : "rgba(255, 255, 255, 0.42)",
+                      color: previewStyle.actionColor,
+                    }}
+                  >
+                    {badge || "Promo"}
+                  </span>
+                  <div
+                    className="flex items-center gap-3 text-[10.5px] font-black uppercase tracking-wider shrink-0"
+                    style={{ color: previewStyle.actionColor }}
+                  >
+                    <span>VIEW</span>
+                    <span>{claimMode === "AUTOMATIC" ? "APPLY" : "REDEEM"}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Mini Popup Card Preview */}
+            <div className="hidden sm:flex flex-col rounded-xl overflow-hidden shadow-md border border-slate-200/80 bg-white">
+              <div
+                className="flex-1 px-2.5 py-2 flex flex-col justify-between relative overflow-hidden"
+                style={{ background: previewStyle.popupBackground }}
+              >
+                <div className="flex items-start justify-between gap-1">
+                  <span
+                    className="text-[7px] font-black uppercase leading-tight border-b border-current pb-0.5"
+                    style={{ color: previewStyle.actionColor }}
+                  >
+                    COUPON
+                  </span>
+                  <span className="w-6 h-6 rounded-full bg-[#FFE600] text-slate-950 text-[6px] font-black flex items-center justify-center shrink-0">
+                    {claimMode === "AUTOMATIC" ? "ON" : "GET"}
+                  </span>
+                </div>
+                <div>
+                  <span
+                    className="text-[15px] font-black leading-none tabular-nums block truncate"
+                    style={{
+                      color: previewStyle.inkColor,
+                      textShadow: previewStyle.headlineShadow,
+                    }}
+                  >
+                    {previewDiscountText}
+                  </span>
+                  <span
+                    className="text-[10px] font-black uppercase leading-none block mt-0.5 truncate"
+                    style={{
+                      color: previewStyle.inkColor,
+                      textShadow: previewStyle.textShadow,
+                    }}
+                  >
+                    {previewSuffixText}
+                  </span>
+                </div>
+              </div>
+              <div className="bg-white px-2 py-1.5 text-center">
+                <span
+                  className="text-[8px] font-extrabold uppercase tracking-wider block truncate"
+                  style={{ color: previewStyle.labelColor }}
+                >
+                  {(code || "AUTO").toUpperCase()}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Ticket Colors & Gradient Designer */}
+        <div
+          ref={colorStudioRef}
+          className={`rounded-2xl border p-3.5 space-y-3 transition-colors ${
+            initialSection === "colors"
+              ? "border-[#0e4b5d] bg-teal-50/25 ring-2 ring-[#0e4b5d]/15"
+              : "border-slate-200 bg-white"
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="w-6 h-6 rounded-lg bg-[#0e4b5d] text-white flex items-center justify-center shrink-0">
+                <FiSliders className="w-3.5 h-3.5" />
+              </span>
+              <div>
+                <h3 className="text-xs font-extrabold text-slate-900 m-0 leading-tight">
+                  Ticket Colors &amp; Gradient Designer
+                </h3>
+                <p className="text-[10.5px] text-slate-500 m-0">
+                  Pick a curated ticket theme or customize exact hex stops, stub colors, angle &amp; text contrast.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleSwapGradient}
+                className="px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[10.5px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                title="Reverse gradient direction"
+              >
+                <FiRepeat className="w-3 h-3" />
+                <span>Swap</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleResetPalette}
+                className="px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[10.5px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                title="Reset to default preset colors"
+              >
+                <FiRotateCcw className="w-3 h-3" />
+                <span>Reset</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Curated Gradient Presets Grid */}
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+            {PROMO_GRADIENT_PRESETS.map((preset) => {
+              const pStyle = resolvePromoTicketStyle(preset.palette, preset.badgeType);
+              const isSelected =
+                previewStyle.palette.presetId === preset.id ||
+                (previewStyle.palette.bodyStart === preset.palette.bodyStart &&
+                  (previewStyle.palette.bodyVia || "") === (preset.palette.bodyVia || "") &&
+                  previewStyle.palette.bodyEnd === preset.palette.bodyEnd &&
+                  previewStyle.palette.stubStart === preset.palette.stubStart);
+
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => handleSelectPreset(preset)}
+                  className={`rounded-xl p-1.5 border text-left transition-all cursor-pointer space-y-1 ${
+                    isSelected
+                      ? "border-slate-900 bg-slate-50 ring-1 ring-slate-900/20"
+                      : "border-slate-200 bg-white hover:border-slate-400"
+                  }`}
+                >
+                  <div
+                    className="relative h-6 w-full rounded-md overflow-hidden flex"
+                    style={{ background: pStyle.bodyBackground }}
+                  >
+                    <span
+                      className="w-3 h-full shrink-0"
+                      style={{ background: pStyle.stubBackground }}
+                    />
+                    {isSelected && (
+                      <span className="ml-auto mr-1 my-auto w-3.5 h-3.5 rounded-full bg-white/90 text-slate-900 flex items-center justify-center shadow-xs">
+                        <FiCheck className="w-2.5 h-2.5 stroke-[3]" />
+                      </span>
+                    )}
+                  </div>
+                  <span className="block text-[10px] font-bold text-slate-800 truncate leading-tight">
+                    {preset.name}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Custom Color Stops */}
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t border-slate-100">
+            {[
+              { key: "stubStart" as const, label: "Stub Top" },
+              { key: "stubEnd" as const, label: "Stub Bottom" },
+              { key: "bodyStart" as const, label: "Body Start" },
+              { key: "bodyEnd" as const, label: "Body End" },
+              { key: "pillTone" as const, label: "Accent Label" },
+            ].map((field) => {
+              const hexVal = previewStyle.palette[field.key];
+              return (
+                <label
+                  key={field.key}
+                  className="flex flex-col gap-1 p-1.5 rounded-lg border border-slate-200 bg-slate-50/70"
+                >
+                  <span className="text-[10px] font-semibold text-slate-600">{field.label}</span>
+                  <HexColorInput
+                    value={hexVal}
+                    label={field.label}
+                    onChange={(nextHex) => updatePaletteField({ [field.key]: nextHex })}
+                  />
+                </label>
+              );
+            })}
+          </div>
+
+          {/* Optional Middle Gradient Stop + Angle + Text Ink */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-center pt-1">
+            {/* Middle Stop Toggle */}
+            <div className="p-2 rounded-lg border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2">
+              <label className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-slate-700 cursor-pointer shrink-0">
+                <input
+                  type="checkbox"
+                  checked={hasMiddleStop}
+                  onChange={(e) =>
+                    updatePaletteField({
+                      bodyVia: e.target.checked
+                        ? previewStyle.palette.bodyVia || "#8EB5FC"
+                        : "",
+                    })
+                  }
+                  className="accent-[#0e4b5d] cursor-pointer"
+                />
+                <span>Middle Color</span>
+              </label>
+              {hasMiddleStop && (
+                <div className="w-[104px] shrink-0">
+                  <HexColorInput
+                    value={previewStyle.palette.bodyVia || "#8EB5FC"}
+                    label="Middle gradient stop"
+                    onChange={(nextHex) => updatePaletteField({ bodyVia: nextHex })}
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Gradient Angle */}
+            <div className="p-2 rounded-lg border border-slate-200 bg-slate-50/70 space-y-1">
+              <div className="flex items-center justify-between text-[10px]">
+                <span className="font-semibold text-slate-600">Gradient Angle</span>
+                <span className="font-mono font-bold text-slate-800 tabular-nums">
+                  {previewStyle.palette.angle}°
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="range"
+                  min={0}
+                  max={360}
+                  step={5}
+                  value={previewStyle.palette.angle}
+                  onChange={(e) =>
+                    updatePaletteField({ angle: clampGradientAngle(e.target.value, 95) })
+                  }
+                  aria-label="Gradient angle in degrees"
+                  className="flex-1 accent-[#0e4b5d] cursor-pointer h-1.5"
+                />
+                <div className="flex items-center gap-0.5 shrink-0">
+                  {[90, 115, 135, 180].map((deg) => (
+                    <button
+                      key={deg}
+                      type="button"
+                      onClick={() => updatePaletteField({ angle: deg })}
+                      className={`px-1 py-0.5 rounded text-[9px] font-bold border cursor-pointer ${
+                        previewStyle.palette.angle === deg
+                          ? "bg-[#0e4b5d] text-white border-[#0e4b5d]"
+                          : "bg-white text-slate-600 border-slate-200 hover:border-slate-400"
+                      }`}
+                    >
+                      {deg}°
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Text & Action Ink Contrast */}
+            <div className="p-2 rounded-lg border border-slate-200 bg-slate-50/70 space-y-1">
+              <span className="block text-[10px] font-semibold text-slate-600">
+                Text &amp; Action Contrast
+              </span>
+              <div className="grid grid-cols-2 gap-1">
+                <button
+                  type="button"
+                  onClick={() =>
+                    updatePaletteField({
+                      inkColor: previewStyle.isDarkInk ? "#FFFFFF" : "#0F172A",
+                    })
+                  }
+                  className="px-2 py-1 rounded-md border border-slate-200 bg-white hover:border-slate-400 text-[10px] font-bold text-slate-800 flex items-center justify-center gap-1 cursor-pointer"
+                  title="Toggle headline & description color"
+                >
+                  <span
+                    className="w-2.5 h-2.5 rounded-full border border-slate-400 shrink-0"
+                    style={{ backgroundColor: previewStyle.inkColor }}
+                  />
+                  <span>{previewStyle.isDarkInk ? "Dark Text" : "White Text"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updatePaletteField({
+                      actionColor: previewStyle.isLightAction ? "#0F172A" : "#FFFFFF",
+                    })
+                  }
+                  className="px-2 py-1 rounded-md border border-slate-200 bg-white hover:border-slate-400 text-[10px] font-bold text-slate-800 flex items-center justify-center gap-1 cursor-pointer"
+                  title="Toggle VIEW / REDEEM & barcode ink"
+                >
+                  <span
+                    className="w-2.5 h-2.5 rounded-full border border-slate-400 shrink-0"
+                    style={{ backgroundColor: previewStyle.actionColor }}
+                  />
+                  <span>{previewStyle.isLightAction ? "White Links" : "Dark Links"}</span>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
 
         {/* Claim Mode & Rule Type */}
@@ -826,8 +1337,8 @@ export default function PromoCardSetupModal({
           </div>
         </div>
 
-        {/* Badge, Theme, Scope Label */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {/* Badge & Scope Label */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Badge Text</label>
             <input
@@ -837,22 +1348,6 @@ export default function PromoCardSetupModal({
               placeholder="Specific Items"
               className="w-full p-2 rounded-xl border border-slate-200 bg-white"
             />
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">Card Style</label>
-            <select
-              value={badgeType}
-              onChange={(e) =>
-                setBadgeType(e.target.value as PromoOfferItem["badgeType"])
-              }
-              className="w-full p-2 rounded-xl border border-slate-200 bg-white"
-            >
-              <option value="featured">Lavender → Sky Ticket</option>
-              <option value="bundle">Ocean Blue → Mint Ticket</option>
-              <option value="trade">Peach → Coral Ticket</option>
-              <option value="shipping">Citrus → Aqua Ticket</option>
-              <option value="welcome">Hot Pink Pop Ticket</option>
-            </select>
           </div>
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Scope Label</label>

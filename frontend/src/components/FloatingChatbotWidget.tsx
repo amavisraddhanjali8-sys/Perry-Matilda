@@ -1,23 +1,32 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type TouchEvent as ReactTouchEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type TouchEvent as ReactTouchEvent } from "react";
 import { Link } from "react-router-dom";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import {
+  FiCheck,
   FiChevronLeft,
   FiChevronRight,
+  FiCopy,
   FiHeadphones,
   FiPaperclip,
+  FiPhone,
+  FiPhoneCall,
+  FiPhoneOff,
   FiSend,
   FiSmartphone,
+  FiSmile,
   FiStar,
   FiX,
 } from "react-icons/fi";
-import { FaWhatsapp } from "react-icons/fa";
+import { FaRegHandshake, FaWhatsapp } from "react-icons/fa";
+import { MdWavingHand } from "react-icons/md";
 import AxiosConfig from "../Context/AxiosConfig";
 import { useAuth } from "../Context/AuthContext";
 import { useSiteSettings } from "../Context/SiteSettingsContext";
 import { useSiteVisitSlots } from "../Context/SiteVisitSlotContext";
 import { buildSignupRedirectUrl } from "../utils/authHelpers";
+import { buildTelHref } from "../utils/contactShowcaseHelpers";
 import { detectVerticalSwipeDown } from "../utils/touchGestureHelpers";
+import { DEFAULT_SITE_CONTACT_SETTINGS } from "../../../shared/footerConsultationHelpers";
 import {
   DEFAULT_CHATBOT_CONFIG,
   buildSmsHref,
@@ -48,9 +57,11 @@ import {
   type SlotAvailabilityItem,
 } from "../../../shared/siteVisitSchedulerHelpers";
 
-const Chatbot3DReceptionistAvatar = lazy(
-  () => import("./Chatbot3DReceptionistAvatar")
-);
+import Chatbot3DReceptionistAvatar, {
+  type ChatbotAvatarMood,
+} from "./Chatbot3DReceptionistAvatar";
+import ChatbotCharacterStage from "./ChatbotCharacterStage";
+import type { PerryCallState } from "./PerryMatildaRig";
 
 interface ChatMessageItem {
   id: string;
@@ -126,9 +137,23 @@ export default function FloatingChatbotWidget() {
   } = useSiteVisitSlots();
   const [isOpen, setIsOpen] = useState(false);
   const [launcherHovered, setLauncherHovered] = useState(false);
+  const [launcherPreviewMood, setLauncherPreviewMood] = useState<ChatbotAvatarMood>("idle");
   const [panelHovered, setPanelHovered] = useState(false);
-  const [tab, setTab] = useState<"chat" | "visit">("chat");
+  const [avatarMood, setAvatarMood] = useState<ChatbotAvatarMood>("idle");
+  const [callState, setCallState] = useState<PerryCallState>("idle");
+  const [gestureNonce, setGestureNonce] = useState(0);
+  const [mobileStageOpen, setMobileStageOpen] = useState(false);
+  const [farewellVisible, setFarewellVisible] = useState(false);
+  const [tab, setTab] = useState<"chat" | "call" | "visit">("chat");
   const [showRequestModal, setShowRequestModal] = useState(false);
+  const [phoneCopied, setPhoneCopied] = useState(false);
+  const [cbName, setCbName] = useState("");
+  const [cbPhone, setCbPhone] = useState("");
+  const [cbEmail, setCbEmail] = useState("");
+  const [cbNote, setCbNote] = useState("");
+  const [cbSubmitting, setCbSubmitting] = useState(false);
+  const [cbError, setCbError] = useState("");
+  const [cbDone, setCbDone] = useState<string | null>(null);
   const [requestDraft, setRequestDraft] = useState("");
   const initialSession = useMemo(() => loadStoredSession(), []);
   const [config, setConfig] = useState<PublicChatbotConfig>(DEFAULT_CHATBOT_CONFIG);
@@ -191,18 +216,164 @@ export default function FloatingChatbotWidget() {
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const sheetTouchRef = useRef<{ x: number; y: number; t: number } | null>(null);
+  const moodTimerRef = useRef<number | null>(null);
+  const callTimerRef = useRef<number | null>(null);
+
+  const clearMoodTimer = useCallback(() => {
+    if (moodTimerRef.current !== null && typeof window !== "undefined") {
+      window.clearTimeout(moodTimerRef.current);
+      moodTimerRef.current = null;
+    }
+  }, []);
+
+  const clearCallTimer = useCallback(() => {
+    if (callTimerRef.current !== null && typeof window !== "undefined") {
+      window.clearTimeout(callTimerRef.current);
+      callTimerRef.current = null;
+    }
+  }, []);
+
+  const triggerAvatarGesture = useCallback(
+    (nextMood: ChatbotAvatarMood, durationMs = 2200) => {
+      clearMoodTimer();
+      setAvatarMood(nextMood);
+      setGestureNonce((prev) => prev + 1);
+      if (durationMs > 0 && typeof window !== "undefined") {
+        moodTimerRef.current = window.setTimeout(() => {
+          setAvatarMood("idle");
+          moodTimerRef.current = null;
+        }, durationMs);
+      }
+    },
+    [clearMoodTimer]
+  );
+
+  const startHandshakeInteraction = useCallback(
+    (expandMobile = false) => {
+      clearMoodTimer();
+      clearCallTimer();
+      setCallState("idle");
+      setFarewellVisible(false);
+      setAvatarMood("handshake");
+      setGestureNonce((prev) => prev + 1);
+      if (expandMobile) {
+        setMobileStageOpen(true);
+      }
+    },
+    [clearCallTimer, clearMoodTimer]
+  );
+
+  const startCallInteraction = useCallback(
+    (openCallTab = true) => {
+      clearMoodTimer();
+      clearCallTimer();
+      setFarewellVisible(false);
+      setShowRequestModal(false);
+      setMobileStageOpen(false);
+      if (openCallTab) {
+        setTab("call");
+      }
+      setAvatarMood("call");
+      setCallState("ringing");
+      setGestureNonce((prev) => prev + 1);
+      if (typeof window !== "undefined") {
+        callTimerRef.current = window.setTimeout(() => {
+          setCallState("connected");
+          callTimerRef.current = null;
+        }, 2100);
+      }
+    },
+    [clearCallTimer, clearMoodTimer]
+  );
+
+  const endCallInteraction = useCallback(() => {
+    clearCallTimer();
+    setCallState("idle");
+    setTab("chat");
+    triggerAvatarGesture("bye", 2200);
+  }, [clearCallTimer, triggerAvatarGesture]);
+
+  const openChatbot = useCallback(() => {
+    clearMoodTimer();
+    clearCallTimer();
+    setFarewellVisible(false);
+    setLauncherHovered(false);
+    setLauncherPreviewMood("idle");
+    setCallState("idle");
+    setAvatarMood("hi");
+    setGestureNonce((prev) => prev + 1);
+    setIsOpen(true);
+    if (typeof window !== "undefined") {
+      moodTimerRef.current = window.setTimeout(() => {
+        setAvatarMood("idle");
+        moodTimerRef.current = null;
+      }, 2400);
+    }
+  }, [clearCallTimer, clearMoodTimer]);
+
+  const openChatbotWithHandshake = useCallback(() => {
+    setLauncherHovered(false);
+    setLauncherPreviewMood("idle");
+    setTab("chat");
+    setIsOpen(true);
+    startHandshakeInteraction(true);
+  }, [startHandshakeInteraction]);
+
+  const openChatbotWithCall = useCallback(() => {
+    setLauncherHovered(false);
+    setLauncherPreviewMood("idle");
+    setIsOpen(true);
+    startCallInteraction(true);
+  }, [startCallInteraction]);
+
+  const closeChatbot = useCallback(() => {
+    clearMoodTimer();
+    clearCallTimer();
+    setShowRequestModal(false);
+    setMobileStageOpen(false);
+    setCallState("idle");
+    setIsOpen(false);
+    setAvatarMood("bye");
+    setFarewellVisible(true);
+    if (typeof window !== "undefined") {
+      moodTimerRef.current = window.setTimeout(() => {
+        setFarewellVisible(false);
+        setAvatarMood("idle");
+        moodTimerRef.current = null;
+      }, 3200);
+    }
+  }, [clearCallTimer, clearMoodTimer]);
+
+  useEffect(
+    () => () => {
+      clearMoodTimer();
+      clearCallTimer();
+    },
+    [clearCallTimer, clearMoodTimer]
+  );
+
+  const displayAssistantName = useMemo(() => {
+    const raw = (config.assistantName || "").trim();
+    if (!raw || raw.toUpperCase() === "INNOASSIST") return "Perry Matilda";
+    return raw;
+  }, [config.assistantName]);
+
+  const hasCustomAccent = Boolean(
+    config.accentColor &&
+      config.accentColor.toUpperCase() !== "#0A74C9" &&
+      config.accentColor.toUpperCase() !== "#E6192E"
+  );
 
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        setShowRequestModal(false);
-        setIsOpen(false);
+        closeChatbot();
       }
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen]);
+  }, [isOpen, closeChatbot]);
 
   useEffect(() => {
     let active = true;
@@ -418,6 +589,10 @@ export default function FloatingChatbotWidget() {
 
   if (!config.enabled) return null;
 
+  const displayPhone = contactSettings.phone || DEFAULT_SITE_CONTACT_SETTINGS.phone;
+  const displayHours =
+    contactSettings.showroomHours || DEFAULT_SITE_CONTACT_SETTINGS.showroomHours || "Mon – Sat · 8:30 AM – 6:00 PM";
+  const telHref = buildTelHref(displayPhone);
   const latestUserMessage =
     [...messages].reverse().find((m) => m.role === "user")?.text || inputValue;
   const globalWhatsappUrl = buildWhatsAppChatUrl(
@@ -532,6 +707,21 @@ export default function FloatingChatbotWidget() {
     setMessages((prev) => [...prev, userMsg]);
     setInputValue("");
     setSending(true);
+
+    const lowerTrimmed = trimmed.toLowerCase();
+    if (/\b(shake|handshake|nice to meet)\b/.test(lowerTrimmed)) {
+      startHandshakeInteraction(false);
+    } else if (/\b(call|phone|ring|hotline|callback|call back)\b/.test(lowerTrimmed)) {
+      startCallInteraction(false);
+    } else if (/\b(bye|goodbye|see you)\b/.test(lowerTrimmed)) {
+      clearCallTimer();
+      setCallState("idle");
+      triggerAvatarGesture("bye", 2600);
+    } else if (/\b(hi|hello|hey|good morning|good afternoon|good evening)\b/.test(lowerTrimmed)) {
+      clearCallTimer();
+      setCallState("idle");
+      triggerAvatarGesture("hi", 2400);
+    }
 
     try {
       const res = await AxiosConfig.post<{
@@ -691,6 +881,69 @@ export default function FloatingChatbotWidget() {
       setQuickNote(text);
     }
     setTab("visit");
+    clearCallTimer();
+    setCallState("idle");
+    triggerAvatarGesture("guide", 2600);
+  };
+
+  const handleCopyPhone = async () => {
+    try {
+      await navigator.clipboard.writeText(displayPhone);
+      setPhoneCopied(true);
+      window.setTimeout(() => setPhoneCopied(false), 2200);
+    } catch {
+      setPhoneCopied(false);
+    }
+  };
+
+  const handleRequestCallback = async (e: FormEvent) => {
+    e.preventDefault();
+    setCbError("");
+    const nameVal = cbName.trim();
+    const phoneVal = cbPhone.trim();
+    const emailVal = cbEmail.trim();
+    if (nameVal.length < 2) {
+      setCbError("Please enter your name.");
+      return;
+    }
+    if (phoneVal.replace(/[^\d]/g, "").length < 7) {
+      setCbError("Please enter a valid phone number.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
+      setCbError("Please enter a valid email address.");
+      return;
+    }
+    setCbSubmitting(true);
+    try {
+      const res = await AxiosConfig.post<{ data?: { inquiryCode?: string } }>(
+        "/api/contact-inquiries",
+        {
+          name: nameVal,
+          email: emailVal,
+          phone: phoneVal,
+          department: "Direct Callback",
+          intent: "Callback Request",
+          subject: `Callback Request — ${displayAssistantName}`,
+          message:
+            cbNote.trim() || `Please call ${nameVal} back on ${phoneVal}.`,
+          source: "chatbot_call",
+        }
+      );
+      const refCode = res.data?.data?.inquiryCode || "CB-SENT";
+      setCbDone(refCode);
+      setCbNote("");
+      clearCallTimer();
+      setCallState("connected");
+      triggerAvatarGesture("hi", 2800);
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        "Could not submit callback request. Please try again.";
+      setCbError(msg);
+    } finally {
+      setCbSubmitting(false);
+    }
   };
 
   const handleQuickVisitBook = async (e: FormEvent) => {
@@ -767,8 +1020,7 @@ export default function FloatingChatbotWidget() {
         Date.now() - start.t
       )
     ) {
-      setShowRequestModal(false);
-      setIsOpen(false);
+      closeChatbot();
     }
   };
 
@@ -777,11 +1029,8 @@ export default function FloatingChatbotWidget() {
       {isOpen && (
         <div
           aria-hidden="true"
-          onClick={() => {
-            setShowRequestModal(false);
-            setIsOpen(false);
-          }}
-          className="sm:hidden fixed inset-0 z-[1240] bg-sky-950/35"
+          onClick={closeChatbot}
+          className="sm:hidden fixed inset-0 z-[1240] bg-slate-950/35"
         />
       )}
       <div
@@ -793,7 +1042,7 @@ export default function FloatingChatbotWidget() {
         <AnimatePresence>
           {isOpen && (
             <motion.section
-              aria-label={config.assistantName}
+              aria-label={displayAssistantName}
               data-testid="floating-chatbot-panel"
               onMouseEnter={() => setPanelHovered(true)}
               onMouseLeave={() => setPanelHovered(false)}
@@ -801,47 +1050,87 @@ export default function FloatingChatbotWidget() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 16, scale: 0.94 }}
               transition={{ type: "spring", stiffness: 360, damping: 28 }}
-              className="pointer-events-auto max-sm:fixed max-sm:inset-x-2 max-sm:bottom-[80px] max-sm:w-auto max-sm:h-[min(76dvh,540px)] max-sm:max-h-[calc(100dvh-136px)] relative sm:w-[min(432px,calc(100vw-2rem))] rounded-[24px] sm:rounded-[26px] bg-white border-2 border-[#00D2FF] shadow-[0_0_32px_rgba(0,210,255,0.68),0_0_72px_rgba(0,145,255,0.42),0_22px_54px_rgba(0,105,217,0.22)] overflow-hidden flex flex-col sm:h-[min(620px,calc(100vh-7.5rem))] sm:max-h-[min(640px,calc(100vh-7.5rem))]"
+              className="pointer-events-auto max-sm:fixed max-sm:inset-x-2 max-sm:bottom-[80px] max-sm:w-auto max-sm:h-[min(80dvh,590px)] max-sm:max-h-[calc(100dvh-130px)] relative sm:w-[min(440px,calc(100vw-2rem))] md:w-[min(700px,calc(100vw-2rem))] rounded-[24px] sm:rounded-[26px] bg-white border border-rose-200 shadow-[0_24px_60px_-16px_rgba(190,18,60,0.28),0_10px_28px_-10px_rgba(15,23,42,0.18)] overflow-hidden flex flex-col md:flex-row sm:h-[min(620px,calc(100vh-7.5rem))] sm:max-h-[min(640px,calc(100vh-7.5rem))]"
             >
-              {/* Mobile Bottom-Sheet Pull Handle + Bright Ocean-Blue Neon-Accented Header */}
+              {/* Desktop Left Column: Full Human-Interaction 3D Character Stage */}
+              <div className="hidden md:flex w-[254px] shrink-0 border-r border-rose-100 bg-white">
+                <ChatbotCharacterStage
+                  assistantName={displayAssistantName}
+                  mood={avatarMood}
+                  callState={callState}
+                  isTyping={sending}
+                  isWaitingHuman={supportMode === "waiting_human"}
+                  gestureNonce={gestureNonce}
+                  variant="sidebar"
+                  onSayHi={() => {
+                    clearCallTimer();
+                    setCallState("idle");
+                    triggerAvatarGesture("hi", 2600);
+                  }}
+                  onShakeHands={() => startHandshakeInteraction(false)}
+                  onCall={() => startCallInteraction(true)}
+                  onRingCall={() => startCallInteraction(true)}
+                  onSayBye={() => {
+                    clearCallTimer();
+                    setCallState("idle");
+                    triggerAvatarGesture("bye", 2800);
+                  }}
+                />
+              </div>
+
+              {/* Right Column: Header, Mobile Character Bar, Active Tab & Composer */}
+              <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
+              {/* Mobile Bottom-Sheet Pull Handle + Perry Matilda Crimson Header */}
               <div
                 onTouchStart={handleHeaderTouchStart}
                 onTouchEnd={handleHeaderTouchEnd}
-                className="bg-gradient-to-r from-[#006CE6] via-[#009BFF] to-[#00D6FF] text-white border-b border-[#7CEEFF]/75 shadow-[0_6px_24px_rgba(0,165,255,0.34)] shrink-0"
+                className="bg-gradient-to-r from-[#b91525] via-[#d91b2c] to-[#e6192e] text-white border-b border-rose-300/40 shadow-[0_6px_22px_rgba(185,21,37,0.28)] shrink-0"
               >
                 <div className="sm:hidden flex justify-center pt-2 pb-0.5">
                   <span className="w-10 h-1 rounded-full bg-white/60" />
                 </div>
                 <div className="px-4 py-2.5 sm:py-3.5 flex items-center justify-between gap-2.5">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="relative w-13 h-13 sm:w-[58px] sm:h-[58px] rounded-full bg-[radial-gradient(circle_at_35%_25%,#ffffff_0%,#dff7ff_62%,#a5e8ff_100%)] ring-2 ring-[#7DF9FF] shadow-[0_0_22px_rgba(0,225,255,0.92)] overflow-visible shrink-0">
-                      <Suspense fallback={<div className="w-full h-full rounded-full bg-sky-200/60" />}>
-                        <Chatbot3DReceptionistAvatar
-                          variant="concierge"
-                          isHovered={panelHovered}
-                          isSpeaking={sending}
-                        />
-                      </Suspense>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => startHandshakeInteraction(true)}
+                      aria-label={`Shake hands with ${displayAssistantName}`}
+                      title="Click to shake hands"
+                      className="md:hidden relative w-11 h-11 rounded-full shrink-0 bg-transparent border-0 p-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
+                    >
+                      <Chatbot3DReceptionistAvatar
+                        variant="concierge"
+                        isHovered={panelHovered}
+                        isSpeaking={sending}
+                        mood={avatarMood}
+                        callState={callState}
+                      />
+                    </button>
                     <div className="min-w-0">
-                      <div className="text-[15.5px] font-extrabold tracking-tight text-white truncate leading-tight drop-shadow-[0_1px_2px_rgba(0,45,120,0.3)]">
-                        {config.assistantName}
+                      <div className="text-[15.5px] font-extrabold tracking-tight text-white truncate leading-tight">
+                        {displayAssistantName}
                       </div>
-                      <div className="text-[12px] font-medium text-[#E6FAFF] truncate mt-0.5">
-                        {sending
-                          ? "Typing reply..."
-                          : supportMode === "human"
-                            ? `${assignedAdminName || "Specialist"} Live`
-                            : supportMode === "waiting_human"
-                              ? "Waiting for specialist..."
-                              : contactSettings.email || "innovistametal@gmail.com"}
+                      <div className="text-[12px] font-medium text-rose-50 truncate mt-0.5">
+                        {avatarMood === "call" && callState === "ringing"
+                          ? "Ringing hotline..."
+                          : avatarMood === "call" && callState === "connected"
+                            ? displayPhone
+                            : avatarMood === "handshake"
+                              ? "Drag or tap hand to shake"
+                              : sending
+                                ? "Typing reply..."
+                                : supportMode === "human"
+                                  ? `${assignedAdminName || "Specialist"} Live`
+                                  : supportMode === "waiting_human"
+                                    ? "Waiting for specialist..."
+                                    : contactSettings.email || "innovistametal@gmail.com"}
                       </div>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
                     {config.supportedLanguages && config.supportedLanguages.length > 1 && (
-                      <div className="flex items-center rounded-lg border border-white/50 bg-white/20 p-0.5">
+                      <div className="flex items-center rounded-lg border border-white/40 bg-white/15 p-0.5">
                         {config.supportedLanguages.map((langCode) => (
                           <button
                             key={langCode}
@@ -849,8 +1138,8 @@ export default function FloatingChatbotWidget() {
                             onClick={() => handleSwitchLanguage(langCode)}
                             className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold cursor-pointer border-0 transition-all ${
                               language === langCode
-                                ? "bg-white text-[#006EE6] shadow-[0_0_12px_rgba(255,255,255,0.7)]"
-                                : "bg-transparent text-white/95 hover:bg-white/25"
+                                ? "bg-white text-[#c81426] shadow-xs"
+                                : "bg-transparent text-white/95 hover:bg-white/20"
                             }`}
                           >
                             {LANGUAGE_LABELS[langCode]}
@@ -858,24 +1147,34 @@ export default function FloatingChatbotWidget() {
                         ))}
                       </div>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => startCallInteraction(true)}
+                      aria-label={`Call ${displayAssistantName}`}
+                      title={`Call ${displayPhone}`}
+                      className={`w-9 h-9 rounded-full border shadow-xs flex items-center justify-center cursor-pointer transition-all ${
+                        tab === "call"
+                          ? "bg-white text-[#c81426] border-white"
+                          : "bg-white/18 hover:bg-white/32 text-white border-white/40"
+                      }`}
+                    >
+                      <FiPhoneCall className="text-sm" />
+                    </button>
                     <a
                       href={globalWhatsappUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       aria-label="Open WhatsApp chat"
                       title={config.whatsappTriggerLabel}
-                      className="btn-anim-fx w-9 h-9 rounded-full bg-[#10B981] hover:bg-[#059669] text-white border border-white/55 shadow-[0_0_14px_rgba(16,185,129,0.65)] flex items-center justify-center no-underline transition-all"
+                      className="btn-anim-fx w-9 h-9 rounded-full bg-[#10B981] hover:bg-[#059669] text-white border border-white/50 shadow-xs flex items-center justify-center no-underline transition-all"
                     >
                       <FaWhatsapp className="text-sm" />
                     </a>
                     <button
                       type="button"
-                      onClick={() => {
-                        setShowRequestModal(false);
-                        setIsOpen(false);
-                      }}
+                      onClick={closeChatbot}
                       aria-label="Close chatbot"
-                      className="w-9 h-9 rounded-full bg-white/20 hover:bg-white/35 text-white flex items-center justify-center cursor-pointer border border-white/45 transition-colors"
+                      className="w-9 h-9 rounded-full bg-white/18 hover:bg-white/32 text-white flex items-center justify-center cursor-pointer border border-white/40 transition-colors"
                     >
                       <FiX className="text-sm" />
                     </button>
@@ -909,15 +1208,104 @@ export default function FloatingChatbotWidget() {
                 )}
               </div>
 
+              {/* Compact Mobile/Tablet Gesture Strip (hidden on desktop where full stage sits on the left) */}
+              {tab !== "call" && (
+                <div className="md:hidden shrink-0 border-b border-rose-100 bg-rose-50/45 px-3 py-1.5">
+                  <div className="flex items-center justify-between gap-1.5 overflow-x-auto">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clearCallTimer();
+                        setCallState("idle");
+                        triggerAvatarGesture("hi", 2600);
+                        setMobileStageOpen(true);
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border cursor-pointer whitespace-nowrap transition-colors ${
+                        avatarMood === "hi"
+                          ? "bg-[#fdecef] border-rose-300 text-[#c81e2b]"
+                          : "bg-white border-rose-200/80 text-slate-700"
+                      }`}
+                    >
+                      <FiSmile aria-hidden="true" className="text-xs text-[#e6192e]" />
+                      <span>Hi</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startHandshakeInteraction(true)}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border cursor-pointer whitespace-nowrap transition-colors ${
+                        avatarMood === "handshake"
+                          ? "bg-[#fdecef] border-rose-300 text-[#c81e2b]"
+                          : "bg-white border-rose-200/80 text-slate-700"
+                      }`}
+                    >
+                      <FaRegHandshake aria-hidden="true" className="text-xs text-[#e6192e]" />
+                      <span>Shake Hands</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startCallInteraction(true)}
+                      className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border bg-white border-rose-200/80 text-slate-700 cursor-pointer whitespace-nowrap"
+                    >
+                      <FiPhoneCall aria-hidden="true" className="text-xs text-[#e6192e]" />
+                      <span>Call</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clearCallTimer();
+                        setCallState("idle");
+                        triggerAvatarGesture("bye", 2600);
+                        setMobileStageOpen(true);
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border cursor-pointer whitespace-nowrap transition-colors ${
+                        avatarMood === "bye"
+                          ? "bg-[#fdecef] border-rose-300 text-[#c81e2b]"
+                          : "bg-white border-rose-200/80 text-slate-700"
+                      }`}
+                    >
+                      <MdWavingHand aria-hidden="true" className="text-xs text-[#e6192e]" />
+                      <span>Bye</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {tab === "chat" ? (
                 <>
                   {/* Messages Scroll Container */}
-                  <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-3 bg-gradient-to-b from-[#EAFAFF] via-[#F9FDFF] to-[#E5F7FF]">
+                  <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-3 bg-gradient-to-b from-[#fff7f8] via-white to-[#fff5f6]">
+                    {mobileStageOpen && (
+                      <div className="md:hidden">
+                        <ChatbotCharacterStage
+                          assistantName={displayAssistantName}
+                          mood={avatarMood}
+                          callState={callState}
+                          isTyping={sending}
+                          isWaitingHuman={supportMode === "waiting_human"}
+                          gestureNonce={gestureNonce}
+                          variant="inline"
+                          onSayHi={() => {
+                            clearCallTimer();
+                            setCallState("idle");
+                            triggerAvatarGesture("hi", 2600);
+                          }}
+                          onShakeHands={() => startHandshakeInteraction(true)}
+                          onCall={() => startCallInteraction(true)}
+                          onRingCall={() => startCallInteraction(true)}
+                          onSayBye={() => {
+                            clearCallTimer();
+                            setCallState("idle");
+                            triggerAvatarGesture("bye", 2600);
+                          }}
+                          onCloseInline={() => setMobileStageOpen(false)}
+                        />
+                      </div>
+                    )}
                     {messages.map((msg, idx) => {
                       if (msg.role === "system") {
                         return (
                           <div key={msg.id} className="flex justify-center">
-                            <span className="px-3 py-1 rounded-full bg-[#DCF4FF] border border-[#8CE2FF] text-[10.5px] font-semibold text-[#0066CC] text-center">
+                            <span className="px-3 py-1 rounded-full bg-[#fdecef] border border-rose-200 text-[10.5px] font-semibold text-[#c81e2b] text-center">
                               {msg.text}
                             </span>
                           </div>
@@ -933,7 +1321,7 @@ export default function FloatingChatbotWidget() {
                             ? msg.followUpSuggestions
                             : [];
                       const customUserBg =
-                        isUser && config.accentColor && config.accentColor !== "#0A74C9"
+                        isUser && hasCustomAccent
                           ? { backgroundColor: config.accentColor }
                           : undefined;
 
@@ -949,17 +1337,17 @@ export default function FloatingChatbotWidget() {
                         >
                           {isAdmin && (
                             <span className="text-[10px] font-bold text-emerald-700 mb-0.5 px-1">
-                              {msg.senderName || "Innovista Specialist"} · Live
+                              {msg.senderName || "Perry Matilda Specialist"} · Live
                             </span>
                           )}
                           <div
                             style={customUserBg}
                             className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-snug whitespace-pre-line ${
                               isUser
-                                ? "bg-gradient-to-br from-[#0077FF] via-[#009DFF] to-[#00D4FF] text-white rounded-br-md shadow-[0_6px_22px_rgba(0,166,255,0.44)]"
+                                ? "bg-gradient-to-br from-[#c81426] via-[#d91b2c] to-[#e6192e] text-white rounded-br-md shadow-[0_8px_20px_-8px_rgba(217,27,44,0.55)]"
                                 : isAdmin
-                                  ? "bg-gradient-to-br from-[#ECFDF5] to-[#D1FAE5] border border-[#34D399] text-[#064E3B] rounded-tl-md shadow-[0_4px_14px_rgba(16,185,129,0.15)]"
-                                  : "bg-gradient-to-br from-white to-[#F2FBFF] border border-[#60D9FF] text-[#08203E] rounded-tl-md shadow-[0_4px_18px_rgba(0,180,255,0.18)]"
+                                  ? "bg-gradient-to-br from-[#ECFDF5] to-[#D1FAE5] border border-[#34D399] text-[#064E3B] rounded-tl-md shadow-[0_4px_14px_rgba(16,185,129,0.14)]"
+                                  : "bg-white border border-rose-200/80 text-slate-800 rounded-tl-md shadow-[0_4px_14px_-6px_rgba(15,23,42,0.08)]"
                             }`}
                           >
                             {msg.text}
@@ -974,7 +1362,7 @@ export default function FloatingChatbotWidget() {
                                     className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-semibold no-underline ${
                                       isUser
                                         ? "bg-white/20 text-white"
-                                        : "bg-[#E6F8FF] border border-[#66D9FF] text-[#0066CC]"
+                                        : "bg-rose-50 border border-rose-200 text-[#c81e2b]"
                                     }`}
                                   >
                                     <FiPaperclip className="text-[10px]" />
@@ -984,7 +1372,7 @@ export default function FloatingChatbotWidget() {
                               </div>
                             )}
                           </div>
-                          <span className="text-[11px] font-medium text-[#0077CC]/70 mt-1 px-0.5 tabular-nums">
+                          <span className="text-[11px] font-medium text-slate-400 mt-1 px-0.5 tabular-nums">
                             {msg.timestamp}
                           </span>
 
@@ -996,7 +1384,7 @@ export default function FloatingChatbotWidget() {
                                   key={chip}
                                   type="button"
                                   onClick={() => sendMessage(chip)}
-                                  className="px-3 py-1.5 rounded-xl bg-white border border-[#22C6FF] hover:border-transparent hover:bg-gradient-to-r hover:from-[#0077FF] hover:to-[#00CEFF] text-[11.5px] font-semibold text-[#006AD6] hover:text-white shadow-[0_2px_12px_rgba(0,184,255,0.2)] hover:shadow-[0_0_18px_rgba(0,194,255,0.58)] cursor-pointer transition-all"
+                                  className="px-3 py-1.5 rounded-xl bg-white border border-rose-200 hover:border-[#e6192e] hover:bg-[#e6192e] text-[11.5px] font-semibold text-[#c81e2b] hover:text-white shadow-xs cursor-pointer transition-all"
                                 >
                                   {chip}
                                 </button>
@@ -1021,7 +1409,7 @@ export default function FloatingChatbotWidget() {
                                   <button
                                     type="button"
                                     onClick={() => setTab("visit")}
-                                    className="px-2.5 py-1 rounded-lg bg-[#DFF5FF] hover:bg-[#BAE8FF] border border-[#22C6FF] text-[#0066CC] text-[11px] font-bold cursor-pointer transition-colors"
+                                    className="px-2.5 py-1 rounded-lg bg-[#fdecef] hover:bg-rose-100 border border-rose-200 text-[#c81e2b] text-[11px] font-bold cursor-pointer transition-colors"
                                   >
                                     Pick Slot
                                   </button>
@@ -1095,7 +1483,7 @@ export default function FloatingChatbotWidget() {
                                 sendMessage(prompt);
                               }
                             }}
-                            className="px-3 py-1.5 rounded-xl bg-white border border-[#22C6FF] hover:border-transparent hover:bg-gradient-to-r hover:from-[#0077FF] hover:to-[#00CEFF] text-[11.5px] font-semibold text-[#006AD6] hover:text-white shadow-[0_2px_12px_rgba(0,184,255,0.2)] hover:shadow-[0_0_18px_rgba(0,194,255,0.58)] cursor-pointer transition-all"
+                            className="px-3 py-1.5 rounded-xl bg-white border border-rose-200 hover:border-[#e6192e] hover:bg-[#e6192e] text-[11.5px] font-semibold text-[#c81e2b] hover:text-white shadow-xs cursor-pointer transition-all"
                           >
                             {prompt}
                           </button>
@@ -1107,8 +1495,8 @@ export default function FloatingChatbotWidget() {
                     {config.enableFeedbackRating &&
                       sessionId &&
                       messages.filter((m) => m.role === "assistant" || m.role === "admin").length >= 2 && (
-                        <div className="pt-1 flex items-center justify-between gap-2 rounded-xl border border-[#8CE2FF] bg-[#E8F8FF] px-3 py-1.5">
-                          <span className="text-[10.5px] font-semibold text-[#0066CC]">
+                        <div className="pt-1 flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-1.5">
+                          <span className="text-[10.5px] font-semibold text-[#c81e2b]">
                             {submittedRating
                               ? `Rated ${submittedRating}/5 — Thank you!`
                               : "Helpful so far?"}
@@ -1127,7 +1515,7 @@ export default function FloatingChatbotWidget() {
                                   className={`text-xs ${
                                     submittedRating && star <= submittedRating
                                       ? "fill-amber-400 text-amber-500"
-                                      : "text-sky-300"
+                                      : "text-rose-200"
                                   }`}
                                 />
                               </button>
@@ -1138,21 +1526,21 @@ export default function FloatingChatbotWidget() {
 
                     {sending && (
                       <div className="flex items-start">
-                        <div className="px-3.5 py-2.5 rounded-2xl rounded-tl-md bg-white border border-[#60D9FF] shadow-[0_4px_16px_rgba(0,185,255,0.18)] flex items-center gap-1.5">
+                        <div className="px-3.5 py-2.5 rounded-2xl rounded-tl-md bg-white border border-rose-200 shadow-xs flex items-center gap-1.5">
                           <motion.span
                             animate={{ opacity: [0.35, 1, 0.35] }}
                             transition={{ repeat: Infinity, duration: 0.9, delay: 0 }}
-                            className="w-2 h-2 rounded-full bg-[#0077FF]"
+                            className="w-2 h-2 rounded-full bg-[#c81426]"
                           />
                           <motion.span
                             animate={{ opacity: [0.35, 1, 0.35] }}
                             transition={{ repeat: Infinity, duration: 0.9, delay: 0.2 }}
-                            className="w-2 h-2 rounded-full bg-[#00A8FF]"
+                            className="w-2 h-2 rounded-full bg-[#e6192e]"
                           />
                           <motion.span
                             animate={{ opacity: [0.35, 1, 0.35] }}
                             transition={{ repeat: Infinity, duration: 0.9, delay: 0.4 }}
-                            className="w-2 h-2 rounded-full bg-[#00E1FF]"
+                            className="w-2 h-2 rounded-full bg-rose-300"
                           />
                         </div>
                       </div>
@@ -1160,37 +1548,47 @@ export default function FloatingChatbotWidget() {
                     <div ref={messagesEndRef} />
                   </div>
 
-                  {/* Clean Mode Switcher + Luminous Ocean-Blue Composer */}
-                  <div className="px-4 pt-2.5 pb-3.5 border-t border-[#99E6FF] bg-white space-y-2 shrink-0">
+                  {/* Clean Mode Switcher + Crimson Composer */}
+                  <div className="px-4 pt-2.5 pb-3.5 border-t border-rose-100 bg-white space-y-2 shrink-0">
                     {collectedLead.requiredService && (
-                      <div className="text-[10.5px] text-[#0066CC] truncate">
-                        Active inquiry: <strong className="text-[#0055B3]">{collectedLead.requiredService}</strong>
+                      <div className="text-[10.5px] text-[#c81e2b] truncate">
+                        Active inquiry: <strong className="text-[#9f1239]">{collectedLead.requiredService}</strong>
                         {collectedLead.projectLocation ? ` · ${collectedLead.projectLocation}` : ""}
                       </div>
                     )}
 
-                    <div className="flex items-center gap-2 overflow-x-auto">
+                    <div className="flex items-center gap-1.5 overflow-x-auto">
                       <button
                         type="button"
                         onClick={() => {
                           setShowRequestModal(false);
+                          clearCallTimer();
+                          setCallState("idle");
                           setTab("chat");
                         }}
                         className={`px-3 py-1 rounded-lg text-[12px] font-bold whitespace-nowrap cursor-pointer transition-all ${
                           tab === "chat" && !showRequestModal
-                            ? "bg-gradient-to-r from-[#0077FF] to-[#00CEFF] border border-transparent text-white shadow-[0_0_16px_rgba(0,186,255,0.5)]"
-                            : "bg-[#E2F5FF] border border-[#8BE0FF] text-[#0066CC] hover:bg-[#CBEFFF]"
+                            ? "bg-[#e6192e] border border-transparent text-white shadow-xs"
+                            : "bg-[#fdecef] border border-rose-200 text-[#c81e2b] hover:bg-rose-100"
                         }`}
                       >
                         Message
                       </button>
                       <button
                         type="button"
+                        onClick={() => startCallInteraction(true)}
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-[12px] font-bold whitespace-nowrap cursor-pointer bg-[#fdecef] border border-rose-200 text-[#c81e2b] hover:bg-rose-100 transition-all"
+                      >
+                        <FiPhoneCall className="text-[11px]" />
+                        <span>Call</span>
+                      </button>
+                      <button
+                        type="button"
                         onClick={openRequestOverlay}
                         className={`px-3 py-1 rounded-lg text-[12px] font-bold whitespace-nowrap cursor-pointer transition-all ${
                           showRequestModal
-                            ? "bg-gradient-to-r from-[#0077FF] to-[#00CEFF] border border-transparent text-white shadow-[0_0_16px_rgba(0,186,255,0.5)]"
-                            : "bg-[#E2F5FF] border border-[#8BE0FF] text-[#0066CC] hover:bg-[#CBEFFF]"
+                            ? "bg-[#e6192e] border border-transparent text-white shadow-xs"
+                            : "bg-[#fdecef] border border-rose-200 text-[#c81e2b] hover:bg-rose-100"
                         }`}
                       >
                         Request
@@ -1199,9 +1597,12 @@ export default function FloatingChatbotWidget() {
                         type="button"
                         onClick={() => {
                           setShowRequestModal(false);
+                          clearCallTimer();
+                          setCallState("idle");
                           setTab("visit");
+                          triggerAvatarGesture("guide", 2400);
                         }}
-                        className="px-3 py-1 rounded-lg text-[12px] font-bold whitespace-nowrap cursor-pointer bg-[#E2F5FF] border border-[#8BE0FF] text-[#0066CC] hover:bg-[#CBEFFF] transition-all"
+                        className="px-3 py-1 rounded-lg text-[12px] font-bold whitespace-nowrap cursor-pointer bg-[#fdecef] border border-rose-200 text-[#c81e2b] hover:bg-rose-100 transition-all"
                       >
                         Site Visits ({openSlotCount > 0 ? openSlotCount : "Open"})
                       </button>
@@ -1212,7 +1613,7 @@ export default function FloatingChatbotWidget() {
                         {pendingAttachments.map((att) => (
                           <span
                             key={att.id}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#E2F5FF] border border-[#66D9FF] text-[#0066CC] text-[10.5px] font-semibold"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-[#c81e2b] text-[10.5px] font-semibold"
                           >
                             <span className="truncate max-w-[150px]">{att.fileName}</span>
                             <button
@@ -1221,7 +1622,7 @@ export default function FloatingChatbotWidget() {
                               onClick={() =>
                                 setPendingAttachments((prev) => prev.filter((p) => p.id !== att.id))
                               }
-                              className="bg-transparent border-0 p-0 text-sky-700 hover:text-red-600 cursor-pointer"
+                              className="bg-transparent border-0 p-0 text-rose-700 hover:text-red-600 cursor-pointer"
                             >
                               <FiX className="text-[11px]" />
                             </button>
@@ -1231,7 +1632,7 @@ export default function FloatingChatbotWidget() {
                     )}
 
                     {uploadError && (
-                      <div className="text-[10.5px] font-medium text-[#e60000]">{uploadError}</div>
+                      <div className="text-[10.5px] font-medium text-[#d91b2c]">{uploadError}</div>
                     )}
 
                     <form
@@ -1241,7 +1642,7 @@ export default function FloatingChatbotWidget() {
                       {config.enableFileUploads && (
                         <label
                           title="Upload drawing, BOQ, PDF or photo"
-                          className={`w-10 h-11 sm:h-10 rounded-xl border border-[#66D9FF] bg-[#E8F8FF] hover:bg-[#D1F2FF] text-[#006AD6] flex items-center justify-center cursor-pointer shrink-0 transition-colors ${
+                          className={`w-10 h-11 sm:h-10 rounded-xl border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-[#c81e2b] flex items-center justify-center cursor-pointer shrink-0 transition-colors ${
                             uploadingFile ? "opacity-50 pointer-events-none" : ""
                           }`}
                         >
@@ -1269,7 +1670,7 @@ export default function FloatingChatbotWidget() {
                               ? "உங்கள் கேள்வியை இங்கே தட்டச்சு செய்யவும்..."
                               : "Ask about products, quotes, drawings..."
                         }
-                        className="flex-1 min-w-0 h-11 sm:h-10 px-3.5 py-2 rounded-xl border border-[#66D9FF] bg-[#F7FDFF] focus:bg-white focus:border-[#0099FF] focus:shadow-[0_0_16px_rgba(0,190,255,0.38)] focus:outline-none text-base sm:text-[13px] text-[#08203E] placeholder:text-[#0077CC]/55 transition-all"
+                        className="flex-1 min-w-0 h-11 sm:h-10 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:border-[#d91b2c] focus:ring-3 focus:ring-rose-500/10 focus:outline-none text-base sm:text-[13px] text-slate-900 placeholder:text-slate-400 transition-all"
                       />
                       <button
                         type="submit"
@@ -1280,40 +1681,285 @@ export default function FloatingChatbotWidget() {
                         }
                         aria-label="Send message"
                         style={
-                          config.accentColor && config.accentColor !== "#0A74C9"
+                          hasCustomAccent
                             ? { backgroundColor: config.accentColor }
                             : undefined
                         }
-                        className="w-11 h-11 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-r from-[#0077FF] to-[#00D2FF] text-white shadow-[0_0_18px_rgba(0,190,255,0.6)] hover:shadow-[0_0_26px_rgba(0,220,255,0.82)] flex items-center justify-center cursor-pointer border-0 disabled:opacity-45 disabled:shadow-none shrink-0 transition-all"
+                        className="w-11 h-11 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-r from-[#c81426] to-[#e6192e] hover:from-[#b01222] hover:to-[#d41629] text-white shadow-[0_6px_16px_-6px_rgba(217,27,44,0.65)] flex items-center justify-center cursor-pointer border-0 disabled:opacity-45 disabled:shadow-none shrink-0 transition-all"
                       >
                         <FiSend className="text-sm" />
                       </button>
                     </form>
                   </div>
                 </>
-              ) : (
-                /* Quick Site Visit Slot Booking Inside Chatbot */
-                <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-gradient-to-b from-[#EAFAFF] via-[#F9FDFF] to-[#E5F7FF]">
-                  <div className="flex items-center justify-between gap-2 pb-1">
-                    <div className="flex items-center gap-2">
+              ) : tab === "call" ? (
+                /* Interactive Calling Desk & Callback Request Inside Chatbot */
+                <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-gradient-to-b from-[#fff7f8] via-white to-[#fff5f6]">
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clearCallTimer();
+                        setCallState("idle");
+                        setAvatarMood("idle");
+                        setTab("chat");
+                      }}
+                      className="px-3 py-1 rounded-lg text-[12px] font-bold whitespace-nowrap bg-[#fdecef] border border-rose-200 text-[#c81e2b] hover:bg-rose-100 cursor-pointer transition-all"
+                    >
+                      Message
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startCallInteraction(true)}
+                      className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-[12px] font-bold whitespace-nowrap bg-[#e6192e] border border-transparent text-white shadow-xs cursor-pointer transition-all"
+                    >
+                      <FiPhoneCall className="text-[11px]" />
+                      <span>Call</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={openRequestOverlay}
+                      className="px-3 py-1 rounded-lg text-[12px] font-bold whitespace-nowrap bg-[#fdecef] border border-rose-200 text-[#c81e2b] hover:bg-rose-100 cursor-pointer transition-all"
+                    >
+                      Request
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clearCallTimer();
+                        setCallState("idle");
+                        setTab("visit");
+                        triggerAvatarGesture("guide", 2400);
+                      }}
+                      className="px-3 py-1 rounded-lg text-[12px] font-bold whitespace-nowrap bg-[#fdecef] border border-rose-200 text-[#c81e2b] hover:bg-rose-100 cursor-pointer transition-all"
+                    >
+                      Site Visits ({openSlotCount})
+                    </button>
+                  </div>
+
+                  {/* Mobile/Tablet Inline Calling Character Stage */}
+                  <div className="md:hidden">
+                    <ChatbotCharacterStage
+                      assistantName={displayAssistantName}
+                      mood={avatarMood}
+                      callState={callState}
+                      isTyping={false}
+                      isWaitingHuman={false}
+                      gestureNonce={gestureNonce}
+                      variant="inline"
+                      onSayHi={() => {
+                        clearCallTimer();
+                        setCallState("idle");
+                        triggerAvatarGesture("hi", 2600);
+                      }}
+                      onShakeHands={() => startHandshakeInteraction(false)}
+                      onCall={() => startCallInteraction(true)}
+                      onRingCall={() => startCallInteraction(true)}
+                      onSayBye={endCallInteraction}
+                    />
+                  </div>
+
+                  {/* Direct Call Card */}
+                  <div className="rounded-2xl border border-rose-200/90 bg-white p-4 shadow-[0_10px_28px_-14px_rgba(217,27,44,0.2)] space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="relative flex h-11 w-11 shrink-0 items-center justify-center">
+                          {callState === "ringing" && (
+                            <span
+                              aria-hidden="true"
+                              className="absolute inset-0 rounded-full bg-rose-400/35 animate-ping"
+                            />
+                          )}
+                          <span
+                            className={`relative flex h-11 w-11 items-center justify-center rounded-full text-white shadow-xs transition-colors ${
+                              callState === "connected"
+                                ? "bg-emerald-600"
+                                : "bg-gradient-to-br from-[#c81426] to-[#e6192e]"
+                            }`}
+                          >
+                            <FiPhoneCall className="text-lg" />
+                          </span>
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-bold uppercase tracking-wider text-[#c81e2b]">
+                            {callState === "ringing"
+                              ? "Ringing Desk..."
+                              : "Direct Phone Line"}
+                          </div>
+                          <div className="text-[16px] font-extrabold text-slate-900 tabular-nums truncate">
+                            {displayPhone}
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate">
+                            {displayHours}
+                          </div>
+                        </div>
+                      </div>
+
                       <button
                         type="button"
-                        onClick={() => setTab("chat")}
-                        className="px-3 py-1 rounded-lg text-[12px] font-bold bg-[#E2F5FF] border border-[#8BE0FF] text-[#0066CC] hover:bg-[#CBEFFF] cursor-pointer transition-all"
+                        onClick={endCallInteraction}
+                        aria-label="End call view and wave goodbye"
+                        title="End call and return to chat"
+                        className="w-9 h-9 rounded-full border border-rose-200 bg-rose-50 hover:bg-[#e6192e] text-[#c81e2b] hover:text-white flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                      >
+                        <FiPhoneOff className="text-sm" />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <a
+                        href={telHref}
+                        onClick={() => startCallInteraction(true)}
+                        className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#c81426] to-[#e6192e] hover:from-[#b01222] hover:to-[#d41629] px-3.5 py-2.5 text-xs font-bold text-white shadow-[0_8px_20px_-8px_rgba(217,27,44,0.65)] no-underline transition-all"
+                      >
+                        <FiPhone className="text-sm" />
+                        <span>Call Now</span>
+                      </a>
+                      <a
+                        href={buildWhatsAppChatUrl(
+                          contactSettings.whatsapp,
+                          "Hi, I would like to speak with your team.",
+                          config.defaultWhatsappPrefix
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 py-2.5 text-xs font-bold text-white no-underline transition-colors shrink-0"
+                      >
+                        <FaWhatsapp className="text-sm" />
+                        <span>WhatsApp</span>
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyPhone()}
+                        aria-label="Copy phone number"
+                        title="Copy phone number"
+                        className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 bg-slate-50 hover:bg-rose-50 hover:border-rose-200 px-2.5 py-2.5 text-xs font-semibold text-slate-700 cursor-pointer transition-colors shrink-0"
+                      >
+                        {phoneCopied ? (
+                          <FiCheck className="text-sm text-emerald-600" />
+                        ) : (
+                          <FiCopy className="text-sm" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Request a Callback Form (persisted to /api/contact-inquiries) */}
+                  <div className="rounded-2xl border border-rose-200/80 bg-white p-3.5 space-y-2.5">
+                    <div>
+                      <h3 className="text-[13px] font-bold text-slate-900 m-0">
+                        Request a Callback
+                      </h3>
+                      <p className="text-[11px] text-slate-500 mt-0.5 mb-0">
+                        Leave your details and our team will call you back.
+                      </p>
+                    </div>
+
+                    {cbDone ? (
+                      <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-3 text-center space-y-1.5">
+                        <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800">
+                          <FiCheck className="text-sm" />
+                          <span>Callback Requested · {cbDone}</span>
+                        </div>
+                        <p className="text-[11px] text-emerald-700 m-0">
+                          We&apos;ll reach out shortly on {cbPhone}.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCbDone(null);
+                            setCbError("");
+                          }}
+                          className="mt-1 px-3 py-1 rounded-lg border border-emerald-300 bg-white text-[11px] font-semibold text-emerald-700 cursor-pointer"
+                        >
+                          Request Another
+                        </button>
+                      </div>
+                    ) : (
+                      <form onSubmit={handleRequestCallback} className="space-y-2">
+                        <input
+                          type="text"
+                          placeholder="Your Name"
+                          aria-label="Your name for callback"
+                          value={cbName}
+                          onChange={(e) => setCbName(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:border-[#d91b2c] focus:outline-none text-xs text-slate-900"
+                        />
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input
+                            type="tel"
+                            placeholder="Phone (+94...)"
+                            aria-label="Phone number for callback"
+                            value={cbPhone}
+                            onChange={(e) => setCbPhone(e.target.value)}
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:border-[#d91b2c] focus:outline-none text-xs text-slate-900"
+                          />
+                          <input
+                            type="email"
+                            placeholder="Email Address"
+                            aria-label="Email address for callback"
+                            value={cbEmail}
+                            onChange={(e) => setCbEmail(e.target.value)}
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:border-[#d91b2c] focus:outline-none text-xs text-slate-900"
+                          />
+                        </div>
+                        <input
+                          type="text"
+                          placeholder="Best time or topic (optional)"
+                          aria-label="Best time to call or topic"
+                          value={cbNote}
+                          onChange={(e) => setCbNote(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:border-[#d91b2c] focus:outline-none text-xs text-slate-900"
+                        />
+                        {cbError && (
+                          <div className="text-[11px] font-medium text-[#d91b2c]">{cbError}</div>
+                        )}
+                        <button
+                          type="submit"
+                          disabled={cbSubmitting}
+                          className="w-full py-2 rounded-xl bg-[#fdecef] hover:bg-rose-100 border border-rose-200 text-[#c81e2b] text-xs font-bold cursor-pointer disabled:opacity-50 transition-colors"
+                        >
+                          {cbSubmitting ? "Sending Request..." : "Call Me Back"}
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                /* Quick Site Visit Slot Booking Inside Chatbot */
+                <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-gradient-to-b from-[#fff7f8] via-white to-[#fff5f6]">
+                  <div className="flex items-center justify-between gap-2 pb-1">
+                    <div className="flex items-center gap-1.5 overflow-x-auto">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          clearCallTimer();
+                          setCallState("idle");
+                          setTab("chat");
+                        }}
+                        className="px-3 py-1 rounded-lg text-[12px] font-bold whitespace-nowrap bg-[#fdecef] border border-rose-200 text-[#c81e2b] hover:bg-rose-100 cursor-pointer transition-all"
                       >
                         Message
                       </button>
                       <button
                         type="button"
+                        onClick={() => startCallInteraction(true)}
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-[12px] font-bold whitespace-nowrap bg-[#fdecef] border border-rose-200 text-[#c81e2b] hover:bg-rose-100 cursor-pointer transition-all"
+                      >
+                        <FiPhoneCall className="text-[11px]" />
+                        <span>Call</span>
+                      </button>
+                      <button
+                        type="button"
                         onClick={openRequestOverlay}
-                        className="px-3 py-1 rounded-lg text-[12px] font-bold bg-[#E2F5FF] border border-[#8BE0FF] text-[#0066CC] hover:bg-[#CBEFFF] cursor-pointer transition-all"
+                        className="px-3 py-1 rounded-lg text-[12px] font-bold whitespace-nowrap bg-[#fdecef] border border-rose-200 text-[#c81e2b] hover:bg-rose-100 cursor-pointer transition-all"
                       >
                         Request
                       </button>
                       <button
                         type="button"
                         onClick={() => setTab("visit")}
-                        className="px-3 py-1 rounded-lg text-[12px] font-bold bg-gradient-to-r from-[#0077FF] to-[#00CEFF] border border-transparent text-white shadow-[0_0_16px_rgba(0,186,255,0.5)] cursor-pointer transition-all"
+                        className="px-3 py-1 rounded-lg text-[12px] font-bold whitespace-nowrap bg-[#e6192e] border border-transparent text-white shadow-xs cursor-pointer transition-all"
                       >
                         Site Visits ({openSlotCount})
                       </button>
@@ -1340,8 +1986,8 @@ export default function FloatingChatbotWidget() {
                         </a>
                         <Link
                           to="/contact"
-                          onClick={() => setIsOpen(false)}
-                          className="btn-anim-fx py-2 px-3 rounded-xl border border-[#7DD3FC] bg-white text-xs font-bold text-[#0055CC] no-underline"
+                          onClick={closeChatbot}
+                          className="btn-anim-fx py-2 px-3 rounded-xl border border-rose-200 bg-white text-xs font-bold text-[#c81e2b] no-underline"
                         >
                           Sync with Google Calendar
                         </Link>
@@ -1351,7 +1997,7 @@ export default function FloatingChatbotWidget() {
                             setQuickBookingDone(null);
                             setQuickError("");
                           }}
-                          className="py-2 px-3 rounded-xl border border-[#BAE6FD] bg-white hover:bg-[#F0F9FF] text-xs font-semibold text-[#0369A1] cursor-pointer"
+                          className="py-2 px-3 rounded-xl border border-slate-200 bg-white hover:bg-rose-50 text-xs font-semibold text-slate-700 cursor-pointer"
                         >
                           Book Another Slot
                         </button>
@@ -1360,7 +2006,7 @@ export default function FloatingChatbotWidget() {
                   ) : (
                     <form onSubmit={handleQuickVisitBook} className="space-y-2.5">
                       {/* Compact Month & Date Picker */}
-                      <div className="rounded-xl border border-[#7DD3FC] bg-[#F0F9FF] p-2.5 space-y-1.5 shadow-[0_4px_16px_rgba(0,180,255,0.1)]">
+                      <div className="rounded-xl border border-rose-200/80 bg-rose-50/40 p-2.5 space-y-1.5">
                         <div className="flex items-center justify-between gap-1.5">
                           <div className="flex items-center gap-1">
                             <button
@@ -1368,7 +2014,7 @@ export default function FloatingChatbotWidget() {
                               onClick={() => handleQuickShiftMonth(-1)}
                               disabled={quickMonth <= currentMonthKey}
                               aria-label="Previous month"
-                              className="w-6 h-6 rounded-md border border-[#7DD3FC] bg-white text-[#0055CC] flex items-center justify-center cursor-pointer disabled:opacity-40"
+                              className="w-6 h-6 rounded-md border border-rose-200 bg-white text-[#c81e2b] flex items-center justify-center cursor-pointer disabled:opacity-40"
                             >
                               <FiChevronLeft className="text-xs" />
                             </button>
@@ -1379,7 +2025,7 @@ export default function FloatingChatbotWidget() {
                               type="button"
                               onClick={() => handleQuickShiftMonth(1)}
                               aria-label="Next month"
-                              className="w-6 h-6 rounded-md border border-[#7DD3FC] bg-white text-[#0055CC] flex items-center justify-center cursor-pointer"
+                              className="w-6 h-6 rounded-md border border-rose-200 bg-white text-[#c81e2b] flex items-center justify-center cursor-pointer"
                             >
                               <FiChevronRight className="text-xs" />
                             </button>
@@ -1392,13 +2038,13 @@ export default function FloatingChatbotWidget() {
                             onChange={(e) => {
                               if (e.target.value) handleQuickSelectDate(e.target.value);
                             }}
-                            className="px-1.5 py-0.5 rounded-md border border-[#7DD3FC] bg-white text-[10px] font-bold text-[#0F172A] tabular-nums"
+                            className="px-1.5 py-0.5 rounded-md border border-rose-200 bg-white text-[10px] font-bold text-[#0F172A] tabular-nums"
                           />
                         </div>
 
                         <div className="grid grid-cols-7 gap-0.5 text-center">
                           {["S", "M", "T", "W", "T", "F", "S"].map((w, idx) => (
-                            <div key={`${w}-${idx}`} className="text-[9px] font-bold text-[#0369A1]">
+                            <div key={`${w}-${idx}`} className="text-[9px] font-bold text-[#c81e2b]">
                               {w}
                             </div>
                           ))}
@@ -1417,10 +2063,10 @@ export default function FloatingChatbotWidget() {
                                 title={`${cell.isoDate}: ${cell.openSlotCount} open`}
                                 className={`h-7 rounded-md border text-[10px] font-bold tabular-nums flex items-center justify-center transition-all ${
                                   active
-                                    ? "bg-gradient-to-br from-[#0077FF] to-[#00CEFF] border-[#0099FF] text-white shadow-[0_0_14px_rgba(0,186,255,0.5)] cursor-pointer"
+                                    ? "bg-[#e6192e] border-[#e6192e] text-white shadow-xs cursor-pointer"
                                     : disabled
-                                      ? "bg-sky-50/70 border-sky-100 text-slate-300 cursor-not-allowed"
-                                      : "bg-white border-[#8BE0FF] text-[#08203E] hover:border-[#0099FF] cursor-pointer"
+                                      ? "bg-slate-50 border-slate-100 text-slate-300 cursor-not-allowed"
+                                      : "bg-white border-rose-200 text-slate-800 hover:border-[#e6192e] cursor-pointer"
                                 }`}
                               >
                                 {cell.dayNum}
@@ -1444,8 +2090,8 @@ export default function FloatingChatbotWidget() {
                               slot.disabled
                                 ? "bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-75"
                                 : slot.isSelectedByCurrent
-                                  ? "bg-gradient-to-r from-[#0077FF] to-[#00CEFF] border-[#0099FF] text-white shadow-[0_0_14px_rgba(0,186,255,0.5)] cursor-pointer"
-                                  : "bg-white border-[#8BE0FF] hover:border-[#0099FF] text-[#08203E] cursor-pointer"
+                                  ? "bg-[#e6192e] border-[#e6192e] text-white shadow-xs cursor-pointer"
+                                  : "bg-white border-rose-200 hover:border-[#e6192e] text-slate-800 cursor-pointer"
                             }`}
                           >
                             <div className="truncate">{slot.label}</div>
@@ -1454,7 +2100,7 @@ export default function FloatingChatbotWidget() {
                                 slot.disabled
                                   ? "text-slate-400"
                                   : slot.isSelectedByCurrent
-                                    ? "text-sky-100"
+                                    ? "text-rose-100"
                                     : "text-emerald-600 font-semibold"
                               }`}
                             >
@@ -1469,21 +2115,21 @@ export default function FloatingChatbotWidget() {
                         placeholder="Full Name"
                         value={quickName}
                         onChange={(e) => setQuickName(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl border border-[#8BE0FF] bg-white focus:border-[#0099FF] focus:outline-none focus:shadow-[0_0_12px_rgba(0,186,255,0.28)] text-xs text-[#08203E]"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:border-[#d91b2c] focus:outline-none focus:ring-2 focus:ring-rose-500/10 text-xs text-slate-900"
                       />
                       <input
                         type="email"
                         placeholder="Email Address"
                         value={quickEmail}
                         onChange={(e) => setQuickEmail(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl border border-[#8BE0FF] bg-white focus:border-[#0099FF] focus:outline-none focus:shadow-[0_0_12px_rgba(0,186,255,0.28)] text-xs text-[#08203E]"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:border-[#d91b2c] focus:outline-none focus:ring-2 focus:ring-rose-500/10 text-xs text-slate-900"
                       />
                       <input
                         type="tel"
                         placeholder="Phone (+94...)"
                         value={quickPhone}
                         onChange={(e) => setQuickPhone(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl border border-[#8BE0FF] bg-white focus:border-[#0099FF] focus:outline-none focus:shadow-[0_0_12px_rgba(0,186,255,0.28)] text-xs text-[#08203E]"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:border-[#d91b2c] focus:outline-none focus:ring-2 focus:ring-rose-500/10 text-xs text-slate-900"
                       />
                       {quickNote && (
                         <input
@@ -1491,12 +2137,12 @@ export default function FloatingChatbotWidget() {
                           placeholder="Visit note"
                           value={quickNote}
                           onChange={(e) => setQuickNote(e.target.value)}
-                          className="w-full px-3 py-2 rounded-xl border border-[#8BE0FF] bg-[#E8F8FF] focus:border-[#0099FF] focus:outline-none text-xs text-[#08203E]"
+                          className="w-full px-3 py-2 rounded-xl border border-rose-200 bg-rose-50/40 focus:border-[#d91b2c] focus:outline-none text-xs text-slate-900"
                         />
                       )}
 
                       {quickError && (
-                        <div className="text-[11px] font-medium text-[#e60000]">
+                        <div className="text-[11px] font-medium text-[#d91b2c]">
                           {quickError}
                         </div>
                       )}
@@ -1505,7 +2151,7 @@ export default function FloatingChatbotWidget() {
                         type="submit"
                         data-testid="chatbot-visit-submit"
                         disabled={!quickSubmitState.canBook}
-                        className="w-full py-2.5 rounded-xl bg-gradient-to-r from-[#0077FF] to-[#00D2FF] text-white text-xs font-bold shadow-[0_0_18px_rgba(0,186,255,0.54)] hover:shadow-[0_0_26px_rgba(0,218,255,0.78)] cursor-pointer border-0 disabled:opacity-50 disabled:shadow-none disabled:cursor-not-allowed transition-all"
+                        className="w-full py-2.5 rounded-xl bg-gradient-to-r from-[#c81426] to-[#e6192e] hover:from-[#b01222] hover:to-[#d41629] text-white text-xs font-bold shadow-[0_8px_20px_-8px_rgba(217,27,44,0.65)] cursor-pointer border-0 disabled:opacity-50 disabled:shadow-none disabled:cursor-not-allowed transition-all"
                       >
                         {quickSubmitting
                           ? "Booking..."
@@ -1518,10 +2164,10 @@ export default function FloatingChatbotWidget() {
 
                       <Link
                         to="/contact"
-                        onClick={() => setIsOpen(false)}
-                        className="block text-center text-[11px] font-bold text-[#006AD6] no-underline pt-1"
+                        onClick={closeChatbot}
+                        className="block text-center text-[11px] font-bold text-[#c81e2b] no-underline pt-1"
                       >
-                        Open Full Google Calendar &amp; Gmail Scheduler →
+                        Open Full Contact Page →
                       </Link>
                     </form>
                   )}
@@ -1536,7 +2182,7 @@ export default function FloatingChatbotWidget() {
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.16 }}
-                    className="absolute inset-0 z-30 bg-sky-950/40 flex items-center justify-center p-4"
+                    className="absolute inset-0 z-30 bg-slate-950/40 flex items-center justify-center p-4"
                   >
                     <motion.div
                       role="dialog"
@@ -1547,19 +2193,19 @@ export default function FloatingChatbotWidget() {
                       animate={{ opacity: 1, scale: 1, y: 0 }}
                       exit={{ opacity: 0, scale: 0.94, y: 8 }}
                       transition={{ duration: 0.18 }}
-                      className="w-full max-w-[316px] rounded-[20px] bg-white p-4 shadow-[0_0_30px_rgba(0,196,255,0.48),0_20px_48px_rgba(0,75,180,0.28)] border-2 border-[#22C6FF] space-y-3"
+                      className="w-full max-w-[316px] rounded-[20px] bg-white p-4 shadow-[0_20px_48px_rgba(15,23,42,0.24)] border border-rose-200 space-y-3"
                     >
                       <div className="space-y-1">
                         <h3
                           id="chatbot-send-request-title"
-                          className="text-[16px] font-bold text-[#08203E] leading-tight m-0"
+                          className="text-[16px] font-bold text-slate-900 leading-tight m-0"
                         >
                           Send request
                         </h3>
-                        <p className="text-[12px] text-[#475569] leading-snug m-0">
+                        <p className="text-[12px] text-slate-600 leading-snug m-0">
                           Send this as a request to{" "}
-                          <strong className="font-semibold text-[#0066CC]">
-                            {config.assistantName}
+                          <strong className="font-semibold text-[#c81e2b]">
+                            {displayAssistantName}
                           </strong>
                           , or turn it into a scheduled site visit.
                         </p>
@@ -1570,28 +2216,28 @@ export default function FloatingChatbotWidget() {
                         aria-label="Request message"
                         value={requestDraft}
                         onChange={(e) => setRequestDraft(e.target.value)}
-                        className="w-full rounded-xl bg-[#E8F8FF] border border-[#66D9FF] px-3 py-2.5 text-[12.5px] text-[#08203E] focus:bg-white focus:border-[#0099FF] focus:outline-none"
+                        className="w-full rounded-xl bg-rose-50/40 border border-rose-200 px-3 py-2.5 text-[12.5px] text-slate-900 focus:bg-white focus:border-[#d91b2c] focus:outline-none"
                       />
 
                       <div className="flex items-center gap-1.5 pt-0.5">
                         <button
                           type="button"
                           onClick={() => setShowRequestModal(false)}
-                          className="px-2.5 py-2 rounded-xl border border-[#66D9FF] bg-white hover:bg-[#E8F8FF] text-[#0066CC] text-[11.5px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
+                          className="px-2.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11.5px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
                         >
                           Cancel
                         </button>
                         <button
                           type="button"
                           onClick={handleConfirmSendRequest}
-                          className="flex-1 min-w-0 px-2 py-2 rounded-xl bg-[#D6F1FF] hover:bg-[#BCE8FF] text-[#0060C7] text-[11.5px] font-bold cursor-pointer border-0 whitespace-nowrap"
+                          className="flex-1 min-w-0 px-2 py-2 rounded-xl bg-[#fdecef] hover:bg-rose-100 text-[#c81e2b] text-[11.5px] font-bold cursor-pointer border-0 whitespace-nowrap"
                         >
                           Send as request
                         </button>
                         <button
                           type="button"
                           onClick={handleAssignSiteVisitFromRequest}
-                          className="flex-1 min-w-0 px-2 py-2 rounded-xl bg-gradient-to-r from-[#0077FF] to-[#00CEFF] text-white text-[11.5px] font-bold shadow-[0_0_14px_rgba(0,186,255,0.45)] cursor-pointer border-0 whitespace-nowrap"
+                          className="flex-1 min-w-0 px-2 py-2 rounded-xl bg-gradient-to-r from-[#c81426] to-[#e6192e] text-white text-[11.5px] font-bold shadow-xs cursor-pointer border-0 whitespace-nowrap"
                         >
                           Book Visit
                         </button>
@@ -1600,52 +2246,123 @@ export default function FloatingChatbotWidget() {
                   </motion.div>
                 )}
               </AnimatePresence>
+              </div>
             </motion.section>
           )}
         </AnimatePresence>
 
-        {/* Pinned Floating 3D Mascot Launcher Trigger with Bright Ocean-Blue Outer Neon Glow */}
-        <motion.button
-          type="button"
-          data-testid="floating-chatbot-ball"
-          aria-label={
-            isOpen ? "Close chatbot" : "Open Innovista 3D assistant"
-          }
-          aria-expanded={isOpen}
-          onMouseEnter={() => setLauncherHovered(true)}
-          onMouseLeave={() => setLauncherHovered(false)}
-          onClick={() => setIsOpen((prev) => !prev)}
-          whileHover={isOpen ? { scale: 1.07 } : { scale: 1.09, y: -4 }}
-          whileTap={{ scale: 0.94 }}
-          className={`pointer-events-auto relative items-center justify-center cursor-pointer transition-all ${
-            isOpen
-              ? "hidden sm:flex w-13 h-13 sm:w-14 sm:h-14 rounded-full bg-gradient-to-br from-[#0077FF] to-[#00D2FF] text-white border-2 border-[#7DF9FF] shadow-[0_0_26px_rgba(0,216,255,0.82),0_10px_26px_rgba(0,115,230,0.35)]"
-              : "flex w-[74px] h-[74px] sm:w-[114px] sm:h-[114px] rounded-full bg-transparent border-0 p-0 overflow-visible"
-          }`}
+        {/* Pinned Floating Perry Matilda Portrait Launcher with Hi / Goodbye Bubble & Quick Shake/Call Actions */}
+        <div
+          className="pointer-events-auto flex items-end gap-2.5"
+          onMouseEnter={() => {
+            if (!isOpen) setLauncherHovered(true);
+          }}
+          onMouseLeave={() => {
+            setLauncherHovered(false);
+            setLauncherPreviewMood("idle");
+          }}
         >
-          {isOpen ? (
-            <FiX className="text-xl relative z-10" />
-          ) : (
-            <>
-              <span
-                aria-hidden="true"
-                className={`pointer-events-none absolute -inset-2 rounded-full blur-xl transition-all duration-300 bg-[radial-gradient(circle,rgba(0,224,255,0.86)_0%,rgba(0,140,255,0.58)_55%,transparent_76%)] ${
-                  launcherHovered ? "opacity-100 scale-115" : "opacity-85 scale-100"
-                }`}
-              />
-              <Suspense
-                fallback={
-                  <span className="w-14 h-14 rounded-full bg-gradient-to-br from-[#0088FF] to-[#00E1FF] shadow-[0_0_22px_rgba(0,212,255,0.8)]" />
-                }
+          <AnimatePresence>
+            {!isOpen && (farewellVisible || launcherHovered) && (
+              <motion.div
+                key={farewellVisible ? "bye-bubble" : "hi-bubble"}
+                initial={{ opacity: 0, x: 10, scale: 0.94 }}
+                animate={{ opacity: 1, x: 0, scale: 1 }}
+                exit={{ opacity: 0, x: 8, scale: 0.94 }}
+                transition={{ duration: 0.2 }}
+                className="relative hidden sm:flex flex-col gap-1.5 mb-3 rounded-2xl border border-rose-200 bg-white px-3.5 py-2.5 shadow-[0_14px_32px_-10px_rgba(217,27,44,0.28)]"
               >
+                <button
+                  type="button"
+                  onClick={openChatbot}
+                  className="inline-flex items-center gap-1.5 bg-transparent border-0 p-0 text-xs font-semibold text-slate-800 hover:text-[#c81e2b] cursor-pointer whitespace-nowrap text-left"
+                >
+                  <MdWavingHand aria-hidden="true" className="text-sm text-[#e6192e] shrink-0" />
+                  <span>
+                    {farewellVisible
+                      ? "Goodbye! Here anytime you need me."
+                      : `Hi! I'm ${displayAssistantName} — let's chat.`}
+                  </span>
+                </button>
+
+                {!farewellVisible && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onMouseEnter={() => setLauncherPreviewMood("handshake")}
+                      onMouseLeave={() => setLauncherPreviewMood("idle")}
+                      onClick={openChatbotWithHandshake}
+                      className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50/70 hover:bg-[#e6192e] hover:border-[#e6192e] px-2.5 py-0.5 text-[11px] font-semibold text-[#c81e2b] hover:text-white cursor-pointer transition-colors"
+                    >
+                      <FaRegHandshake aria-hidden="true" className="text-xs" />
+                      <span>Shake</span>
+                    </button>
+                    <button
+                      type="button"
+                      onMouseEnter={() => setLauncherPreviewMood("call")}
+                      onMouseLeave={() => setLauncherPreviewMood("idle")}
+                      onClick={openChatbotWithCall}
+                      className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50/70 hover:bg-[#e6192e] hover:border-[#e6192e] px-2.5 py-0.5 text-[11px] font-semibold text-[#c81e2b] hover:text-white cursor-pointer transition-colors"
+                    >
+                      <FiPhoneCall aria-hidden="true" className="text-[10.5px]" />
+                      <span>Call</span>
+                    </button>
+                  </div>
+                )}
+
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-1.5 bottom-4 h-2.5 w-2.5 rotate-45 border-t border-r border-rose-200 bg-white"
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <motion.button
+            type="button"
+            data-testid="floating-chatbot-ball"
+            aria-label={
+              isOpen
+                ? `Close ${displayAssistantName} chat`
+                : `Open ${displayAssistantName} assistant`
+            }
+            aria-expanded={isOpen}
+            onClick={() => (isOpen ? closeChatbot() : openChatbot())}
+            whileHover={isOpen ? { scale: 1.07 } : { scale: 1.05, y: -3 }}
+            whileTap={{ scale: 0.94 }}
+            className={`relative items-center justify-center cursor-pointer transition-all ${
+              isOpen
+                ? "hidden sm:flex w-13 h-13 sm:w-14 sm:h-14 rounded-full bg-gradient-to-br from-[#c81426] to-[#e6192e] text-white border-2 border-white shadow-[0_12px_28px_-6px_rgba(217,27,44,0.55)]"
+                : "flex w-[74px] h-[94px] sm:w-[92px] sm:h-[116px] rounded-[28px] bg-transparent border-0 p-0 overflow-visible"
+            }`}
+          >
+            {isOpen ? (
+              <FiX className="text-xl relative z-10" />
+            ) : (
+              <>
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute -inset-2.5 rounded-[34px] blur-lg transition-all duration-300 bg-[radial-gradient(circle,rgba(230,25,46,0.42)_0%,rgba(244,63,94,0.22)_54%,transparent_76%)] ${
+                    launcherHovered ? "opacity-100 scale-110" : "opacity-80 scale-100"
+                  }`}
+                />
                 <Chatbot3DReceptionistAvatar
                   variant="launcher"
+                  frame="portrait"
                   isHovered={launcherHovered}
+                  mood={
+                    farewellVisible
+                      ? "bye"
+                      : launcherPreviewMood !== "idle"
+                        ? launcherPreviewMood
+                        : avatarMood
+                  }
+                  callState={launcherPreviewMood === "call" ? "ringing" : callState}
                 />
-              </Suspense>
-            </>
-          )}
-        </motion.button>
+              </>
+            )}
+          </motion.button>
+        </div>
       </div>
     </MotionConfig>
   );

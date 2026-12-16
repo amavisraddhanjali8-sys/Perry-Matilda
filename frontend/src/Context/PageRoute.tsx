@@ -7,6 +7,7 @@ import FloatingChatbotWidget from "../components/FloatingChatbotWidget";
 import InnovistaLoader, { InnovistaSpinIndicator } from "../components/InnovistaLoader";
 import Home from "../pages/Home";
 import { AuthProvider, useAuth } from "./AuthContext";
+import { FirebaseProvider } from "./FirebaseContext";
 import { SiteSettingsProvider } from "./SiteSettingsContext";
 import { SiteVisitSlotProvider } from "./SiteVisitSlotContext";
 import { FurnitureProvider } from "./FurnitureContext";
@@ -210,18 +211,20 @@ function PageRoute() {
     >
       <AntdApp>
         <AuthProvider>
-          <SiteSettingsProvider>
-            <SiteVisitSlotProvider>
-              <FurnitureProvider>
-                <SeasonalEffectsProvider>
-                  <Router>
-                    <ScrollToTop />
-                    <MainContent />
-                  </Router>
-                </SeasonalEffectsProvider>
-              </FurnitureProvider>
-            </SiteVisitSlotProvider>
-          </SiteSettingsProvider>
+          <FirebaseProvider>
+            <SiteSettingsProvider>
+              <SiteVisitSlotProvider>
+                <FurnitureProvider>
+                  <SeasonalEffectsProvider>
+                    <Router>
+                      <ScrollToTop />
+                      <MainContent />
+                    </Router>
+                  </SeasonalEffectsProvider>
+                </FurnitureProvider>
+              </SiteVisitSlotProvider>
+            </SiteSettingsProvider>
+          </FirebaseProvider>
         </AuthProvider>
       </AntdApp>
     </ConfigProvider>

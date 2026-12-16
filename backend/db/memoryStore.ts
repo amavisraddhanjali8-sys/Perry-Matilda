@@ -421,6 +421,7 @@ export interface MemoryNotificationRecord {
   relatedEntityType?: string;
   relatedEntityId?: string;
   metadata?: Record<string, unknown>;
+  userId?: number | null;
   Date_Timestamp: string;
   isRead: boolean;
 }

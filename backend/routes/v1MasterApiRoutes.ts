@@ -32,8 +32,17 @@ import {
   listSavedCarts,
   processPaymentGatewayWebhook,
   saveCartRecord,
+  updateCartRecord,
   updateEnterpriseOrderStatus,
 } from "../db/advancedCommerceRepositories.ts";
+import {
+  addWishlistItem,
+  createDeliverySlotReservation,
+  listDeliverySlotReservations,
+  listUserWishlist,
+  removeWishlistItem,
+  syncUserWishlist,
+} from "../db/storefrontAndGovernanceRepos.ts";
 import {
   computeBusinessReportingSummary,
   createComplaint,
@@ -50,6 +59,7 @@ import {
 import { getPilotMetricsSummary } from "../db/corporateOpsRepositories.ts";
 import { SUPPORTIVE_SERVICE_CATEGORIES } from "../../shared/lifecycleCrmHelpers.ts";
 import { isOperatorRole } from "../../shared/roleHelpers.ts";
+import { getSafeErrorMessage } from "../utils/errorResponse.ts";
 
 // ============================================================================
 // PART 06: UNIFIED MASTER API REQUIREMENTS (/api/v1/* CANONICAL CONTRACTS)
@@ -61,12 +71,8 @@ function isAdmin(req: AuthRequest): boolean {
   return isOperatorRole(req.user?.role);
 }
 
-function safeErr(err: unknown): string {
-  const msg = err instanceof Error ? err.message : "Operation failed";
-  if (/sql|postgres|syntax|stack|enoent/i.test(msg)) {
-    return "An internal processing constraint prevented completing this request.";
-  }
-  return msg;
+function safeErr(err: unknown, allowDomain = false): string {
+  return getSafeErrorMessage(err, "An internal processing constraint prevented completing this request.", allowDomain);
 }
 
 // --- Customer & Storefront ---
@@ -127,20 +133,8 @@ v1MasterApiRouter.get("/scenes", async (_req: Request, res: Response) => {
   return res.json({ data: await listInteriorShowcases() });
 });
 
-v1MasterApiRouter.get("/search", async (req: Request, res: Response) => {
-  const q = String(req.query.q || "").trim().toLowerCase();
-  const [products, categories, scenes] = await Promise.all([
-    listProducts(),
-    listCategories(),
-    listInteriorShowcases(),
-  ]);
-  const matchedProducts = q
-    ? products.filter((p) => p.Design_Name.toLowerCase().includes(q) || p.Design_Description.toLowerCase().includes(q))
-    : products.slice(0, 12);
-  const matchedCategories = q ? categories.filter((c) => c.name.toLowerCase().includes(q)) : categories;
-  const matchedScenes = q ? scenes.filter((s) => s.title.toLowerCase().includes(q)) : scenes;
-  return res.json({ data: { products: matchedProducts, categories: matchedCategories, scenes: matchedScenes } });
-});
+// Unified GET /api/v1/search is handled centrally in server.ts so results include
+// unified products, promo cards, campaigns, guides, categories, and scenes without shadowing.
 
 v1MasterApiRouter.post("/comparisons", async (req: Request, res: Response) => {
   const ids = Array.isArray(req.body?.productIds) ? req.body.productIds.map(String) : [];
@@ -248,15 +242,20 @@ v1MasterApiRouter.post("/carts/items", requireAuth, async (req: AuthRequest, res
 });
 
 v1MasterApiRouter.patch("/carts/items/:id", requireAuth, async (req: AuthRequest, res: Response) => {
-  const carts = await listSavedCarts(req.user?.userId);
-  const target = carts.find((c) => c.id === String(req.params.id));
-  if (!target) return res.status(404).json({ message: "Cart not found for current user." });
-  const updated = await saveCartRecord({
-    userId: req.user?.userId,
-    title: req.body?.title || target.title,
-    items: Array.isArray(req.body?.items) ? req.body.items : target.items,
-  });
-  return res.json({ message: "Cart items updated", data: updated });
+  try {
+    const updated = await updateCartRecord(
+      String(req.params.id),
+      isAdmin(req) ? undefined : req.user?.userId,
+      {
+        title: typeof req.body?.title === "string" ? req.body.title : undefined,
+        items: Array.isArray(req.body?.items) ? req.body.items : undefined,
+      }
+    );
+    if (!updated) return res.status(404).json({ message: "Cart not found for current user." });
+    return res.json({ message: "Cart items updated", data: updated });
+  } catch (err) {
+    return res.status(400).json({ message: safeErr(err, true) });
+  }
 });
 
 v1MasterApiRouter.post("/checkout/preview", async (req: Request, res: Response) => {
@@ -355,9 +354,14 @@ v1MasterApiRouter.post("/webhooks/payments/:provider", async (req: Request, res:
       signature: String(body.signature || ""),
       status: String(body.status || "SUCCESS"),
     });
+    if (!result.providerSignatureValid) {
+      return res.status(401).json({
+        message: result.error || "Invalid payment webhook signature.",
+      });
+    }
     return res.json({ data: result });
   } catch (err) {
-    return res.status(400).json({ message: safeErr(err) });
+    return res.status(400).json({ message: safeErr(err, true) });
   }
 });
 
@@ -397,15 +401,92 @@ v1MasterApiRouter.get("/admin/production-jobs", requireAdminOrStaff, async (_req
 });
 
 v1MasterApiRouter.post("/delivery/slots", requireAuth, async (req: AuthRequest, res: Response) => {
-  return res.status(201).json({
-    message: "Delivery slot reserved",
-    data: {
-      reservationId: `DLV-${Date.now().toString(36).toUpperCase()}`,
-      preferredDate: req.body?.preferredDate || new Date().toISOString().slice(0, 10),
-      zone: req.body?.zone || "COLOMBO_METRO",
-      customerEmail: req.user?.email,
-    },
-  });
+  try {
+    const saved = await createDeliverySlotReservation({
+      userId: Number(req.user!.userId),
+      customerEmail: String(req.user?.email || ""),
+      orderNumber: req.body?.orderNumber ? String(req.body.orderNumber) : "",
+      preferredDate: String(req.body?.preferredDate || new Date().toISOString().slice(0, 10)),
+      timeWindow: req.body?.timeWindow ? String(req.body.timeWindow) : "09:00 - 12:00",
+      zone: String(req.body?.zone || "COLOMBO_METRO"),
+      notes: req.body?.notes ? String(req.body.notes) : "",
+    });
+    return res.status(201).json({
+      message: "Delivery slot reserved",
+      data: {
+        ...saved,
+        reservationId: saved.reservationCode,
+      },
+    });
+  } catch (err) {
+    return res.status(400).json({ message: safeErr(err, true) });
+  }
+});
+
+v1MasterApiRouter.get("/me/delivery-slots", requireAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    const slots = await listDeliverySlotReservations(isAdmin(req) ? undefined : req.user?.userId);
+    return res.json({ data: slots });
+  } catch (err) {
+    return res.status(500).json({ message: safeErr(err) });
+  }
+});
+
+// --- Customer Wishlist ---
+v1MasterApiRouter.get("/me/wishlist", requireAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    const items = await listUserWishlist(Number(req.user!.userId));
+    return res.json({ data: items, productIds: items.map((i) => i.productId) });
+  } catch (err) {
+    return res.status(500).json({ message: safeErr(err) });
+  }
+});
+
+v1MasterApiRouter.post("/me/wishlist", requireAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    const productId = String(req.body?.productId || "").trim();
+    if (!productId) return res.status(400).json({ message: "productId is required." });
+    const productTitle = req.body?.productTitle ? String(req.body.productTitle) : undefined;
+    const item = await addWishlistItem(Number(req.user!.userId), productId, productTitle);
+    return res.status(201).json({ data: item });
+  } catch (err) {
+    return res.status(400).json({ message: safeErr(err, true) });
+  }
+});
+
+v1MasterApiRouter.post("/me/wishlist/:productId", requireAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    const productId = String(req.params.productId || "").trim();
+    if (!productId) return res.status(400).json({ message: "productId is required." });
+    const productTitle = req.body?.productTitle ? String(req.body.productTitle) : undefined;
+    const item = await addWishlistItem(Number(req.user!.userId), productId, productTitle);
+    return res.status(201).json({ data: item });
+  } catch (err) {
+    return res.status(400).json({ message: safeErr(err, true) });
+  }
+});
+
+v1MasterApiRouter.put("/me/wishlist", requireAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    if (!Array.isArray(req.body?.productIds)) {
+      return res.status(400).json({ message: "productIds array is required." });
+    }
+    const productIds = req.body.productIds.map((id: unknown) => String(id || "").trim()).filter(Boolean);
+    const items = await syncUserWishlist(Number(req.user!.userId), productIds);
+    return res.json({ data: items, productIds: items.map((i) => i.productId) });
+  } catch (err) {
+    return res.status(400).json({ message: safeErr(err, true) });
+  }
+});
+
+v1MasterApiRouter.delete("/me/wishlist/:productId", requireAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    const productId = String(req.params.productId || "").trim();
+    const removed = await removeWishlistItem(Number(req.user!.userId), productId);
+    return res.json({ removed, productId });
+  } catch (err) {
+    return res.status(500).json({ message: safeErr(err) });
+  }
 });
 
 // --- After-Sales & Support ---
@@ -512,15 +593,35 @@ v1MasterApiRouter.get("/placements", async (req: Request, res: Response) => {
 });
 
 v1MasterApiRouter.post("/admin/advertisements", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
-  return res.status(201).json({ data: await createAd(req.body || {}) });
+  try {
+    const body = req.body || {};
+    if (!String(body.title || body.name || "").trim()) {
+      return res.status(400).json({ message: "Advertisement title or name is required." });
+    }
+    return res.status(201).json({ data: await createAd(body) });
+  } catch (err) {
+    return res.status(400).json({ message: safeErr(err, true) });
+  }
 });
 
 v1MasterApiRouter.post("/admin/campaigns", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
-  return res.status(201).json({ data: await createCampaign(req.body || {}) });
+  try {
+    const body = req.body || {};
+    if (!String(body.name || body.title || "").trim()) {
+      return res.status(400).json({ message: "Campaign name or title is required." });
+    }
+    return res.status(201).json({ data: await createCampaign(body) });
+  } catch (err) {
+    return res.status(400).json({ message: safeErr(err, true) });
+  }
 });
 
-v1MasterApiRouter.get("/me/notifications", requireAuth, async (_req: AuthRequest, res: Response) => {
-  return res.json({ data: await listNotifications() });
+v1MasterApiRouter.get("/me/notifications", requireAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    return res.json({ data: await listNotifications(isAdmin(req) ? undefined : req.user?.userId) });
+  } catch (err) {
+    return res.status(500).json({ message: safeErr(err) });
+  }
 });
 
 v1MasterApiRouter.get("/admin/templates", requireAdminOrStaff, async (_req: AuthRequest, res: Response) => {

@@ -181,6 +181,20 @@ export interface DesignItem {
   relatedProductIds?: (string | number)[];
 }
 
+export const CATEGORIES_UPDATED_EVENT = "innovista-categories-updated";
+
+export type CategoryButtonStyle = "white" | "dark" | "outline" | "brand";
+
+export type CategoryImageFocalPoint = "center" | "top" | "bottom" | "left" | "right";
+
+export type CategorySecondaryAction = "none" | "quote" | "shop" | "custom";
+
+export interface CategorySubcategory {
+  id: string;
+  name: string;
+  slug: string;
+}
+
 export interface ProductCategory {
   CategoryID: string;
   name: string;
@@ -188,6 +202,22 @@ export interface ProductCategory {
   tagline: string;
   description: string;
   coverImage: string;
+  hoverImage?: string;
+  badgeText?: string;
+  ctaLabel?: string;
+  ctaUrl?: string;
+  buttonStyle?: CategoryButtonStyle;
+  buttonBgColor?: string;
+  buttonTextColor?: string;
+  showSecondaryCta?: boolean;
+  secondaryCtaLabel?: string;
+  secondaryCtaAction?: CategorySecondaryAction;
+  secondaryCtaUrl?: string;
+  overlayStrength?: number;
+  imageFocalPoint?: CategoryImageFocalPoint;
+  subcategories?: CategorySubcategory[];
+  linkedProductIds?: string[];
+  isActive?: boolean;
   featured: boolean;
   displayOrder: number;
   slideshowSpeedMs: number;
@@ -219,6 +249,8 @@ export interface ProductLandingCms {
   slideshowSpeedMs: number;
   heroSlides: HeroSlide[];
   heroTheme?: HeroThemeConfig;
+  showHeroBanner?: boolean;
+  gridColumns?: 2 | 3;
   categoriesHeading: string;
   categoriesTagline: string;
   catalogHeading: string;
@@ -615,6 +647,15 @@ export const DEFAULT_WINDOW_ACCESSORIES: ProductAccessoryGroup[] = [
   },
 ];
 
+export const FURNISH_ASSET_PRESETS = [
+  { label: "Irul Lounge Chair", url: "/assets/furnish/furnish_irul_chair_1796498690100.jpg" },
+  { label: "Teal Studio Sofa", url: "/assets/furnish/hero_furnish_teal_sofa_1796498688500.jpg" },
+  { label: "Cyan Bouclé Chair", url: "/assets/furnish/furnish_cyan_lounge_chair_1796498689396.jpg" },
+  { label: "Living Vignette", url: "/assets/furnish/furnish_interior_vignette_1796498690440.jpg" },
+  { label: "Pedestal Table", url: "/assets/furnish/furnish_pedestal_table_1796498689119.jpg" },
+  { label: "Pendant Lighting", url: "/assets/furnish/furnish_pendant_lamp_1796498689956.jpg" },
+];
+
 export const PRODUCT_ASSET_PRESETS = [
   { label: "Coastal Pavilion", url: "/assets/products/hero-showroom.jpg" },
   { label: "Sliding Doors", url: "/assets/products/door.jpg" },
@@ -681,7 +722,9 @@ export const DEFAULT_WHY_CHOOSE_ITEMS: WhyChooseItem[] = [
 export const DEFAULT_PRODUCT_LANDING_CMS: ProductLandingCms = {
   slideshowSpeedMs: 5000,
   heroTheme: { ...DEFAULT_HERO_THEME },
-  categoriesHeading: "Product Categories",
+  showHeroBanner: false,
+  gridColumns: 2,
+  categoriesHeading: "Shop by Category",
   categoriesTagline: "",
   catalogHeading: "Systems Catalog",
   catalogTagline: "",
@@ -724,6 +767,23 @@ export const DEFAULT_PRODUCT_CATEGORIES: ProductCategory[] = [
     description:
       "Handcrafted ergonomic chairs and armchairs engineered with solid kiln-dried hardwood frames, full-grain leather, and performance bouclé upholstery.",
     coverImage: "/assets/furnish/furnish_irul_chair_1796498690100.jpg",
+    hoverImage: "/assets/furnish/furnish_cyan_lounge_chair_1796498689396.jpg",
+    badgeText: "",
+    ctaLabel: "SHOP NOW",
+    ctaUrl: "",
+    buttonStyle: "white",
+    showSecondaryCta: true,
+    secondaryCtaLabel: "Request Quote",
+    secondaryCtaAction: "quote",
+    overlayStrength: 62,
+    imageFocalPoint: "center",
+    subcategories: [
+      { id: "sub-swivel-chairs", name: "Swivel Chairs", slug: "swivel-chairs" },
+      { id: "sub-lounge-chairs", name: "Lounge Chairs", slug: "lounge-chairs" },
+      { id: "sub-outdoor-chairs", name: "Outdoor Chairs", slug: "outdoor-chairs" },
+    ],
+    linkedProductIds: [],
+    isActive: true,
     featured: true,
     displayOrder: 1,
     slideshowSpeedMs: 4500,
@@ -753,6 +813,23 @@ export const DEFAULT_PRODUCT_CATEGORIES: ProductCategory[] = [
     description:
       "Cloud-like multi-seater sofas and bespoke curved modular sets tailored in organic linen, stain-shield weaves, and midnight sapphire velvet.",
     coverImage: "/assets/furnish/hero_furnish_teal_sofa_1796498688500.jpg",
+    hoverImage: "/assets/furnish/furnish_interior_vignette_1796498690440.jpg",
+    badgeText: "",
+    ctaLabel: "SHOP NOW",
+    ctaUrl: "",
+    buttonStyle: "white",
+    showSecondaryCta: true,
+    secondaryCtaLabel: "Request Quote",
+    secondaryCtaAction: "quote",
+    overlayStrength: 62,
+    imageFocalPoint: "center",
+    subcategories: [
+      { id: "sub-fabric-sofas", name: "Fabric Sofas", slug: "fabric-sofas" },
+      { id: "sub-curved-sofas", name: "Curved Sofas", slug: "curved-sofas" },
+      { id: "sub-minimalist-sofas", name: "Minimalist Sofas", slug: "minimalist-sofas" },
+    ],
+    linkedProductIds: [],
+    isActive: true,
     featured: true,
     displayOrder: 2,
     slideshowSpeedMs: 4500,
@@ -931,30 +1008,361 @@ export function createDefaultCategorySlides(
   ];
 }
 
+const VALID_CATEGORY_BUTTON_STYLES: CategoryButtonStyle[] = ["white", "dark", "outline", "brand"];
+const VALID_CATEGORY_FOCAL_POINTS: CategoryImageFocalPoint[] = ["center", "top", "bottom", "left", "right"];
+const VALID_CATEGORY_SECONDARY_ACTIONS: CategorySecondaryAction[] = ["none", "quote", "shop", "custom"];
+const SAFE_DATA_IMAGE_RE = /^data:image\/(png|jpe?g|webp|gif|avif);base64,[a-z0-9+/=\s]+$/i;
+const SAFE_HEX_RE = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+export function sanitizeCategoryUrl(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return "";
+}
+
+export function sanitizeCategoryImage(raw: unknown, fallback = ""): string {
+  if (typeof raw !== "string") return fallback;
+  const trimmed = raw.trim();
+  if (!trimmed) return fallback;
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith("javascript:") || lower.startsWith("vbscript:") || lower.startsWith("blob:")) {
+    return fallback;
+  }
+  if (lower.startsWith("data:")) {
+    return SAFE_DATA_IMAGE_RE.test(trimmed) ? trimmed : fallback;
+  }
+  const cleaned = sanitizeAboutImage(trimmed, fallback);
+  if (!cleaned) return fallback;
+  if (cleaned.startsWith("/") && !cleaned.startsWith("//")) return cleaned;
+  if (/^https?:\/\//i.test(cleaned)) return cleaned;
+  return fallback;
+}
+
+export function sanitizeCategoryHex(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim().toUpperCase();
+  if (!trimmed) return undefined;
+  const prefixed = trimmed.startsWith("#") ? trimmed : `#${trimmed}`;
+  if (!SAFE_HEX_RE.test(prefixed)) return undefined;
+  if (prefixed.length === 4) {
+    const [, r, g, b] = prefixed;
+    return `#${r}${r}${g}${g}${b}${b}`;
+  }
+  return prefixed;
+}
+
+export function normalizeCategorySubcategories(
+  raw: unknown,
+  categoryId = "cat"
+): CategorySubcategory[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: CategorySubcategory[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const entry = raw[i];
+    const name =
+      typeof entry === "string"
+        ? entry.trim()
+        : entry && typeof entry === "object" && "name" in entry
+        ? String((entry as { name?: unknown }).name || "").trim()
+        : "";
+    if (!name) continue;
+    const rawSlug =
+      entry && typeof entry === "object" && "slug" in entry
+        ? String((entry as { slug?: unknown }).slug || "").trim()
+        : "";
+    const slug = slugifyCategoryName(rawSlug || name);
+    if (seen.has(slug)) continue;
+    seen.add(slug);
+    const id =
+      entry && typeof entry === "object" && "id" in entry && String((entry as { id?: unknown }).id || "").trim()
+        ? String((entry as { id?: unknown }).id).trim()
+        : `sub-${slugifyCategoryName(categoryId)}-${slug}`;
+    out.push({ id, name, slug });
+  }
+  return out;
+}
+
+export function normalizeLinkedProductIds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    const clean = String(item ?? "").trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+  }
+  return out;
+}
+
+export function clampCategoryOverlayStrength(raw: unknown, fallback = 62): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(20, Math.min(90, Math.round(n)));
+}
+
+export interface CategoryMatchableProduct {
+  id: string;
+  name: string;
+  category?: string;
+  categorySlug?: string;
+  subCategory?: string;
+  room?: string;
+  description?: string;
+  tag?: string;
+  categories?: string[];
+  rawCategory?: string;
+}
+
+function stripProductIdPrefix(id: string): string {
+  return String(id || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^(furn-|arch-)/, "");
+}
+
+export function productIsExplicitlyLinkedToCategory(
+  productId: string,
+  category: Pick<ProductCategory, "linkedProductIds">
+): boolean {
+  const linked = category.linkedProductIds;
+  if (!Array.isArray(linked) || linked.length === 0) return false;
+  const rawLower = String(productId || "").trim().toLowerCase();
+  const stripped = stripProductIdPrefix(productId);
+  return linked.some((id) => {
+    const candidate = id.trim().toLowerCase();
+    return candidate === rawLower || stripProductIdPrefix(candidate) === stripped;
+  });
+}
+
+export function productAutoMatchesCategory(
+  item: CategoryMatchableProduct,
+  category: Pick<ProductCategory, "slug" | "name"> | string
+): boolean {
+  const targetSlug = typeof category === "string" ? category : category.slug || category.name;
+  const targetName = typeof category === "string" ? category : category.name;
+  if (!targetSlug || targetSlug === "all") return true;
+
+  const targetTokens = new Set<string>();
+  for (const candidate of [targetSlug, targetName]) {
+    const norm = normalizeToken(candidate);
+    if (norm) {
+      targetTokens.add(norm);
+      targetTokens.add(singularize(norm));
+    }
+    candidate
+      .split(/[\s/&,-]+/)
+      .map(normalizeToken)
+      .filter((part) => part.length > 2)
+      .forEach((part) => {
+        targetTokens.add(part);
+        targetTokens.add(singularize(part));
+      });
+  }
+
+  const itemValues = [
+    item.category,
+    item.categorySlug,
+    item.rawCategory,
+    ...(Array.isArray(item.categories) ? item.categories : []),
+  ].filter((v): v is string => typeof v === "string" && v.trim().length > 0);
+
+  for (const val of itemValues) {
+    const normVal = normalizeToken(val);
+    if (!normVal) continue;
+    const singVal = singularize(normVal);
+    if (targetTokens.has(normVal) || targetTokens.has(singVal)) return true;
+    for (const tok of targetTokens) {
+      if (tok.length >= 4 && (normVal.includes(tok) || tok.includes(singVal))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function productMatchesProductCategory(
+  item: CategoryMatchableProduct,
+  category: Pick<ProductCategory, "slug" | "name" | "linkedProductIds"> | string
+): boolean {
+  if (typeof category === "string") {
+    return productAutoMatchesCategory(item, category);
+  }
+  if (productIsExplicitlyLinkedToCategory(item.id, category)) {
+    return true;
+  }
+  return productAutoMatchesCategory(item, category);
+}
+
+const SUBCATEGORY_STOP_WORDS = new Set([
+  "all",
+  "and",
+  "the",
+  "for",
+  "with",
+  "set",
+  "sets",
+  "chair",
+  "chairs",
+  "sofa",
+  "sofas",
+  "table",
+  "tables",
+  "lamp",
+  "lamps",
+  "furniture",
+  "series",
+  "collection",
+  "style",
+  "room",
+]);
+
+export function productMatchesCategorySub(
+  item: CategoryMatchableProduct,
+  subSlugOrName: string
+): boolean {
+  const trimmed = (subSlugOrName || "").trim();
+  if (!trimmed || trimmed === "all") return true;
+
+  const targetWords = trimmed
+    .toLowerCase()
+    .split(/[\s/&,-]+/)
+    .map(normalizeToken)
+    .filter((w) => w.length > 2 && !SUBCATEGORY_STOP_WORDS.has(w))
+    .map(singularize);
+
+  const haystack = [
+    item.subCategory,
+    item.room,
+    item.name,
+    item.tag,
+    item.description,
+    ...(Array.isArray(item.categories) ? item.categories : []),
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+
+  if (targetWords.length === 0) {
+    const normTarget = singularize(normalizeToken(trimmed));
+    return normTarget ? normalizeToken(haystack).includes(normTarget) : true;
+  }
+
+  return targetWords.some((word) => {
+    if (haystack.includes(word)) return true;
+    if (word === "lounge" && (haystack.includes("armchair") || haystack.includes("reading") || haystack.includes("comfy"))) {
+      return true;
+    }
+    if (word === "fabric" && (haystack.includes("linen") || haystack.includes("weave") || haystack.includes("boucl"))) {
+      return true;
+    }
+    if (word === "curved" && haystack.includes("modular")) {
+      return true;
+    }
+    if (word === "outdoor" && (haystack.includes("patio") || haystack.includes("weatherproof"))) {
+      return true;
+    }
+    return false;
+  });
+}
+
 export function normalizeProductCategory(
   raw: Partial<ProductCategory>,
   index = 0
 ): ProductCategory {
   const name = (raw.name || "").trim() || `Category ${index + 1}`;
-  const coverImage = sanitizeAboutImage(
-    raw.coverImage,
-    PRODUCT_ASSET_PRESETS[index % PRODUCT_ASSET_PRESETS.length].url
+  const slug = (raw.slug || "").trim() ? slugifyCategoryName(raw.slug!) : slugifyCategoryName(name);
+  const categoryId = (raw.CategoryID || "").trim() || `cat-${slugifyCategoryName(name)}-${index + 1}`;
+  const defaultSeed = DEFAULT_PRODUCT_CATEGORIES.find(
+    (d) => d.CategoryID === categoryId || d.slug === slug
   );
+  const fallbackCover =
+    defaultSeed?.coverImage ||
+    FURNISH_ASSET_PRESETS[index % FURNISH_ASSET_PRESETS.length]?.url ||
+    PRODUCT_ASSET_PRESETS[index % PRODUCT_ASSET_PRESETS.length].url;
+  const coverImage = sanitizeCategoryImage(raw.coverImage, fallbackCover);
+  const hoverImage =
+    raw.hoverImage !== undefined
+      ? sanitizeCategoryImage(raw.hoverImage, "")
+      : defaultSeed?.hoverImage || "";
   const tagline =
     (raw.tagline || "").trim() ||
-    "Engineered architectural aluminium and structural glazing systems.";
+    defaultSeed?.tagline ||
+    "Curated contemporary seating and handcrafted studio furnishings.";
   const description =
     (raw.description || "").trim() ||
-    "Precision-fabricated aluminium systems designed for lasting durability, weather sealing, and clean architectural lines.";
+    defaultSeed?.description ||
+    "Designed with architectural proportions, tactile upholstery, and enduring craftsmanship.";
   const defaultSlides = createDefaultCategorySlides(name, tagline, coverImage);
 
+  const buttonStyle: CategoryButtonStyle = VALID_CATEGORY_BUTTON_STYLES.includes(
+    raw.buttonStyle as CategoryButtonStyle
+  )
+    ? (raw.buttonStyle as CategoryButtonStyle)
+    : defaultSeed?.buttonStyle || "white";
+
+  const imageFocalPoint: CategoryImageFocalPoint = VALID_CATEGORY_FOCAL_POINTS.includes(
+    raw.imageFocalPoint as CategoryImageFocalPoint
+  )
+    ? (raw.imageFocalPoint as CategoryImageFocalPoint)
+    : defaultSeed?.imageFocalPoint || "center";
+
+  const secondaryCtaAction: CategorySecondaryAction = VALID_CATEGORY_SECONDARY_ACTIONS.includes(
+    raw.secondaryCtaAction as CategorySecondaryAction
+  )
+    ? (raw.secondaryCtaAction as CategorySecondaryAction)
+    : defaultSeed?.secondaryCtaAction || "quote";
+
+  const subcategories =
+    raw.subcategories !== undefined
+      ? normalizeCategorySubcategories(raw.subcategories, categoryId)
+      : defaultSeed?.subcategories
+      ? defaultSeed.subcategories.map((s) => ({ ...s }))
+      : [];
+
   return {
-    CategoryID: (raw.CategoryID || "").trim() || `cat-${slugifyCategoryName(name)}-${index + 1}`,
+    CategoryID: categoryId,
     name,
-    slug: (raw.slug || "").trim() ? slugifyCategoryName(raw.slug!) : slugifyCategoryName(name),
+    slug,
     tagline,
     description,
     coverImage,
+    hoverImage,
+    badgeText: typeof raw.badgeText === "string" ? raw.badgeText.trim().slice(0, 32) : defaultSeed?.badgeText || "",
+    ctaLabel: (typeof raw.ctaLabel === "string" && raw.ctaLabel.trim())
+      ? raw.ctaLabel.trim().slice(0, 28)
+      : defaultSeed?.ctaLabel || "SHOP NOW",
+    ctaUrl: sanitizeCategoryUrl(raw.ctaUrl),
+    buttonStyle,
+    buttonBgColor: sanitizeCategoryHex(raw.buttonBgColor),
+    buttonTextColor: sanitizeCategoryHex(raw.buttonTextColor),
+    showSecondaryCta:
+      raw.showSecondaryCta !== undefined
+        ? Boolean(raw.showSecondaryCta)
+        : defaultSeed?.showSecondaryCta ?? true,
+    secondaryCtaLabel:
+      typeof raw.secondaryCtaLabel === "string" && raw.secondaryCtaLabel.trim()
+        ? raw.secondaryCtaLabel.trim().slice(0, 28)
+        : defaultSeed?.secondaryCtaLabel || "Request Quote",
+    secondaryCtaAction,
+    secondaryCtaUrl: sanitizeCategoryUrl(raw.secondaryCtaUrl),
+    overlayStrength: clampCategoryOverlayStrength(
+      raw.overlayStrength ?? defaultSeed?.overlayStrength,
+      62
+    ),
+    imageFocalPoint,
+    subcategories,
+    linkedProductIds:
+      raw.linkedProductIds !== undefined
+        ? normalizeLinkedProductIds(raw.linkedProductIds)
+        : defaultSeed?.linkedProductIds || [],
+    isActive: raw.isActive !== undefined ? Boolean(raw.isActive) : true,
     featured: raw.featured !== undefined ? Boolean(raw.featured) : true,
     displayOrder:
       typeof raw.displayOrder === "number" && Number.isFinite(raw.displayOrder)
@@ -967,7 +1375,7 @@ export function normalizeProductCategory(
     heroSlides: normalizeHeroSlides(raw.heroSlides, defaultSlides),
     specHighlights: Array.isArray(raw.specHighlights)
       ? raw.specHighlights.map((s) => s.trim()).filter(Boolean).slice(0, 4)
-      : ["Custom Dimensions", "Anodized & Powder Coat", "Architectural Tolerance"],
+      : defaultSeed?.specHighlights || ["Handcrafted Frames", "Curated Finishes", "5-Year Warranty"],
     heroTheme: normalizeHeroTheme(raw.heroTheme, DEFAULT_HERO_THEME),
   };
 }
@@ -1031,12 +1439,28 @@ export function normalizeProductLandingCms(
   raw: Partial<ProductLandingCms> | null | undefined,
   defaults: ProductLandingCms = DEFAULT_PRODUCT_LANDING_CMS
 ): ProductLandingCms {
+  const rawHeading = raw?.categoriesHeading?.trim();
+  const categoriesHeading =
+    !rawHeading || rawHeading.toLowerCase() === "product categories"
+      ? defaults.categoriesHeading
+      : rawHeading;
+  const gridColumns: 2 | 3 =
+    raw?.gridColumns === 3 || raw?.gridColumns === 2
+      ? raw.gridColumns
+      : defaults.gridColumns === 3
+      ? 3
+      : 2;
   return {
     slideshowSpeedMs: clampSlideshowSpeedMs(
       raw?.slideshowSpeedMs ?? defaults.slideshowSpeedMs,
       DEFAULT_SLIDESHOW_SPEED_MS
     ),
-    categoriesHeading: raw?.categoriesHeading?.trim() || defaults.categoriesHeading,
+    showHeroBanner:
+      raw?.showHeroBanner !== undefined
+        ? Boolean(raw.showHeroBanner)
+        : Boolean(defaults.showHeroBanner),
+    gridColumns,
+    categoriesHeading,
     categoriesTagline: raw?.categoriesTagline?.trim() ?? defaults.categoriesTagline,
     catalogHeading: raw?.catalogHeading?.trim() || defaults.catalogHeading,
     catalogTagline: raw?.catalogTagline?.trim() ?? defaults.catalogTagline,

@@ -1,5 +1,13 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import AxiosConfig from "./AxiosConfig";
+import { useFirebase } from "./FirebaseContext";
+import {
+  deleteWishlistItem,
+  fetchUserCart,
+  fetchUserWishlist,
+  saveWishlistItem,
+  syncUserCart,
+} from "../lib/firestoreService";
 import {
   type FurnitureProduct,
   type CartItem,
@@ -14,6 +22,7 @@ import {
 } from "../../../shared/commercePlatformHelpers";
 import { isOperatorRole } from "../../../shared/roleHelpers";
 import {
+  CATEGORIES_UPDATED_EVENT,
   DEFAULT_DESIGNS_CATALOG,
   DEFAULT_PRODUCT_CATEGORIES,
   normalizeDesignItem,
@@ -424,6 +433,10 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [activeCustomizerProduct, setActiveCustomizerProduct] = useState<FurnitureProduct | null>(null);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isWishlistOpen, setIsWishlistOpen] = useState(false);
+  const { firebaseUser, firebaseAuthReady } = useFirebase();
+  const hydratedFirestoreUidRef = useRef<string | null>(null);
+  const skipNextCartSyncRef = useRef(true);
+  const [firestoreCartReady, setFirestoreCartReady] = useState(false);
 
   const isCurrentSessionOperator = useCallback((): boolean => {
     try {
@@ -462,6 +475,24 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
     } catch {
       // keep existing campaigns fallback
+    }
+  }, []);
+
+  const refreshCategories = useCallback(async () => {
+    try {
+      const res = await AxiosConfig.get<{ data?: Partial<ProductCategory>[] }>(
+        "/products/categories",
+        { headers: { "x-no-cache": "true" } }
+      );
+      if (Array.isArray(res.data?.data) && res.data.data.length > 0) {
+        setCategories(
+          res.data.data
+            .map((raw, idx) => normalizeProductCategory(raw, idx))
+            .sort((a, b) => a.displayOrder - b.displayOrder)
+        );
+      }
+    } catch {
+      // keep existing categories fallback
     }
   }, []);
 
@@ -519,13 +550,10 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         Array.isArray(catRes.value.data?.data) &&
         catRes.value.data.data.length > 0
       ) {
-        const seatingCats = catRes.value.data.data
+        const liveCats = catRes.value.data.data
           .map((raw, idx) => normalizeProductCategory(raw, idx))
-          .filter((c) => {
-            const k = `${c.CategoryID} ${c.slug} ${c.name}`.toLowerCase();
-            return k.includes("chair") || k.includes("sofa");
-          });
-        setCategories(seatingCats.length > 0 ? seatingCats : DEFAULT_PRODUCT_CATEGORIES);
+          .sort((a, b) => a.displayOrder - b.displayOrder);
+        setCategories(liveCats.length > 0 ? liveCats : DEFAULT_PRODUCT_CATEGORIES);
       }
       if (promoRes.status === "fulfilled" && Array.isArray(promoRes.value.data?.promotions)) {
         setPromotions(promoRes.value.data.promotions);
@@ -591,20 +619,25 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const handleCampaignsRefresh = () => {
       void refreshCampaigns();
     };
+    const handleCategoriesRefresh = () => {
+      void refreshCategories();
+    };
     const handleUnifiedUpdated = () => {
       setUnifiedVersion((v) => v + 1);
     };
     window.addEventListener(PROMO_CARDS_UPDATED_EVENT, handlePromoCardsRefresh);
     window.addEventListener("innovista-auth-sync", handlePromoCardsRefresh);
     window.addEventListener("innovista-campaigns-updated", handleCampaignsRefresh);
+    window.addEventListener(CATEGORIES_UPDATED_EVENT, handleCategoriesRefresh);
     window.addEventListener("unified-product-updated", handleUnifiedUpdated);
     return () => {
       window.removeEventListener(PROMO_CARDS_UPDATED_EVENT, handlePromoCardsRefresh);
       window.removeEventListener("innovista-auth-sync", handlePromoCardsRefresh);
       window.removeEventListener("innovista-campaigns-updated", handleCampaignsRefresh);
+      window.removeEventListener(CATEGORIES_UPDATED_EVENT, handleCategoriesRefresh);
       window.removeEventListener("unified-product-updated", handleUnifiedUpdated);
     };
-  }, [refreshCatalog, refreshPromoCards, refreshCampaigns, persistLocation]);
+  }, [refreshCatalog, refreshPromoCards, refreshCampaigns, refreshCategories, persistLocation]);
 
   useEffect(() => {
     try {
@@ -622,6 +655,120 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       // ignore
     }
   }, [wishlist]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let cancelled = false;
+    const syncWishlistFromServer = async () => {
+      const token = sessionStorage.getItem("accessToken");
+      if (!token) return;
+      try {
+        const res = await AxiosConfig.get<{ productIds?: string[] }>("/api/v1/me/wishlist", {
+          headers: { "x-no-cache": "true" },
+        });
+        if (!cancelled && Array.isArray(res.data?.productIds)) {
+          const serverIds = res.data.productIds.map(String).filter(Boolean);
+          setWishlist(serverIds);
+        }
+      } catch {
+        // Keep local wishlist fallback when offline or unauthenticated
+      }
+    };
+    void syncWishlistFromServer();
+    const handleAuthChange = () => {
+      void syncWishlistFromServer();
+    };
+    window.addEventListener("storage", handleAuthChange);
+    window.addEventListener("innovista-api-cache-clear", handleAuthChange);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("storage", handleAuthChange);
+      window.removeEventListener("innovista-api-cache-clear", handleAuthChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!firebaseAuthReady) return;
+    if (!firebaseUser || !firebaseUser.emailVerified) {
+      hydratedFirestoreUidRef.current = null;
+      skipNextCartSyncRef.current = true;
+      setFirestoreCartReady(false);
+      return;
+    }
+    if (hydratedFirestoreUidRef.current === firebaseUser.uid) return;
+    hydratedFirestoreUidRef.current = firebaseUser.uid;
+    let cancelled = false;
+
+    const hydrateFromFirestore = async () => {
+      try {
+        const remoteWishlist = await fetchUserWishlist(firebaseUser.uid);
+        if (!cancelled && remoteWishlist.length > 0) {
+          setWishlist(remoteWishlist);
+        }
+      } catch {
+        // Structured error already logged by handleFirestoreError
+      }
+
+      try {
+        const remoteCart = await fetchUserCart(firebaseUser.uid);
+        if (!cancelled) {
+          skipNextCartSyncRef.current = true;
+          if (remoteCart.length > 0) {
+            const byId = new Map(FURNITURE_CATALOG.map((p) => [p.id, p]));
+            const restored: CartItem[] = [];
+            for (const entry of remoteCart) {
+              const matched = byId.get(entry.productId);
+              if (matched) {
+                restored.push({
+                  product: matched,
+                  quantity: entry.quantity,
+                  selectedColor: entry.selectedColor || matched.colors[0]?.name || "Default",
+                });
+              }
+            }
+            if (restored.length > 0) {
+              setCart(restored);
+            }
+          }
+          setFirestoreCartReady(true);
+        }
+      } catch {
+        if (!cancelled) {
+          skipNextCartSyncRef.current = true;
+          setFirestoreCartReady(true);
+        }
+      }
+    };
+
+    void hydrateFromFirestore();
+    return () => {
+      cancelled = true;
+    };
+  }, [firebaseAuthReady, firebaseUser]);
+
+  useEffect(() => {
+    if (!firebaseAuthReady || !firebaseUser?.emailVerified || !firestoreCartReady) return;
+    if (skipNextCartSyncRef.current) {
+      skipNextCartSyncRef.current = false;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void syncUserCart(
+        firebaseUser,
+        cart.map((item) => ({
+          productId: item.product.id,
+          productName: item.product.name,
+          selectedColor: item.selectedColor,
+          quantity: item.quantity,
+          unitPrice: item.product.price + (item.customization?.totalCustomizationDelta || 0),
+          imageUrl: item.product.image,
+        }))
+      ).catch(() => {});
+    }, 1500);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [cart, firebaseAuthReady, firebaseUser, firestoreCartReady]);
 
   useEffect(() => {
     try {
@@ -751,9 +898,27 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const toggleWishlist = (productId: string | number) => {
     const key = String(productId);
+    const alreadySaved = wishlist.includes(key);
     setWishlist((prev) =>
       prev.includes(key) ? prev.filter((id) => id !== key) : [...prev, key]
     );
+    const matched = alreadySaved ? undefined : products.find((p) => String(p.id) === key);
+    if (typeof window !== "undefined" && sessionStorage.getItem("accessToken")) {
+      if (alreadySaved) {
+        AxiosConfig.delete(`/api/v1/me/wishlist/${encodeURIComponent(key)}`).catch(() => {});
+      } else {
+        AxiosConfig.post(`/api/v1/me/wishlist/${encodeURIComponent(key)}`, {
+          productTitle: matched?.name || undefined,
+        }).catch(() => {});
+      }
+    }
+    if (firebaseUser?.emailVerified) {
+      if (alreadySaved) {
+        void deleteWishlistItem(firebaseUser.uid, key).catch(() => {});
+      } else {
+        void saveWishlistItem(firebaseUser, key, matched?.name || key).catch(() => {});
+      }
+    }
   };
 
   const isInWishlist = (productId: string | number) => wishlist.includes(String(productId));
@@ -949,6 +1114,8 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         unifiedVersion,
         refreshCatalog,
         refreshCampaigns,
+        refreshPromoCards,
+        refreshCategories,
         selectedCategory,
         setSelectedCategory,
         selectedRoom,

@@ -15,14 +15,18 @@ import {
   FiPlus,
   FiTrash2,
   FiDownload,
+  FiSliders,
 } from "react-icons/fi";
 import { useAuth } from "../../Context/AuthContext";
 import { useFurniture } from "../../Context/useFurniture";
 import AxiosConfig from "../../Context/AxiosConfig";
+import { auth } from "../../lib/firebase";
+import { savePromoClaimToFirestore } from "../../lib/firestoreService";
 import { formatLkr } from "../../../../shared/currencyHelpers";
 import { isOperatorRole } from "../../../../shared/roleHelpers";
 import { authFetch } from "../../utils/adminPortalHelpers";
 import PromoCardSetupModal from "../PromoCardSetupModal";
+import { PromoTicketBarcode } from "../PromoTicketVisuals";
 import {
   PROMO_OFFERS,
   PROMO_CARDS_UPDATED_EVENT,
@@ -34,65 +38,13 @@ import {
   persistClaimedCouponCode,
   isUserEligibleForAccountPromo,
   isOfferInTimeframe,
+  resolvePromoTicketStyle,
   type PromoOfferItem,
 } from "../../../../shared/promoHelpers";
 
 export { PROMO_OFFERS, type PromoOfferItem };
 
 type FilterTab = "all" | "automatic" | "claimable" | "claimed" | "paused";
-
-/** Deterministic crisp SVG barcode inspired by perforated discount tickets */
-function TicketBarcodeSvg({
-  value,
-  compact = false,
-  muted = false,
-}: {
-  value: string;
-  compact?: boolean;
-  muted?: boolean;
-}) {
-  const digits = (value || "1234567890").replace(/[^0-9A-Z]/gi, "") || "1234567890";
-  const bars = useMemo(() => {
-    const out: Array<{ x: number; w: number }> = [];
-    let cursor = 0;
-    const seed = digits.padEnd(14, "73915");
-    for (let i = 0; i < 34; i++) {
-      const code = seed.charCodeAt(i % seed.length) + i * 17;
-      const barW = code % 5 === 0 ? 3 : code % 3 === 0 ? 2 : 1.2;
-      const gap = code % 4 === 0 ? 2.4 : 1.5;
-      out.push({ x: cursor, w: barW });
-      cursor += barW + gap;
-    }
-    return { bars: out, totalWidth: cursor };
-  }, [digits]);
-
-  return (
-    <div className="inline-flex flex-col items-start select-none">
-      <svg
-        viewBox={`0 0 ${Math.ceil(bars.totalWidth)} ${compact ? 26 : 34}`}
-        className={compact ? "w-[96px] h-[24px]" : "w-[118px] h-[32px]"}
-        aria-hidden="true"
-      >
-        {bars.bars.map((bar, idx) => (
-          <rect
-            key={idx}
-            x={bar.x}
-            y={0}
-            width={bar.w}
-            height={compact ? 26 : 34}
-            fill={muted ? "#94A3B8" : "#1E293B"}
-            rx={0.25}
-          />
-        ))}
-      </svg>
-      {!muted && (
-        <span className="font-mono text-[9.5px] font-bold tracking-[0.14em] text-slate-900/85 mt-0.5 leading-none">
-          {digits.slice(0, 10)}
-        </span>
-      )}
-    </div>
-  );
-}
 
 function formatValidityWindow(validFrom?: string, validUntil?: string): string {
   const formatPart = (val?: string) => {
@@ -129,6 +81,7 @@ export default function FurnishPromoCouponsShelf() {
   // Operator promo editor modal
   const [promoEditorOpen, setPromoEditorOpen] = useState(false);
   const [editingOffer, setEditingOffer] = useState<PromoOfferItem | null>(null);
+  const [editorInitialSection, setEditorInitialSection] = useState<"details" | "colors">("details");
   const isOperator = isOperatorRole(user?.role);
 
   const [claimedCodes, setClaimedCodes] = useState<string[]>(() =>
@@ -267,6 +220,15 @@ export default function FurnishPromoCouponsShelf() {
         orderAmount: offer.minSpendLkr,
         customerId: user.id || null,
       }).catch(() => null);
+
+      if (auth.currentUser?.emailVerified) {
+        void savePromoClaimToFirestore(auth.currentUser, {
+          promoCardId: offer.id,
+          promoCode: offer.code,
+          discountDisplay: `${offer.discountDisplay} ${offer.discountSuffix || ""}`.trim() || offer.discountDisplay,
+          discountLkr: offer.discountType === "FIXED" ? offer.discountValue : 0,
+        }).catch(() => {});
+      }
     } finally {
       const next = persistClaimedCouponCode(offer.code, user);
       setClaimedCodes(next);
@@ -321,6 +283,9 @@ export default function FurnishPromoCouponsShelf() {
     Boolean(voucherPopupOffer) &&
     !popupIsAuto &&
     claimedCodes.includes(voucherPopupOffer!.code);
+  const popupStyle = voucherPopupOffer
+    ? resolvePromoTicketStyle(voucherPopupOffer.palette, voucherPopupOffer.badgeType)
+    : null;
 
   return (
     <section
@@ -385,6 +350,7 @@ export default function FurnishPromoCouponsShelf() {
               type="button"
               onClick={() => {
                 setEditingOffer(null);
+                setEditorInitialSection("details");
                 setPromoEditorOpen(true);
               }}
               className="px-3 py-1.5 rounded-xl border border-teal-300 bg-teal-50 hover:bg-teal-100 text-[#0e4b5d] text-xs font-bold flex items-center gap-1 cursor-pointer"
@@ -463,6 +429,25 @@ export default function FurnishPromoCouponsShelf() {
             const isBusy = claimingId === offer.id;
             const accountEligible =
               offer.ruleType !== "ACCOUNT_TYPE" || isUserEligibleForAccountPromo(offer, user);
+            const ticketStyle = resolvePromoTicketStyle(offer.palette, offer.badgeType);
+            const isLongDiscount = offer.discountDisplay.length > 5;
+            const showInlineSuffix =
+              !isLongDiscount &&
+              Boolean(offer.discountSuffix) &&
+              !(isAuto && offer.discountSuffix.toUpperCase() === "AUTO OFF") &&
+              offer.discountSuffix.toUpperCase() !== "OFF";
+            const statusText =
+              offer.isActive === false
+                ? "Paused"
+                : !isOfferInTimeframe(offer)
+                ? "Expired"
+                : isAuto
+                ? accountEligible
+                  ? "Auto Active"
+                  : "Trade Tier"
+                : isClaimed
+                ? "Claimed ✓"
+                : offer.badge;
 
             return (
               <motion.article
@@ -470,87 +455,133 @@ export default function FurnishPromoCouponsShelf() {
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.22, delay: Math.min(index, 7) * 0.03 }}
-                className="group relative flex flex-col justify-between"
+                className={`group relative flex flex-col justify-between ${offer.isActive === false ? "opacity-75" : ""}`}
               >
-                {/* Ticket Card matching Reference Image 1 */}
+                {/* Perforated Gradient Ticket Card */}
                 <div
+                  role="button"
+                  tabIndex={0}
                   onClick={() => setVoucherPopupOffer(offer)}
-                  className={`relative overflow-hidden rounded-2xl shadow-md hover:shadow-xl hover:-translate-y-0.5 transition-all duration-200 flex min-h-[144px] cursor-pointer bg-gradient-to-r ${offer.palette.bodyGradient}`}
+                  onKeyDown={(e) => {
+                    if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
+                      e.preventDefault();
+                      setVoucherPopupOffer(offer);
+                    }
+                  }}
+                  aria-label={`View ${offer.discountDisplay} voucher: ${offer.title}`}
+                  className="no-btn-fx relative overflow-hidden rounded-2xl transition-all duration-200 hover:-translate-y-0.5 flex min-h-[142px] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                   style={{
-                    boxShadow: `0 10px 26px -10px ${offer.palette.accentGlow || "rgba(15,23,42,0.18)"}`,
+                    background: ticketStyle.bodyBackground,
+                    boxShadow: ticketStyle.boxShadow,
                   }}
                 >
                   {/* Semicircular Left & Right Ticket Cutout Notches */}
                   <div
                     aria-hidden="true"
-                    className="w-6 h-6 rounded-full bg-white absolute -left-3 top-1/2 -translate-y-1/2 z-20 shadow-inner"
+                    className="w-6 h-6 rounded-full bg-white absolute -left-3 top-1/2 -translate-y-1/2 z-20"
+                    style={{ boxShadow: "inset -2px 0 3px rgba(15, 23, 42, 0.09)" }}
                   />
                   <div
                     aria-hidden="true"
-                    className="w-6 h-6 rounded-full bg-white absolute -right-3 top-1/2 -translate-y-1/2 z-20 shadow-inner"
+                    className="w-6 h-6 rounded-full bg-white absolute -right-3 top-1/2 -translate-y-1/2 z-20"
+                    style={{ boxShadow: "inset 2px 0 3px rgba(15, 23, 42, 0.09)" }}
                   />
 
-                  {/* Left Vertical DISCOUNT Stub */}
+                  {/* Left Vertical DISCOUNT / AUTO OFF Stub */}
                   <div
-                    className={`w-[50px] shrink-0 flex items-center justify-center bg-gradient-to-b ${offer.palette.stubGradient} border-r border-dashed border-white/55 select-none pl-1.5`}
+                    className="w-[46px] sm:w-[48px] shrink-0 flex items-center justify-center select-none pl-1.5"
+                    style={{
+                      background: ticketStyle.stubBackground,
+                      borderRight: `1px solid ${ticketStyle.stubDividerColor}`,
+                    }}
                   >
-                    <span className="[writing-mode:vertical-rl] rotate-180 uppercase tracking-[0.22em] font-semibold text-[11px] text-white/95 drop-shadow-xs">
+                    <span
+                      className="[writing-mode:vertical-rl] rotate-180 uppercase tracking-[0.22em] font-semibold text-[10.5px]"
+                      style={{
+                        color: ticketStyle.inkColor,
+                        textShadow: ticketStyle.textShadow,
+                      }}
+                    >
                       {isAuto ? "AUTO OFF" : "DISCOUNT"}
                     </span>
                   </div>
 
                   {/* Right Main Ticket Canvas */}
                   <div className="flex-1 px-3.5 py-3 pr-5 flex flex-col justify-between min-w-0">
-                    {/* Upper Split: Giant Discount + Right Terms Snippet */}
+                    {/* Upper Split: Bold Discount Figure + Right Terms Snippet */}
                     <div className="flex items-start justify-between gap-2.5">
-                      <div className="min-w-0">
+                      <div className="min-w-0 shrink-0">
                         <div className="flex items-baseline gap-1">
                           <span
-                            className={`font-black text-white tracking-tight leading-none tabular-nums ${
-                              offer.discountDisplay.length > 5
-                                ? "text-xl sm:text-2xl"
-                                : "text-3xl sm:text-[34px]"
+                            className={`font-black tracking-tight leading-none tabular-nums whitespace-nowrap ${
+                              isLongDiscount
+                                ? "text-[19px] sm:text-[21px]"
+                                : "text-[32px] sm:text-[36px]"
                             }`}
-                            style={{ textShadow: "0 2px 6px rgba(15, 23, 42, 0.22)" }}
+                            style={{
+                              color: ticketStyle.inkColor,
+                              textShadow: ticketStyle.headlineShadow,
+                            }}
                           >
                             {offer.discountDisplay}
                           </span>
-                          {offer.discountDisplay.length <= 5 && (
-                            <span className="text-[10px] font-black uppercase tracking-wider text-white/95">
+                          {showInlineSuffix && (
+                            <span
+                              className="text-[9.5px] font-black uppercase tracking-wider"
+                              style={{
+                                color: ticketStyle.inkMutedColor,
+                                textShadow: ticketStyle.textShadow,
+                              }}
+                            >
                               {offer.discountSuffix}
                             </span>
                           )}
                         </div>
-                        <div className="mt-2">
-                          <TicketBarcodeSvg value={offer.barcodeNumber} compact />
+                        <div className="mt-2.5">
+                          <PromoTicketBarcode
+                            value={offer.barcodeNumber}
+                            compact
+                            barColor={ticketStyle.barcodeColor}
+                            labelColor={ticketStyle.barcodeLabelColor}
+                          />
                         </div>
                       </div>
 
-                      {/* Right side terms snippet */}
-                      <div className="flex-1 min-w-0 text-right sm:text-left pl-1">
-                        <p className="text-[11px] font-bold text-white leading-snug m-0 line-clamp-2 drop-shadow-xs">
+                      {/* Right side title & terms snippet */}
+                      <div className="flex-1 min-w-0 text-left pl-1 pt-0.5">
+                        <p
+                          className="text-[11px] font-bold leading-snug m-0 line-clamp-2"
+                          style={{
+                            color: ticketStyle.inkColor,
+                            textShadow: ticketStyle.textShadow,
+                          }}
+                        >
                           {offer.title}
                         </p>
-                        <p className="text-[10.5px] text-white/90 leading-snug m-0 mt-1 line-clamp-2">
-                          {offer.conditionSnippet}. Terms and conditions apply.
+                        <p
+                          className="text-[10px] leading-snug m-0 mt-1 line-clamp-2"
+                          style={{
+                            color: ticketStyle.inkMutedColor,
+                            textShadow: ticketStyle.textShadow,
+                          }}
+                        >
+                          {offer.conditionSnippet}. Terms apply.
                         </p>
                       </div>
                     </div>
 
-                    {/* Bottom-Right VIEW & REDEEM Actions (matching Image 1) */}
-                    <div className="mt-2.5 flex items-center justify-between gap-2">
-                      <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-slate-900/70 bg-white/55 px-2 py-0.5 rounded-md truncate max-w-[110px]">
-                        {offer.isActive === false
-                          ? "Paused"
-                          : !isOfferInTimeframe(offer)
-                          ? "Expired"
-                          : isAuto
-                          ? accountEligible
-                            ? "Auto Active"
-                            : "Trade Tier"
-                          : isClaimed
-                          ? "Claimed ✓"
-                          : offer.badge}
+                    {/* Bottom Status & VIEW / REDEEM Actions */}
+                    <div className="mt-2 flex items-center justify-between gap-2">
+                      <span
+                        className="text-[9.5px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md truncate max-w-[116px]"
+                        style={{
+                          backgroundColor: ticketStyle.isLightAction
+                            ? "rgba(255, 255, 255, 0.18)"
+                            : "rgba(255, 255, 255, 0.42)",
+                          color: ticketStyle.actionColor,
+                        }}
+                      >
+                        {statusText}
                       </span>
 
                       <div className="flex items-center gap-3.5 shrink-0">
@@ -560,7 +591,8 @@ export default function FurnishPromoCouponsShelf() {
                             e.stopPropagation();
                             setVoucherPopupOffer(offer);
                           }}
-                          className="text-[11px] font-extrabold uppercase tracking-wider text-slate-900 hover:text-slate-700 bg-transparent border-0 p-0 cursor-pointer transition-colors"
+                          className="text-[11px] font-extrabold uppercase tracking-wider hover:opacity-75 hover:underline underline-offset-2 bg-transparent border-0 p-0 cursor-pointer transition-opacity"
+                          style={{ color: ticketStyle.actionColor }}
                         >
                           VIEW
                         </button>
@@ -571,7 +603,8 @@ export default function FurnishPromoCouponsShelf() {
                             e.stopPropagation();
                             void handleRedeemOffer(offer, true);
                           }}
-                          className="text-[11px] font-black uppercase tracking-wider text-slate-950 hover:text-slate-700 bg-transparent border-0 p-0 cursor-pointer transition-colors disabled:opacity-60"
+                          className="text-[11px] font-black uppercase tracking-wider hover:opacity-75 hover:underline underline-offset-2 bg-transparent border-0 p-0 cursor-pointer transition-opacity disabled:opacity-60"
+                          style={{ color: ticketStyle.actionColor }}
                         >
                           {isBusy
                             ? "..."
@@ -586,7 +619,7 @@ export default function FurnishPromoCouponsShelf() {
                   </div>
                 </div>
 
-                {/* Clean Utility Footer Under Ticket (Code Copy + Quick Checkout + Admin Edit/Delete) */}
+                {/* Clean Utility Footer Under Ticket (Code Copy + Quick Checkout + Admin Edit/Colors/Delete) */}
                 <div className="mt-1.5 px-1.5 flex items-center justify-between text-[10px]">
                   <div className="flex items-center gap-1">
                     <span className="font-mono font-bold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
@@ -597,12 +630,13 @@ export default function FurnishPromoCouponsShelf() {
                       onClick={(e) => handleCopyCode(offer.code, e)}
                       className="text-slate-400 hover:text-slate-700 bg-transparent border-0 p-0.5 cursor-pointer"
                       title="Copy promo code"
+                      aria-label={`Copy promo code ${offer.code}`}
                     >
                       {isCopied ? <FiCheck className="text-emerald-600" /> : <FiCopy />}
                     </button>
                   </div>
 
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex items-center gap-2">
                     {isOperator && (
                       <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
                         <button
@@ -610,6 +644,22 @@ export default function FurnishPromoCouponsShelf() {
                           onClick={(e) => {
                             e.stopPropagation();
                             setEditingOffer(offer);
+                            setEditorInitialSection("colors");
+                            setPromoEditorOpen(true);
+                          }}
+                          className="font-bold text-slate-600 hover:text-[#0e4b5d] bg-transparent border-0 p-0 cursor-pointer inline-flex items-center gap-0.5"
+                          title={`Customize colors for ${offer.code}`}
+                          aria-label={`Customize colors for ${offer.code}`}
+                        >
+                          <FiSliders className="text-[10px]" />
+                          <span>Colors</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingOffer(offer);
+                            setEditorInitialSection("details");
                             setPromoEditorOpen(true);
                           }}
                           className="font-bold text-slate-700 hover:text-[#0e4b5d] bg-transparent border-0 p-0 cursor-pointer inline-flex items-center gap-0.5"
@@ -656,7 +706,7 @@ export default function FurnishPromoCouponsShelf() {
 
       {/* FESTIVE SERRATED-TOP COUPON MODAL POPUP (REFERENCE IMAGE 2 — ON CLICK ONLY) */}
       <AnimatePresence>
-        {voucherPopupOffer && (
+        {voucherPopupOffer && popupStyle && (
           <div
             className="fixed inset-0 z-[1200] flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
             role="dialog"
@@ -672,7 +722,7 @@ export default function FurnishPromoCouponsShelf() {
               className="fixed inset-0 bg-black/78 backdrop-blur-[2px]"
             />
 
-            {/* Floating Close Button (Top-Left/Right outside card like Image 2) */}
+            {/* Floating Close Button */}
             <button
               type="button"
               onClick={() => setVoucherPopupOffer(null)}
@@ -690,14 +740,14 @@ export default function FurnishPromoCouponsShelf() {
               transition={{ type: "spring", stiffness: 320, damping: 26 }}
               className="relative z-[1210] w-full max-w-[360px] my-8"
             >
-              {/* Decorative Floating Geometric Confetti around Card (Image 2 Style) */}
+              {/* Decorative Floating Geometric Confetti harmonized with ticket gradient */}
               <svg
                 aria-hidden="true"
                 viewBox="0 0 460 540"
                 className="pointer-events-none absolute -inset-12 w-[calc(100%+96px)] h-[calc(100%+96px)] z-0 overflow-visible"
               >
                 <circle cx="28" cy="110" r="5" fill="#FFFFFF" />
-                <path d="M14 195 Q 24 220 42 230" stroke="#FF4D9D" strokeWidth="5" fill="none" strokeLinecap="round" />
+                <path d="M14 195 Q 24 220 42 230" stroke={popupStyle.palette.bodyStart} strokeWidth="5" fill="none" strokeLinecap="round" />
                 <polyline points="12,300 32,296 34,276 52,276" stroke="#38BDF8" strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
                 <circle cx="26" cy="360" r="6" fill="#FFE600" />
                 <circle cx="38" cy="435" r="11" stroke="#FFFFFF" strokeWidth="5" fill="none" />
@@ -705,32 +755,33 @@ export default function FurnishPromoCouponsShelf() {
                 <path d="M402 95 Q 410 116 422 122" stroke="#FFE600" strokeWidth="4.5" fill="none" strokeLinecap="round" />
                 <polyline points="396,150 416,138 426,146 446,128" stroke="#38BDF8" strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
                 <circle cx="420" cy="245" r="14" stroke="#FFFFFF" strokeWidth="6" fill="none" />
-                <circle cx="408" cy="202" r="4" fill="#FF2E93" />
-                <path d="M398 355 Q 422 342 434 316" stroke="#38BDF8" strokeWidth="4.5" fill="none" strokeLinecap="round" />
+                <circle cx="408" cy="202" r="4" fill={popupStyle.palette.bodyEnd} />
+                <path d="M398 355 Q 422 342 434 316" stroke={popupStyle.palette.stubStart} strokeWidth="4.5" fill="none" strokeLinecap="round" />
                 <circle cx="412" cy="410" r="6" fill="#FFE600" />
-                <polyline points="402,448 416,458 414,476 432,476" stroke="#FF4D9D" strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                <polyline points="402,448 416,458 414,476 432,476" stroke={popupStyle.palette.bodyEnd} strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
 
               {/* Main Vertical Serrated-Top Voucher Card */}
               <div className="relative z-10 drop-shadow-[0_24px_50px_rgba(0,0,0,0.55)]">
-                {/* Serrated / Scalloped Top Edge SVG */}
-                <div className="w-full h-4 overflow-hidden">
+                {/* Serrated / Scalloped Top Edge SVG (seamlessly matched to 180deg body start) */}
+                <div className="w-full h-4 overflow-hidden -mb-px">
                   <svg viewBox="0 0 360 16" preserveAspectRatio="none" className="w-full h-full block">
                     <path
                       d="M0,16 L0,8 Q12,8 12,0 L24,0 Q24,6 30,6 Q36,6 36,0 L48,0 Q48,6 54,6 Q60,6 60,0 L72,0 Q72,6 78,6 Q84,6 84,0 L96,0 Q96,6 102,6 Q108,6 108,0 L120,0 Q120,6 126,6 Q132,6 132,0 L144,0 Q144,6 150,6 Q156,6 156,0 L168,0 Q168,6 174,6 Q180,6 180,0 L192,0 Q192,6 198,6 Q204,6 204,0 L216,0 Q216,6 222,6 Q228,6 228,0 L240,0 Q240,6 246,6 Q252,6 252,0 L264,0 Q264,6 270,6 Q276,6 276,0 L288,0 Q288,6 294,6 Q300,6 300,0 L312,0 Q312,6 318,6 Q324,6 324,0 L336,0 Q336,6 342,6 Q348,6 348,0 L348,0 Q348,8 360,8 L360,16 Z"
-                      fill={voucherPopupOffer.palette.pillTone || "#FF2E93"}
+                      fill={popupStyle.popupTopFill}
                     />
                   </svg>
                 </div>
 
                 {/* Vibrant Top Campaign Body */}
                 <div
-                  className="relative px-7 pt-5 pb-8 text-white overflow-hidden"
+                  className="relative px-7 pt-5 pb-8 overflow-hidden"
                   style={{
-                    background: `linear-gradient(155deg, ${voucherPopupOffer.palette.pillTone || "#FF2E93"} 0%, #FF2A8A 100%)`,
+                    background: popupStyle.popupBackground,
+                    color: popupStyle.inkColor,
                   }}
                 >
-                  {/* Watermark SALE Text along right side (matching Image 2) */}
+                  {/* Watermark SALE Text along right side */}
                   <span
                     aria-hidden="true"
                     className="pointer-events-none select-none absolute -right-4 bottom-2 [writing-mode:vertical-rl] rotate-180 text-[88px] font-black tracking-tighter leading-none text-black/10 uppercase"
@@ -744,7 +795,7 @@ export default function FurnishPromoCouponsShelf() {
                     onClick={() => void handleRedeemOffer(voucherPopupOffer, true)}
                     className="absolute top-3 right-3 z-20 w-[92px] h-[92px] rounded-full bg-[#FFE600] hover:bg-[#FFF04D] text-slate-950 shadow-lg flex flex-col items-center justify-center text-center px-2 cursor-pointer border-0 transition-transform hover:scale-105 active:scale-95"
                   >
-                    <span className="text-[11px] font-black uppercase leading-[1.1] tracking-tight">
+                    <span className="text-[11px] font-black uppercase leading-[1.1] tracking-tight whitespace-pre-line">
                       {popupIsAuto
                         ? "AUTO\nACTIVE"
                         : popupIsClaimed
@@ -760,8 +811,14 @@ export default function FurnishPromoCouponsShelf() {
 
                   {/* Brand x Coupon Header */}
                   <div className="pr-24">
-                    <div className="inline-block pb-1.5 border-b-[3px] border-slate-950">
-                      <p className="text-xs font-black uppercase tracking-wider text-slate-950 leading-[1.2] m-0">
+                    <div
+                      className="inline-block pb-1.5 border-b-[3px]"
+                      style={{ borderColor: popupStyle.actionColor }}
+                    >
+                      <p
+                        className="text-xs font-black uppercase tracking-wider leading-[1.2] m-0"
+                        style={{ color: popupStyle.actionColor }}
+                      >
                         PERRY MATILDA
                         <br />
                         STUDIO
@@ -773,25 +830,47 @@ export default function FurnishPromoCouponsShelf() {
 
                   {/* Giant Bold Discount Headline */}
                   <div className="mt-6 relative z-10">
-                    <div className="text-[54px] sm:text-[62px] font-black leading-[0.94] tracking-tight text-white drop-shadow-xs">
+                    <div
+                      className={`font-black leading-[0.94] tracking-tight tabular-nums ${
+                        voucherPopupOffer.discountDisplay.length > 6
+                          ? "text-[40px] sm:text-[46px]"
+                          : "text-[54px] sm:text-[62px]"
+                      }`}
+                      style={{
+                        color: popupStyle.inkColor,
+                        textShadow: popupStyle.headlineShadow,
+                      }}
+                    >
                       {voucherPopupOffer.discountDisplay}
                     </div>
-                    <div className="text-[44px] sm:text-[50px] font-black leading-[0.98] tracking-tight text-white uppercase">
+                    <div
+                      className="text-[40px] sm:text-[46px] font-black leading-[0.98] tracking-tight uppercase mt-0.5"
+                      style={{
+                        color: popupStyle.inkColor,
+                        textShadow: popupStyle.headlineShadow,
+                      }}
+                    >
                       {voucherPopupOffer.discountSuffix || "OFF"}
                     </div>
-                    <p className="mt-2.5 text-xs font-semibold text-white/95 m-0 max-w-[240px]">
+                    <p
+                      className="mt-2.5 text-xs font-semibold m-0 max-w-[240px]"
+                      style={{
+                        color: popupStyle.inkMutedColor,
+                        textShadow: popupStyle.textShadow,
+                      }}
+                    >
                       {voucherPopupOffer.title}
                     </p>
                   </div>
                 </div>
 
-                {/* White Tear-Off Bottom Section (Matching Image 2) */}
+                {/* White Tear-Off Bottom Section */}
                 <div className="bg-white px-6 py-5 text-slate-900 rounded-b-xl">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <span
                         className="text-[11px] font-extrabold uppercase tracking-wider block"
-                        style={{ color: voucherPopupOffer.palette.pillTone || "#FF2E93" }}
+                        style={{ color: popupStyle.labelColor }}
                       >
                         Validity Period
                       </span>
@@ -804,7 +883,7 @@ export default function FurnishPromoCouponsShelf() {
                       </p>
                     </div>
                     <div className="shrink-0 pt-2">
-                      <TicketBarcodeSvg value={voucherPopupOffer.barcodeNumber} compact muted />
+                      <PromoTicketBarcode value={voucherPopupOffer.barcodeNumber} compact muted />
                     </div>
                   </div>
 
@@ -953,12 +1032,14 @@ export default function FurnishPromoCouponsShelf() {
 
       {isOperator && (
         <PromoCardSetupModal
-          key={editingOffer?.id || "shelf-new-promo"}
+          key={`${editingOffer?.id || "shelf-new-promo"}-${editorInitialSection}`}
           open={promoEditorOpen}
           editingCard={editingOffer}
+          initialSection={editorInitialSection}
           onClose={() => {
             setPromoEditorOpen(false);
             setEditingOffer(null);
+            setEditorInitialSection("details");
           }}
           onSaved={() => {
             void refreshPromoCards();

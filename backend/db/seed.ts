@@ -1,22 +1,33 @@
-import { count, sql } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 import { db } from "./index.ts";
 import {
   adminSecretConfigs,
   appointmentSlots,
+  approvalRules,
   auctions,
+  backgroundWorkerJobs,
   blogPosts,
+  brands,
+  businessModels,
   categories,
   chatbotFaqs,
   chatbotWorkflows,
   cmsDocuments,
   contentGuides,
+  corporateAccounts,
+  corporateMembers,
+  corporatePurchaseOrders,
   coupons,
   customerFeedbacks,
+  deploymentReleases,
+  featureFlags,
+  improvementRegister,
   marketingAutomations,
   marketingCampaigns,
   mediaAssets,
   negotiatedOffers,
   notificationTemplates,
+  pilotCustomers,
   productCategories,
   productImages,
   products,
@@ -25,9 +36,12 @@ import {
   promoCards,
   promotions,
   relatedPortals,
+  roles,
+  seasonalEffectsRules,
   spareParts,
   storefrontAds,
   storefrontPopups,
+  systemSettings,
   technicians,
   users,
   warrantyRules,
@@ -119,99 +133,99 @@ import {
   DEFAULT_TECHNICIANS,
   DEFAULT_WARRANTY_RULES,
 } from "../../shared/lifecycleCrmHelpers.ts";
+import {
+  DEFAULT_APPROVAL_RULES,
+  DEFAULT_BUSINESS_MODELS,
+  SYSTEM_ROLES,
+} from "../../shared/enterpriseFoundationHelpers.ts";
+import {
+  DEFAULT_BACKGROUND_WORKERS,
+  DEFAULT_CORPORATE_ACCOUNTS,
+  DEFAULT_CORPORATE_MEMBERS,
+  DEFAULT_CORPORATE_POS,
+  DEFAULT_DEPLOYMENT_RELEASES,
+  DEFAULT_IMPROVEMENT_REGISTER,
+  DEFAULT_PILOT_CUSTOMERS,
+} from "../../shared/corporateOpsHelpers.ts";
+import { DEFAULT_CHANNEL_GOVERNANCE } from "../../shared/lifecycleCrmHelpers.ts";
+import { DEFAULT_SEASONAL_EFFECTS_CONFIG } from "../../shared/seasonalEffectsHelpers.ts";
 
 let seedPromise: Promise<void> | null = null;
 
 async function runSeed(): Promise<void> {
+  const isProduction = process.env.NODE_ENV === "production";
   const seedAdminUid = (process.env.ADMIN_SEED_UID || "EMP-001").trim();
-  const seedAdminPassword = process.env.ADMIN_SEED_PASSWORD || "admin29";
+  const seedAdminPassword = process.env.ADMIN_SEED_PASSWORD || (isProduction ? "" : "admin29");
 
-  // Ensure primary administrator, product manager, catalogue manager, and advertising manager accounts exist
   const seedPmUid = (process.env.PM_SEED_UID || "PM-001").trim();
-  const seedPmPassword = process.env.PM_SEED_PASSWORD || "pm2026pass";
+  const seedPmPassword = process.env.PM_SEED_PASSWORD || (isProduction ? "" : "pm2026pass");
   const seedCmUid = (process.env.CM_SEED_UID || "CM-001").trim();
-  const seedCmPassword = process.env.CM_SEED_PASSWORD || "cm2026pass";
+  const seedCmPassword = process.env.CM_SEED_PASSWORD || (isProduction ? "" : "cm2026pass");
   const seedAdUid = (process.env.AD_SEED_UID || "ADV-001").trim();
-  const seedAdPassword = process.env.AD_SEED_PASSWORD || "ads2026pass";
+  const seedAdPassword = process.env.AD_SEED_PASSWORD || (isProduction ? "" : "ads2026pass");
 
-  try {
-    await db.execute(sql`ALTER TABLE users DROP CONSTRAINT IF EXISTS chk_users_role`);
-    await db.execute(
-      sql`ALTER TABLE users ADD CONSTRAINT chk_users_role CHECK (role IN ('admin', 'staff', 'product_manager', 'catalogue_manager', 'advertising_manager', 'customer'))`
-    );
-  } catch {
-    // Non-fatal if database doesn't need constraint migration
+  const candidateOperators = [
+    {
+      uid: seedAdminUid,
+      username: seedAdminUid.toLowerCase(),
+      name: `Administrator (${seedAdminUid})`,
+      email: `${seedAdminUid.toLowerCase()}@innovistafabriconix.lk`,
+      company: "Innovista Fabriconix HQ",
+      role: "admin",
+      password: seedAdminPassword,
+    },
+    {
+      uid: seedPmUid,
+      username: seedPmUid.toLowerCase(),
+      name: `Product Manager (${seedPmUid})`,
+      email: "pm@innovistafabriconix.lk",
+      company: "Innovista Fabriconix Studio",
+      role: "product_manager",
+      password: seedPmPassword,
+    },
+    {
+      uid: seedCmUid,
+      username: seedCmUid.toLowerCase(),
+      name: `Catalogue Manager (${seedCmUid})`,
+      email: "catalogue@innovistafabriconix.lk",
+      company: "Innovista Fabriconix Studio",
+      role: "catalogue_manager",
+      password: seedCmPassword,
+    },
+    {
+      uid: seedAdUid,
+      username: seedAdUid.toLowerCase(),
+      name: `Advertising Manager (${seedAdUid})`,
+      email: "ads@innovistafabriconix.lk",
+      company: "Innovista Fabriconix Studio",
+      role: "advertising_manager",
+      password: seedAdPassword,
+    },
+  ].filter((op) => Boolean(op.password));
+
+  if (candidateOperators.length > 0) {
+    await db
+      .insert(users)
+      .values(
+        candidateOperators.map((op) => ({
+          uid: op.uid,
+          username: op.username,
+          name: op.name,
+          email: op.email,
+          phone: "",
+          company: op.company,
+          role: op.role,
+          passwordHash: hashPassword(op.password),
+          avatarUrl: "/assets/about/director.jpg",
+          isVerified: true,
+          emailVerified: true,
+          accountStatus: "ACTIVE",
+          totpEnabled: false,
+          isActive: true,
+        }))
+      )
+      .onConflictDoNothing();
   }
-
-  await db
-    .insert(users)
-    .values([
-      {
-        uid: seedAdminUid,
-        username: seedAdminUid.toLowerCase(),
-        name: `Administrator (${seedAdminUid})`,
-        email: `${seedAdminUid.toLowerCase()}@innovistafabriconix.lk`,
-        phone: "",
-        company: "Innovista Fabriconix HQ",
-        role: "admin",
-        passwordHash: hashPassword(seedAdminPassword),
-        avatarUrl: "/assets/about/director.jpg",
-        isVerified: true,
-        emailVerified: true,
-        accountStatus: "ACTIVE",
-        totpEnabled: false,
-        isActive: true,
-      },
-      {
-        uid: seedPmUid,
-        username: seedPmUid.toLowerCase(),
-        name: `Product Manager (${seedPmUid})`,
-        email: "pm@innovistafabriconix.lk",
-        phone: "",
-        company: "Innovista Fabriconix Studio",
-        role: "product_manager",
-        passwordHash: hashPassword(seedPmPassword),
-        avatarUrl: "/assets/about/director.jpg",
-        isVerified: true,
-        emailVerified: true,
-        accountStatus: "ACTIVE",
-        totpEnabled: false,
-        isActive: true,
-      },
-      {
-        uid: seedCmUid,
-        username: seedCmUid.toLowerCase(),
-        name: `Catalogue Manager (${seedCmUid})`,
-        email: "catalogue@innovistafabriconix.lk",
-        phone: "",
-        company: "Innovista Fabriconix Studio",
-        role: "catalogue_manager",
-        passwordHash: hashPassword(seedCmPassword),
-        avatarUrl: "/assets/about/director.jpg",
-        isVerified: true,
-        emailVerified: true,
-        accountStatus: "ACTIVE",
-        totpEnabled: false,
-        isActive: true,
-      },
-      {
-        uid: seedAdUid,
-        username: seedAdUid.toLowerCase(),
-        name: `Advertising Manager (${seedAdUid})`,
-        email: "ads@innovistafabriconix.lk",
-        phone: "",
-        company: "Innovista Fabriconix Studio",
-        role: "advertising_manager",
-        passwordHash: hashPassword(seedAdPassword),
-        avatarUrl: "/assets/about/director.jpg",
-        isVerified: true,
-        emailVerified: true,
-        accountStatus: "ACTIVE",
-        totpEnabled: false,
-        isActive: true,
-      },
-    ])
-    .onConflictDoNothing();
 
   // 1. Seed Media Assets helper
   const mediaAssetMap = new Map<string, number>();
@@ -242,11 +256,31 @@ async function runSeed(): Promise<void> {
     return inserted.id;
   }
 
-  // 2. Seed Categories (Chairs & Sofas only)
+  // 2. Seed default Categories (prune legacy architectural defaults only; preserve admin-created categories)
   const existingCats = await db.select().from(categories);
-  const allowedCategoryKeys = new Set(["cat-chairs", "cat-sofas"]);
+  const legacyPrunedKeys = new Set([
+    "doors",
+    "windows",
+    "partitions",
+    "shopfront",
+    "shop-front",
+    "louvers",
+    "bathroom",
+    "roof-skylight",
+    "wardrobe-pantry",
+    "curtain-wall",
+    "balustrades",
+    "cat-doors",
+    "cat-windows",
+    "cat-partitions",
+    "cat-shopfront",
+    "cat-louvers",
+    "cat-bathroom",
+    "cat-roof-skylight",
+    "cat-wardrobe-pantry",
+  ]);
   for (const catRow of existingCats) {
-    if (!allowedCategoryKeys.has(catRow.categoryKey)) {
+    if (legacyPrunedKeys.has(catRow.categoryKey) || legacyPrunedKeys.has(catRow.slug)) {
       await db.delete(categories).where(eq(categories.id, catRow.id));
     }
   }
@@ -757,7 +791,6 @@ async function runSeed(): Promise<void> {
 
   // Upgrade untouched legacy home_slideshow doc (no furnish slides & no hotspots) once
   try {
-    const { eq } = await import("drizzle-orm");
     const existingHomeRows = await db
       .select()
       .from(cmsDocuments)
@@ -940,7 +973,7 @@ async function runSeed(): Promise<void> {
           createdByRole: c.createdByRole || "admin",
           createdByEmail: c.createdByEmail || "admin@innovistafabriconix.lk",
           terms: c.terms || [],
-          palette: c.palette as unknown as Record<string, string>,
+          palette: c.palette as unknown as Record<string, unknown>,
           sortOrder: idx,
         })
         .onConflictDoNothing();
@@ -1172,6 +1205,307 @@ async function runSeed(): Promise<void> {
         })
         .onConflictDoNothing();
     }
+  }
+
+  // 12. Seed Enterprise Governance, Roles, Feature Flags & System Settings
+  for (const bm of DEFAULT_BUSINESS_MODELS) {
+    await db
+      .insert(businessModels)
+      .values({
+        code: bm.code,
+        name: bm.name,
+        category: bm.category,
+        isActive: bm.isActive,
+        description: bm.description,
+        minOrderValue: String(bm.minOrderValue ?? 0),
+        depositPercentDefault: bm.depositPercentDefault ?? 100,
+        allowedPaymentPlans: bm.allowedPaymentPlans || [],
+        discountTierMax: bm.discountTierMax ?? 0,
+        requiresSecondaryApproval: Boolean(bm.requiresSecondaryApproval),
+        approvalThreshold: String(bm.approvalThreshold ?? 0),
+        configuration: (bm.configuration || {}) as Record<string, unknown>,
+      })
+      .onConflictDoNothing();
+  }
+
+  for (const ar of DEFAULT_APPROVAL_RULES) {
+    await db
+      .insert(approvalRules)
+      .values({
+        actionType: ar.actionType,
+        title: ar.title,
+        thresholdAmount: String(ar.thresholdAmount ?? 0),
+        requiredApproverRoles: ar.requiredApproverRoles || [],
+        minApproverLevel: ar.minApproverLevel ?? 2,
+        autoExpireHours: ar.autoExpireHours ?? 48,
+        isActive: ar.isActive !== false,
+        description: ar.description || "",
+      })
+      .onConflictDoNothing();
+  }
+
+  for (const r of SYSTEM_ROLES) {
+    await db
+      .insert(roles)
+      .values({
+        code: r.code,
+        name: r.name,
+        description: r.description || "",
+        isSystem: Boolean(r.isSystem),
+        priority: r.priority ?? 10,
+      })
+      .onConflictDoNothing();
+  }
+
+  await db
+    .insert(featureFlags)
+    .values([
+      {
+        key: "enable_3d_configurator",
+        name: "3D Product Configurator",
+        isEnabled: true,
+        rolloutPercentage: 100,
+        targetRoles: [],
+        description: "Interactive 3D seating configurator on product pages.",
+      },
+      {
+        key: "enable_b2b_portal",
+        name: "B2B Trade Portal",
+        isEnabled: true,
+        rolloutPercentage: 100,
+        targetRoles: ["admin", "staff", "customer"],
+        description: "Corporate wholesale ordering and trade credit accounts.",
+      },
+      {
+        key: "enable_promo_wallet",
+        name: "Promotional Voucher Wallet",
+        isEnabled: true,
+        rolloutPercentage: 100,
+        targetRoles: [],
+        description: "Claimable voucher cards synced with customer wallets.",
+      },
+    ])
+    .onConflictDoNothing();
+
+  await db
+    .insert(systemSettings)
+    .values({
+      key: "channel_governance",
+      value: DEFAULT_CHANNEL_GOVERNANCE as unknown as Record<string, unknown>,
+      category: "COMMUNICATIONS",
+      isPublic: false,
+      description: "Omnichannel SMTP, WhatsApp, and SMS governance quotas.",
+    })
+    .onConflictDoNothing();
+
+  // 13. Seed Corporate Ops, Background Workers, Releases, Pilot & Improvement Register
+  const accountIdMap = new Map<number, number>();
+  for (const acc of DEFAULT_CORPORATE_ACCOUNTS) {
+    await db
+      .insert(corporateAccounts)
+      .values({
+        accountCode: acc.accountCode,
+        companyName: acc.companyName,
+        sector: acc.sector,
+        registrationNumber: acc.registrationNumber || "",
+        taxId: acc.taxId || "",
+        primaryContactName: acc.primaryContactName,
+        primaryContactEmail: acc.primaryContactEmail,
+        primaryContactPhone: acc.primaryContactPhone || "",
+        billingAddress: acc.billingAddress || "",
+        creditLimit: String(acc.creditLimit ?? 15000),
+        creditUsed: String(acc.creditUsed ?? 0),
+        paymentTerms: acc.paymentTerms || "NET30",
+        tradeDiscountPercent: acc.tradeDiscountPercent ?? 15,
+        status: acc.status || "ACTIVE",
+        accountManagerEmail: acc.accountManagerEmail || "b2b@innovistafabriconix.lk",
+        notes: acc.notes || "",
+      })
+      .onConflictDoNothing();
+    const [row] = await db
+      .select({ id: corporateAccounts.id })
+      .from(corporateAccounts)
+      .where(eq(corporateAccounts.accountCode, acc.accountCode))
+      .limit(1);
+    if (row) accountIdMap.set(acc.id, row.id);
+  }
+
+  const [{ value: existingCorpMembers }] = await db.select({ value: count() }).from(corporateMembers);
+  if (Number(existingCorpMembers) === 0) {
+    for (const mem of DEFAULT_CORPORATE_MEMBERS) {
+      const mappedAccId = accountIdMap.get(mem.corporateAccountId);
+      if (!mappedAccId) continue;
+      await db.insert(corporateMembers).values({
+        corporateAccountId: mappedAccId,
+        userId: null,
+        name: mem.name,
+        email: mem.email,
+        role: mem.role,
+        approvalLimitAmount: String(mem.approvalLimitAmount ?? 5000),
+        canIssuePo: Boolean(mem.canIssuePo),
+        isActive: mem.isActive !== false,
+      });
+    }
+  }
+
+  for (const po of DEFAULT_CORPORATE_POS) {
+    const mappedAccId = accountIdMap.get(po.corporateAccountId);
+    if (!mappedAccId) continue;
+    await db
+      .insert(corporatePurchaseOrders)
+      .values({
+        poNumber: po.poNumber,
+        corporateAccountId: mappedAccId,
+        companyName: po.companyName,
+        clientPoReference: po.clientPoReference,
+        submittedByUserId: null,
+        submittedByEmail: po.submittedByEmail,
+        grossSubtotal: String(po.grossSubtotal ?? 0),
+        tradeDiscountPercent: po.tradeDiscountPercent ?? 0,
+        tradeDiscountAmount: String(po.tradeDiscountAmount ?? 0),
+        taxAmount: String(po.taxAmount ?? 0),
+        netPayableAmount: String(po.netPayableAmount ?? 0),
+        currency: po.currency || "USD",
+        status: po.status,
+        approvalTierRequired: po.approvalTierRequired || "FINANCE_APPROVER_SIGN_OFF",
+        approverEmail: po.approverEmail ?? null,
+        approvedAt: po.approvedAt ? new Date(po.approvedAt) : null,
+        items: (po.items || []) as unknown as Array<Record<string, unknown>>,
+        deliverySiteAddress: po.deliverySiteAddress || "",
+        notes: po.notes || "",
+      })
+      .onConflictDoNothing();
+  }
+
+  for (const w of DEFAULT_BACKGROUND_WORKERS) {
+    await db
+      .insert(backgroundWorkerJobs)
+      .values({
+        jobKey: w.jobKey,
+        name: w.name,
+        scheduleCron: w.scheduleCron,
+        lastRunAt: w.lastRunAt ? new Date(w.lastRunAt) : null,
+        nextRunAt: w.nextRunAt ? new Date(w.nextRunAt) : new Date(),
+        status: w.status || "SUCCEEDED",
+        lastProcessedCount: w.lastProcessedCount ?? 0,
+        lastDurationMs: w.lastDurationMs ?? 0,
+        description: w.description || "",
+      })
+      .onConflictDoNothing();
+  }
+
+  for (const rel of DEFAULT_DEPLOYMENT_RELEASES) {
+    await db
+      .insert(deploymentReleases)
+      .values({
+        releaseTag: rel.releaseTag,
+        environment: rel.environment,
+        gitCommitRef: rel.gitCommitRef,
+        tlsEnforced: Boolean(rel.tlsEnforced),
+        privateDbNetwork: Boolean(rel.privateDbNetwork),
+        dbMigrationVersion: rel.dbMigrationVersion,
+        approvalStatus: rel.approvalStatus,
+        requestedByEmail: rel.requestedByEmail,
+        approvedByEmail: rel.approvedByEmail ?? null,
+        deployedByEmail: rel.deployedByEmail ?? null,
+        backupSnapshotId: rel.backupSnapshotId,
+        rollbackTargetTag: rel.rollbackTargetTag,
+        healthStatus: rel.healthStatus || "HEALTHY",
+        alertsConfigured: Boolean(rel.alertsConfigured),
+        logRetentionDays: rel.logRetentionDays ?? 90,
+        notes: rel.notes || "",
+        deployedAt: rel.deployedAt ? new Date(rel.deployedAt) : null,
+      })
+      .onConflictDoNothing();
+  }
+
+  const [{ value: existingPilots }] = await db.select({ value: count() }).from(pilotCustomers);
+  if (Number(existingPilots) === 0) {
+    for (const p of DEFAULT_PILOT_CUSTOMERS) {
+      await db.insert(pilotCustomers).values({
+        cohortNumber: p.cohortNumber,
+        customerName: p.customerName,
+        customerEmail: p.customerEmail,
+        segment: p.segment || "RESIDENTIAL",
+        orderNumber: p.orderNumber,
+        orderType: p.orderType || "CUSTOM_MADE",
+        advancePaymentVerified: Boolean(p.advancePaymentVerified),
+        warrantyIssued: Boolean(p.warrantyIssued),
+        cancellationTested: Boolean(p.cancellationTested),
+        installationCompleted: Boolean(p.installationCompleted),
+        notificationDelivered: Boolean(p.notificationDelivered),
+        maintenanceRequested: Boolean(p.maintenanceRequested),
+        revenueAmount: String(p.revenueAmount ?? 0),
+        actualCostAmount: String(p.actualCostAmount ?? 0),
+        contributionMarginPercent: String(p.contributionMarginPercent ?? 0),
+        onTimeDelivery: p.onTimeDelivery !== false,
+        csatScore: String(p.csatScore ?? 5),
+        status: p.status || "IN_FLIGHT",
+        reviewNotes: p.reviewNotes || "",
+      });
+    }
+  }
+
+  for (const imp of DEFAULT_IMPROVEMENT_REGISTER) {
+    await db
+      .insert(improvementRegister)
+      .values({
+        itemCode: imp.itemCode,
+        title: imp.title,
+        category: imp.category || "COMMERCE",
+        releasePhase: imp.releasePhase || "RELEASE_4",
+        commercialImpact: imp.commercialImpact || "HIGH",
+        complexityScore: imp.complexityScore ?? 2,
+        priorityScore: imp.priorityScore ?? 80,
+        status: imp.status || "PROPOSED",
+        ownerEmail: imp.ownerEmail,
+        measuredOutcome: imp.measuredOutcome || "",
+      })
+      .onConflictDoNothing();
+  }
+
+  // 14. Seed Seasonal Effects Rules & Brands Directory
+  for (const rule of DEFAULT_SEASONAL_EFFECTS_CONFIG.rules || []) {
+    await db
+      .insert(seasonalEffectsRules)
+      .values({
+        ruleKey: rule.id,
+        name: rule.name,
+        seasonType: rule.seasonType || "christmas",
+        description: rule.description || "",
+        enabled: rule.enabled !== false,
+        activationMode: rule.activationMode || "SCHEDULED",
+        startAt: new Date(rule.startAt || Date.now()),
+        endAt: new Date(rule.endAt || Date.now() + 86_400_000 * 30),
+        dailyStartTime: rule.dailyStartTime || "",
+        dailyEndTime: rule.dailyEndTime || "",
+        priority: rule.priority ?? 10,
+        motionConfig: ((rule.motion || {}) as unknown) as Record<string, unknown>,
+        headerRibbon: (rule.headerRibbon || {}) as Record<string, unknown>,
+        footerRibbon: (rule.footerRibbon || {}) as Record<string, unknown>,
+      })
+      .onConflictDoNothing();
+  }
+
+  for (let i = 0; i < DEFAULT_PARTNERS.length; i++) {
+    const partner = DEFAULT_PARTNERS[i];
+    const name = String(partner.name || `Partner ${i + 1}`).trim();
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || `brand-${i + 1}`;
+    await db
+      .insert(brands)
+      .values({
+        brandKey: partner.id || `brand-${slug}`,
+        name,
+        slug,
+        logoUrl: partner.logo || "",
+        websiteUrl: "",
+        description: partner.description || "",
+        country: "",
+        displayOrder: i,
+        isFeatured: true,
+        isActive: true,
+      })
+      .onConflictDoNothing();
   }
 }
 

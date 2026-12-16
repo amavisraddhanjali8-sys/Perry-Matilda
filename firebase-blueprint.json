@@ -1,0 +1,1064 @@
+{
+  "entities": {
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Explicit registry of delegated administrator UIDs authorized to manage catalog, orders, inquiries, and moderation.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the administrator matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "grantedBy": {
+          "type": "string",
+          "description": "Firebase Auth UID of the administrator who granted this role.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "note": {
+          "type": "string",
+          "description": "Short optional reason or label for the delegated admin grant.",
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the admin grant was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the admin grant was last updated."
+        }
+      },
+      "required": ["uid", "grantedBy", "note", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Non-PII customer profile document. Strictly excludes email, phone, address, and privilege fields.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Customer display name shown in greetings and account header.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional profile avatar URL (empty, relative path, or http/https).",
+          "maxLength": 2048,
+          "pattern": "^(|/[^/].*|https?://.+)$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": ["uid", "displayName", "photoUrl", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated private PII record for a user, stored strictly at /users/{userId}/private/info.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the parent user document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account email address matching the Firebase Auth token.",
+          "maxLength": 254,
+          "pattern": "^(|[^\\s@]+@[^\\s@]+\\.[^\\s@]+)$"
+        },
+        "phone": {
+          "type": "string",
+          "description": "Optional contact phone number.",
+          "maxLength": 40
+        },
+        "company": {
+          "type": "string",
+          "description": "Optional company or organization name.",
+          "maxLength": 160
+        },
+        "address": {
+          "type": "string",
+          "description": "Optional saved delivery address.",
+          "maxLength": 500
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when private contact info was last updated."
+        }
+      },
+      "required": ["uid", "email", "phone", "company", "address", "updatedAt"]
+    },
+    "WishlistItem": {
+      "title": "WishlistItem",
+      "description": "Saved product bookmark owned by an authenticated customer.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "productId": {
+          "type": "string",
+          "description": "Catalog product identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "productTitle": {
+          "type": "string",
+          "description": "Snapshot title of the saved product.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the item was added to wishlist."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the wishlist entry was last updated."
+        }
+      },
+      "required": ["uid", "productId", "productTitle", "createdAt", "updatedAt"]
+    },
+    "CartItemDoc": {
+      "title": "CartItemDoc",
+      "description": "Synchronized shopping cart line item owned by an authenticated customer.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "productId": {
+          "type": "string",
+          "description": "Catalog product identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "productName": {
+          "type": "string",
+          "description": "Display name of the furniture item.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "selectedColor": {
+          "type": "string",
+          "description": "Optional selected finish or color label.",
+          "maxLength": 80
+        },
+        "quantity": {
+          "type": "integer",
+          "description": "Item quantity in the cart (1 to 1000)."
+        },
+        "unitPrice": {
+          "type": "number",
+          "description": "Non-negative unit price snapshot."
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "Optional thumbnail URL (empty, relative path, or http/https).",
+          "maxLength": 2048,
+          "pattern": "^(|/[^/].*|https?://.+)$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the cart line was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the cart line was last updated."
+        }
+      },
+      "required": ["uid", "productId", "productName", "selectedColor", "quantity", "unitPrice", "imageUrl", "createdAt", "updatedAt"]
+    },
+    "DeliverySlot": {
+      "title": "DeliverySlot",
+      "description": "Customer-requested delivery slot reservation scoped to their account.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "reservationCode": {
+          "type": "string",
+          "description": "Unique reservation tracking code.",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "orderNumber": {
+          "type": "string",
+          "description": "Associated order number reference.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "preferredDate": {
+          "type": "string",
+          "description": "Requested delivery date in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "timeWindow": {
+          "type": "string",
+          "description": "Requested delivery window label.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "zone": {
+          "type": "string",
+          "description": "Delivery zone or district name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional delivery instructions.",
+          "maxLength": 500
+        },
+        "status": {
+          "type": "string",
+          "description": "Lifecycle status of the delivery reservation.",
+          "enum": ["REQUESTED", "CONFIRMED", "COMPLETED", "CANCELLED"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the slot was requested."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the slot was last updated."
+        }
+      },
+      "required": ["uid", "reservationCode", "orderNumber", "preferredDate", "timeWindow", "zone", "notes", "status", "createdAt", "updatedAt"]
+    },
+    "PromoClaim": {
+      "title": "PromoClaim",
+      "description": "Record of a promotional coupon claimed by a customer.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "promoCardId": {
+          "type": "string",
+          "description": "Identifier of the claimed promotion card.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "promoCode": {
+          "type": "string",
+          "description": "Coupon code string.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "discountDisplay": {
+          "type": "string",
+          "description": "Human-readable discount summary label.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "discountLkr": {
+          "type": "number",
+          "description": "Non-negative numeric discount value in LKR."
+        },
+        "status": {
+          "type": "string",
+          "description": "Current claim redemption status.",
+          "enum": ["CLAIMED", "REDEEMED", "EXPIRED"]
+        },
+        "claimedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the coupon was claimed."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the claim was last updated."
+        }
+      },
+      "required": ["uid", "promoCardId", "promoCode", "discountDisplay", "discountLkr", "status", "claimedAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Order header record without direct PII. Sensitive email, phone, and street address live in /orders/{orderId}/private/info.",
+      "type": "object",
+      "properties": {
+        "orderNumber": {
+          "type": "string",
+          "description": "Unique human-readable order number.",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the customer who placed the order.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "customerName": {
+          "type": "string",
+          "description": "Customer display name on the order.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "orderStatus": {
+          "type": "string",
+          "description": "Fulfillment lifecycle status.",
+          "enum": ["PENDING", "CONFIRMED", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED", "REFUNDED"]
+        },
+        "paymentStatus": {
+          "type": "string",
+          "description": "Payment verification status.",
+          "enum": ["UNPAID", "PENDING", "PAID", "FAILED", "REFUNDED"]
+        },
+        "currency": {
+          "type": "string",
+          "description": "ISO 4217 currency code.",
+          "enum": ["USD", "LKR"]
+        },
+        "totalAmount": {
+          "type": "number",
+          "description": "Non-negative order total in the order currency."
+        },
+        "itemsCount": {
+          "type": "integer",
+          "description": "Total quantity of line items in the order."
+        },
+        "shippingCity": {
+          "type": "string",
+          "description": "Destination city (non-street-level summary).",
+          "maxLength": 120
+        },
+        "shippingCountry": {
+          "type": "string",
+          "description": "Destination country name.",
+          "maxLength": 120
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional order or delivery notes.",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the order was placed."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the order was last updated."
+        }
+      },
+      "required": ["orderNumber", "ownerUid", "customerName", "orderStatus", "paymentStatus", "currency", "totalAmount", "itemsCount", "shippingCity", "shippingCountry", "notes", "createdAt", "updatedAt"]
+    },
+    "OrderItem": {
+      "title": "OrderItem",
+      "description": "Immutable line item belonging to an order, gated by parent order ownership.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the parent order owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "productId": {
+          "type": "string",
+          "description": "Catalog product identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "productName": {
+          "type": "string",
+          "description": "Product name snapshot at purchase time.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "quantity": {
+          "type": "integer",
+          "description": "Quantity purchased (1 to 10000)."
+        },
+        "unitPrice": {
+          "type": "number",
+          "description": "Non-negative unit price snapshot."
+        },
+        "subtotal": {
+          "type": "number",
+          "description": "Non-negative line item subtotal."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the line item was recorded."
+        }
+      },
+      "required": ["ownerUid", "productId", "productName", "quantity", "unitPrice", "subtotal", "createdAt"]
+    },
+    "OrderPrivateInfo": {
+      "title": "OrderPrivateInfo",
+      "description": "Isolated PII details for an order stored strictly at /orders/{orderId}/private/info.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the parent order owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "customerEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified customer email address for the order.",
+          "minLength": 5,
+          "maxLength": 254,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        },
+        "customerPhone": {
+          "type": "string",
+          "description": "Optional customer contact phone number.",
+          "maxLength": 40
+        },
+        "shippingAddress": {
+          "type": "string",
+          "description": "Full delivery street address.",
+          "maxLength": 600
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when private order details were last updated."
+        }
+      },
+      "required": ["ownerUid", "customerEmail", "customerPhone", "shippingAddress", "updatedAt"]
+    },
+    "Inquiry": {
+      "title": "Inquiry",
+      "description": "Customer contact or quotation inquiry header without direct PII.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the customer who submitted the inquiry.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "inquiryCode": {
+          "type": "string",
+          "description": "Unique inquiry reference code.",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Sender name.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "subject": {
+          "type": "string",
+          "description": "Short subject line for the inquiry.",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "message": {
+          "type": "string",
+          "description": "Detailed inquiry message body.",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "department": {
+          "type": "string",
+          "description": "Routing department for the inquiry.",
+          "enum": ["GENERAL", "SALES", "CORPORATE", "SUPPORT", "DELIVERY", "WARRANTY"]
+        },
+        "status": {
+          "type": "string",
+          "description": "Inquiry resolution lifecycle status.",
+          "enum": ["NEW", "IN_PROGRESS", "RESOLVED", "CLOSED"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the inquiry was submitted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the inquiry was last updated."
+        }
+      },
+      "required": ["ownerUid", "inquiryCode", "name", "subject", "message", "department", "status", "createdAt", "updatedAt"]
+    },
+    "InquiryPrivateInfo": {
+      "title": "InquiryPrivateInfo",
+      "description": "Isolated PII contact details for an inquiry stored at /inquiries/{inquiryId}/private/info.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the parent inquiry owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified sender email address.",
+          "minLength": 5,
+          "maxLength": 254,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        },
+        "phone": {
+          "type": "string",
+          "description": "Optional sender phone number.",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when inquiry contact details were last updated."
+        }
+      },
+      "required": ["ownerUid", "email", "phone", "updatedAt"]
+    },
+    "Brand": {
+      "title": "Brand",
+      "description": "Partner furniture brand showcased in the storefront carousel and catalog filters.",
+      "type": "object",
+      "properties": {
+        "brandKey": {
+          "type": "string",
+          "description": "Unique brand identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Brand display name.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "slug": {
+          "type": "string",
+          "description": "URL-safe lowercase brand slug.",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "logoUrl": {
+          "type": "string",
+          "description": "Brand logo image URL (relative path or http/https).",
+          "maxLength": 2048,
+          "pattern": "^(|/[^/].*|https?://.+)$"
+        },
+        "websiteUrl": {
+          "type": "string",
+          "description": "Optional official brand website URL.",
+          "maxLength": 2048,
+          "pattern": "^(|https?://.+)$"
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional brand overview.",
+          "maxLength": 1000
+        },
+        "displayOrder": {
+          "type": "integer",
+          "description": "Sort position in the brand showcase."
+        },
+        "isFeatured": {
+          "type": "boolean",
+          "description": "Whether the brand is featured on the home page."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether the brand is publicly visible."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the brand was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the brand was last updated."
+        }
+      },
+      "required": ["brandKey", "name", "slug", "logoUrl", "websiteUrl", "description", "displayOrder", "isFeatured", "isActive", "createdAt", "updatedAt"]
+    },
+    "CatalogProduct": {
+      "title": "CatalogProduct",
+      "description": "Public furniture catalog product summary managed by administrators.",
+      "type": "object",
+      "properties": {
+        "productId": {
+          "type": "string",
+          "description": "Unique product identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "slug": {
+          "type": "string",
+          "description": "URL-safe lowercase product slug.",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "sku": {
+          "type": "string",
+          "description": "Stock-keeping unit identifier.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "title": {
+          "type": "string",
+          "description": "Product display title.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "category": {
+          "type": "string",
+          "description": "Primary product category name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "brand": {
+          "type": "string",
+          "description": "Brand name associated with the product.",
+          "maxLength": 120
+        },
+        "shortDescription": {
+          "type": "string",
+          "description": "Concise product summary.",
+          "maxLength": 1000
+        },
+        "coverImage": {
+          "type": "string",
+          "description": "Cover image URL (relative path or http/https).",
+          "maxLength": 2048,
+          "pattern": "^(|/[^/].*|https?://.+)$"
+        },
+        "priceUsd": {
+          "type": "number",
+          "description": "Non-negative base price in USD."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether the product is publicly listed."
+        },
+        "isFeatured": {
+          "type": "boolean",
+          "description": "Whether the product is highlighted on the storefront."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the product was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the product was last updated."
+        }
+      },
+      "required": ["productId", "slug", "sku", "title", "category", "brand", "shortDescription", "coverImage", "priceUsd", "isActive", "isFeatured", "createdAt", "updatedAt"]
+    },
+    "PromoCard": {
+      "title": "PromoCard",
+      "description": "Promotional coupon card managed by administrators and publicly visible when active.",
+      "type": "object",
+      "properties": {
+        "cardKey": {
+          "type": "string",
+          "description": "Unique promo card identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "code": {
+          "type": "string",
+          "description": "Coupon code string.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Promotional headline.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "badge": {
+          "type": "string",
+          "description": "Short promotional badge label.",
+          "maxLength": 64
+        },
+        "discountDisplay": {
+          "type": "string",
+          "description": "Formatted discount label.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "discountType": {
+          "type": "string",
+          "description": "Discount calculation type.",
+          "enum": ["PERCENT", "FIXED"]
+        },
+        "discountValue": {
+          "type": "number",
+          "description": "Non-negative numeric discount value."
+        },
+        "minSpendLkr": {
+          "type": "number",
+          "description": "Non-negative minimum spend threshold in LKR."
+        },
+        "validFrom": {
+          "type": "string",
+          "description": "Optional start date in YYYY-MM-DD format.",
+          "maxLength": 10,
+          "pattern": "^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$"
+        },
+        "validUntil": {
+          "type": "string",
+          "description": "Optional end date in YYYY-MM-DD format.",
+          "maxLength": 10,
+          "pattern": "^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$"
+        },
+        "eligibleCategory": {
+          "type": "string",
+          "description": "Optional category restriction.",
+          "maxLength": 120
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether the coupon is active and visible."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the promo card was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the promo card was last updated."
+        }
+      },
+      "required": ["cardKey", "code", "title", "badge", "discountDisplay", "discountType", "discountValue", "minSpendLkr", "validFrom", "validUntil", "eligibleCategory", "isActive", "createdAt", "updatedAt"]
+    },
+    "Feedback": {
+      "title": "Feedback",
+      "description": "Customer product review awaiting or after admin moderation.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the reviewer.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "productId": {
+          "type": "string",
+          "description": "Reviewed catalog product identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Public display name shown beside the review.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "rating": {
+          "type": "integer",
+          "description": "Star rating from 1 to 5."
+        },
+        "comment": {
+          "type": "string",
+          "description": "Review text body.",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "isApproved": {
+          "type": "boolean",
+          "description": "Whether an administrator has approved the review for public display."
+        },
+        "showOnHome": {
+          "type": "boolean",
+          "description": "Whether the review is flagged for showcase display."
+        },
+        "helpfulCount": {
+          "type": "integer",
+          "description": "Atomically maintained count of helpful votes."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the review was submitted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the review was last updated."
+        }
+      },
+      "required": ["ownerUid", "productId", "authorName", "rating", "comment", "isApproved", "showOnHome", "helpfulCount", "createdAt", "updatedAt"]
+    },
+    "FeedbackHelpfulVote": {
+      "title": "FeedbackHelpfulVote",
+      "description": "Per-user helpful vote receipt used to enforce atomic one-vote-per-user counting on Feedback.",
+      "type": "object",
+      "properties": {
+        "voterUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the voter matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "feedbackId": {
+          "type": "string",
+          "description": "Parent feedback document identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the vote was cast."
+        }
+      },
+      "required": ["voterUid", "feedbackId", "createdAt"]
+    },
+    "SiteSetting": {
+      "title": "SiteSetting",
+      "description": "Key-value storefront configuration setting managed by administrators.",
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "description": "Unique setting key matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "category": {
+          "type": "string",
+          "description": "Grouping category for the setting.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Whether storefront visitors may read this setting."
+        },
+        "value": {
+          "type": "string",
+          "description": "Serialized scalar setting value.",
+          "maxLength": 4000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the setting was last updated."
+        }
+      },
+      "required": ["key", "category", "isPublic", "value", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable append-only administrative audit event log.",
+      "type": "object",
+      "properties": {
+        "actorUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the administrator who performed the action.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "action": {
+          "type": "string",
+          "description": "Short action verb identifier.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "description": "Functional domain of the audit event.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "targetType": {
+          "type": "string",
+          "description": "Entity type affected by the action.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "targetId": {
+          "type": "string",
+          "description": "Identifier of the affected record.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "details": {
+          "type": "string",
+          "description": "Optional non-secret summary of the action.",
+          "maxLength": 2000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the audit event was recorded."
+        }
+      },
+      "required": ["actorUid", "action", "category", "targetType", "targetId", "details", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/backend/entities/AdminRole" },
+      "description": "Delegated admin role grants keyed by Firebase Auth UID."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/backend/entities/UserProfile" },
+      "description": "Non-PII customer profile documents keyed by Firebase Auth UID."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/backend/entities/UserPrivateInfo" },
+      "description": "Private customer PII document (docId strictly 'info')."
+    },
+    "/users/{userId}/wishlist/{productId}": {
+      "schema": { "$ref": "#/backend/entities/WishlistItem" },
+      "description": "Customer wishlist items keyed by sanitized product ID."
+    },
+    "/users/{userId}/cart/{itemId}": {
+      "schema": { "$ref": "#/backend/entities/CartItemDoc" },
+      "description": "Customer shopping cart line items keyed by sanitized item ID."
+    },
+    "/users/{userId}/deliverySlots/{slotId}": {
+      "schema": { "$ref": "#/backend/entities/DeliverySlot" },
+      "description": "Customer delivery slot reservations."
+    },
+    "/users/{userId}/promoClaims/{claimId}": {
+      "schema": { "$ref": "#/backend/entities/PromoClaim" },
+      "description": "Customer claimed promotional coupons."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/backend/entities/Order" },
+      "description": "Customer order headers without direct PII."
+    },
+    "/orders/{orderId}/items/{itemId}": {
+      "schema": { "$ref": "#/backend/entities/OrderItem" },
+      "description": "Immutable line items for an order."
+    },
+    "/orders/{orderId}/private/{docId}": {
+      "schema": { "$ref": "#/backend/entities/OrderPrivateInfo" },
+      "description": "Private customer contact and shipping address for an order (docId strictly 'info')."
+    },
+    "/inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/backend/entities/Inquiry" },
+      "description": "Customer inquiry and quotation headers without direct PII."
+    },
+    "/inquiries/{inquiryId}/private/{docId}": {
+      "schema": { "$ref": "#/backend/entities/InquiryPrivateInfo" },
+      "description": "Private sender email and phone for an inquiry (docId strictly 'info')."
+    },
+    "/brands/{brandId}": {
+      "schema": { "$ref": "#/backend/entities/Brand" },
+      "description": "Partner furniture brands showcased on the storefront."
+    },
+    "/catalogProducts/{productId}": {
+      "schema": { "$ref": "#/backend/entities/CatalogProduct" },
+      "description": "Public storefront furniture catalog entries."
+    },
+    "/promoCards/{cardId}": {
+      "schema": { "$ref": "#/backend/entities/PromoCard" },
+      "description": "Promotional coupon cards managed by administrators."
+    },
+    "/feedbacks/{feedbackId}": {
+      "schema": { "$ref": "#/backend/entities/Feedback" },
+      "description": "Customer product reviews with admin moderation and atomic helpful count."
+    },
+    "/feedbacks/{feedbackId}/helpfulVotes/{voterId}": {
+      "schema": { "$ref": "#/backend/entities/FeedbackHelpfulVote" },
+      "description": "Per-user helpful vote receipts keyed by voter Firebase Auth UID."
+    },
+    "/siteSettings/{settingKey}": {
+      "schema": { "$ref": "#/backend/entities/SiteSetting" },
+      "description": "Storefront configuration settings partitioned by isPublic."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/backend/entities/AuditLog" },
+      "description": "Append-only administrative audit logs."
+    }
+  }
+}

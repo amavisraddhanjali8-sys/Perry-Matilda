@@ -38,9 +38,11 @@ function Footer() {
 
   return (
     <footer className="w-full bg-[#F8FAFC] text-[#14171A] border-t border-slate-200 overflow-hidden">
-      {/* Upper Interactive 3D Character + Shuffle Deck + Get In Touch Form */}
+      {/* Upper Interactive Perry Matilda Contact Section */}
       {!isContactPage && (
-        <InteractiveContactSection variant="footer" idPrefix="footer-contact" />
+        <div className="w-full bg-white">
+          <InteractiveContactSection variant="footer" idPrefix="footer-contact" />
+        </div>
       )}
 
       {/* Slim Architectural Service Highlight Strip */}

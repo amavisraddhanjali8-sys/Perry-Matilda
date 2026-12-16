@@ -1,261 +1,229 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { FiArrowLeft, FiGrid, FiRotateCcw, FiSliders } from "react-icons/fi";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { App as AntdApp } from "antd";
+import {
+  FiArrowLeft,
+  FiArrowRight,
+  FiColumns,
+  FiGrid,
+  FiPlus,
+  FiRotateCcw,
+  FiSearch,
+  FiSliders,
+  FiX,
+} from "react-icons/fi";
 import AxiosConfig from "../Context/AxiosConfig";
 import { useAuth } from "../Context/AuthContext";
+import { useFurniture } from "../Context/useFurniture";
 import { isOperatorRole } from "../../../shared/roleHelpers";
+import { uploadCategoryImageFile } from "../utils/productMediaUpload";
 import ShowcaseHeroSlideshow from "../components/ShowcaseHeroSlideshow";
 import WhyChooseUsInfographic from "../components/WhyChooseUsInfographic";
 import PageAdBannerSlideshow from "../components/PageAdBannerSlideshow";
 import PageMetadata from "../components/PageMetadata";
-import CategoryCard, { type CategoryCardSize } from "../components/CategoryCard";
+import CategoryCard from "../components/CategoryCard";
+import CategoryEditorModal from "../components/CategoryEditorModal";
 import UnifiedProductCard, { type CardSizeOption } from "../components/UnifiedProductCard";
 import ProductCardColorModal from "../components/ProductCardColorModal";
 import {
-  DEFAULT_DESIGNS_CATALOG,
+  CATEGORIES_UPDATED_EVENT,
   DEFAULT_PRODUCT_LANDING_CMS,
-  normalizeDesignItem,
+  findCategoryByParam,
   normalizeProductLandingCms,
-  type DesignItem,
+  productMatchesCategorySub,
+  productMatchesProductCategory,
+  sanitizeCategoryUrl,
+  type ProductCategory,
   type ProductLandingCms,
 } from "../../../shared/productCatalogHelpers";
-import {
-  ALL_TAXONOMY_CATEGORIES,
-  ARCHITECTURAL_CATEGORIES,
-  FURNITURE_CATEGORIES,
-  getAllUnifiedItems,
-  type CategoryNode,
-  type UnifiedItem,
-} from "../data/platformTaxonomy";
-import { FURNITURE_CATALOG } from "../data/furnitureCatalog";
-
-function normalizeKey(str: string): string {
-  return (str || "")
-    .toLowerCase()
-    .replace(/[&/\\#,+()$~%.'":*?<>{}_-]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function productMatchesCategory(item: UnifiedItem, categorySlug: string): boolean {
-  if (!categorySlug || categorySlug === "all") return true;
-  const targetNorm = normalizeKey(categorySlug);
-  const itemCatNorm = normalizeKey(item.category);
-  const itemCatSlugNorm = normalizeKey(item.categorySlug);
-
-  if (itemCatSlugNorm === targetNorm || itemCatNorm === targetNorm) return true;
-  if (itemCatNorm.includes(targetNorm) || targetNorm.includes(itemCatNorm)) return true;
-
-  if (item.rawDesign?.Categories) {
-    for (const cat of item.rawDesign.Categories) {
-      const cNorm = normalizeKey(cat);
-      if (cNorm === targetNorm || cNorm.includes(targetNorm) || targetNorm.includes(cNorm)) {
-        return true;
-      }
-    }
-  }
-
-  if (item.rawFurniture?.category) {
-    const fCatNorm = normalizeKey(item.rawFurniture.category);
-    if (fCatNorm === targetNorm || targetNorm.includes(fCatNorm) || fCatNorm.includes(targetNorm)) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
-function productMatchesSubcategory(item: UnifiedItem, subcategorySlug: string): boolean {
-  if (!subcategorySlug || subcategorySlug === "all") return true;
-  const targetNorm = normalizeKey(subcategorySlug);
-  const itemSubNorm = normalizeKey(item.subCategory);
-
-  if (itemSubNorm === targetNorm) return true;
-  if (itemSubNorm.includes(targetNorm) || targetNorm.includes(itemSubNorm)) return true;
-
-  const targetWords = targetNorm.split(" ").filter((w) => w.length > 2);
-  const itemSubWords = itemSubNorm.split(" ").filter((w) => w.length > 2);
-  if (targetWords.some((tw) => itemSubWords.some((iw) => iw.includes(tw) || tw.includes(iw)))) {
-    return true;
-  }
-
-  if (item.rawDesign?.Categories) {
-    for (const cat of item.rawDesign.Categories) {
-      const cNorm = normalizeKey(cat);
-      if (cNorm.includes(targetNorm) || targetNorm.includes(cNorm)) return true;
-      const cWords = cNorm.split(" ").filter((w) => w.length > 2);
-      if (targetWords.some((tw) => cWords.some((cw) => cw.includes(tw) || tw.includes(cw)))) {
-        return true;
-      }
-    }
-  }
-
-  const itemNameNorm = normalizeKey(item.name);
-  if (targetWords.some((tw) => itemNameNorm.includes(tw))) {
-    return true;
-  }
-
-  return false;
-}
+import { buildLiveUnifiedItems, toCategoryMatchable } from "../data/platformTaxonomy";
 
 export default function Products() {
+  const { message } = AntdApp.useApp();
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const isOperator = isOperatorRole(user?.role);
 
-  const [landingCms, setLandingCms] = useState<ProductLandingCms>(
-    DEFAULT_PRODUCT_LANDING_CMS
-  );
-  const [designs, setDesigns] = useState<DesignItem[]>(DEFAULT_DESIGNS_CATALOG);
+  const {
+    categories,
+    products,
+    designProducts,
+    unifiedVersion,
+    refreshCategories,
+  } = useFurniture();
 
-  // Department filter for category cards: "all" | "architectural" | "furniture"
-  const [activeDepartment, setActiveDepartment] = useState<"all" | "architectural" | "furniture">("all");
-
-  // Category card size control (Default, Large, Compact)
-  const [categoryCardSize, setCategoryCardSize] = useState<CategoryCardSize>("default");
-  // Product card size control
+  const [landingCms, setLandingCms] = useState<ProductLandingCms>(DEFAULT_PRODUCT_LANDING_CMS);
+  const [gridCols, setGridCols] = useState<2 | 3>(DEFAULT_PRODUCT_LANDING_CMS.gridColumns ?? 2);
+  const [searchQuery, setSearchQuery] = useState<string>(searchParams.get("q") || "");
   const [productCardSize, setProductCardSize] = useState<CardSizeOption>("default");
-  // Admin Card Color Customizer modal
   const [cardColorModalOpen, setCardColorModalOpen] = useState(false);
 
-  // Selected Category filter (slug or "all")
-  const [selectedCatSlug, setSelectedCatSlug] = useState<string>(
-    searchParams.get("category") || "all"
-  );
-  // Selected Subcategory filter
-  const [selectedSubSlug, setSelectedSubSlug] = useState<string>(
-    searchParams.get("sub") || "all"
-  );
+  // Operator quick upload & modal states
+  const [uploadingCategoryId, setUploadingCategoryId] = useState<string | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingCategory, setEditingCategory] = useState<ProductCategory | null>(null);
+
+  const selectedCatSlug = searchParams.get("category") || "all";
+  const selectedSubSlug = searchParams.get("sub") || "all";
+  const isCategorySelected = selectedCatSlug !== "all";
 
   useEffect(() => {
-    const cat = searchParams.get("category");
-    const sub = searchParams.get("sub");
-    setSelectedCatSlug(cat || "all");
-    setSelectedSubSlug(sub || "all");
+    const qParam = searchParams.get("q") || "";
+    setSearchQuery(qParam);
   }, [searchParams]);
 
-  useEffect(() => {
-    let active = true;
-    const loadCms = async () => {
-      try {
-        const [cmsRes, designsRes] = await Promise.all([
-          AxiosConfig.get("/products/cms"),
-          AxiosConfig.get<{ data?: DesignItem[] }>("/designs/all", {
-            params: { page: 1, limit: 100 },
-          }),
-        ]);
-        if (!active) return;
-
-        const rawLanding = cmsRes.data?.landing ?? cmsRes.data?.data;
-        if (rawLanding) {
-          setLandingCms(normalizeProductLandingCms(rawLanding));
-        }
-        if (Array.isArray(designsRes.data?.data) && designsRes.data.data.length > 0) {
-          setDesigns(designsRes.data.data.map((d) => normalizeDesignItem(d)));
-        }
-      } catch {
-        // Fallback safely to defaults
+  const loadLandingCms = useCallback(async () => {
+    try {
+      const cmsRes = await AxiosConfig.get("/products/cms", {
+        headers: { "x-no-cache": "true" },
+      });
+      const rawLanding = cmsRes.data?.landing ?? cmsRes.data?.data;
+      if (rawLanding) {
+        const normalized = normalizeProductLandingCms(rawLanding);
+        setLandingCms(normalized);
+        setGridCols(normalized.gridColumns === 3 ? 3 : 2);
       }
-    };
-
-    loadCms();
-    return () => {
-      active = false;
-    };
+    } catch {
+      // Keep default CMS values
+    }
   }, []);
 
-  // Map all designs + furniture into unified catalog
-  const allUnifiedProducts: UnifiedItem[] = useMemo(() => {
-    return getAllUnifiedItems(designs, FURNITURE_CATALOG);
-  }, [designs]);
+  useEffect(() => {
+    void loadLandingCms();
+    const onCategoriesUpdated = () => {
+      void loadLandingCms();
+    };
+    window.addEventListener(CATEGORIES_UPDATED_EVENT, onCategoriesUpdated);
+    return () => {
+      window.removeEventListener(CATEGORIES_UPDATED_EVENT, onCategoriesUpdated);
+    };
+  }, [loadLandingCms]);
 
-  // Compute product count per category
-  const categoryCounts = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const cat of ALL_TAXONOMY_CATEGORIES) {
-      const count = allUnifiedProducts.filter((p) => productMatchesCategory(p, cat.slug)).length;
-      map.set(cat.slug, count);
-    }
-    return map;
-  }, [allUnifiedProducts]);
+  const visibleCategories = useMemo(() => {
+    const sorted = [...categories].sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0));
+    if (isOperator) return sorted;
+    return sorted.filter((cat) => cat.isActive !== false);
+  }, [categories, isOperator]);
 
-  // Active Category node
-  const activeCategoryNode: CategoryNode | null = useMemo(() => {
-    if (selectedCatSlug === "all") return null;
-    return (
-      ALL_TAXONOMY_CATEGORIES.find(
-        (c) => c.slug === selectedCatSlug || normalizeKey(c.name) === normalizeKey(selectedCatSlug)
-      ) || null
-    );
-  }, [selectedCatSlug]);
+  const allLiveProducts = useMemo(() => {
+    void unifiedVersion;
+    return buildLiveUnifiedItems(products, designProducts);
+  }, [products, designProducts, unifiedVersion]);
 
-  // Filtered categories based on department selection
-  const displayedCategories: CategoryNode[] = useMemo(() => {
-    if (activeDepartment === "architectural") return ARCHITECTURAL_CATEGORIES;
-    if (activeDepartment === "furniture") return FURNITURE_CATEGORIES;
-    return ALL_TAXONOMY_CATEGORIES;
-  }, [activeDepartment]);
+  const trimmedQuery = searchQuery.trim().toLowerCase();
 
-  // Products belonging ONLY to the selected category (and subcategory if chosen)
-  const categoryProducts = useMemo(() => {
-    if (selectedCatSlug === "all") return [];
-    return allUnifiedProducts.filter((p) => {
-      if (!productMatchesCategory(p, selectedCatSlug)) return false;
-      if (selectedSubSlug !== "all" && !productMatchesSubcategory(p, selectedSubSlug)) {
-        return false;
+  const filteredCategories = useMemo(() => {
+    if (!trimmedQuery) return visibleCategories;
+    return visibleCategories.filter((cat) => {
+      if (cat.name.toLowerCase().includes(trimmedQuery)) return true;
+      if (cat.slug.toLowerCase().includes(trimmedQuery)) return true;
+      if (cat.tagline.toLowerCase().includes(trimmedQuery)) return true;
+      if ((cat.badgeText || "").toLowerCase().includes(trimmedQuery)) return true;
+      if ((cat.subcategories || []).some((sub) => sub.name.toLowerCase().includes(trimmedQuery))) {
+        return true;
       }
-      return true;
+      return false;
     });
-  }, [allUnifiedProducts, selectedCatSlug, selectedSubSlug]);
+  }, [visibleCategories, trimmedQuery]);
 
-  // Total products in active category (regardless of subcategory filter)
-  const totalInCategory = useMemo(() => {
-    if (selectedCatSlug === "all") return 0;
-    return allUnifiedProducts.filter((p) => productMatchesCategory(p, selectedCatSlug)).length;
-  }, [allUnifiedProducts, selectedCatSlug]);
+  const matchingSearchProducts = useMemo(() => {
+    if (!trimmedQuery) return [];
+    return allLiveProducts.filter((item) => {
+      if (item.name.toLowerCase().includes(trimmedQuery)) return true;
+      if (item.category.toLowerCase().includes(trimmedQuery)) return true;
+      if ((item.subCategory || "").toLowerCase().includes(trimmedQuery)) return true;
+      if ((item.room || "").toLowerCase().includes(trimmedQuery)) return true;
+      return false;
+    });
+  }, [allLiveProducts, trimmedQuery]);
 
-  const handleSelectCategory = (slug: string) => {
-    const nextSlug = selectedCatSlug === slug ? "all" : slug;
-    setSelectedCatSlug(nextSlug);
-    setSelectedSubSlug("all");
-    const nextParams = new URLSearchParams(searchParams);
-    if (nextSlug === "all") {
-      nextParams.delete("category");
-    } else {
-      nextParams.set("category", nextSlug);
+  // Backward-compatible ?category= selection
+  const activeCategory: ProductCategory | undefined = useMemo(() => {
+    if (!isCategorySelected) return undefined;
+    return findCategoryByParam(visibleCategories, selectedCatSlug);
+  }, [isCategorySelected, visibleCategories, selectedCatSlug]);
+
+  const selectedCategoryAllProducts = useMemo(() => {
+    if (!isCategorySelected) return [];
+    const target = activeCategory || selectedCatSlug;
+    return allLiveProducts.filter((item) =>
+      productMatchesProductCategory(toCategoryMatchable(item), target)
+    );
+  }, [isCategorySelected, activeCategory, selectedCatSlug, allLiveProducts]);
+
+  const selectedCategoryProducts = useMemo(() => {
+    if (selectedSubSlug === "all") return selectedCategoryAllProducts;
+    return selectedCategoryAllProducts.filter((item) =>
+      productMatchesCategorySub(toCategoryMatchable(item), selectedSubSlug)
+    );
+  }, [selectedCategoryAllProducts, selectedSubSlug]);
+
+  const navigateSafeUrl = (rawUrl: string | undefined, fallbackPath: string) => {
+    const safe = sanitizeCategoryUrl(rawUrl);
+    if (!safe) {
+      navigate(fallbackPath);
+      return;
     }
-    nextParams.delete("sub");
-    setSearchParams(nextParams, { replace: true });
+    if (safe.startsWith("/") && !safe.startsWith("//")) {
+      navigate(safe);
+      return;
+    }
+    window.location.assign(safe);
   };
 
-  const handleSelectSubCategory = (subSlug: string) => {
-    setSelectedSubSlug(subSlug);
-    const nextParams = new URLSearchParams(searchParams);
+  const handlePrimaryClick = (cat: ProductCategory) => {
+    navigateSafeUrl(cat.ctaUrl, `/categories/${encodeURIComponent(cat.slug)}`);
+  };
+
+  const handleQuickUploadImage = async (cat: ProductCategory, file: File) => {
+    setUploadingCategoryId(cat.CategoryID);
+    try {
+      const url = await uploadCategoryImageFile(file);
+      await AxiosConfig.put(`/products/categories/${encodeURIComponent(cat.CategoryID)}`, {
+        coverImage: url,
+      });
+      window.dispatchEvent(new Event("innovista-api-cache-clear"));
+      window.dispatchEvent(new Event(CATEGORIES_UPDATED_EVENT));
+      await refreshCategories();
+      message.success(`Updated cover photo for "${cat.name}".`);
+    } catch (err) {
+      message.error((err as Error).message || "Could not update category image.");
+    } finally {
+      setUploadingCategoryId(null);
+    }
+  };
+
+  const handleSearchChange = (value: string) => {
+    setSearchQuery(value);
+    const next = new URLSearchParams(searchParams);
+    if (value.trim()) {
+      next.set("q", value.trim());
+    } else {
+      next.delete("q");
+    }
+    setSearchParams(next, { replace: true });
+  };
+
+  const handleSelectSubParam = (subSlug: string) => {
+    const next = new URLSearchParams(searchParams);
     if (subSlug === "all") {
-      nextParams.delete("sub");
+      next.delete("sub");
     } else {
-      nextParams.set("sub", subSlug);
+      next.set("sub", subSlug);
     }
-    setSearchParams(nextParams, { replace: true });
+    setSearchParams(next, { replace: true });
   };
 
-  const handleResetToCategoryOverview = () => {
-    setSelectedCatSlug("all");
-    setSelectedSubSlug("all");
-    const nextParams = new URLSearchParams(searchParams);
-    nextParams.delete("category");
-    nextParams.delete("sub");
-    setSearchParams(nextParams, { replace: true });
+  const handleResetCategoryParam = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete("category");
+    next.delete("sub");
+    setSearchParams(next, { replace: true });
   };
 
-  // Category card grid columns class based on chosen size
-  const categoryGridClass =
-    categoryCardSize === "compact"
-      ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 sm:gap-4"
-      : categoryCardSize === "large"
-      ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"
-      : "grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5";
+  const headingText = landingCms.categoriesHeading?.trim() || "Shop by Category";
 
-  // Product cards grid columns class
   const productGridClass =
     productCardSize === "compact"
       ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-5"
@@ -263,206 +231,301 @@ export default function Products() {
       ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5"
       : "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-5 xl:gap-6";
 
-  const isCategorySelected = selectedCatSlug !== "all";
+  const displayCategoryName =
+    activeCategory?.name ||
+    decodeURIComponent(selectedCatSlug)
+      .replace(/-/g, " ")
+      .replace(/\b\w/g, (c) => c.toUpperCase());
 
   return (
-    <div className="w-full bg-[#fafbfc] text-slate-900 flex flex-col min-h-screen">
+    <div className="w-full bg-white text-neutral-950 flex flex-col min-h-screen">
       <PageMetadata
         title={
           isCategorySelected
-            ? `${activeCategoryNode?.name || "Category"} — Product Categories`
-            : "Categories — Architectural Systems & Design Catalog"
+            ? `${displayCategoryName} — Perry Matilda`
+            : `${headingText} — Perry Matilda`
         }
-        description="Engineered aluminium sliding doors, acoustic partitions, casement windows, sunshade louvers, and luxury living categories."
-        canonicalPath={isCategorySelected ? `/categories?category=${selectedCatSlug}` : "/categories"}
-        ogImage="/assets/products/hero-showroom.jpg"
+        description={
+          landingCms.categoriesTagline ||
+          "Explore curated furniture categories, handcrafted chairs, modular sofas, and custom studio collections from Perry Matilda."
+        }
+        canonicalPath={
+          isCategorySelected
+            ? `/categories?category=${encodeURIComponent(selectedCatSlug)}`
+            : "/categories"
+        }
+        ogImage={visibleCategories[0]?.coverImage || "/assets/furnish/furnish_irul_chair_1796498690100.jpg"}
       />
 
-      {/* 1. HERO SLIDESHOW */}
-      <ShowcaseHeroSlideshow
-        slides={landingCms.heroSlides}
-        slideshowSpeedMs={landingCms.slideshowSpeedMs}
-        heroTheme={landingCms.heroTheme}
-        ariaLabel="Innovista Category Portfolio Slideshow"
-        hideSubheadline
-        adminManageTo="/ProductCategoriesAdmin?tab=slideshow"
-        adminManageLabel="Edit Slideshow"
-      />
+      {/* Optional Top Hero Slideshow (off by default to open directly on SHOP BY CATEGORY) */}
+      {landingCms.showHeroBanner === true && (
+        <ShowcaseHeroSlideshow
+          slides={landingCms.heroSlides}
+          slideshowSpeedMs={landingCms.slideshowSpeedMs}
+          heroTheme={landingCms.heroTheme}
+          ariaLabel="Perry Matilda Category Showcase Slideshow"
+          hideSubheadline
+          adminManageTo="/ProductCategoriesAdmin?tab=slideshow"
+          adminManageLabel="Edit Slideshow"
+        />
+      )}
 
-      {/* 2. CATEGORIES OVERVIEW MODE (When NO category is selected) */}
+      {/* 1. EDITORIAL CATEGORY OVERVIEW */}
       {!isCategorySelected && (
-        <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 pt-8 sm:pt-10 pb-12 space-y-6">
-          <div className="bg-white rounded-xl border border-slate-200/90 p-5 sm:p-7 shadow-xs space-y-6">
-            {/* Header & Controls */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100">
-              <div>
-                <span className="text-[11px] font-extrabold text-teal-800 uppercase tracking-widest block">
-                  Catalog Directory
-                </span>
-                <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight mt-1 m-0">
-                  Categories
-                </h1>
-                <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-xl">
-                  Select a category below to explore engineered architectural systems, subcategories, specifications, and designer pieces.
+        <section className="w-full max-w-[1600px] mx-auto px-4 sm:px-8 lg:px-12 pt-8 sm:pt-10 pb-14 sm:pb-16">
+          {/* Header Row */}
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 sm:pb-6">
+            <div className="min-w-0">
+              <h1 className="text-2xl sm:text-3xl lg:text-[34px] font-extrabold tracking-[0.04em] text-neutral-950 uppercase leading-tight m-0">
+                {headingText}
+              </h1>
+              {landingCms.categoriesTagline && (
+                <p className="text-xs sm:text-sm text-neutral-600 mt-1.5 mb-0 max-w-2xl">
+                  {landingCms.categoriesTagline}
                 </p>
+              )}
+            </div>
+
+            {/* Compact Search, Grid Toggle & Operator Actions */}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="relative w-full sm:w-56 md:w-64">
+                <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 text-sm pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => handleSearchChange(e.target.value)}
+                  placeholder="Search categories or items..."
+                  aria-label="Search categories or products"
+                  className="w-full h-10 pl-9 pr-8 rounded-none border border-neutral-300 bg-white text-xs sm:text-[13px] text-neutral-950 placeholder:text-neutral-400 focus:border-neutral-950 focus:outline-none transition-colors"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => handleSearchChange("")}
+                    aria-label="Clear category search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-950 bg-transparent border-0 p-0 cursor-pointer"
+                  >
+                    <FiX className="text-sm" />
+                  </button>
+                )}
               </div>
 
-              {/* Department Tabs & Card Size Controls */}
-              <div className="flex flex-wrap items-center gap-3 shrink-0">
-                {/* Department switcher */}
-                <div className="flex items-center p-1 bg-slate-100/90 rounded-lg text-xs font-bold text-slate-700">
-                  <button
-                    type="button"
-                    onClick={() => setActiveDepartment("all")}
-                    className={`px-3 py-1.5 rounded-md transition-all cursor-pointer ${
-                      activeDepartment === "all"
-                        ? "bg-white text-[#0e4b5d] shadow-xs font-black"
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    All ({ALL_TAXONOMY_CATEGORIES.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveDepartment("architectural")}
-                    className={`px-3 py-1.5 rounded-md transition-all cursor-pointer ${
-                      activeDepartment === "architectural"
-                        ? "bg-white text-[#0e4b5d] shadow-xs font-black"
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    Architectural ({ARCHITECTURAL_CATEGORIES.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveDepartment("furniture")}
-                    className={`px-3 py-1.5 rounded-md transition-all cursor-pointer ${
-                      activeDepartment === "furniture"
-                        ? "bg-white text-[#0e4b5d] shadow-xs font-black"
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    Furniture ({FURNITURE_CATEGORIES.length})
-                  </button>
-                </div>
+              {/* 2 Col / 3 Col Toggle (Desktop) */}
+              <div
+                className="hidden md:inline-flex items-center border border-neutral-300 bg-white"
+                role="group"
+                aria-label="Category grid columns"
+              >
+                <button
+                  type="button"
+                  onClick={() => setGridCols(2)}
+                  aria-pressed={gridCols === 2}
+                  title="2-column layout"
+                  className={`inline-flex items-center gap-1.5 h-10 px-3 text-xs font-bold border-0 rounded-none cursor-pointer transition-colors whitespace-nowrap ${
+                    gridCols === 2
+                      ? "bg-neutral-950 text-white"
+                      : "bg-white text-neutral-700 hover:bg-neutral-100"
+                  }`}
+                >
+                  <FiColumns className="text-xs" />
+                  <span>2</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGridCols(3)}
+                  aria-pressed={gridCols === 3}
+                  title="3-column layout"
+                  className={`inline-flex items-center gap-1.5 h-10 px-3 text-xs font-bold border-0 border-l border-neutral-300 rounded-none cursor-pointer transition-colors whitespace-nowrap ${
+                    gridCols === 3
+                      ? "bg-neutral-950 text-white"
+                      : "bg-white text-neutral-700 hover:bg-neutral-100"
+                  }`}
+                >
+                  <FiGrid className="text-xs" />
+                  <span>3</span>
+                </button>
+              </div>
 
-                {/* Sizing Controls */}
-                <div className="hidden sm:flex items-center gap-1 pl-2 border-l border-slate-200">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase mr-1">Size:</span>
-                  {(["compact", "default", "large"] as const).map((sz) => (
-                    <button
-                      key={sz}
-                      type="button"
-                      onClick={() => setCategoryCardSize(sz)}
-                      className={`px-2 py-1 rounded text-[11px] font-bold capitalize transition-colors cursor-pointer border ${
-                        categoryCardSize === sz
-                          ? "bg-[#0e4b5d] text-white border-[#0e4b5d]"
-                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-                      }`}
-                    >
-                      {sz}
-                    </button>
-                  ))}
-                </div>
-
-                {isOperatorRole(user?.role) && (
+              {/* Operator Controls */}
+              {isOperator && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingCategory(null);
+                      setEditorOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-none bg-[#0e4b5d] hover:bg-neutral-950 text-white text-xs font-bold tracking-wide border-0 cursor-pointer transition-colors whitespace-nowrap"
+                  >
+                    <FiPlus className="text-sm" />
+                    <span>Add Category</span>
+                  </button>
                   <Link
                     to="/ProductCategoriesAdmin?tab=categories"
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-white text-xs font-semibold text-[#0e4b5d] no-underline"
+                    className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-none border border-neutral-300 bg-white hover:border-neutral-950 text-neutral-900 text-xs font-bold tracking-wide no-underline transition-colors whitespace-nowrap"
                   >
                     <FiSliders className="text-xs" />
                     <span>Admin</span>
                   </Link>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Categories Editorial Grid */}
+          {filteredCategories.length > 0 && (
+            <div
+              className={`grid grid-cols-1 md:grid-cols-2 ${
+                gridCols === 3 ? "lg:grid-cols-3" : ""
+              } gap-5 sm:gap-6 lg:gap-7`}
+            >
+              {filteredCategories.map((cat) => (
+                <CategoryCard
+                  key={cat.CategoryID}
+                  category={cat}
+                  variant="editorial"
+                  showDetails={false}
+                  isOperator={isOperator}
+                  uploading={uploadingCategoryId === cat.CategoryID}
+                  onPrimaryClick={handlePrimaryClick}
+                  onQuickUploadImage={(c, file) => void handleQuickUploadImage(c, file)}
+                  onEdit={(c) => {
+                    setEditingCategory(c);
+                    setEditorOpen(true);
+                  }}
+                />
+              ))}
+            </div>
+          )}
+
+          {/* Matching Products When Searching */}
+          {trimmedQuery && matchingSearchProducts.length > 0 && (
+            <div className="mt-12 pt-8 border-t border-neutral-200 space-y-5">
+              <div className="flex flex-wrap items-baseline justify-between gap-3">
+                <h2 className="text-lg sm:text-xl font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">
+                  Matching Products ({matchingSearchProducts.length})
+                </h2>
+                <Link
+                  to={`/shop?q=${encodeURIComponent(searchQuery.trim())}`}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-neutral-800 hover:text-neutral-950 hover:underline underline-offset-4 no-underline"
+                >
+                  <span>View all in Shop</span>
+                  <FiArrowRight className="text-xs" />
+                </Link>
+              </div>
+              <div className={productGridClass}>
+                {matchingSearchProducts.map((item) => (
+                  <UnifiedProductCard key={item.id} item={item} size="default" />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Empty State When Nothing Matches */}
+          {filteredCategories.length === 0 && matchingSearchProducts.length === 0 && (
+            <div className="border border-neutral-200 bg-neutral-50/50 py-16 px-6 text-center space-y-3">
+              <h2 className="text-base font-bold text-neutral-900 m-0">
+                {trimmedQuery
+                  ? `No categories or products found for "${searchQuery.trim()}"`
+                  : "No categories available yet"}
+              </h2>
+              <p className="text-xs sm:text-sm text-neutral-600 max-w-md mx-auto m-0">
+                {trimmedQuery
+                  ? "Try clearing your search or browse the complete showroom catalog."
+                  : "Add a category to showcase your linked furniture collections."}
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                {trimmedQuery && (
+                  <button
+                    type="button"
+                    onClick={() => handleSearchChange("")}
+                    className="h-10 px-5 rounded-none bg-neutral-950 text-white text-xs font-bold uppercase tracking-wider border-0 cursor-pointer hover:bg-[#0e4b5d] transition-colors"
+                  >
+                    Clear Search
+                  </button>
+                )}
+                <Link
+                  to="/shop"
+                  className="inline-flex items-center h-10 px-5 rounded-none border border-neutral-300 bg-white text-neutral-900 text-xs font-bold uppercase tracking-wider no-underline hover:border-neutral-950 transition-colors"
+                >
+                  Browse Shop
+                </Link>
+                {isOperator && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingCategory(null);
+                      setEditorOpen(true);
+                    }}
+                    className="h-10 px-5 rounded-none bg-[#0e4b5d] text-white text-xs font-bold uppercase tracking-wider border-0 cursor-pointer hover:bg-neutral-950 transition-colors"
+                  >
+                    Add Category
+                  </button>
                 )}
               </div>
             </div>
-
-            {/* Category Cards Grid */}
-            <div className={categoryGridClass}>
-              {displayedCategories.map((cat) => {
-                const count = categoryCounts.get(cat.slug) ?? 0;
-                return (
-                  <CategoryCard
-                    key={cat.id}
-                    category={cat}
-                    itemCount={count}
-                    size={categoryCardSize}
-                    isActive={false}
-                    onSelect={handleSelectCategory}
-                    onSelectSub={(catSlug, subSlug) => {
-                      setSelectedCatSlug(catSlug);
-                      setSelectedSubSlug(subSlug);
-                      const nextParams = new URLSearchParams(searchParams);
-                      nextParams.set("category", catSlug);
-                      nextParams.set("sub", subSlug);
-                      setSearchParams(nextParams, { replace: true });
-                    }}
-                  />
-                );
-              })}
-            </div>
-          </div>
+          )}
         </section>
       )}
 
-      {/* 3. CATEGORY SPECIFIC VIEW (When a category IS selected) */}
+      {/* 2. BACKWARD-COMPATIBLE ?category= VIEW */}
       {isCategorySelected && (
-        <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 py-6 sm:py-8 space-y-6">
-          {/* Active Category Header & Subcategory Navigation */}
-          <div className="bg-white rounded-xl border border-slate-200/90 p-4 sm:p-6 shadow-xs space-y-4">
-            {/* Top row: Return to categories & title */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
-              <div className="flex items-center gap-3">
+        <section className="w-full max-w-[1600px] mx-auto px-4 sm:px-8 lg:px-12 pt-7 pb-14 space-y-6">
+          <div className="border-b border-neutral-200 pb-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="button"
-                  onClick={handleResetToCategoryOverview}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors cursor-pointer border border-slate-200"
+                  onClick={handleResetCategoryParam}
+                  className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-none border border-neutral-300 bg-white hover:border-neutral-950 text-neutral-900 text-xs font-bold cursor-pointer transition-colors whitespace-nowrap"
                 >
                   <FiArrowLeft className="text-sm" />
                   <span>All Categories</span>
                 </button>
-
                 <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-extrabold uppercase tracking-widest text-teal-800 bg-teal-50 px-2 py-0.5 rounded">
-                      {activeCategoryNode?.department === "furniture" ? "Luxury Furniture" : "Architectural System"}
-                    </span>
-                    <span className="text-xs text-slate-400">·</span>
-                    <span className="text-xs font-semibold text-slate-500">
-                      {totalInCategory} {totalInCategory === 1 ? "Product" : "Products"} Total
-                    </span>
+                  <div className="text-xs text-neutral-600 tabular-nums">
+                    {selectedCategoryAllProducts.length}{" "}
+                    {selectedCategoryAllProducts.length === 1 ? "Product" : "Products"}
                   </div>
-                  <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight m-0 mt-0.5">
-                    {activeCategoryNode?.name || selectedCatSlug}
+                  <h1 className="text-2xl sm:text-3xl font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">
+                    {displayCategoryName}
                   </h1>
                 </div>
               </div>
 
-              {/* View options & card color customizer */}
-              <div className="flex items-center gap-3 shrink-0">
-                <div className="flex items-center gap-1">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase">View:</span>
-                  {(["compact", "default", "large"] as const).map((sz) => (
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="hidden sm:inline-flex items-center border border-neutral-300">
+                  {(["compact", "default", "large"] as const).map((sz, idx) => (
                     <button
-                      key={`prod-${sz}`}
+                      key={sz}
                       type="button"
                       onClick={() => setProductCardSize(sz)}
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold capitalize transition-colors cursor-pointer border ${
+                      className={`h-9 px-3 text-[11px] font-bold capitalize border-0 ${
+                        idx > 0 ? "border-l border-neutral-300" : ""
+                      } cursor-pointer transition-colors ${
                         productCardSize === sz
-                          ? "bg-slate-900 text-white border-slate-900"
-                          : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                          ? "bg-neutral-950 text-white"
+                          : "bg-white text-neutral-700 hover:bg-neutral-100"
                       }`}
                     >
                       {sz}
                     </button>
                   ))}
                 </div>
-
-                {isOperatorRole(user?.role) && (
+                {activeCategory && (
+                  <Link
+                    to={`/categories/${encodeURIComponent(activeCategory.slug)}`}
+                    className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-xs font-bold no-underline transition-colors whitespace-nowrap"
+                  >
+                    <span>Open Category Page</span>
+                    <FiArrowRight className="text-xs" />
+                  </Link>
+                )}
+                {isOperator && (
                   <button
                     type="button"
                     onClick={() => setCardColorModalOpen(true)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-teal-300 bg-teal-50 hover:bg-teal-100 text-xs font-bold text-[#0e4b5d] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-none border border-neutral-300 bg-white hover:border-neutral-950 text-xs font-bold text-neutral-900 cursor-pointer whitespace-nowrap"
                   >
                     <FiSliders className="text-xs" />
                     <span>Card Colors</span>
@@ -471,118 +534,115 @@ export default function Products() {
               </div>
             </div>
 
-            {/* Subcategories Filter Tabs */}
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <span className="text-xs font-bold text-slate-400 uppercase mr-1">
-                Subcategories:
-              </span>
-
-              {/* All in Category */}
-              <button
-                type="button"
-                onClick={() => handleSelectSubCategory("all")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border ${
-                  selectedSubSlug === "all"
-                    ? "bg-[#0e4b5d] text-white border-[#0e4b5d] shadow-xs"
-                    : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-                }`}
-              >
-                All {activeCategoryNode?.name} ({totalInCategory})
-              </button>
-
-              {/* Subcategory buttons */}
-              {activeCategoryNode?.subcategories.map((sub) => {
-                const subItemCount = allUnifiedProducts.filter(
-                  (p) =>
-                    productMatchesCategory(p, selectedCatSlug) &&
-                    productMatchesSubcategory(p, sub.slug)
-                ).length;
-                const isSubActive = selectedSubSlug === sub.slug;
-
-                return (
-                  <button
-                    key={sub.id}
-                    type="button"
-                    onClick={() => handleSelectSubCategory(sub.slug)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border ${
-                      isSubActive
-                        ? "bg-[#0e4b5d] text-white border-[#0e4b5d] shadow-xs"
-                        : "bg-white text-slate-700 border-slate-200 hover:border-[#0e4b5d] hover:bg-slate-50"
-                    }`}
-                  >
-                    <span>{sub.name}</span>
-                    {subItemCount > 0 && (
-                      <span className={`ml-1.5 text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                        isSubActive ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
-                      }`}>
-                        {subItemCount}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-
-              {selectedSubSlug !== "all" && (
+            {activeCategory && (activeCategory.subcategories || []).length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => handleSelectSubCategory("all")}
-                  className="text-xs font-bold text-[#0e4b5d] hover:underline inline-flex items-center gap-1 cursor-pointer ml-auto"
+                  onClick={() => handleSelectSubParam("all")}
+                  className={`h-9 px-3.5 rounded-none text-xs font-bold border cursor-pointer transition-colors whitespace-nowrap ${
+                    selectedSubSlug === "all"
+                      ? "bg-neutral-950 text-white border-neutral-950"
+                      : "bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950"
+                  }`}
                 >
-                  <FiRotateCcw className="text-[10px]" />
-                  <span>Clear Subcategory</span>
+                  All {activeCategory.name} ({selectedCategoryAllProducts.length})
                 </button>
-              )}
-            </div>
+                {(activeCategory.subcategories || []).map((sub) => {
+                  const subCount = selectedCategoryAllProducts.filter((item) =>
+                    productMatchesCategorySub(toCategoryMatchable(item), sub.slug)
+                  ).length;
+                  const active = selectedSubSlug === sub.slug;
+                  return (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      onClick={() => handleSelectSubParam(sub.slug)}
+                      className={`h-9 px-3.5 rounded-none text-xs font-semibold border cursor-pointer transition-colors whitespace-nowrap ${
+                        active
+                          ? "bg-neutral-950 text-white border-neutral-950"
+                          : "bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950"
+                      }`}
+                    >
+                      {sub.name} ({subCount})
+                    </button>
+                  );
+                })}
+                {selectedSubSlug !== "all" && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectSubParam("all")}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-[#0e4b5d] hover:underline bg-transparent border-0 cursor-pointer ml-auto"
+                  >
+                    <FiRotateCcw className="text-[11px]" />
+                    <span>Reset</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           <PageAdBannerSlideshow pageKey="category" />
 
-          {/* Products Grid for this category and subcategory */}
-          {categoryProducts.length === 0 ? (
-            <div className="bg-white rounded-xl border border-slate-200 p-12 text-center space-y-3">
-              <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 mx-auto">
-                <FiGrid className="text-xl" />
-              </div>
-              <h3 className="text-base font-bold text-slate-800 m-0">
-                No products found in this subcategory
-              </h3>
-              <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                We couldn&apos;t find any items matching the selected subcategory filter.
+          {selectedCategoryProducts.length === 0 ? (
+            <div className="border border-neutral-200 bg-neutral-50/50 py-14 px-6 text-center space-y-3">
+              <h2 className="text-base font-bold text-neutral-900 m-0">
+                No products match this selection
+              </h2>
+              <p className="text-xs sm:text-sm text-neutral-600 max-w-sm mx-auto m-0">
+                Try clearing the subcategory filter or exploring all categories.
               </p>
               <button
                 type="button"
-                onClick={() => handleSelectSubCategory("all")}
-                className="px-4 py-2 rounded-lg bg-[#0e4b5d] text-white text-xs font-bold cursor-pointer hover:bg-[#09323e] transition-colors"
+                onClick={() =>
+                  selectedSubSlug !== "all"
+                    ? handleSelectSubParam("all")
+                    : handleResetCategoryParam()
+                }
+                className="h-10 px-5 rounded-none bg-neutral-950 text-white text-xs font-bold uppercase tracking-wider border-0 cursor-pointer hover:bg-[#0e4b5d]"
               >
-                View All {activeCategoryNode?.name} ({totalInCategory})
+                {selectedSubSlug !== "all" ? "Show All Products" : "Back to Categories"}
               </button>
             </div>
           ) : (
             <div className={productGridClass}>
-              {categoryProducts.map((item) => (
-                <UnifiedProductCard
-                  key={item.id}
-                  item={item}
-                  size={productCardSize}
-                />
+              {selectedCategoryProducts.map((item) => (
+                <UnifiedProductCard key={item.id} item={item} size={productCardSize} />
               ))}
             </div>
           )}
         </section>
       )}
 
-      {/* 4. WHY CHOOSE US INFOGRAPHIC */}
-      <WhyChooseUsInfographic
-        heading={landingCms.whyChooseHeading}
-        items={landingCms.whyChooseUs}
-      />
-
-      {/* Admin Card Color Customizer Modal */}
-      {isOperatorRole(user?.role) && (
-        <ProductCardColorModal
-          open={cardColorModalOpen}
-          onClose={() => setCardColorModalOpen(false)}
+      {/* 3. WHY CHOOSE US INFOGRAPHIC */}
+      <div className="border-t border-neutral-200 bg-white mt-auto">
+        <WhyChooseUsInfographic
+          heading={landingCms.whyChooseHeading}
+          items={landingCms.whyChooseUs}
         />
+      </div>
+
+      {/* Operator Category Editor Modal */}
+      {isOperator && (
+        <>
+          <CategoryEditorModal
+            open={editorOpen}
+            onClose={() => {
+              setEditorOpen(false);
+              setEditingCategory(null);
+            }}
+            category={editingCategory}
+            allCategories={categories}
+            defaultHeroTheme={landingCms.heroTheme}
+            onSaved={() => {
+              void refreshCategories();
+              void loadLandingCms();
+            }}
+          />
+          <ProductCardColorModal
+            open={cardColorModalOpen}
+            onClose={() => setCardColorModalOpen(false)}
+          />
+        </>
       )}
     </div>
   );

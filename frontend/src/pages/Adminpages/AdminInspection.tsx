@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { App as AntdApp } from "antd";
 import { FiRefreshCw } from "react-icons/fi";
 import AdminPortalShell from "../../components/AdminPortalShell";
+import { authFetch } from "../../utils/adminPortalHelpers";
 import { Badge, Card, DataTable } from "../../components/designSystem";
 import type { SystemInspectionReport } from "../../../../shared/enterpriseFoundationHelpers";
 
@@ -14,7 +15,7 @@ export default function AdminInspection() {
   const fetchInspection = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await fetch("/api/v1/system/inspection");
+      const res = await authFetch("/api/v1/system/inspection");
       if (res.ok) {
         const d = await res.json();
         setReport(d.report || null);

@@ -31,6 +31,8 @@ export interface FurnitureContextType {
   unifiedVersion: number;
   refreshCatalog: () => Promise<void>;
   refreshCampaigns: () => Promise<void>;
+  refreshPromoCards: () => Promise<void>;
+  refreshCategories: () => Promise<void>;
   selectedCategory: string;
   setSelectedCategory: (cat: string) => void;
   selectedRoom: string;

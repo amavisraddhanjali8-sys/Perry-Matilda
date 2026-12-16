@@ -20,20 +20,26 @@ import ShopCategorySidebar, { type ShopFilters } from "../components/ShopCategor
 import UnifiedProductCard, { type CardSizeOption } from "../components/UnifiedProductCard";
 import ProductCardColorModal from "../components/ProductCardColorModal";
 import {
-  getAllUnifiedItems,
+  buildLiveUnifiedItems,
+  normalizeDesignerStudio,
+  resolveUnifiedItemBrand,
+  toCategoryMatchable,
   type UnifiedItem,
 } from "../data/platformTaxonomy";
-import {
-  listAllUnifiedProducts,
-  loadDeletedUnifiedProductIds,
-} from "../../../shared/unifiedProductTypes";
+import { listAllUnifiedProducts } from "../../../shared/unifiedProductTypes";
 import { SUPPORTED_CURRENCY_CODES } from "../../../shared/currencyHelpers";
+import {
+  findCategoryByParam,
+  productMatchesCategorySub,
+  productMatchesProductCategory,
+} from "../../../shared/productCatalogHelpers";
 
 export default function Shop() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
   const [cardColorModalOpen, setCardColorModalOpen] = useState(false);
   const {
+    categories,
     products,
     designProducts,
     promotions,
@@ -45,56 +51,18 @@ export default function Shop() {
     closeCustomizer,
   } = useFurniture();
 
-  // Combine EVERY product in the system (architectural, furniture & admin-created unified products), respecting deletes
+  const activeCategories = useMemo(
+    () =>
+      [...categories]
+        .filter((c) => c.isActive !== false)
+        .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)),
+    [categories]
+  );
+
+  // Combine EVERY product in the system (furniture catalog, overrides, admin-created unified & design items), respecting deletes
   const allPlatformItems: UnifiedItem[] = useMemo(() => {
-    const deletedSet = new Set(loadDeletedUnifiedProductIds().map((d) => d.toLowerCase()));
-    const baseItems = getAllUnifiedItems(designProducts, products).filter((item) => {
-      const lookupId =
-        item.department === "architectural"
-          ? String(item.numericId || item.id.replace(/^arch-/, ""))
-          : String(item.rawFurniture?.id || item.id.replace(/^furn-/, ""));
-      return !deletedSet.has(lookupId.toLowerCase()) && !deletedSet.has(item.id.toLowerCase());
-    });
-
-    const unifiedRecords = listAllUnifiedProducts(products, designProducts);
-    const existingLookup = new Set(
-      baseItems.map((item) =>
-        (item.department === "architectural"
-          ? String(item.numericId || item.id.replace(/^arch-/, ""))
-          : String(item.rawFurniture?.id || item.id.replace(/^furn-/, ""))
-        ).toLowerCase()
-      )
-    );
-
-    const extraCreated: UnifiedItem[] = unifiedRecords
-      .filter((u) => !existingLookup.has(u.id.toLowerCase()) && !deletedSet.has(u.id.toLowerCase()))
-      .map((u) => ({
-        id: u.id,
-        name: u.title,
-        category: u.category,
-        categorySlug: u.category.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
-        subCategory: u.collection || u.category,
-        department: "furniture" as const,
-        price: u.price,
-        originalPrice: u.comparePrice,
-        image: u.coverImage,
-        images: [u.coverImage, ...(u.mediaGallery?.map((m) => m.url) || [])],
-        colors: (u.variants || []).map((v) => ({
-          name: v.colorName || v.name,
-          hex: v.colorHex || "#0e4b5d",
-          previewImage: v.image || u.coverImage,
-        })),
-        rating: u.rating || 4.8,
-        reviewsCount: u.reviewsCount || 12,
-        isBestSeller: Boolean(u.isBestSeller),
-        isOnSale: Boolean(u.comparePrice && u.comparePrice > u.price),
-        has3dModel: Boolean(u.model3dUrl),
-        hasVideo: Boolean(u.videoUrl || (u.videos && u.videos.length > 0)),
-        room: u.room?.toLowerCase(),
-      }));
-
     void unifiedVersion;
-    return [...baseItems, ...extraCreated];
+    return buildLiveUnifiedItems(products, designProducts);
   }, [designProducts, products, unifiedVersion]);
 
   // Compute maximum catalog price in USD
@@ -112,7 +80,7 @@ export default function Shop() {
     minPrice: 0,
     maxPrice: maxCatalogPrice,
     colorFamily: "all",
-    brand: "all",
+    brand: searchParams.get("brand") || "all",
     onSaleOnly: searchParams.get("sale") === "true",
     bestSellerOnly: false,
     has3dOnly: false,
@@ -133,20 +101,22 @@ export default function Shop() {
   // Sync URL query params with filter state
   useEffect(() => {
     const qParam = searchParams.get("q");
-    const catParam = searchParams.get("category");
-    const subParam = searchParams.get("sub");
-    const deptParam = searchParams.get("dept") as ShopFilters["department"];
-    const roomParam = searchParams.get("room");
+    const catParam = searchParams.get("category") || "all";
+    const subParam = searchParams.get("sub") || "all";
+    const deptParam = (searchParams.get("dept") as ShopFilters["department"]) || "all";
+    const roomParam = searchParams.get("room") || "all";
+    const brandParam = searchParams.get("brand") || "all";
     const saleParam = searchParams.get("sale") === "true";
 
-    if (qParam !== null) setSearchQuery(qParam);
+    setSearchQuery(qParam || "");
     setFilters((prev) => ({
       ...prev,
-      categorySlug: catParam || prev.categorySlug,
-      subCategorySlug: subParam || prev.subCategorySlug,
-      department: deptParam || prev.department,
-      room: roomParam || prev.room,
-      onSaleOnly: saleParam || prev.onSaleOnly,
+      categorySlug: catParam,
+      subCategorySlug: subParam,
+      department: deptParam,
+      room: roomParam,
+      brand: brandParam,
+      onSaleOnly: saleParam,
     }));
   }, [searchParams]);
 
@@ -163,11 +133,23 @@ export default function Shop() {
 
   const handleFilterChange = (newFilters: ShopFilters) => {
     setFilters(newFilters);
-    updateQueryParam("dept", newFilters.department);
-    updateQueryParam("category", newFilters.categorySlug);
-    updateQueryParam("sub", newFilters.subCategorySlug);
-    updateQueryParam("room", newFilters.room);
-    updateQueryParam("sale", newFilters.onSaleOnly ? "true" : null);
+    const next = new URLSearchParams(searchParams);
+    const pairs: Array<[string, string | null]> = [
+      ["dept", newFilters.department],
+      ["category", newFilters.categorySlug],
+      ["sub", newFilters.subCategorySlug],
+      ["room", newFilters.room],
+      ["brand", newFilters.brand || null],
+      ["sale", newFilters.onSaleOnly ? "true" : null],
+    ];
+    for (const [k, v] of pairs) {
+      if (!v || v === "all" || v === "false") {
+        next.delete(k);
+      } else {
+        next.set(k, v);
+      }
+    }
+    setSearchParams(next, { replace: true });
   };
 
   const handleResetAllFilters = () => {
@@ -193,6 +175,14 @@ export default function Shop() {
     setSearchParams({}, { replace: true });
   };
 
+  const activeFilterCategory = useMemo(
+    () =>
+      filters.categorySlug === "all"
+        ? undefined
+        : findCategoryByParam(categories, filters.categorySlug),
+    [categories, filters.categorySlug]
+  );
+
   // Filtered and sorted items across the entire platform
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -209,13 +199,14 @@ export default function Shop() {
       if (filters.department !== "all" && item.department !== filters.department) {
         return false;
       }
-      if (filters.categorySlug !== "all" && item.categorySlug !== filters.categorySlug) {
-        return false;
+      if (filters.categorySlug !== "all") {
+        const matchTarget = activeFilterCategory || filters.categorySlug;
+        if (!productMatchesProductCategory(toCategoryMatchable(item), matchTarget)) {
+          return false;
+        }
       }
       if (filters.subCategorySlug !== "all") {
-        const subLower = (item.subCategory || "").toLowerCase();
-        const targetLower = filters.subCategorySlug.toLowerCase();
-        if (!subLower.includes(targetLower) && !targetLower.includes(subLower)) {
+        if (!productMatchesCategorySub(toCategoryMatchable(item), filters.subCategorySlug)) {
           return false;
         }
       }
@@ -233,11 +224,14 @@ export default function Shop() {
         );
         if (!hasColor) return false;
       }
+      const itemBrand = resolveUnifiedItemBrand(item, uRecord?.brand);
+      const studioName = normalizeDesignerStudio(item.rawFurniture?.designer);
+
       if (filters.brand && filters.brand !== "all") {
-        const itemBrand =
-          uRecord?.brand ||
-          (item.department === "architectural" ? "Innovista Fabriconix" : "Perry Matilda Atelier");
-        if (itemBrand.toLowerCase() !== filters.brand.toLowerCase()) return false;
+        const targetBrand = filters.brand.trim().toLowerCase();
+        const matchesBrand = itemBrand.toLowerCase() === targetBrand;
+        const matchesStudio = studioName.length > 0 && studioName.toLowerCase() === targetBrand;
+        if (!matchesBrand && !matchesStudio) return false;
       }
       if (filters.onSaleOnly && !item.isOnSale) {
         return false;
@@ -264,9 +258,11 @@ export default function Shop() {
         const nameMatch = item.name.toLowerCase().includes(q);
         const catMatch = item.category.toLowerCase().includes(q);
         const subMatch = (item.subCategory || "").toLowerCase().includes(q);
+        const brandMatch = itemBrand.toLowerCase().includes(q);
+        const studioMatch = studioName.toLowerCase().includes(q);
         const colorMatch = item.colors.some((c) => c.name.toLowerCase().includes(q));
         const kwMatch = (uRecord?.keywords || []).some((kw) => kw.toLowerCase().includes(q));
-        if (!nameMatch && !catMatch && !subMatch && !colorMatch && !kwMatch) {
+        if (!nameMatch && !catMatch && !subMatch && !brandMatch && !studioMatch && !colorMatch && !kwMatch) {
           return false;
         }
       }
@@ -281,7 +277,7 @@ export default function Shop() {
       if (sortOrder === "name-asc") return a.name.localeCompare(b.name);
       return (b.isBestSeller ? 1 : 0) - (a.isBestSeller ? 1 : 0);
     });
-  }, [allPlatformItems, designProducts, filters, products, searchQuery, sortOrder]);
+  }, [activeFilterCategory, allPlatformItems, designProducts, filters, products, searchQuery, sortOrder]);
 
   const activeFiltersCount =
     (filters.department !== "all" ? 1 : 0) +
@@ -388,18 +384,18 @@ export default function Shop() {
               )}
             </div>
 
-            {/* Quick Category Buttons (Chairs & Sofas only) */}
+            {/* Quick Category Buttons (Live categories) */}
             <div className="flex items-center gap-1.5 shrink-0 overflow-x-auto no-scrollbar">
               {[
-                { id: "all", label: `All Seating (${allPlatformItems.length})` },
-                {
-                  id: "chair",
-                  label: `Chairs (${allPlatformItems.filter((i) => i.categorySlug === "chair").length})`,
-                },
-                {
-                  id: "sofa",
-                  label: `Sofas (${allPlatformItems.filter((i) => i.categorySlug === "sofa").length})`,
-                },
+                { id: "all", label: `All (${allPlatformItems.length})` },
+                ...activeCategories.map((cat) => ({
+                  id: cat.slug,
+                  label: `${cat.name} (${
+                    allPlatformItems.filter((i) =>
+                      productMatchesProductCategory(toCategoryMatchable(i), cat)
+                    ).length
+                  })`,
+                })),
               ].map((tab) => (
                 <button
                   key={tab.id}
@@ -589,10 +585,16 @@ export default function Shop() {
               )}
               {filters.categorySlug !== "all" && (
                 <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-teal-50 text-[#0e4b5d] border border-teal-200">
-                  <span>Category: {filters.categorySlug}</span>
+                  <span>Category: {activeFilterCategory?.name || filters.categorySlug}</span>
                   <button
                     type="button"
-                    onClick={() => handleFilterChange({ ...filters, categorySlug: "all" })}
+                    onClick={() =>
+                      handleFilterChange({
+                        ...filters,
+                        categorySlug: "all",
+                        subCategorySlug: "all",
+                      })
+                    }
                     className="hover:text-red-500 cursor-pointer"
                   >
                     ×
@@ -617,6 +619,18 @@ export default function Shop() {
                   <button
                     type="button"
                     onClick={() => handleFilterChange({ ...filters, room: "all" })}
+                    className="hover:text-red-500 cursor-pointer"
+                  >
+                    ×
+                  </button>
+                </span>
+              )}
+              {filters.brand && filters.brand !== "all" && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-teal-50 text-[#0e4b5d] border border-teal-200">
+                  <span>Brand: {filters.brand}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleFilterChange({ ...filters, brand: "all" })}
                     className="hover:text-red-500 cursor-pointer"
                   >
                     ×

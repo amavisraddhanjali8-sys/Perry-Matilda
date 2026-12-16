@@ -13,7 +13,11 @@ import {
   deliveryEvents,
   maintenancePlans,
   maintenanceRecords,
+  marketingAutomations,
   messageJobs,
+  notificationPreferences,
+  notificationTemplates,
+  productAlerts,
   serviceBookings,
   spareParts,
   suppressionLists,
@@ -22,6 +26,12 @@ import {
   warrantyClaims,
   warrantyRules,
 } from "./schema.ts";
+import {
+  countProductViewEvents,
+  getSystemSetting,
+  recordProductViewEvent,
+  upsertSystemSetting,
+} from "./storefrontAndGovernanceRepos.ts";
 import {
   canSendMarketingMessage,
   evaluateWarrantyRuleMatch,
@@ -1740,8 +1750,32 @@ export async function getUnifiedCustomer360Profile(customerId: number) {
 // ============================================================================
 
 export async function listNotificationTemplates(): Promise<NotificationTemplateRecord[]> {
-  const store = getMemoryStore();
-  return store.notificationTemplates;
+  if (!isMemoryFallbackActive()) {
+    try {
+      const rows = await db
+        .select()
+        .from(notificationTemplates)
+        .orderBy(desc(notificationTemplates.updatedAt));
+      if (rows.length > 0) {
+        return rows.map((r) => ({
+          id: r.id,
+          templateKey: r.templateKey,
+          name: r.name,
+          channel: r.channel as NotificationTemplateRecord["channel"],
+          category: r.category as NotificationTemplateRecord["category"],
+          subject: r.subject,
+          bodyTemplate: r.bodyTemplate,
+          whatsappApprovalStatus: (r.whatsappApprovalStatus || "APPROVED") as NotificationTemplateRecord["whatsappApprovalStatus"],
+          variables: Array.isArray(r.variables) ? r.variables : [],
+          isActive: r.isActive,
+          updatedAt: r.updatedAt.toISOString(),
+        }));
+      }
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+  return getMemoryStore().notificationTemplates;
 }
 
 export async function upsertNotificationTemplate(
@@ -1749,7 +1783,8 @@ export async function upsertNotificationTemplate(
 ): Promise<NotificationTemplateRecord> {
   const store = getMemoryStore();
   const existing = store.notificationTemplates.find((t) => t.templateKey === input.templateKey);
-  const record: NotificationTemplateRecord = {
+  const now = new Date();
+  let record: NotificationTemplateRecord = {
     id: existing?.id || (store.notificationTemplates.reduce((m, t) => Math.max(m, t.id), 0) + 1),
     templateKey: input.templateKey,
     name: input.name,
@@ -1760,8 +1795,46 @@ export async function upsertNotificationTemplate(
     whatsappApprovalStatus: input.whatsappApprovalStatus || existing?.whatsappApprovalStatus || "APPROVED",
     variables: input.variables || existing?.variables || [],
     isActive: input.isActive !== false,
-    updatedAt: new Date().toISOString(),
+    updatedAt: now.toISOString(),
   };
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [row] = await db
+        .insert(notificationTemplates)
+        .values({
+          templateKey: record.templateKey,
+          name: record.name,
+          channel: record.channel,
+          category: record.category,
+          subject: record.subject,
+          bodyTemplate: record.bodyTemplate,
+          whatsappApprovalStatus: record.whatsappApprovalStatus,
+          variables: record.variables,
+          isActive: record.isActive,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: notificationTemplates.templateKey,
+          set: {
+            name: record.name,
+            channel: record.channel,
+            category: record.category,
+            subject: record.subject,
+            bodyTemplate: record.bodyTemplate,
+            whatsappApprovalStatus: record.whatsappApprovalStatus,
+            variables: record.variables,
+            isActive: record.isActive,
+            updatedAt: now,
+          },
+        })
+        .returning();
+      if (row) record = { ...record, id: row.id, updatedAt: row.updatedAt.toISOString() };
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
   if (existing) Object.assign(existing, record);
   else store.notificationTemplates.unshift(record);
   return record;
@@ -1770,6 +1843,64 @@ export async function upsertNotificationTemplate(
 export async function getOrCreateNotificationPreference(input: { userId?: number | null; email?: string; phone?: string }) {
   const store = getMemoryStore();
   const cleanEmail = (input.email || "").trim().toLowerCase();
+
+  if (!isMemoryFallbackActive() && (input.userId || cleanEmail)) {
+    try {
+      const rows = input.userId
+        ? await db.select().from(notificationPreferences).where(eq(notificationPreferences.userId, input.userId)).limit(1)
+        : await db.select().from(notificationPreferences).where(eq(notificationPreferences.contactEmail, cleanEmail)).limit(1);
+      let row = rows[0];
+      if (!row) {
+        const user = input.userId ? await findUserById(input.userId) : null;
+        const resolvedEmail = cleanEmail || user?.email?.toLowerCase() || `user-${input.userId}@innovista.local`;
+        const [byEmail] = await db
+          .select()
+          .from(notificationPreferences)
+          .where(eq(notificationPreferences.contactEmail, resolvedEmail))
+          .limit(1);
+        if (byEmail) {
+          row = byEmail;
+        } else {
+          const [inserted] = await db
+            .insert(notificationPreferences)
+            .values({
+              userId: input.userId ?? user?.id ?? null,
+              contactEmail: resolvedEmail,
+              contactPhone: input.phone || user?.phone || "",
+              emailTransactional: true,
+              emailMarketing: true,
+              whatsappTransactional: true,
+              whatsappMarketing: false,
+              smsTransactional: true,
+              smsMarketing: false,
+              unsubscribeToken: randomBytes(12).toString("hex"),
+            })
+            .returning();
+          row = inserted;
+        }
+      }
+      if (row) {
+        return {
+          id: row.id,
+          userId: row.userId ?? null,
+          contactEmail: row.contactEmail,
+          contactPhone: row.contactPhone || "",
+          emailTransactional: row.emailTransactional,
+          emailMarketing: row.emailMarketing,
+          whatsappTransactional: row.whatsappTransactional,
+          whatsappMarketing: row.whatsappMarketing,
+          smsTransactional: row.smsTransactional,
+          smsMarketing: row.smsMarketing,
+          unsubscribeToken: row.unsubscribeToken,
+          weeklyCapOverride: row.weeklyCapOverride ?? null,
+          updatedAt: row.updatedAt.toISOString(),
+        };
+      }
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
   let pref = store.notificationPreferences.find(
     (p) => (input.userId && p.userId === input.userId) || (cleanEmail && p.contactEmail === cleanEmail)
   );
@@ -1810,11 +1941,46 @@ export async function updateNotificationPreference(
 ) {
   const pref = await getOrCreateNotificationPreference(emailOrUserId);
   if (!pref) return null;
-  Object.assign(pref, patch, { updatedAt: new Date().toISOString() });
-  return pref;
+  const updated = { ...pref, ...patch, updatedAt: new Date().toISOString() };
+  if (!isMemoryFallbackActive()) {
+    try {
+      await db
+        .update(notificationPreferences)
+        .set({
+          emailTransactional: updated.emailTransactional,
+          emailMarketing: updated.emailMarketing,
+          whatsappTransactional: updated.whatsappTransactional,
+          whatsappMarketing: updated.whatsappMarketing,
+          smsTransactional: updated.smsTransactional,
+          smsMarketing: updated.smsMarketing,
+          contactPhone: updated.contactPhone,
+          updatedAt: new Date(),
+        })
+        .where(eq(notificationPreferences.contactEmail, updated.contactEmail));
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+  const memPref = getMemoryStore().notificationPreferences.find((p) => p.contactEmail === updated.contactEmail);
+  if (memPref) Object.assign(memPref, updated);
+  return updated;
 }
 
 export async function listSuppressionEntries(): Promise<SuppressionEntryRecord[]> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const rows = await db.select().from(suppressionLists).orderBy(desc(suppressionLists.createdAt));
+      return rows.map((r) => ({
+        id: r.id,
+        contact: r.contact,
+        channel: r.channel as SuppressionEntryRecord["channel"],
+        reason: r.reason as SuppressionEntryRecord["reason"],
+        createdAt: r.createdAt.toISOString(),
+      }));
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   return getMemoryStore().suppressionList;
 }
 
@@ -1846,6 +2012,20 @@ export async function addToSuppressionList(
 }
 
 export async function removeFromSuppressionList(id: number): Promise<boolean> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const deleted = await db
+        .delete(suppressionLists)
+        .where(eq(suppressionLists.id, id))
+        .returning({ id: suppressionLists.id });
+      const store = getMemoryStore();
+      const idx = store.suppressionList.findIndex((s) => s.id === id);
+      if (idx >= 0) store.suppressionList.splice(idx, 1);
+      return deleted.length > 0;
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   const store = getMemoryStore();
   const idx = store.suppressionList.findIndex((s) => s.id === id);
   if (idx >= 0) {
@@ -1856,6 +2036,26 @@ export async function removeFromSuppressionList(id: number): Promise<boolean> {
 }
 
 export async function handleUnsubscribeByToken(token: string) {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [row] = await db
+        .select()
+        .from(notificationPreferences)
+        .where(eq(notificationPreferences.unsubscribeToken, token))
+        .limit(1);
+      if (row) {
+        await db
+          .update(notificationPreferences)
+          .set({ emailMarketing: false, whatsappMarketing: false, smsMarketing: false, updatedAt: new Date() })
+          .where(eq(notificationPreferences.id, row.id));
+        await addToSuppressionList(row.contactEmail, "EMAIL", "UNSUBSCRIBED");
+        return { ...row, emailMarketing: false, whatsappMarketing: false, smsMarketing: false, updatedAt: new Date().toISOString() };
+      }
+      return null;
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   const store = getMemoryStore();
   const pref = store.notificationPreferences.find((p) => p.unsubscribeToken === token);
   if (!pref) return null;
@@ -2062,14 +2262,88 @@ export async function enqueueMessageJob(input: {
 }
 
 export async function listMessageJobs(): Promise<MessageJobRecord[]> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const rows = await db.select().from(messageJobs).orderBy(desc(messageJobs.createdAt)).limit(300);
+      return rows.map((r) => ({
+        id: r.id,
+        jobKey: r.jobKey,
+        recipientUserId: r.recipientUserId ?? null,
+        recipientContact: r.recipientContact,
+        channel: r.channel as MessageJobRecord["channel"],
+        templateKey: r.templateKey,
+        subject: r.subject || "",
+        renderedBody: r.renderedBody,
+        status: r.status as MessageJobRecord["status"],
+        retryCount: r.retryCount,
+        maxRetries: r.maxRetries,
+        scheduledAt: r.scheduledAt.toISOString(),
+        sentAt: r.sentAt ? r.sentAt.toISOString() : null,
+        failureReason: r.failureReason || "",
+        providerName: r.providerName || "INNOVISTA_ORCHESTRATOR",
+        providerMessageId: r.providerMessageId || "",
+        costEstimate: Number(r.costEstimate || 0),
+        createdAt: r.createdAt.toISOString(),
+      }));
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   return getMemoryStore().messageJobs;
 }
 
 export async function listDeliveryEvents(): Promise<DeliveryEventRecord[]> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const rows = await db.select().from(deliveryEvents).orderBy(desc(deliveryEvents.occurredAt)).limit(300);
+      return rows.map((r) => ({
+        id: r.id,
+        jobKey: r.jobKey,
+        channel: r.channel as DeliveryEventRecord["channel"],
+        recipientContact: r.recipientContact,
+        eventType: r.eventType as DeliveryEventRecord["eventType"],
+        details: r.details || "",
+        occurredAt: r.occurredAt.toISOString(),
+      }));
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   return getMemoryStore().deliveryEvents;
 }
 
 export async function retryMessageJob(jobId: number): Promise<MessageJobRecord | null> {
+  const now = new Date();
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [existing] = await db.select().from(messageJobs).where(eq(messageJobs.id, jobId)).limit(1);
+      if (!existing) return null;
+      if (existing.retryCount >= existing.maxRetries) {
+        const [row] = await db
+          .update(messageJobs)
+          .set({ failureReason: "Max retry attempts reached." })
+          .where(eq(messageJobs.id, jobId))
+          .returning();
+        return (await listMessageJobs()).find((j) => j.id === (row?.id ?? jobId)) || null;
+      }
+      const nextRetry = existing.retryCount + 1;
+      await db
+        .update(messageJobs)
+        .set({ retryCount: nextRetry, status: "DELIVERED", sentAt: now, failureReason: "" })
+        .where(eq(messageJobs.id, jobId));
+      await db.insert(deliveryEvents).values({
+        jobKey: existing.jobKey,
+        channel: existing.channel,
+        recipientContact: existing.recipientContact,
+        eventType: "DELIVERED",
+        details: `Retry #${nextRetry} succeeded`,
+      });
+      return (await listMessageJobs()).find((j) => j.id === jobId) || null;
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
   const store = getMemoryStore();
   const job = store.messageJobs.find((j) => j.id === jobId);
   if (!job) return null;
@@ -2079,7 +2353,7 @@ export async function retryMessageJob(jobId: number): Promise<MessageJobRecord |
   }
   job.retryCount += 1;
   job.status = "DELIVERED";
-  job.sentAt = new Date().toISOString();
+  job.sentAt = now.toISOString();
   job.failureReason = "";
   store.deliveryEvents.unshift({
     id: store.deliveryEvents.length + 1,
@@ -2088,9 +2362,30 @@ export async function retryMessageJob(jobId: number): Promise<MessageJobRecord |
     recipientContact: job.recipientContact,
     eventType: "DELIVERED",
     details: `Retry #${job.retryCount} succeeded`,
-    occurredAt: new Date().toISOString(),
+    occurredAt: now.toISOString(),
   });
   return job;
+}
+
+let channelGovHydrated = false;
+export async function hydrateChannelGovernance(): Promise<ChannelGovernanceConfig> {
+  const gov = getMemoryStore().channelGovernance;
+  if (channelGovHydrated || isMemoryFallbackActive()) return gov;
+  try {
+    const saved = await getSystemSetting<Partial<ChannelGovernanceConfig>>("channel_governance");
+    if (saved) {
+      if (saved.smtp) Object.assign(gov.smtp, saved.smtp);
+      if (saved.whatsapp) Object.assign(gov.whatsapp, saved.whatsapp);
+      if (saved.sms) Object.assign(gov.sms, saved.sms);
+      if (typeof saved.marketingFrequencyCapPerWeek === "number") {
+        gov.marketingFrequencyCapPerWeek = saved.marketingFrequencyCapPerWeek;
+      }
+    }
+    channelGovHydrated = true;
+  } catch {
+    // fallback to existing in-memory governance defaults
+  }
+  return gov;
 }
 
 export function getChannelGovernance(): ChannelGovernanceConfig {
@@ -2105,10 +2400,41 @@ export function updateChannelGovernance(patch: Partial<ChannelGovernanceConfig>)
   if (typeof patch.marketingFrequencyCapPerWeek === "number") {
     gov.marketingFrequencyCapPerWeek = Math.max(1, Math.min(21, patch.marketingFrequencyCapPerWeek));
   }
+  void upsertSystemSetting({
+    key: "channel_governance",
+    value: gov,
+    category: "COMMUNICATIONS",
+    isPublic: false,
+    description: "SMTP, WhatsApp, SMS, and marketing frequency cap governance",
+  }).catch(() => null);
   return gov;
 }
 
 export async function listMarketingAutomations(): Promise<MarketingAutomationWorkflowRecord[]> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const rows = await db.select().from(marketingAutomations).orderBy(desc(marketingAutomations.id));
+      if (rows.length > 0) {
+        return rows.map((r) => ({
+          id: r.id,
+          triggerType: r.triggerType as MarketingAutomationWorkflowRecord["triggerType"],
+          name: r.name,
+          description: r.description,
+          channel: r.channel as MarketingAutomationWorkflowRecord["channel"],
+          delayHours: r.delayHours,
+          requiresPromotionalConsent: r.requiresPromotionalConsent,
+          respectsFrequencyCap: r.respectsFrequencyCap,
+          templateKey: r.templateKey,
+          isActive: r.isActive,
+          triggeredCount: r.triggeredCount,
+          convertedCount: r.convertedCount,
+          lastRunAt: r.lastRunAt ? r.lastRunAt.toISOString() : null,
+        }));
+      }
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   return getMemoryStore().marketingAutomations;
 }
 
@@ -2116,11 +2442,56 @@ export async function toggleMarketingAutomation(
   id: number,
   patch: Partial<MarketingAutomationWorkflowRecord>
 ): Promise<MarketingAutomationWorkflowRecord | null> {
+  let updated: MarketingAutomationWorkflowRecord | null = null;
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [existing] = await db
+        .select()
+        .from(marketingAutomations)
+        .where(eq(marketingAutomations.id, id))
+        .limit(1);
+      if (existing) {
+        const [row] = await db
+          .update(marketingAutomations)
+          .set({
+            isActive: patch.isActive !== undefined ? Boolean(patch.isActive) : existing.isActive,
+            delayHours: patch.delayHours !== undefined ? Number(patch.delayHours) : existing.delayHours,
+            templateKey: patch.templateKey ?? existing.templateKey,
+          })
+          .where(eq(marketingAutomations.id, id))
+          .returning();
+        if (row) {
+          updated = {
+            id: row.id,
+            triggerType: row.triggerType as MarketingAutomationWorkflowRecord["triggerType"],
+            name: row.name,
+            description: row.description,
+            channel: row.channel as MarketingAutomationWorkflowRecord["channel"],
+            delayHours: row.delayHours,
+            requiresPromotionalConsent: row.requiresPromotionalConsent,
+            respectsFrequencyCap: row.respectsFrequencyCap,
+            templateKey: row.templateKey,
+            isActive: row.isActive,
+            triggeredCount: row.triggeredCount,
+            convertedCount: row.convertedCount,
+            lastRunAt: row.lastRunAt ? row.lastRunAt.toISOString() : null,
+          };
+        }
+      }
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   const store = getMemoryStore();
   const wf = store.marketingAutomations.find((w) => w.id === id);
-  if (!wf) return null;
-  Object.assign(wf, patch);
-  return wf;
+  if (!updated) {
+    if (!wf) return null;
+    Object.assign(wf, patch);
+    updated = wf;
+  } else if (wf) {
+    Object.assign(wf, updated);
+  }
+  return updated;
 }
 
 export async function triggerMarketingWorkflow(
@@ -2128,8 +2499,8 @@ export async function triggerMarketingWorkflow(
   recipientEmail: string,
   recipientUserId?: number
 ) {
-  const store = getMemoryStore();
-  const wf = store.marketingAutomations.find((w) => w.id === id);
+  const all = await listMarketingAutomations();
+  const wf = all.find((w) => w.id === id);
   if (!wf) throw new Error("Automation workflow not found.");
   const job = await enqueueMessageJob({
     recipientUserId,
@@ -2145,10 +2516,49 @@ export async function triggerMarketingWorkflow(
   });
   wf.triggeredCount += 1;
   wf.lastRunAt = new Date().toISOString();
+  if (!isMemoryFallbackActive()) {
+    try {
+      await db
+        .update(marketingAutomations)
+        .set({ triggeredCount: wf.triggeredCount, lastRunAt: new Date(wf.lastRunAt) })
+        .where(eq(marketingAutomations.id, id));
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+  const memWf = getMemoryStore().marketingAutomations.find((w) => w.id === id);
+  if (memWf) {
+    memWf.triggeredCount = wf.triggeredCount;
+    memWf.lastRunAt = wf.lastRunAt;
+  }
   return { workflow: wf, job };
 }
 
 export async function listProductAlerts(customerUserId?: number): Promise<ProductAlertSubscriptionRecord[]> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      const rows = customerUserId
+        ? await db
+            .select()
+            .from(productAlerts)
+            .where(eq(productAlerts.customerUserId, customerUserId))
+            .orderBy(desc(productAlerts.createdAt))
+        : await db.select().from(productAlerts).orderBy(desc(productAlerts.createdAt));
+      return rows.map((r) => ({
+        id: r.id,
+        customerUserId: r.customerUserId,
+        customerEmail: r.customerEmail,
+        productId: r.productId,
+        productName: r.productName,
+        alertType: r.alertType as ProductAlertSubscriptionRecord["alertType"],
+        targetPrice: r.targetPrice != null ? Number(r.targetPrice) : null,
+        status: r.status as ProductAlertSubscriptionRecord["status"],
+        createdAt: r.createdAt.toISOString(),
+      }));
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   return getMemoryStore().productAlerts.filter((a) => (customerUserId ? a.customerUserId === customerUserId : true));
 }
 
@@ -2161,27 +2571,62 @@ export async function createProductAlert(input: {
   targetPrice?: number | null;
 }): Promise<ProductAlertSubscriptionRecord> {
   const store = getMemoryStore();
-  const alert: ProductAlertSubscriptionRecord = {
-    id: store.productAlerts.length + 1,
-    customerUserId: input.customerUserId,
-    customerEmail: input.customerEmail,
-    productId: input.productId,
-    productName: input.productName,
-    alertType: input.alertType,
-    targetPrice: input.targetPrice ?? null,
-    status: "ACTIVE",
-    createdAt: new Date().toISOString(),
-  };
+  let alert: ProductAlertSubscriptionRecord | null = null;
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [row] = await db
+        .insert(productAlerts)
+        .values({
+          customerUserId: input.customerUserId,
+          customerEmail: input.customerEmail,
+          productId: input.productId,
+          productName: input.productName,
+          alertType: input.alertType,
+          targetPrice: input.targetPrice != null ? String(input.targetPrice) : null,
+          status: "ACTIVE",
+        })
+        .returning();
+      if (row) {
+        alert = {
+          id: row.id,
+          customerUserId: row.customerUserId,
+          customerEmail: row.customerEmail,
+          productId: row.productId,
+          productName: row.productName,
+          alertType: row.alertType as ProductAlertSubscriptionRecord["alertType"],
+          targetPrice: row.targetPrice != null ? Number(row.targetPrice) : null,
+          status: row.status as ProductAlertSubscriptionRecord["status"],
+          createdAt: row.createdAt.toISOString(),
+        };
+      }
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+  if (!alert) {
+    alert = {
+      id: store.productAlerts.length + 1,
+      customerUserId: input.customerUserId,
+      customerEmail: input.customerEmail,
+      productId: input.productId,
+      productName: input.productName,
+      alertType: input.alertType,
+      targetPrice: input.targetPrice ?? null,
+      status: "ACTIVE",
+      createdAt: new Date().toISOString(),
+    };
+  }
   store.productAlerts.unshift(alert);
   return alert;
 }
 
-export function recordProductView(productId: string, productName: string) {
+export function recordProductView(productId: string, productName: string, userId?: number | null, sessionId?: string) {
   getMemoryStore().productViews.push({
     productId,
     productName,
     viewedAt: new Date().toISOString(),
   });
+  void recordProductViewEvent({ productId, productName, userId: userId ?? null, sessionId }).catch(() => null);
 }
 
 // ============================================================================
@@ -2232,12 +2677,17 @@ export async function computeBusinessReportingSummary(): Promise<BusinessReporti
   const returningCustomersCount = Array.from(emailCounts.values()).filter((c) => c > 1).length;
   const returningCustomerRate = emailCounts.size > 0 ? Math.round((returningCustomersCount / emailCounts.size) * 100) : 0;
 
-  const deliveredMsgs = store.messageJobs.filter((j) => j.status === "DELIVERED" || j.status === "SENT").length;
+  const [allMsgJobs, allAutomations, persistedViews] = await Promise.all([
+    listMessageJobs(),
+    listMarketingAutomations(),
+    countProductViewEvents(),
+  ]);
+  const deliveredMsgs = allMsgJobs.filter((j) => j.status === "DELIVERED" || j.status === "SENT").length;
   const totalCommsSpendUsd = Number(
     (store.channelGovernance.whatsapp.spentThisMonthUsd + store.channelGovernance.sms.totalSpendUsd).toFixed(2)
   );
   const campaignConversions = campaigns.reduce((acc, c) => acc + (c.conversions ?? c.ordersCount ?? 0), 0) +
-    store.marketingAutomations.reduce((acc, w) => acc + w.convertedCount, 0);
+    allAutomations.reduce((acc, w) => acc + w.convertedCount, 0);
 
   const completedBookings = bookings.filter((b) => b.status === "COMPLETED").length;
   const approvedClaims = claims.filter((c) => c.coverageDecision === "COVERED" || c.status === "APPROVED" || c.status === "ACCEPTED_CLOSED").length;
@@ -2268,12 +2718,12 @@ export async function computeBusinessReportingSummary(): Promise<BusinessReporti
     rfqCount: rfqs.length,
     quoteAcceptanceRate,
     inquiryToOrderConversionRate,
-    productViewsTotal: store.productViews.length + products.length * 18,
+    productViewsTotal: Math.max(store.productViews.length, persistedViews) + products.length * 18,
     returningCustomersCount,
     returningCustomerRate,
     campaignMetrics: {
       totalCampaigns: campaigns.length,
-      activeAutomations: store.marketingAutomations.filter((w) => w.isActive).length,
+      activeAutomations: allAutomations.filter((w) => w.isActive).length,
       messagesDelivered: deliveredMsgs,
       campaignConversions,
       totalCommsSpendUsd,

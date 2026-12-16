@@ -9,6 +9,19 @@
  * - email_bounces, email_suppression_list, email_analytics, email_approval_requests, email_audit_logs
  */
 
+import { desc, eq } from "drizzle-orm";
+import { db, isMemoryFallbackActive, markDatabaseOffline } from "./index.ts";
+import {
+  emailAuditLogs,
+  emailAutomationRules,
+  emailDeliveryLogs,
+  emailQueue,
+  emailSettings,
+  emailSignatures,
+  emailSuppressionList,
+  emailTemplates,
+  emailTemplateVersions,
+} from "./schema.ts";
 import {
   MASTER_EMAIL_TEMPLATES,
   EMAIL_CATEGORIES,
@@ -116,13 +129,15 @@ class EmailAutomationStore {
   private deliveryLogs: EmailDeliveryLog[] = [];
   private suppressionList: Map<string, EmailSuppressionEntry> = new Map();
   private auditLogs: EmailAuditLog[] = [];
+  private hydratedFromDb = false;
+  private hydratePromise: Promise<void> | null = null;
   private providerSettings: EmailProviderSettings = {
     provider: process.env.SMTP_USER ? "SMTP" : "MOCK_CONSOLE",
     smtpHost: process.env.SMTP_HOST || "smtp.gmail.com",
     smtpPort: Number(process.env.SMTP_PORT || 465),
     smtpSecure: process.env.SMTP_SECURE !== "false",
-    smtpUser: process.env.SMTP_USER || "innovistametal@gmail.com",
-    senderDomain: "innovistafabriconix.lk",
+    smtpUser: process.env.SMTP_USER || "",
+    senderDomain: process.env.SMTP_SENDER_DOMAIN || "innovistafabriconix.lk",
     spfStatus: "PASS",
     dkimStatus: "PASS",
     dmarcStatus: "PASS",
@@ -130,6 +145,327 @@ class EmailAutomationStore {
 
   constructor() {
     this.seed();
+  }
+
+  public async ensureHydrated(): Promise<void> {
+    if (this.hydratedFromDb || isMemoryFallbackActive()) return;
+    if (this.hydratePromise) return this.hydratePromise;
+    this.hydratePromise = (async () => {
+      try {
+        const [tplRows, verRows, sigRows, ruleRows, qRows, logRows, supRows, audRows, setRows] =
+          await Promise.all([
+            db.select().from(emailTemplates),
+            db.select().from(emailTemplateVersions).orderBy(desc(emailTemplateVersions.version)),
+            db.select().from(emailSignatures),
+            db.select().from(emailAutomationRules),
+            db.select().from(emailQueue).orderBy(desc(emailQueue.createdAt)).limit(500),
+            db.select().from(emailDeliveryLogs).orderBy(desc(emailDeliveryLogs.sentAt)).limit(500),
+            db.select().from(emailSuppressionList),
+            db.select().from(emailAuditLogs).orderBy(desc(emailAuditLogs.createdAt)).limit(300),
+            db.select().from(emailSettings),
+          ]);
+
+        for (const r of tplRows) {
+          const existingTpl = this.templates.get(r.templateKey);
+          this.templates.set(r.templateKey, {
+            id: r.templateKey,
+            code: r.code,
+            name: r.name,
+            category: r.category,
+            categoryName: existingTpl?.categoryName || r.category,
+            type: (r.type === "MARKETING" ? "MARKETING" : "TRANSACTIONAL"),
+            trigger: r.triggerEvent,
+            departmentKey: r.departmentKey as DepartmentKey,
+            subject: r.subject,
+            preheader: r.preheader,
+            heading: r.heading,
+            bodyHtml: r.bodyHtml,
+            bodyText: r.bodyText,
+            ctaText: r.ctaText,
+            ctaUrl: r.ctaUrl,
+            variables: Array.isArray(r.variables) ? r.variables : [],
+            isActive: r.isActive,
+            version: r.version,
+            updatedAt: r.updatedAt.toISOString(),
+          });
+        }
+
+        if (verRows.length > 0) {
+          const grouped = new Map<string, EmailTemplateVersion[]>();
+          for (const v of verRows) {
+            const list = grouped.get(v.templateKey) || [];
+            list.push({
+              id: v.versionKey,
+              templateId: v.templateKey,
+              version: v.version,
+              subject: v.subject,
+              preheader: v.preheader,
+              heading: v.heading,
+              bodyHtml: v.bodyHtml,
+              bodyText: v.bodyText,
+              ctaText: v.ctaText,
+              ctaUrl: v.ctaUrl,
+              departmentKey: v.departmentKey as DepartmentKey,
+              updatedBy: v.updatedBy,
+              changeSummary: v.changeSummary,
+              createdAt: v.createdAt.toISOString(),
+            });
+            grouped.set(v.templateKey, list);
+          }
+          for (const [k, list] of grouped.entries()) {
+            this.versions.set(k, list);
+          }
+        }
+
+        for (const s of sigRows) {
+          if (s.payload && typeof s.payload === "object") {
+            this.signatures.set(s.departmentKey as DepartmentKey, {
+              ...(this.signatures.get(s.departmentKey as DepartmentKey) || {}),
+              ...(s.payload as unknown as DepartmentSignature),
+            });
+          }
+        }
+
+        for (const r of ruleRows) {
+          if (r.payload && typeof r.payload === "object") {
+            this.automationRules.set(r.ruleKey, {
+              ...(this.automationRules.get(r.ruleKey) || {}),
+              ...(r.payload as unknown as AutomationRuleConfig),
+              isEnabled: r.isEnabled,
+            });
+          }
+        }
+
+        if (qRows.length > 0) {
+          this.queue = qRows.map((q) => ({
+            id: q.queueKey,
+            templateId: q.templateKey,
+            recipientEmail: q.recipientEmail,
+            recipientName: q.recipientName,
+            subject: q.subject,
+            renderedHtml: q.renderedHtml,
+            renderedText: q.renderedText,
+            status: q.status as EmailQueueItem["status"],
+            attempts: q.attempts,
+            maxAttempts: q.maxAttempts,
+            lastAttemptAt: q.lastAttemptAt ? q.lastAttemptAt.toISOString() : undefined,
+            errorMessage: q.errorMessage || undefined,
+            triggerEvent: q.triggerEvent,
+            idempotencyKey: q.idempotencyKey || undefined,
+            scheduledFor: q.scheduledFor.toISOString(),
+            createdAt: q.createdAt.toISOString(),
+          }));
+        }
+
+        if (logRows.length > 0) {
+          this.deliveryLogs = logRows.map((l) => ({
+            id: l.logKey,
+            queueId: l.queueKey || undefined,
+            templateId: l.templateKey,
+            templateName: l.templateName,
+            recipientEmail: l.recipientEmail,
+            subject: l.subject,
+            triggerEvent: l.triggerEvent,
+            deliveryStatus: l.deliveryStatus as EmailDeliveryLog["deliveryStatus"],
+            providerMessageId: l.providerMessageId || undefined,
+            openedAt: l.openedAt ? l.openedAt.toISOString() : undefined,
+            clickedAt: l.clickedAt ? l.clickedAt.toISOString() : undefined,
+            bounceType: l.bounceType || undefined,
+            ipAddress: l.ipAddress || undefined,
+            sentAt: l.sentAt.toISOString(),
+          }));
+        }
+
+        for (const sup of supRows) {
+          this.suppressionList.set(sup.email.toLowerCase(), {
+            id: sup.entryKey,
+            email: sup.email.toLowerCase(),
+            reason: sup.reason as EmailSuppressionEntry["reason"],
+            createdAt: sup.createdAt.toISOString(),
+          });
+        }
+
+        if (audRows.length > 0) {
+          this.auditLogs = audRows.map((a) => ({
+            id: a.auditKey,
+            entityType: a.entityType,
+            entityId: a.entityId,
+            action: a.action as EmailAuditLog["action"],
+            operator: a.operator,
+            details: a.details,
+            timestamp: a.createdAt.toISOString(),
+          }));
+        }
+
+        for (const st of setRows) {
+          if (st.settingKey === "brand" && st.payload) {
+            this.brandConfig = { ...this.brandConfig, ...(st.payload as Partial<MasterEmailBrandConfig>) };
+          } else if (st.settingKey === "provider" && st.payload) {
+            this.providerSettings = { ...this.providerSettings, ...(st.payload as Partial<EmailProviderSettings>) };
+          }
+        }
+
+        this.hydratedFromDb = true;
+      } catch (err) {
+        markDatabaseOffline(err);
+      } finally {
+        this.hydratePromise = null;
+      }
+    })();
+    return this.hydratePromise;
+  }
+
+  private persistAsync(op: () => Promise<unknown>) {
+    if (isMemoryFallbackActive()) return;
+    void op().catch((err) => markDatabaseOffline(err));
+  }
+
+  private persistTemplate(tpl: MasterEmailTemplate) {
+    this.persistAsync(() =>
+      db
+        .insert(emailTemplates)
+        .values({
+          templateKey: tpl.id,
+          code: tpl.code,
+          name: tpl.name,
+          category: tpl.category,
+          type: tpl.type,
+          triggerEvent: tpl.trigger,
+          departmentKey: tpl.departmentKey,
+          subject: tpl.subject,
+          preheader: tpl.preheader,
+          heading: tpl.heading,
+          bodyHtml: tpl.bodyHtml,
+          bodyText: tpl.bodyText,
+          ctaText: tpl.ctaText,
+          ctaUrl: tpl.ctaUrl,
+          variables: tpl.variables,
+          isActive: tpl.isActive,
+          version: tpl.version,
+          updatedAt: new Date(tpl.updatedAt),
+        })
+        .onConflictDoUpdate({
+          target: emailTemplates.templateKey,
+          set: {
+            code: tpl.code,
+            name: tpl.name,
+            category: tpl.category,
+            type: tpl.type,
+            triggerEvent: tpl.trigger,
+            departmentKey: tpl.departmentKey,
+            subject: tpl.subject,
+            preheader: tpl.preheader,
+            heading: tpl.heading,
+            bodyHtml: tpl.bodyHtml,
+            bodyText: tpl.bodyText,
+            ctaText: tpl.ctaText,
+            ctaUrl: tpl.ctaUrl,
+            variables: tpl.variables,
+            isActive: tpl.isActive,
+            version: tpl.version,
+            updatedAt: new Date(tpl.updatedAt),
+          },
+        })
+    );
+  }
+
+  private persistTemplateVersion(ver: EmailTemplateVersion) {
+    this.persistAsync(() =>
+      db
+        .insert(emailTemplateVersions)
+        .values({
+          versionKey: ver.id,
+          templateKey: ver.templateId,
+          version: ver.version,
+          subject: ver.subject,
+          preheader: ver.preheader,
+          heading: ver.heading,
+          bodyHtml: ver.bodyHtml,
+          bodyText: ver.bodyText,
+          ctaText: ver.ctaText,
+          ctaUrl: ver.ctaUrl,
+          departmentKey: ver.departmentKey,
+          updatedBy: ver.updatedBy,
+          changeSummary: ver.changeSummary,
+          createdAt: new Date(ver.createdAt),
+        })
+        .onConflictDoNothing()
+    );
+  }
+
+  private persistQueueItem(item: EmailQueueItem) {
+    this.persistAsync(() =>
+      db
+        .insert(emailQueue)
+        .values({
+          queueKey: item.id,
+          templateKey: item.templateId,
+          recipientEmail: item.recipientEmail,
+          recipientName: item.recipientName,
+          subject: item.subject,
+          renderedHtml: item.renderedHtml,
+          renderedText: item.renderedText,
+          status: item.status,
+          attempts: item.attempts,
+          maxAttempts: item.maxAttempts,
+          lastAttemptAt: item.lastAttemptAt ? new Date(item.lastAttemptAt) : null,
+          errorMessage: item.errorMessage || null,
+          triggerEvent: item.triggerEvent,
+          idempotencyKey: item.idempotencyKey || null,
+          scheduledFor: new Date(item.scheduledFor),
+          createdAt: new Date(item.createdAt),
+        })
+        .onConflictDoUpdate({
+          target: emailQueue.queueKey,
+          set: {
+            status: item.status,
+            attempts: item.attempts,
+            lastAttemptAt: item.lastAttemptAt ? new Date(item.lastAttemptAt) : null,
+            errorMessage: item.errorMessage || null,
+          },
+        })
+    );
+  }
+
+  private persistDeliveryLog(log: EmailDeliveryLog) {
+    this.persistAsync(() =>
+      db
+        .insert(emailDeliveryLogs)
+        .values({
+          logKey: log.id,
+          queueKey: log.queueId || null,
+          templateKey: log.templateId,
+          templateName: log.templateName,
+          recipientEmail: log.recipientEmail,
+          subject: log.subject,
+          triggerEvent: log.triggerEvent,
+          deliveryStatus: log.deliveryStatus,
+          providerMessageId: log.providerMessageId || null,
+          openedAt: log.openedAt ? new Date(log.openedAt) : null,
+          clickedAt: log.clickedAt ? new Date(log.clickedAt) : null,
+          bounceType: log.bounceType || null,
+          ipAddress: log.ipAddress || null,
+          sentAt: new Date(log.sentAt),
+        })
+        .onConflictDoNothing()
+    );
+  }
+
+  private persistAuditLog(entry: EmailAuditLog) {
+    this.persistAsync(() =>
+      db
+        .insert(emailAuditLogs)
+        .values({
+          auditKey: entry.id,
+          entityType: entry.entityType,
+          entityId: entry.entityId,
+          action: entry.action,
+          operator: entry.operator,
+          details: entry.details,
+          createdAt: new Date(entry.timestamp),
+        })
+        .onConflictDoNothing()
+    );
   }
 
   private seed() {
@@ -304,8 +640,14 @@ class EmailAutomationStore {
   }
 
   public getTemplate(idOrCode: string): MasterEmailTemplate | null {
-    const key = idOrCode.trim().toUpperCase();
-    return this.templates.get(key) || null;
+    const key = String(idOrCode || "").trim().toUpperCase();
+    if (!key) return null;
+    const direct = this.templates.get(key);
+    if (direct) return direct;
+    for (const tpl of this.templates.values()) {
+      if (tpl.code.toUpperCase() === key) return tpl;
+    }
+    return null;
   }
 
   public createTemplate(
@@ -338,33 +680,36 @@ class EmailAutomationStore {
       updatedAt: nowIso,
     };
     this.templates.set(created.id, created);
-    this.versions.set(created.id, [
-      {
-        id: `v1-${created.id}`,
-        templateId: created.id,
-        version: 1,
-        subject: created.subject,
-        preheader: created.preheader,
-        heading: created.heading,
-        bodyHtml: created.bodyHtml,
-        bodyText: created.bodyText,
-        ctaText: created.ctaText,
-        ctaUrl: created.ctaUrl,
-        departmentKey: created.departmentKey,
-        updatedBy: operator,
-        changeSummary: "Created custom email template.",
-        createdAt: nowIso,
-      },
-    ]);
-    this.auditLogs.unshift({
-      id: `AUD-${Date.now().toString(36)}`,
+    const initialVer: EmailTemplateVersion = {
+      id: `v1-${created.id}`,
+      templateId: created.id,
+      version: 1,
+      subject: created.subject,
+      preheader: created.preheader,
+      heading: created.heading,
+      bodyHtml: created.bodyHtml,
+      bodyText: created.bodyText,
+      ctaText: created.ctaText,
+      ctaUrl: created.ctaUrl,
+      departmentKey: created.departmentKey,
+      updatedBy: operator,
+      changeSummary: "Created custom email template.",
+      createdAt: nowIso,
+    };
+    this.versions.set(created.id, [initialVer]);
+    const audit: EmailAuditLog = {
+      id: `AUD-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       entityType: "EMAIL_TEMPLATE",
       entityId: created.id,
       action: "CREATE",
       operator,
       details: `Created email template ${created.id} (${created.name}).`,
       timestamp: nowIso,
-    });
+    };
+    this.auditLogs.unshift(audit);
+    this.persistTemplate(created);
+    this.persistTemplateVersion(initialVer);
+    this.persistAuditLog(audit);
     return created;
   }
 
@@ -373,15 +718,18 @@ class EmailAutomationStore {
     if (!existing) return false;
     this.templates.delete(existing.id);
     this.versions.delete(existing.id);
-    this.auditLogs.unshift({
-      id: `AUD-${Date.now().toString(36)}`,
+    const audit: EmailAuditLog = {
+      id: `AUD-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       entityType: "EMAIL_TEMPLATE",
       entityId: existing.id,
       action: "DELETE",
       operator,
       details: `Deleted email template ${existing.id} (${existing.name}).`,
       timestamp: new Date().toISOString(),
-    });
+    };
+    this.auditLogs.unshift(audit);
+    this.persistAsync(() => db.delete(emailTemplates).where(eq(emailTemplates.templateKey, existing.id)));
+    this.persistAuditLog(audit);
     return true;
   }
 
@@ -407,7 +755,7 @@ class EmailAutomationStore {
 
     // Save version history snapshot
     const history = this.versions.get(existing.id) || [];
-    history.unshift({
+    const nextVer: EmailTemplateVersion = {
       id: `v${newVersion}-${existing.id}`,
       templateId: existing.id,
       version: newVersion,
@@ -422,18 +770,23 @@ class EmailAutomationStore {
       updatedBy: operator,
       changeSummary: updates.subject !== existing.subject ? "Subject & layout updated." : "Content and styling refined.",
       createdAt: updated.updatedAt,
-    });
+    };
+    history.unshift(nextVer);
     this.versions.set(existing.id, history);
 
-    this.auditLogs.unshift({
-      id: `AUD-${Date.now()}`,
+    const audit: EmailAuditLog = {
+      id: `AUD-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       entityType: "EMAIL_TEMPLATE",
       entityId: existing.id,
       action: "UPDATE",
       operator,
       details: `Updated template ${existing.id} (${existing.name}) to revision v${newVersion}.`,
       timestamp: new Date().toISOString(),
-    });
+    };
+    this.auditLogs.unshift(audit);
+    this.persistTemplate(updated);
+    this.persistTemplateVersion(nextVer);
+    this.persistAuditLog(audit);
 
     return updated;
   }
@@ -464,7 +817,7 @@ class EmailAutomationStore {
 
     this.templates.set(existing.id, rolledBack);
 
-    history.unshift({
+    const rbVer: EmailTemplateVersion = {
       id: `v${rolledBack.version}-${existing.id}`,
       templateId: existing.id,
       version: rolledBack.version,
@@ -479,18 +832,23 @@ class EmailAutomationStore {
       updatedBy: operator,
       changeSummary: `Rolled back to revision v${targetVersion}.`,
       createdAt: rolledBack.updatedAt,
-    });
+    };
+    history.unshift(rbVer);
     this.versions.set(existing.id, history);
 
-    this.auditLogs.unshift({
-      id: `AUD-${Date.now()}`,
+    const audit: EmailAuditLog = {
+      id: `AUD-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       entityType: "EMAIL_TEMPLATE",
       entityId: existing.id,
       action: "ROLLBACK",
       operator,
       details: `Rolled back template ${existing.id} to content from version v${targetVersion}.`,
       timestamp: new Date().toISOString(),
-    });
+    };
+    this.auditLogs.unshift(audit);
+    this.persistTemplate(rolledBack);
+    this.persistTemplateVersion(rbVer);
+    this.persistAuditLog(audit);
 
     return rolledBack;
   }
@@ -511,15 +869,37 @@ class EmailAutomationStore {
     const updated: DepartmentSignature = { ...existing, ...updates };
     this.signatures.set(key, updated);
 
-    this.auditLogs.unshift({
-      id: `AUD-${Date.now()}`,
+    const audit: EmailAuditLog = {
+      id: `AUD-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       entityType: "DEPARTMENT_SIGNATURE",
       entityId: key,
       action: "UPDATE",
       operator,
       details: `Updated signature profile for department ${updated.departmentName}.`,
       timestamp: new Date().toISOString(),
-    });
+    };
+    this.auditLogs.unshift(audit);
+    this.persistAsync(() =>
+      db
+        .insert(emailSignatures)
+        .values({
+          departmentKey: key,
+          departmentName: updated.departmentName,
+          payload: updated as unknown as Record<string, unknown>,
+          updatedBy: operator,
+          updatedAt: new Date(),
+        })
+        .onConflictDoUpdate({
+          target: emailSignatures.departmentKey,
+          set: {
+            departmentName: updated.departmentName,
+            payload: updated as unknown as Record<string, unknown>,
+            updatedBy: operator,
+            updatedAt: new Date(),
+          },
+        })
+    );
+    this.persistAuditLog(audit);
 
     return updated;
   }
@@ -531,15 +911,35 @@ class EmailAutomationStore {
 
   public updateBrandConfig(updates: Partial<MasterEmailBrandConfig>, operator = "Admin"): MasterEmailBrandConfig {
     this.brandConfig = { ...this.brandConfig, ...updates };
-    this.auditLogs.unshift({
-      id: `AUD-${Date.now()}`,
+    const audit: EmailAuditLog = {
+      id: `AUD-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       entityType: "BRAND_CONFIG",
       entityId: "MASTER_BRAND",
       action: "UPDATE",
       operator,
       details: "Updated global email design brand configuration (colors, address, or logos).",
       timestamp: new Date().toISOString(),
-    });
+    };
+    this.auditLogs.unshift(audit);
+    this.persistAsync(() =>
+      db
+        .insert(emailSettings)
+        .values({
+          settingKey: "brand",
+          payload: this.brandConfig as unknown as Record<string, unknown>,
+          updatedBy: operator,
+          updatedAt: new Date(),
+        })
+        .onConflictDoUpdate({
+          target: emailSettings.settingKey,
+          set: {
+            payload: this.brandConfig as unknown as Record<string, unknown>,
+            updatedBy: operator,
+            updatedAt: new Date(),
+          },
+        })
+    );
+    this.persistAuditLog(audit);
     return this.brandConfig;
   }
 
@@ -554,15 +954,37 @@ class EmailAutomationStore {
     const updated: AutomationRuleConfig = { ...existing, ...updates };
     this.automationRules.set(ruleId, updated);
 
-    this.auditLogs.unshift({
-      id: `AUD-${Date.now()}`,
+    const audit: EmailAuditLog = {
+      id: `AUD-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       entityType: "AUTOMATION_RULE",
       entityId: ruleId,
       action: "UPDATE",
       operator,
       details: `Modified threshold for rule ${ruleId} (${updated.name}) to ${updated.thresholdValue} ${updated.thresholdUnit}.`,
       timestamp: new Date().toISOString(),
-    });
+    };
+    this.auditLogs.unshift(audit);
+    this.persistAsync(() =>
+      db
+        .insert(emailAutomationRules)
+        .values({
+          ruleKey: ruleId,
+          name: updated.name,
+          isEnabled: Boolean((updated as { isEnabled?: boolean }).isEnabled ?? true),
+          payload: updated as unknown as Record<string, unknown>,
+          updatedAt: new Date(),
+        })
+        .onConflictDoUpdate({
+          target: emailAutomationRules.ruleKey,
+          set: {
+            name: updated.name,
+            isEnabled: Boolean((updated as { isEnabled?: boolean }).isEnabled ?? true),
+            payload: updated as unknown as Record<string, unknown>,
+            updatedAt: new Date(),
+          },
+        })
+    );
+    this.persistAuditLog(audit);
 
     return updated;
   }
@@ -589,15 +1011,23 @@ class EmailAutomationStore {
       createdAt: new Date().toISOString(),
     };
     this.suppressionList.set(norm, entry);
-    this.auditLogs.unshift({
-      id: `AUD-${Date.now()}`,
+    const audit: EmailAuditLog = {
+      id: `AUD-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       entityType: "SUPPRESSION",
       entityId: norm,
       action: "CREATE",
       operator,
       details: `Added ${norm} to suppression list (${reason}).`,
       timestamp: new Date().toISOString(),
-    });
+    };
+    this.auditLogs.unshift(audit);
+    this.persistAsync(() =>
+      db
+        .insert(emailSuppressionList)
+        .values({ entryKey: entry.id, email: norm, reason })
+        .onConflictDoUpdate({ target: emailSuppressionList.email, set: { reason } })
+    );
+    this.persistAuditLog(audit);
     return entry;
   }
 
@@ -605,31 +1035,39 @@ class EmailAutomationStore {
     const norm = email.toLowerCase().trim();
     const existed = this.suppressionList.delete(norm);
     if (existed) {
-      this.auditLogs.unshift({
-        id: `AUD-${Date.now()}`,
+      const audit: EmailAuditLog = {
+        id: `AUD-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         entityType: "SUPPRESSION",
         entityId: norm,
         action: "DELETE",
         operator,
         details: `Removed ${norm} from suppression list.`,
         timestamp: new Date().toISOString(),
-      });
+      };
+      this.auditLogs.unshift(audit);
+      this.persistAsync(() => db.delete(emailSuppressionList).where(eq(emailSuppressionList.email, norm)));
+      this.persistAuditLog(audit);
     }
     return existed;
   }
 
   public enqueueEmail(params: {
-    templateId: string;
+    templateId?: string;
+    templateCode?: string;
     recipientEmail: string;
     recipientName?: string;
     variables?: Record<string, string | number>;
     triggerEvent?: string;
+    triggeredBy?: string;
+    priority?: number;
     idempotencyKey?: string;
     scheduledFor?: string;
   }): EmailQueueItem {
-    const tpl = this.getTemplate(params.templateId);
+    const resolvedTemplateRef = params.templateId || params.templateCode || "";
+    const resolvedTrigger = params.triggerEvent || params.triggeredBy;
+    const tpl = this.getTemplate(resolvedTemplateRef);
     if (!tpl) {
-      throw new Error(`Cannot enqueue email: Template ${params.templateId} not found.`);
+      throw new Error(`Cannot enqueue email: Template ${resolvedTemplateRef} not found.`);
     }
 
     const normEmail = params.recipientEmail.toLowerCase().trim();
@@ -658,12 +1096,13 @@ class EmailAutomationStore {
         attempts: 0,
         maxAttempts: 5,
         errorMessage: "Recipient is in suppression list (Unsubscribed or bounced).",
-        triggerEvent: params.triggerEvent || tpl.trigger,
+        triggerEvent: resolvedTrigger || tpl.trigger,
         idempotencyKey: params.idempotencyKey,
         scheduledFor: new Date().toISOString(),
         createdAt: new Date().toISOString(),
       };
       this.queue.unshift(suppressedItem);
+      this.persistQueueItem(suppressedItem);
       return suppressedItem;
     }
 
@@ -680,7 +1119,7 @@ class EmailAutomationStore {
       status: "QUEUED",
       attempts: 0,
       maxAttempts: 5,
-      triggerEvent: params.triggerEvent || tpl.trigger,
+      triggerEvent: resolvedTrigger || tpl.trigger,
       idempotencyKey: params.idempotencyKey,
       scheduledFor: params.scheduledFor || new Date().toISOString(),
       createdAt: new Date().toISOString(),
@@ -707,8 +1146,8 @@ class EmailAutomationStore {
       item.status = "DELIVERED";
 
       const tpl = this.getTemplate(item.templateId);
-      this.deliveryLogs.unshift({
-        id: `DL-${Date.now()}`,
+      const logEntry: EmailDeliveryLog = {
+        id: `DL-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         queueId: item.id,
         templateId: item.templateId,
         templateName: tpl?.name || "Notification",
@@ -718,12 +1157,16 @@ class EmailAutomationStore {
         deliveryStatus: "DELIVERED",
         providerMessageId: msgId,
         sentAt: new Date().toISOString(),
-      });
+      };
+      this.deliveryLogs.unshift(logEntry);
+      this.persistQueueItem(item);
+      this.persistDeliveryLog(logEntry);
 
       return true;
     } catch (err) {
       item.status = item.attempts >= item.maxAttempts ? "FAILED" : "QUEUED";
       item.errorMessage = err instanceof Error ? err.message : "Dispatch error";
+      this.persistQueueItem(item);
       return false;
     }
   }
@@ -808,8 +1251,26 @@ class EmailAutomationStore {
     return { ...this.providerSettings };
   }
 
-  public updateProviderSettings(updates: Partial<EmailProviderSettings>): EmailProviderSettings {
+  public updateProviderSettings(updates: Partial<EmailProviderSettings>, operator = "Admin"): EmailProviderSettings {
     this.providerSettings = { ...this.providerSettings, ...updates };
+    this.persistAsync(() =>
+      db
+        .insert(emailSettings)
+        .values({
+          settingKey: "provider",
+          payload: this.providerSettings as unknown as Record<string, unknown>,
+          updatedBy: operator,
+          updatedAt: new Date(),
+        })
+        .onConflictDoUpdate({
+          target: emailSettings.settingKey,
+          set: {
+            payload: this.providerSettings as unknown as Record<string, unknown>,
+            updatedBy: operator,
+            updatedAt: new Date(),
+          },
+        })
+    );
     return this.providerSettings;
   }
 }

@@ -1,31 +1,30 @@
-import { Suspense, lazy, useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { MotionConfig } from "framer-motion";
-import { FiArrowRight, FiCheckCircle, FiSend } from "react-icons/fi";
+import { FiArrowRight, FiCheckCircle, FiMail, FiPhone } from "react-icons/fi";
 import AxiosConfig from "../Context/AxiosConfig";
 import { useAuth } from "../Context/AuthContext";
 import { useSiteSettings } from "../Context/SiteSettingsContext";
-import { validateFooterConsultation } from "../../../shared/footerConsultationHelpers";
+import { auth } from "../lib/firebase";
+import { saveInquiryToFirestore } from "../lib/firestoreService";
 import {
-  CONTACT_INTENT_OPTIONS,
-  composeSplitFullName,
-  getContactIntentMeta,
-  splitFullName,
+  DEFAULT_SITE_CONTACT_SETTINGS,
+  formatTelHref,
+} from "../../../shared/footerConsultationHelpers";
+import {
+  PERRY_GUIDE_STEPS,
+  getNextIncompleteContactField,
+  validateSimpleContactForm,
   type CharacterPoseId,
-  type ContactFormIntentId,
+  type PerryContactField,
+  type PerryGuideField,
+  type PerryMood,
 } from "../utils/contactShowcaseHelpers";
-import { CONTACT_DEPARTMENTS } from "../../../shared/siteContentHelpers";
-import InteractiveContactShuffleCards from "./InteractiveContactShuffleCards";
-import RequestQuoteButton from "./RequestQuoteButton";
-import SiteVisitBookingCard from "./SiteVisitBookingCard";
-
-const Contact3DCharacterStage = lazy(() => import("./Contact3DCharacterStage"));
+import Contact3DCharacterStage from "./Contact3DCharacterStage";
 
 export interface InteractiveContactSectionProps {
-  variant?: "footer" | "page";
+  variant?: "footer" | "page" | "home";
   idPrefix?: string;
 }
-
-type TouchedField = "firstName" | "email" | "phone" | "message";
 
 export default function InteractiveContactSection({
   variant = "footer",
@@ -33,448 +32,472 @@ export default function InteractiveContactSection({
 }: InteractiveContactSectionProps) {
   const { user } = useAuth();
   const { contactSettings } = useSiteSettings();
-  const firstInputRef = useRef<HTMLInputElement | null>(null);
 
-  const initialSplit = splitFullName(user?.name || "");
-  const [firstName, setFirstName] = useState(initialSplit.firstName);
-  const [lastName, setLastName] = useState(initialSplit.lastName);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const emailInputRef = useRef<HTMLInputElement | null>(null);
+  const messageInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const hasInteractedRef = useRef(false);
+
+  const [name, setName] = useState(user?.name || "");
   const [email, setEmail] = useState(user?.email || "");
-  const [phone, setPhone] = useState("");
-  const [intent, setIntent] = useState<ContactFormIntentId>("quote");
-  const [department, setDepartment] = useState(
-    getContactIntentMeta("quote").department
-  );
   const [message, setMessage] = useState("");
 
   const [pose, setPose] = useState<CharacterPoseId>("handshake");
+  const [mood, setMood] = useState<PerryMood>("hi");
+  const [activeField, setActiveField] = useState<PerryContactField>("none");
+  const [guideStepIndex, setGuideStepIndex] = useState(0);
+  const [errorHint, setErrorHint] = useState("");
 
-  const [touched, setTouched] = useState<Partial<Record<TouchedField, boolean>>>(
-    {}
-  );
+  const [touched, setTouched] = useState<Partial<Record<PerryGuideField, boolean>>>({});
   const [attemptedSubmit, setAttemptedSubmit] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
 
   useEffect(() => {
-    if (user?.name && !firstName && !lastName) {
-      const split = splitFullName(user.name);
-      setFirstName(split.firstName);
-      setLastName(split.lastName);
+    if (user?.name && !name) {
+      setName(user.name);
     }
     if (user?.email && !email) {
       setEmail(user.email);
     }
-  }, [user?.name, user?.email, firstName, lastName, email]);
+  }, [user?.name, user?.email, name, email]);
 
-  const intentMeta = getContactIntentMeta(intent);
-  const combinedName = composeSplitFullName(firstName, lastName);
-
-  const formValues = {
-    name: combinedName,
-    email,
-    phone,
-    subject:
-      variant === "page"
-        ? `${department} — ${intentMeta.subjectPreset}`
-        : intentMeta.subjectPreset,
-    message,
+  const errors = validateSimpleContactForm({ name, email, message });
+  const isFormValid = Object.keys(errors).length === 0;
+  const completedSteps: Record<PerryGuideField, boolean> = {
+    name: !errors.name,
+    email: !errors.email,
+    message: !errors.message,
   };
 
-  const errors = validateFooterConsultation(formValues);
-  const isFormValid = Object.keys(errors).length === 0;
-
-  const visibleError = (field: TouchedField): string | undefined => {
+  const visibleError = (field: PerryGuideField): string | undefined => {
     if (!touched[field] && !attemptedSubmit) return undefined;
-    if (field === "firstName") return errors.name;
     return errors[field];
   };
 
-  const markTouched = (field: TouchedField) => {
-    setTouched((prev) => ({ ...prev, [field]: true }));
+  const focusField = (field: PerryGuideField) => {
+    hasInteractedRef.current = true;
+    setActiveField(field);
+    const stepIdx = PERRY_GUIDE_STEPS.findIndex((step) => step.id === field);
+    if (stepIdx >= 0) setGuideStepIndex(stepIdx);
+    setMood("guide");
+    if (field === "name") nameInputRef.current?.focus();
+    if (field === "email") emailInputRef.current?.focus();
+    if (field === "message") messageInputRef.current?.focus();
   };
 
-  const handleIntentToggle = (nextIntent: ContactFormIntentId) => {
-    setIntent(nextIntent);
-    const meta = getContactIntentMeta(nextIntent);
-    setDepartment(meta.department);
-    if (nextIntent === "callback") {
-      setPose("call");
-    } else if (nextIntent === "visit") {
-      setPose("handshake");
-    } else {
-      setPose("quote");
+  const handleFieldFocus = (field: PerryGuideField) => {
+    hasInteractedRef.current = true;
+    setActiveField(field);
+    setErrorHint("");
+    const stepIdx = PERRY_GUIDE_STEPS.findIndex((step) => step.id === field);
+    if (stepIdx >= 0) setGuideStepIndex(stepIdx);
+    setMood(isFormValid ? "ready" : "typing");
+  };
+
+  const handleFieldBlur = (field: PerryGuideField) => {
+    setTouched((prev) => ({ ...prev, [field]: true }));
+    setActiveField((prev) => (prev === field ? "none" : prev));
+    if (isFormValid) {
+      setMood("ready");
+    }
+  };
+
+  const handleSayHi = () => {
+    hasInteractedRef.current = true;
+    setActiveField("none");
+    setErrorHint("");
+    setMood("hi");
+  };
+
+  const handleShakeHands = () => {
+    hasInteractedRef.current = true;
+    setActiveField("none");
+    setErrorHint("");
+    setPose("handshake");
+    setMood("handshake");
+  };
+
+  const handleGuideNext = () => {
+    hasInteractedRef.current = true;
+    if (submittedRef) {
+      setSubmittedRef(null);
+      setErrorHint("");
+      setGuideStepIndex(0);
+      setMood("guide");
+      return;
+    }
+
+    const nextMissing = getNextIncompleteContactField({ name, email, message });
+    if (nextMissing) {
+      const currentIdx = PERRY_GUIDE_STEPS.findIndex((step) => step.id === activeField);
+      if (mood === "guide" || mood === "typing") {
+        const cycledIdx = (Math.max(currentIdx, guideStepIndex) + 1) % PERRY_GUIDE_STEPS.length;
+        focusField(PERRY_GUIDE_STEPS[cycledIdx].id);
+      } else {
+        focusField(nextMissing);
+      }
+      return;
+    }
+
+    setActiveField("none");
+    setMood("ready");
+  };
+
+  const handleSayBye = () => {
+    hasInteractedRef.current = true;
+    setActiveField("none");
+    setErrorHint("");
+    setMood("bye");
+  };
+
+  const handleSectionMouseEnter = () => {
+    if (mood === "bye" && !submittedRef) {
+      setMood(isFormValid ? "ready" : "hi");
+    }
+  };
+
+  const handleSectionMouseLeave = () => {
+    if (
+      hasInteractedRef.current &&
+      activeField === "none" &&
+      !submitting &&
+      !submittedRef &&
+      mood !== "bye"
+    ) {
+      setMood("bye");
     }
   };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    hasInteractedRef.current = true;
     setAttemptedSubmit(true);
-    if (!isFormValid) return;
+
+    if (!isFormValid) {
+      const firstInvalid = getNextIncompleteContactField({ name, email, message });
+      if (firstInvalid) {
+        setErrorHint(errors[firstInvalid] || "Please check the highlighted field.");
+        setActiveField(firstInvalid);
+        const idx = PERRY_GUIDE_STEPS.findIndex((step) => step.id === firstInvalid);
+        if (idx >= 0) setGuideStepIndex(idx);
+        setMood("error");
+        if (firstInvalid === "name") nameInputRef.current?.focus();
+        if (firstInvalid === "email") emailInputRef.current?.focus();
+        if (firstInvalid === "message") messageInputRef.current?.focus();
+      }
+      return;
+    }
 
     try {
       setSubmitting(true);
       setSubmitError("");
+      setErrorHint("");
       const res = await AxiosConfig.post<{
         data?: { inquiryCode?: string };
       }>("/api/contact-inquiries", {
-        name: formValues.name.trim(),
-        email: formValues.email.trim(),
-        phone: formValues.phone.trim(),
-        department,
-        intent: intentMeta.label,
-        subject: formValues.subject,
-        message: formValues.message.trim(),
-        source: variant === "page" ? "contact_page" : "footer",
+        name: name.trim(),
+        email: email.trim(),
+        phone: "",
+        department: "General Consultation",
+        intent: "Contact Message",
+        subject: "Website Inquiry — Perry Matilda",
+        message: message.trim(),
+        source: variant === "page" ? "contact_page" : variant === "home" ? "home_page" : "footer",
       });
       const refCode = res.data?.data?.inquiryCode || "CON-SENT";
+      if (auth.currentUser?.emailVerified) {
+        void saveInquiryToFirestore(auth.currentUser, {
+          inquiryCode: refCode === "CON-SENT" ? `CON_${Date.now()}` : refCode,
+          name: name.trim(),
+          phone: "",
+          subject: "Website Inquiry — Perry Matilda",
+          message: message.trim(),
+          department: "GENERAL",
+        }).catch(() => {});
+      }
       setSubmittedRef(refCode);
-      setPhone("");
       setMessage("");
       setTouched({});
       setAttemptedSubmit(false);
+      setActiveField("none");
+      setMood("sent");
     } catch {
-      setSubmitError("Could not send your message. Please try again.");
+      const msg = "Could not send your message. Please try again.";
+      setSubmitError(msg);
+      setErrorHint(msg);
+      setMood("error");
     } finally {
       setSubmitting(false);
     }
   };
 
-  const firstNameError = visibleError("firstName");
+  const displayEmail = contactSettings.email || DEFAULT_SITE_CONTACT_SETTINGS.email;
+  const displayPhone = contactSettings.phone || DEFAULT_SITE_CONTACT_SETTINGS.phone;
+
+  const nameError = visibleError("name");
   const emailError = visibleError("email");
-  const phoneError = visibleError("phone");
   const messageError = visibleError("message");
 
   const inputBaseClass =
-    "w-full min-h-[44px] px-4 py-3 rounded-xl border text-base sm:text-sm text-slate-900 bg-[#f6f7f9] placeholder:text-slate-400 focus:bg-white focus:outline-none transition-colors";
+    "w-full min-h-[44px] px-3.5 py-2.5 rounded-lg border text-sm text-slate-900 bg-white placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-rose-500/10 transition-colors";
+
+  const HeadingTag = variant === "page" ? "h1" : "h2";
 
   return (
     <MotionConfig reducedMotion="user">
       <div
         data-testid={`interactive-contact-${variant}`}
-        className="w-full max-w-[1640px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-10 sm:py-16"
+        onMouseEnter={handleSectionMouseEnter}
+        onMouseLeave={handleSectionMouseLeave}
+        className={`w-full bg-white ${
+          variant === "page" || variant === "home"
+            ? "py-10 sm:py-16 lg:py-20"
+            : "py-10 sm:py-14"
+        }`}
       >
-        {/* Centered Header Matching Home Typography */}
-        <div className="text-center max-w-2xl mx-auto mb-8 sm:mb-12">
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-teal-800 mb-2">
-            Direct Consultation Desk
-          </p>
-          <h2
-            style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
-            className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight text-slate-900 m-0"
-          >
-            Get In <span className="text-[#c85a32]">Touch</span>
-          </h2>
-          <p className="mt-2 text-sm sm:text-base text-slate-600 font-medium m-0">
-            Let&apos;s discuss your architectural or custom furnishing project.
-          </p>
-        </div>
+        <div className="w-full max-w-[1160px] mx-auto px-4 sm:px-6 lg:px-10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+            {/* Left Column: Exact Perry Matilda 3D Character with Soft Rose Glow & Interactions */}
+            <div className="lg:col-span-5 xl:col-span-6 flex items-center justify-center">
+              <Contact3DCharacterStage
+                pose={pose}
+                onChangePose={setPose}
+                mood={mood}
+                activeField={activeField}
+                guideStepIndex={guideStepIndex}
+                visitorName={name}
+                errorHint={errorHint}
+                completedSteps={completedSteps}
+                onSayHi={handleSayHi}
+                onShakeHands={handleShakeHands}
+                onGuideNext={handleGuideNext}
+                onSayBye={handleSayBye}
+                onFocusStep={focusField}
+                compact={variant === "footer"}
+              />
+            </div>
 
-        {/* Two-Column Split: Left 3D Character & Shuffle Channel Deck | Right Clean Floating Form Card */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
-          {/* Left Column: Borderless Animated 3D Character + Shuffle Deck */}
-          <div className="lg:col-span-6 space-y-4">
-            <Suspense
-              fallback={
-                <div className="w-full h-[320px] sm:h-[395px] flex items-center justify-center rounded-2xl bg-sky-50/40" />
-              }
-            >
-              <Contact3DCharacterStage pose={pose} onChangePose={setPose} />
-            </Suspense>
-
-            <InteractiveContactShuffleCards
-              settings={contactSettings}
-              onSelectIntent={(selected) => {
-                handleIntentToggle(selected);
-                firstInputRef.current?.focus();
-              }}
-            />
-          </div>
-
-          {/* Right Column: Elevated Floating White Card Matching Screenshot 1 */}
-          <div className="lg:col-span-6">
-            <div className="rounded-3xl bg-white border border-slate-100 p-5 sm:p-8 shadow-[0_8px_30px_-8px_rgba(14,75,93,0.12)]">
-              {/* Interactive Intent Toggling Bar */}
-              <div className="mb-5">
-                <div
-                  role="tablist"
-                  aria-label="Inquiry mode"
-                  className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#f6f7f9] border border-slate-200/70"
-                >
-                  {CONTACT_INTENT_OPTIONS.map((option) => {
-                    const active = intent === option.id;
-                    return (
-                      <button
-                        key={option.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => handleIntentToggle(option.id)}
-                        className={`relative min-h-[44px] sm:min-h-0 py-2.5 sm:py-2 px-1 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold whitespace-nowrap cursor-pointer transition-all border-0 ${
-                          active
-                            ? "bg-[#0e4b5d] text-white shadow-xs"
-                            : "text-slate-600 hover:text-slate-900 bg-transparent"
-                        }`}
-                      >
-                        <span className="relative z-10">{option.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+            {/* Right Column: Get in Touch Pill, Heading, Elevated Form Card & Direct Contact Chips */}
+            <div className="lg:col-span-7 xl:col-span-6 w-full max-w-[540px] mx-auto lg:mx-0">
+              <div className="inline-flex items-center gap-2 rounded-full bg-[#fdecef] px-3.5 py-1.5 text-xs font-semibold text-[#c81e2b]">
+                <span
+                  aria-hidden="true"
+                  className="h-2 w-2 rounded-full bg-[#e6192e]"
+                />
+                <span>Get in Touch</span>
               </div>
 
-              {intent === "visit" ? (
-                <SiteVisitBookingCard idPrefix={`${idPrefix}-visit`} />
-              ) : submittedRef ? (
-                <div className="py-10 text-center space-y-3">
-                  <div className="w-12 h-12 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto">
-                    <FiCheckCircle className="text-2xl" />
-                  </div>
-                  <h3 className="text-lg font-bold text-slate-900 m-0">
-                    Message Received
-                  </h3>
-                  <p className="text-xs sm:text-sm text-slate-600 m-0 max-w-md mx-auto">
-                    Reference{" "}
-                    <span className="font-bold text-[#0e4b5d] tabular-nums">
-                      {submittedRef}
-                    </span>{" "}
-                    has been routed to{" "}
-                    <span className="font-semibold text-slate-900">
-                      {variant === "page" ? department : intentMeta.department}
-                    </span>
-                    .
-                  </p>
-                  <div className="pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setSubmittedRef(null)}
-                      className="px-5 py-2.5 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs font-semibold border-0 cursor-pointer transition-colors"
-                    >
-                      Send Another Inquiry
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <form onSubmit={handleSubmit} noValidate className="space-y-4">
-                  {/* First Name & Last Name (Matching Screenshot 1 split row) */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label
-                        htmlFor={`${idPrefix}-first-name`}
-                        className="sr-only"
-                      >
-                        First Name
-                      </label>
-                      <input
-                        ref={firstInputRef}
-                        id={`${idPrefix}-first-name`}
-                        name="firstName"
-                        type="text"
-                        required
-                        aria-invalid={Boolean(firstNameError)}
-                        value={firstName}
-                        placeholder="First Name"
-                        onBlur={() => markTouched("firstName")}
-                        onChange={(e) => {
-                          setFirstName(e.target.value);
-                          if (!touched.firstName) markTouched("firstName");
-                        }}
-                        className={`${inputBaseClass} ${
-                          firstNameError
-                            ? "border-red-500"
-                            : "border-slate-200 focus:border-[#0e4b5d]"
-                        }`}
-                      />
-                      {firstNameError && (
-                        <p
-                          role="alert"
-                          className="text-[11px] text-red-600 mt-1 mb-0"
-                        >
-                          {firstNameError}
-                        </p>
-                      )}
+              <HeadingTag className="mt-4 mb-6 text-3xl sm:text-[42px] font-extrabold tracking-[-0.025em] leading-[1.12] text-[#111827] font-['Plus_Jakarta_Sans',sans-serif]">
+                Hi, I&apos;m{" "}
+                <span className="text-[#d91b2c]">Perry Matilda</span>
+              </HeadingTag>
+
+              {/* Crisp Elevated White Form Card */}
+              <div className="rounded-2xl bg-white border border-slate-200/85 p-6 sm:p-8 shadow-[0_22px_54px_-24px_rgba(15,23,42,0.18),0_4px_14px_-6px_rgba(15,23,42,0.06)]">
+                {submittedRef ? (
+                  <div className="py-10 text-center space-y-3">
+                    <div className="w-12 h-12 rounded-full bg-rose-50 border border-rose-200 text-[#d91b2c] flex items-center justify-center mx-auto">
+                      <FiCheckCircle className="text-2xl" />
                     </div>
-
-                    <div>
-                      <label
-                        htmlFor={`${idPrefix}-last-name`}
-                        className="sr-only"
-                      >
-                        Last Name
-                      </label>
-                      <input
-                        id={`${idPrefix}-last-name`}
-                        name="lastName"
-                        type="text"
-                        value={lastName}
-                        placeholder="Last Name"
-                        onChange={(e) => setLastName(e.target.value)}
-                        className={`${inputBaseClass} border-slate-200 focus:border-[#0e4b5d]`}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Email Address */}
-                  <div>
-                    <label htmlFor={`${idPrefix}-email`} className="sr-only">
-                      Email Address
-                    </label>
-                    <input
-                      id={`${idPrefix}-email`}
-                      name="email"
-                      type="email"
-                      required
-                      aria-invalid={Boolean(emailError)}
-                      value={email}
-                      placeholder="Email Address"
-                      onBlur={() => markTouched("email")}
-                      onChange={(e) => {
-                        setEmail(e.target.value);
-                        if (!touched.email) markTouched("email");
-                      }}
-                      className={`${inputBaseClass} ${
-                        emailError
-                          ? "border-red-500"
-                          : "border-slate-200 focus:border-[#0e4b5d]"
-                      }`}
-                    />
-                    {emailError && (
-                      <p
-                        role="alert"
-                        className="text-[11px] text-red-600 mt-1 mb-0"
-                      >
-                        {emailError}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Phone Number (+ Optional Department selector on Contact Page) */}
-                  <div
-                    className={
-                      variant === "page"
-                        ? "grid grid-cols-1 sm:grid-cols-2 gap-4"
-                        : ""
-                    }
-                  >
-                    <div>
-                      <label htmlFor={`${idPrefix}-phone`} className="sr-only">
-                        Phone Number
-                      </label>
-                      <input
-                        id={`${idPrefix}-phone`}
-                        name="phone"
-                        type="tel"
-                        required
-                        aria-invalid={Boolean(phoneError)}
-                        value={phone}
-                        placeholder="Phone Number"
-                        onBlur={() => markTouched("phone")}
-                        onChange={(e) => {
-                          setPhone(e.target.value);
-                          if (!touched.phone) markTouched("phone");
-                        }}
-                        className={`${inputBaseClass} ${
-                          phoneError
-                            ? "border-red-500"
-                            : "border-slate-200 focus:border-[#0e4b5d]"
-                        }`}
-                      />
-                      {phoneError && (
-                        <p
-                          role="alert"
-                          className="text-[11px] text-red-600 mt-1 mb-0"
-                        >
-                          {phoneError}
-                        </p>
-                      )}
-                    </div>
-
-                    {variant === "page" && (
-                      <div>
-                        <label
-                          htmlFor={`${idPrefix}-department`}
-                          className="sr-only"
-                        >
-                          Department
-                        </label>
-                        <select
-                          id={`${idPrefix}-department`}
-                          value={department}
-                          onChange={(e) => setDepartment(e.target.value)}
-                          className={`${inputBaseClass} border-slate-200 focus:border-[#0e4b5d]`}
-                        >
-                          {CONTACT_DEPARTMENTS.map((d) => (
-                            <option key={d.id} value={d.title}>
-                              {d.title}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Your Message */}
-                  <div>
-                    <label htmlFor={`${idPrefix}-message`} className="sr-only">
-                      Your Message
-                    </label>
-                    <textarea
-                      id={`${idPrefix}-message`}
-                      name="message"
-                      rows={5}
-                      required
-                      aria-invalid={Boolean(messageError)}
-                      value={message}
-                      placeholder="Your Message"
-                      onBlur={() => markTouched("message")}
-                      onChange={(e) => {
-                        setMessage(e.target.value);
-                        if (!touched.message) markTouched("message");
-                      }}
-                      className={`${inputBaseClass} resize-none ${
-                        messageError
-                          ? "border-red-500"
-                          : "border-slate-200 focus:border-[#0e4b5d]"
-                      }`}
-                    />
-                    {messageError && (
-                      <p
-                        role="alert"
-                        className="text-[11px] text-red-600 mt-1 mb-0"
-                      >
-                        {messageError}
-                      </p>
-                    )}
-                  </div>
-
-                  {submitError && (
-                    <p
-                      role="alert"
-                      className="text-xs font-medium text-red-600 m-0"
-                    >
-                      {submitError}
+                    <h3 className="text-lg font-bold text-slate-900 m-0">
+                      Message Sent
+                    </h3>
+                    <p className="text-sm text-slate-600 m-0 max-w-sm mx-auto leading-relaxed">
+                      Thank you for reaching out. Your reference number is{" "}
+                      <span className="font-bold text-[#d91b2c] tabular-nums">
+                        {submittedRef}
+                      </span>
+                      .
                     </p>
-                  )}
-
-                  {/* Full-width Primary CTA Button */}
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-sm font-semibold border-0 cursor-pointer shadow-sm transition-colors disabled:opacity-60"
-                  >
-                    <FiSend className="text-sm" />
-                    <span>{submitting ? "Sending..." : "Send Message"}</span>
-                  </button>
-
-                  {/* Secondary Full RFQ Trigger */}
-                  <div className="pt-2 flex items-center justify-end border-t border-slate-100">
-                    <RequestQuoteButton as="link" to="/request-quote" size="sm">
-                      <span>Request Quote</span>
-                      <FiArrowRight className="text-xs" />
-                    </RequestQuoteButton>
+                    <div className="pt-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSubmittedRef(null);
+                          setMood("hi");
+                          setActiveField("none");
+                        }}
+                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[#e6192e] hover:bg-[#c81426] text-white text-xs font-semibold border-0 cursor-pointer shadow-sm transition-colors"
+                      >
+                        <span>Send Another Message</span>
+                        <FiArrowRight className="text-xs" />
+                      </button>
+                    </div>
                   </div>
-                </form>
-              )}
+                ) : (
+                  <form onSubmit={handleSubmit} noValidate className="space-y-4">
+                    <div>
+                      <label
+                        htmlFor={`${idPrefix}-name`}
+                        className="block text-[13px] font-bold text-[#111827] mb-1.5"
+                      >
+                        Name
+                      </label>
+                      <input
+                        ref={nameInputRef}
+                        id={`${idPrefix}-name`}
+                        name="name"
+                        type="text"
+                        required
+                        autoComplete="name"
+                        aria-invalid={Boolean(nameError)}
+                        value={name}
+                        placeholder="Your name"
+                        onFocus={() => handleFieldFocus("name")}
+                        onBlur={() => handleFieldBlur("name")}
+                        onChange={(e) => {
+                          setName(e.target.value);
+                          if (!touched.name) {
+                            setTouched((prev) => ({ ...prev, name: true }));
+                          }
+                          if (mood !== "typing") setMood("typing");
+                        }}
+                        className={`${inputBaseClass} ${
+                          nameError
+                            ? "border-[#e6192e]"
+                            : "border-slate-200 focus:border-[#d91b2c]"
+                        }`}
+                      />
+                      {nameError && (
+                        <p
+                          role="alert"
+                          className="text-[11px] font-medium text-[#d91b2c] mt-1 mb-0"
+                        >
+                          {nameError}
+                        </p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor={`${idPrefix}-email`}
+                        className="block text-[13px] font-bold text-[#111827] mb-1.5"
+                      >
+                        Email
+                      </label>
+                      <input
+                        ref={emailInputRef}
+                        id={`${idPrefix}-email`}
+                        name="email"
+                        type="email"
+                        required
+                        autoComplete="email"
+                        aria-invalid={Boolean(emailError)}
+                        value={email}
+                        placeholder="Your email address"
+                        onFocus={() => handleFieldFocus("email")}
+                        onBlur={() => handleFieldBlur("email")}
+                        onChange={(e) => {
+                          setEmail(e.target.value);
+                          if (!touched.email) {
+                            setTouched((prev) => ({ ...prev, email: true }));
+                          }
+                          if (mood !== "typing") setMood("typing");
+                        }}
+                        className={`${inputBaseClass} ${
+                          emailError
+                            ? "border-[#e6192e]"
+                            : "border-slate-200 focus:border-[#d91b2c]"
+                        }`}
+                      />
+                      {emailError && (
+                        <p
+                          role="alert"
+                          className="text-[11px] font-medium text-[#d91b2c] mt-1 mb-0"
+                        >
+                          {emailError}
+                        </p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor={`${idPrefix}-message`}
+                        className="block text-[13px] font-bold text-[#111827] mb-1.5"
+                      >
+                        Message
+                      </label>
+                      <textarea
+                        ref={messageInputRef}
+                        id={`${idPrefix}-message`}
+                        name="message"
+                        rows={4}
+                        required
+                        aria-invalid={Boolean(messageError)}
+                        value={message}
+                        placeholder="How can I help you?"
+                        onFocus={() => handleFieldFocus("message")}
+                        onBlur={() => handleFieldBlur("message")}
+                        onChange={(e) => {
+                          const nextVal = e.target.value;
+                          setMessage(nextVal);
+                          if (!touched.message) {
+                            setTouched((prev) => ({ ...prev, message: true }));
+                          }
+                          const nextValid =
+                            Object.keys(
+                              validateSimpleContactForm({ name, email, message: nextVal })
+                            ).length === 0;
+                          setMood(nextValid ? "ready" : "typing");
+                        }}
+                        className={`${inputBaseClass} min-h-[118px] resize-y ${
+                          messageError
+                            ? "border-[#e6192e]"
+                            : "border-slate-200 focus:border-[#d91b2c]"
+                        }`}
+                      />
+                      {messageError && (
+                        <p
+                          role="alert"
+                          className="text-[11px] font-medium text-[#d91b2c] mt-1 mb-0"
+                        >
+                          {messageError}
+                        </p>
+                      )}
+                    </div>
+
+                    {submitError && (
+                      <p
+                        role="alert"
+                        className="text-xs font-medium text-[#d91b2c] m-0"
+                      >
+                        {submitError}
+                      </p>
+                    )}
+
+                    <div className="pt-1">
+                      <button
+                        type="submit"
+                        disabled={submitting}
+                        className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#e6192e] hover:bg-[#c81426] active:scale-[0.995] text-white text-sm font-semibold border-0 cursor-pointer shadow-[0_12px_26px_-12px_rgba(230,25,46,0.7)] transition-all disabled:opacity-60"
+                      >
+                        <span>{submitting ? "Sending..." : "Send Message"}</span>
+                        <FiArrowRight aria-hidden="true" className="text-sm" />
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+
+              {/* Direct Contact Pills Beneath Form Card */}
+              <div className="mt-5 flex flex-wrap items-center gap-3">
+                <a
+                  href={`mailto:${displayEmail}`}
+                  className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-medium !text-slate-700 hover:border-rose-300 hover:!text-[#c81e2b] shadow-[0_2px_8px_rgba(15,23,42,0.04)] no-underline transition-colors"
+                >
+                  <FiMail aria-hidden="true" className="text-sm text-[#d91b2c] shrink-0" />
+                  <span>{displayEmail}</span>
+                </a>
+                <a
+                  href={formatTelHref(displayPhone)}
+                  className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-medium !text-slate-700 hover:border-rose-300 hover:!text-[#c81e2b] shadow-[0_2px_8px_rgba(15,23,42,0.04)] no-underline transition-colors tabular-nums"
+                >
+                  <FiPhone aria-hidden="true" className="text-sm text-[#d91b2c] shrink-0" />
+                  <span>{displayPhone}</span>
+                </a>
+              </div>
             </div>
           </div>
         </div>

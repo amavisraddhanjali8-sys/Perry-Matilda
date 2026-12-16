@@ -20,6 +20,7 @@ import {
   getOrCreateNotificationPreference,
   getUnifiedCustomer360Profile,
   handleUnsubscribeByToken,
+  hydrateChannelGovernance,
   listComplaints,
   listCrmFollowUpTasks,
   listCustomerAssets,
@@ -61,6 +62,7 @@ import {
 import { getCustomerUsers } from "../db/users.ts";
 import { getCmsDoc, setCmsDoc } from "../db/repositories.ts";
 import { isOperatorRole } from "../../shared/roleHelpers.ts";
+import { getSafeErrorMessage } from "../utils/errorResponse.ts";
 
 export const v1LifecycleCrmRouter = express.Router();
 
@@ -108,7 +110,7 @@ v1LifecycleCrmRouter.get("/portal/workspace", requireAuth, async (req: AuthReque
       savedDesigns: Array.isArray(savedDesigns[userKey]) ? savedDesigns[userKey] : [],
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -141,7 +143,7 @@ v1LifecycleCrmRouter.post("/portal/saved-designs", requireAuth, async (req: Auth
     await setCmsDoc("customer_saved_designs", allSaved as unknown as Record<string, unknown>, userId);
     return res.status(201).json({ data: list });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -157,7 +159,7 @@ v1LifecycleCrmRouter.delete("/portal/saved-designs/:productId", requireAuth, asy
     await setCmsDoc("customer_saved_designs", allSaved as unknown as Record<string, unknown>, userId);
     return res.json({ data: list });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -175,7 +177,7 @@ v1LifecycleCrmRouter.get("/assets", requireAuth, async (req: AuthRequest, res: R
     const assets = await listCustomerAssets(targetCustomerId);
     return res.json({ data: assets });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -210,7 +212,7 @@ v1LifecycleCrmRouter.post("/assets/register", requireAuth, async (req: AuthReque
     });
     return res.status(201).json({ message: "Asset registered", data: asset });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -227,7 +229,7 @@ v1LifecycleCrmRouter.patch("/assets/:id/verify", requireAdminOrStaff, async (req
     if (!updated) return res.status(404).json({ message: "Asset not found." });
     return res.json({ message: `Asset marked ${status}`, data: updated });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -251,7 +253,7 @@ v1LifecycleCrmRouter.post("/assets/:id/transfer", requireAuth, async (req: AuthR
     if (!updated) return res.status(404).json({ message: "Asset not found." });
     return res.json({ message: "Authorized ownership transfer recorded", data: updated });
   } catch (err) {
-    return res.status(403).json({ message: (err as Error).message });
+    return res.status(403).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -264,7 +266,7 @@ v1LifecycleCrmRouter.get("/warranties/rules", async (_req: Request, res: Respons
     const rules = await listWarrantyRules();
     return res.json({ data: rules });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -280,7 +282,7 @@ v1LifecycleCrmRouter.post("/warranties/rules", requireAdminOrStaff, async (req: 
     });
     return res.status(201).json({ message: "Warranty rule saved", data: rule });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -290,7 +292,7 @@ v1LifecycleCrmRouter.get("/warranties/certificates", requireAuth, async (req: Au
     const certs = await listWarrantyCertificates(customerId);
     return res.json({ data: certs });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -314,7 +316,7 @@ v1LifecycleCrmRouter.post("/warranties/certificates", requireAdminOrStaff, async
     });
     return res.status(201).json({ message: "Digital warranty certificate issued with policy snapshot", data: cert });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -324,7 +326,7 @@ v1LifecycleCrmRouter.get("/warranties/claims", requireAuth, async (req: AuthRequ
     const claims = await listWarrantyClaims(customerId);
     return res.json({ data: claims });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -350,7 +352,7 @@ v1LifecycleCrmRouter.post("/warranties/claims", requireAuth, async (req: AuthReq
     });
     return res.status(201).json({ message: "Warranty claim submitted", data: claim });
   } catch (err) {
-    return res.status(400).json({ message: (err as Error).message });
+    return res.status(400).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -386,7 +388,7 @@ v1LifecycleCrmRouter.patch("/warranties/claims/:id", requireAuth, async (req: Au
     if (!updated) return res.status(404).json({ message: "Warranty claim not found." });
     return res.json({ message: "Warranty claim updated", data: updated });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -399,7 +401,7 @@ v1LifecycleCrmRouter.get("/maintenance", requireAuth, async (req: AuthRequest, r
     const plans = await listMaintenancePlans(isAdmin(req) ? undefined : req.user?.userId);
     return res.json({ data: plans });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -421,7 +423,7 @@ v1LifecycleCrmRouter.post("/maintenance", requireAdminOrStaff, async (req: AuthR
     });
     return res.status(201).json({ message: "Maintenance schedule created", data: plan });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -439,7 +441,7 @@ v1LifecycleCrmRouter.post("/maintenance/:id/records", requireAdminOrStaff, async
     if (!updated) return res.status(404).json({ message: "Maintenance plan not found." });
     return res.json({ message: "Maintenance record logged", data: updated });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -449,7 +451,7 @@ v1LifecycleCrmRouter.post("/maintenance/:id/remind", requireAdminOrStaff, async 
     if (!updated) return res.status(404).json({ message: "Maintenance plan not found." });
     return res.json({ message: "Maintenance reminder dispatched", data: updated });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -466,7 +468,7 @@ v1LifecycleCrmRouter.get("/services/bookings", requireAuth, async (req: AuthRequ
     const bookings = await listServiceBookings(isAdmin(req) ? undefined : req.user?.userId);
     return res.json({ data: bookings });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -493,7 +495,7 @@ v1LifecycleCrmRouter.post("/services/bookings", requireAuth, async (req: AuthReq
     });
     return res.status(201).json({ message: "Service booking submitted with quotation", data: booking });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -521,7 +523,7 @@ v1LifecycleCrmRouter.patch("/services/bookings/:id", requireAuth, async (req: Au
     if (!updated) return res.status(404).json({ message: "Service booking not found." });
     return res.json({ message: "Service booking updated", data: updated });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -529,7 +531,7 @@ v1LifecycleCrmRouter.get("/technicians", requireAdminOrStaff, async (_req: AuthR
   try {
     return res.json({ data: await listTechnicians() });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -542,7 +544,7 @@ v1LifecycleCrmRouter.post("/technicians", requireAdminOrStaff, async (req: AuthR
     const saved = await upsertTechnician(body);
     return res.status(201).json({ message: "Technician profile saved", data: saved });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -550,7 +552,7 @@ v1LifecycleCrmRouter.get("/spare-parts", requireAuth, async (_req: AuthRequest, 
   try {
     return res.json({ data: await listSpareParts() });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -563,7 +565,7 @@ v1LifecycleCrmRouter.post("/spare-parts", requireAdminOrStaff, async (req: AuthR
     const saved = await upsertSparePart(body);
     return res.status(201).json({ message: "Spare part saved", data: saved });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -572,7 +574,7 @@ v1LifecycleCrmRouter.get("/complaints", requireAuth, async (req: AuthRequest, re
     const list = await listComplaints(isAdmin(req) ? undefined : req.user?.userId);
     return res.json({ data: list });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -594,7 +596,7 @@ v1LifecycleCrmRouter.post("/complaints", requireAuth, async (req: AuthRequest, r
     });
     return res.status(201).json({ message: "Complaint logged with SLA response deadline", data: created });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -620,7 +622,7 @@ v1LifecycleCrmRouter.patch("/complaints/:id", requireAuth, async (req: AuthReque
     if (!updated) return res.status(404).json({ message: "Complaint not found." });
     return res.json({ message: "Complaint updated", data: updated });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -645,7 +647,7 @@ v1LifecycleCrmRouter.get("/crm/customers", requireAdminOrStaff, async (_req: Aut
       })),
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -655,7 +657,7 @@ v1LifecycleCrmRouter.get("/crm/customers/:id", requireAdminOrStaff, async (req: 
     if (!profile) return res.status(404).json({ message: "Customer profile not found." });
     return res.json({ data: profile });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -664,7 +666,7 @@ v1LifecycleCrmRouter.get("/crm/tasks", requireAdminOrStaff, async (req: AuthRequ
     const customerUserId = req.query.customerUserId ? Number(req.query.customerUserId) : undefined;
     return res.json({ data: await listCrmFollowUpTasks(customerUserId) });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -686,7 +688,7 @@ v1LifecycleCrmRouter.post("/crm/tasks", requireAdminOrStaff, async (req: AuthReq
     });
     return res.status(201).json({ message: "CRM follow-up task scheduled", data: created });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -696,7 +698,7 @@ v1LifecycleCrmRouter.patch("/crm/tasks/:id", requireAdminOrStaff, async (req: Au
     if (!updated) return res.status(404).json({ message: "CRM task not found." });
     return res.json({ message: "Task updated", data: updated });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -717,7 +719,7 @@ v1LifecycleCrmRouter.post("/comms/templates", requireAdminOrStaff, async (req: A
     const saved = await upsertNotificationTemplate(body);
     return res.status(201).json({ message: "Template saved", data: saved });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -744,7 +746,7 @@ v1LifecycleCrmRouter.post("/comms/jobs", requireAdminOrStaff, async (req: AuthRe
     });
     return res.status(201).json({ message: `Message job ${job.status}`, data: job });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -775,7 +777,8 @@ v1LifecycleCrmRouter.delete("/comms/suppression/:id", requireAdminOrStaff, async
   return res.json({ message: "Removed from suppression list." });
 });
 
-v1LifecycleCrmRouter.get("/comms/governance", requireAdminOrStaff, (_req: AuthRequest, res: Response) => {
+v1LifecycleCrmRouter.get("/comms/governance", requireAdminOrStaff, async (_req: AuthRequest, res: Response) => {
+  await hydrateChannelGovernance().catch(() => null);
   return res.json({ data: getSafePublicGovernance() });
 });
 
@@ -841,7 +844,7 @@ v1LifecycleCrmRouter.post("/marketing/workflows/:id/trigger", requireAdminOrStaf
     );
     return res.json({ message: `Automation dispatched (${resData.job.status})`, data: resData });
   } catch (err) {
-    return res.status(400).json({ message: (err as Error).message });
+    return res.status(400).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -879,6 +882,6 @@ v1LifecycleCrmRouter.get("/reports/overview", requireAdminOrStaff, async (_req: 
     const summary = await computeBusinessReportingSummary();
     return res.json({ data: summary });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });

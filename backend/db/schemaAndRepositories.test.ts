@@ -18,7 +18,9 @@ import {
   listNotifications,
   listOrders,
   listRfqRecords,
+  listUserSessionsForUser,
   revokeAllUserSessionsForUser,
+  revokeUserSessionByIdForUser,
   revokeUserSessionByTokenHash,
   toggleBlockedSiteVisitKey,
   touchUserSession,
@@ -27,6 +29,21 @@ import {
   updateUserAccount,
   upsertAdminSecretConfig,
 } from "./repositories.ts";
+import {
+  addWishlistItem,
+  createDeliverySlotReservation,
+  createPromoCardClaim,
+  deleteBrand,
+  listBrands,
+  listDeliverySlotReservations,
+  listMergedUnifiedProducts,
+  listPromoCardClaims,
+  listUserWishlist,
+  removeWishlistItem,
+  syncUserWishlist,
+  toggleFeedbackHelpfulVote,
+  upsertBrand,
+} from "./storefrontAndGovernanceRepos.ts";
 import { findUserByVerificationTokenHash } from "./users.ts";
 import { encryptSecret, decryptSecret, sha256Hex } from "../utils/securityHelpers.ts";
 
@@ -333,4 +350,111 @@ test("category hero themes, orders with metadata/items, RFQs, contact inquiries,
   assert.equal(notif.category, "INQUIRY");
   assert.equal(notif.relatedEntityType, "contact_inquiry");
   assert.ok((await listNotifications()).some((n) => n.id === notif.id));
+});
+
+test("Enhanced schema defines all 15 new relational tables and all 8 newly linked foreign keys", () => {
+  const newTables = [
+    { table: schema.emailTemplates, name: "email_templates" },
+    { table: schema.emailTemplateVersions, name: "email_template_versions" },
+    { table: schema.emailSignatures, name: "email_signatures" },
+    { table: schema.emailAutomationRules, name: "email_automation_rules" },
+    { table: schema.emailQueue, name: "email_queue" },
+    { table: schema.emailDeliveryLogs, name: "email_delivery_logs" },
+    { table: schema.emailSuppressionList, name: "email_suppression_list" },
+    { table: schema.emailAuditLogs, name: "email_audit_logs" },
+    { table: schema.emailSettings, name: "email_settings" },
+    { table: schema.paymentWebhookEvents, name: "payment_webhook_events" },
+    { table: schema.productViewEvents, name: "product_view_events" },
+    { table: schema.deliverySlotReservations, name: "delivery_slot_reservations" },
+    { table: schema.userWishlists, name: "user_wishlists" },
+    { table: schema.feedbackHelpfulVotes, name: "feedback_helpful_votes" },
+    { table: schema.brands, name: "brands" },
+  ];
+  for (const item of newTables) {
+    const cfg = getTableConfig(item.table);
+    assert.equal(cfg.name, item.name);
+    assert.ok(cfg.columns.length > 0, `${item.name} should define columns`);
+  }
+
+  const fkChecks: Array<{ table: Parameters<typeof getTableConfig>[0]; col: string }> = [
+    { table: schema.refunds, col: "order_id" },
+    { table: schema.warrantyExceptions, col: "warranty_id" },
+    { table: schema.warrantyClaims, col: "assigned_technician_id" },
+    { table: schema.warrantyClaims, col: "complaint_id" },
+    { table: schema.negotiatedOffers, col: "customer_user_id" },
+    { table: schema.auctions, col: "leading_bidder_id" },
+    { table: schema.invoices, col: "order_id" },
+    { table: schema.financialLedger, col: "order_id" },
+  ];
+  for (const check of fkChecks) {
+    const cfg = getTableConfig(check.table);
+    const hasFk = cfg.foreignKeys.some((fk) => fk.reference().columns.some((c) => c.name === check.col));
+    assert.ok(hasFk, `${cfg.name}.${check.col} should have a foreign key reference`);
+  }
+});
+
+test("Storefront, wishlist, delivery slot, promo claim, brand, helpful vote, and user session helpers work end to end", async () => {
+  const merged = await listMergedUnifiedProducts();
+  assert.ok(Array.isArray(merged) && merged.length > 0);
+
+  const user = await createUserAccount({
+    name: "Repo Check Customer",
+    email: `repo-check-${Date.now()}@example.com`,
+    role: "customer",
+  });
+
+  await addWishlistItem(user.id, "irul-chair", "Irul Chair");
+  let wish = await listUserWishlist(user.id);
+  assert.ok(wish.some((w) => w.productId === "irul-chair"));
+  await syncUserWishlist(user.id, ["white-fabric-sofa", "irul-chair"]);
+  wish = await listUserWishlist(user.id);
+  assert.equal(wish.length, 2);
+  await removeWishlistItem(user.id, "irul-chair");
+  wish = await listUserWishlist(user.id);
+  assert.equal(wish.length, 1);
+
+  const slot = await createDeliverySlotReservation({
+    userId: user.id,
+    customerEmail: user.email,
+    preferredDate: "2027-01-15",
+    zone: "COLOMBO_METRO",
+  });
+  assert.ok(slot.reservationCode);
+  const slots = await listDeliverySlotReservations(user.id);
+  assert.ok(slots.some((s) => s.reservationCode === slot.reservationCode));
+
+  const claim = await createPromoCardClaim({
+    promoCardId: "promo-test",
+    promoCode: "TEST10",
+    userId: user.id,
+    userEmail: user.email,
+    discountLkr: 5000,
+  });
+  assert.ok(claim.claimKey);
+  const claims = await listPromoCardClaims(user.id);
+  assert.ok(claims.some((c) => c.claimKey === claim.claimKey));
+
+  const slug = `test-brand-${Date.now()}`;
+  const brand = await upsertBrand({ name: "Test Brand Co", slug, isActive: true });
+  assert.ok((await listBrands()).some((b) => b.slug === brand.slug));
+  assert.equal(await deleteBrand(brand.slug), true);
+
+  const voteOn = await toggleFeedbackHelpfulVote(999991, `user:${user.id}`, user.id);
+  assert.equal(voteOn.voted, true);
+  const voteOff = await toggleFeedbackHelpfulVote(999991, `user:${user.id}`, user.id);
+  assert.equal(voteOff.voted, false);
+
+  const sess = await createUserSession({
+    sessionKey: `list-sess-${Date.now()}`,
+    userId: user.id,
+    tokenHash: sha256Hex(`tok-${Date.now()}`),
+    mfaVerified: false,
+    ipAddress: "127.0.0.1",
+    userAgent: "node-test",
+    expiresAt: new Date(Date.now() + 3600_000),
+  });
+  const active = await listUserSessionsForUser(user.id);
+  assert.ok(active.some((s) => s.sessionKey === sess.sessionKey));
+  assert.equal(await revokeUserSessionByIdForUser(String(sess.id), user.id), true);
+  assert.equal((await listUserSessionsForUser(user.id)).some((s) => s.sessionKey === sess.sessionKey), false);
 });

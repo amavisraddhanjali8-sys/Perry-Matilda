@@ -1156,10 +1156,10 @@ export function replaceRelatedPortalsMem(items: RelatedPortalItem[]): RelatedPor
   return listRelatedPortalsMem();
 }
 
-export function listNotificationsMem() {
-  return [...getMemoryStore().notifications].sort((a, b) =>
-    b.Date_Timestamp.localeCompare(a.Date_Timestamp)
-  );
+export function listNotificationsMem(userId?: number) {
+  return [...getMemoryStore().notifications]
+    .filter((n) => (userId !== undefined ? n.userId === userId : true))
+    .sort((a, b) => b.Date_Timestamp.localeCompare(a.Date_Timestamp));
 }
 
 export function markNotificationReadMem(notifKey?: string): boolean {
@@ -1179,6 +1179,7 @@ export function createNotificationRecordMem(input: {
   relatedEntityType?: string;
   relatedEntityId?: string;
   metadata?: Record<string, unknown>;
+  userId?: number | null;
   notifKey?: string;
 }) {
   const store = getMemoryStore();
@@ -1193,6 +1194,7 @@ export function createNotificationRecordMem(input: {
     relatedEntityType: input.relatedEntityType || "",
     relatedEntityId: input.relatedEntityId || "",
     metadata: input.metadata || {},
+    userId: input.userId ?? null,
     Date_Timestamp: new Date().toISOString(),
     isRead: false,
   };
@@ -1410,6 +1412,23 @@ export function revokeAllUserSessionsForUserMem(userId: number) {
     }
   }
   return count;
+}
+
+export function listUserSessionsForUserMem(userId: number) {
+  const now = Date.now();
+  return getMemoryStore().userSessions.filter(
+    (s) => s.userId === userId && !s.revokedAt && s.expiresAt.getTime() > now
+  );
+}
+
+export function revokeUserSessionByIdForUserMem(idOrKey: string | number, userId: number) {
+  const target = String(idOrKey);
+  const found = getMemoryStore().userSessions.find(
+    (s) => s.userId === userId && (String(s.id) === target || s.sessionKey === target) && !s.revokedAt
+  );
+  if (!found) return false;
+  found.revokedAt = new Date();
+  return true;
 }
 
 export function getAdminSecretConfigMem() {

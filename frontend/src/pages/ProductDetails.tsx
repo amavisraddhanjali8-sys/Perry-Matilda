@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { App as AntdApp } from "antd";
 import {
@@ -31,7 +31,9 @@ import UnifiedPurchaseModule from "../components/product/UnifiedPurchaseModule";
 import UnifiedProductTabs from "../components/product/UnifiedProductTabs";
 import UnifiedBundleCard from "../components/product/UnifiedBundleCard";
 import UnifiedDeliveryEstimator from "../components/product/UnifiedDeliveryEstimator";
-import UnifiedReviewsAndQA from "../components/product/UnifiedReviewsAndQA";
+import UnifiedReviewsAndQA, {
+  type FeedbackSummary,
+} from "../components/product/UnifiedReviewsAndQA";
 import UnifiedRelatedProducts from "../components/product/UnifiedRelatedProducts";
 import UnifiedMobileActionBar from "../components/product/UnifiedMobileActionBar";
 import UnifiedProductManagementModal from "../components/furnish/UnifiedProductManagementModal";
@@ -89,6 +91,8 @@ export default function ProductDetails() {
   const [activeMediaMode, setActiveMediaMode] = useState<
     "photo" | "3d" | "video" | "turntable" | "diagrams"
   >("photo");
+  const [liveFeedbackSummary, setLiveFeedbackSummary] =
+    useState<FeedbackSummary | null>(null);
 
   const resolvedId = useMemo(() => {
     if (designId) return designId;
@@ -108,7 +112,18 @@ export default function ProductDetails() {
   useEffect(() => {
     setProduct(getUnifiedProductById(resolvedId, furnitureProducts, designProducts));
     setAboutExpanded(false);
+    setLiveFeedbackSummary(null);
   }, [resolvedId, furnitureProducts, designProducts, unifiedVersion]);
+
+  const handleFeedbackSummaryChange = useCallback((summary: FeedbackSummary) => {
+    setLiveFeedbackSummary((prev) =>
+      prev &&
+      prev.count === summary.count &&
+      prev.averageRating === summary.averageRating
+        ? prev
+        : summary
+    );
+  }, []);
 
   useEffect(() => {
     const handleOverrideUpdate = (e: Event) => {
@@ -407,7 +422,7 @@ export default function ProductDetails() {
     { key: "similar", label: "Similar", target: "similar-section" },
     { key: "brand", label: "From the Brand", target: "from-brand-section" },
     { key: "info", label: "Product information", target: "product-info-section" },
-    { key: "reviews", label: "Reviews", target: "reviews-section" },
+    { key: "reviews", label: "Customer Feedback", target: "reviews-section" },
   ];
 
   return (
@@ -619,21 +634,23 @@ export default function ProductDetails() {
                   onClick={() => scrollToSection("reviews-section", "reviews")}
                   className="inline-flex items-center gap-1 bg-transparent border-0 p-0 cursor-pointer"
                 >
-                  <span className="font-bold text-slate-800">{product.rating.toFixed(1)}</span>
+                  <span className="font-bold text-slate-800 tabular-nums">
+                    {(liveFeedbackSummary?.averageRating ?? product.rating).toFixed(1)}
+                  </span>
                   <span className="flex items-center text-amber-400">
                     {[1, 2, 3, 4, 5].map((s) => (
                       <FiStar
                         key={s}
                         className={`text-xs ${
-                          s <= Math.round(product.rating)
+                          s <= Math.round(liveFeedbackSummary?.averageRating ?? product.rating)
                             ? "fill-amber-400 text-amber-400"
                             : "text-slate-300"
                         }`}
                       />
                     ))}
                   </span>
-                  <span className="text-[#0e4b5d] hover:underline font-medium">
-                    ({product.reviewsCount})
+                  <span className="text-[#0e4b5d] hover:underline font-medium tabular-nums">
+                    ({liveFeedbackSummary?.count ?? product.reviewsCount})
                   </span>
                 </button>
 
@@ -945,12 +962,20 @@ export default function ProductDetails() {
                     <UnifiedReviewsAndQA
                       key="customer_reviews_qa"
                       product={product}
+                      onFeedbackSummaryChange={handleFeedbackSummaryChange}
                     />
                   );
                 default:
                   return null;
               }
             })}
+          {!product.sectionOrder.includes("customer_reviews_qa") &&
+            !product.hiddenSections.includes("customer_reviews_qa") && (
+              <UnifiedReviewsAndQA
+                product={product}
+                onFeedbackSummaryChange={handleFeedbackSummaryChange}
+              />
+            )}
         </div>
       </main>
 

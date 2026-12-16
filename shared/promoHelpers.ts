@@ -41,57 +41,489 @@ export interface PromoOfferItem {
   createdByEmail?: string;
   updatedAt?: string;
   terms: string[];
-  palette: {
-    stubGradient: string;
-    bodyGradient: string;
-    accentGlow: string;
-    textColor: string;
-    pillTone: string;
-  };
+  palette: PromoTicketPalette;
+}
+
+export interface PromoTicketPalette {
+  presetId?: string;
+  stubStart: string;
+  stubEnd: string;
+  stubAngle?: number;
+  bodyStart: string;
+  bodyVia?: string;
+  bodyEnd: string;
+  angle: number;
+  accentGlow: string;
+  textColor: string;
+  inkColor: string;
+  actionColor: string;
+  pillTone: string;
+  /** Legacy Tailwind gradient strings retained for backward compatibility */
+  stubGradient: string;
+  bodyGradient: string;
+}
+
+export interface PromoGradientPreset {
+  id: string;
+  name: string;
+  badgeType: PromoOfferItem["badgeType"];
+  palette: PromoTicketPalette;
+}
+
+export interface ResolvedPromoTicketStyle {
+  palette: PromoTicketPalette;
+  bodyBackground: string;
+  stubBackground: string;
+  popupTopFill: string;
+  popupBackground: string;
+  boxShadow: string;
+  pillTone: string;
+  labelColor: string;
+  inkColor: string;
+  inkMutedColor: string;
+  isDarkInk: boolean;
+  headlineShadow: string;
+  textShadow: string;
+  actionColor: string;
+  isLightAction: boolean;
+  barcodeColor: string;
+  barcodeLabelColor: string;
+  stubDividerColor: string;
 }
 
 export const PROMO_CARDS_UPDATED_EVENT = "furnish-promo-cards-updated";
 
+const HEX_6_RE = /^#[0-9A-F]{6}$/;
+const HEX_3_RE = /^#[0-9A-F]{3}$/;
+const TAILWIND_HEX_RE = /\[#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})\]/g;
+
+export function sanitizeHexColor(raw: unknown, fallback: string): string {
+  if (typeof raw !== "string") return fallback;
+  const trimmed = raw.trim().toUpperCase();
+  const prefixed = trimmed.startsWith("#") ? trimmed : `#${trimmed}`;
+  if (HEX_6_RE.test(prefixed)) return prefixed;
+  if (HEX_3_RE.test(prefixed)) {
+    const [, r, g, b] = prefixed;
+    return `#${r}${r}${g}${g}${b}${b}`;
+  }
+  return fallback;
+}
+
+export function hexToRgba(hex: string, alpha: number): string {
+  const safe = sanitizeHexColor(hex, "#64748B");
+  const r = parseInt(safe.slice(1, 3), 16);
+  const g = parseInt(safe.slice(3, 5), 16);
+  const b = parseInt(safe.slice(5, 7), 16);
+  const a = Math.max(0, Math.min(1, Number.isFinite(alpha) ? alpha : 0.4));
+  return `rgba(${r}, ${g}, ${b}, ${Number(a.toFixed(3))})`;
+}
+
+export function clampGradientAngle(raw: unknown, fallback = 95): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(0, Math.min(360, Math.round(n)));
+}
+
+function getRelativeLuminance(hex: string): number {
+  const safe = sanitizeHexColor(hex, "#FFFFFF");
+  const toLinear = (c: number) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  const r = toLinear(parseInt(safe.slice(1, 3), 16));
+  const g = toLinear(parseInt(safe.slice(3, 5), 16));
+  const b = toLinear(parseInt(safe.slice(5, 7), 16));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function darkenHexForWhiteBg(hex: string): string {
+  const safe = sanitizeHexColor(hex, "#0E4B5D");
+  if (getRelativeLuminance(safe) <= 0.36) return safe;
+  const r = Math.round(parseInt(safe.slice(1, 3), 16) * 0.62);
+  const g = Math.round(parseInt(safe.slice(3, 5), 16) * 0.62);
+  const b = Math.round(parseInt(safe.slice(5, 7), 16) * 0.62);
+  return `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`.toUpperCase();
+}
+
+export function buildPromoPalette(spec: {
+  presetId?: string;
+  stubStart: string;
+  stubEnd: string;
+  stubAngle?: number;
+  bodyStart: string;
+  bodyVia?: string;
+  bodyEnd: string;
+  angle?: number;
+  pillTone: string;
+  inkColor?: string;
+  actionColor?: string;
+}): PromoTicketPalette {
+  const stubStart = sanitizeHexColor(spec.stubStart, "#C985E5");
+  const stubEnd = sanitizeHexColor(spec.stubEnd, stubStart);
+  const bodyStart = sanitizeHexColor(spec.bodyStart, "#A89BFA");
+  const bodyEnd = sanitizeHexColor(spec.bodyEnd, "#68B4FA");
+  const rawVia = typeof spec.bodyVia === "string" ? spec.bodyVia.trim() : "";
+  const bodyVia = rawVia ? sanitizeHexColor(rawVia, "") : "";
+  const hasVia = HEX_6_RE.test(bodyVia);
+  const angle = clampGradientAngle(spec.angle, 95);
+  const stubAngle = clampGradientAngle(spec.stubAngle, 180);
+  const pillTone = sanitizeHexColor(spec.pillTone, bodyStart);
+  const inkColor = sanitizeHexColor(spec.inkColor, "#FFFFFF");
+  const actionColor = sanitizeHexColor(spec.actionColor, "#0F172A");
+  const glowSeed = hasVia ? bodyVia : bodyEnd;
+
+  return {
+    ...(spec.presetId ? { presetId: spec.presetId } : {}),
+    stubStart,
+    stubEnd,
+    stubAngle,
+    bodyStart,
+    ...(hasVia ? { bodyVia } : {}),
+    bodyEnd,
+    angle,
+    accentGlow: hexToRgba(glowSeed, 0.46),
+    textColor: getRelativeLuminance(inkColor) < 0.45 ? "text-slate-900" : "text-white",
+    inkColor,
+    actionColor,
+    pillTone,
+    stubGradient: `from-[${stubStart}] to-[${stubEnd}]`,
+    bodyGradient: hasVia
+      ? `from-[${bodyStart}] via-[${bodyVia}] to-[${bodyEnd}]`
+      : `from-[${bodyStart}] to-[${bodyEnd}]`,
+  };
+}
+
+export const PROMO_GRADIENT_PRESETS: PromoGradientPreset[] = [
+  {
+    id: "lavender-sky",
+    name: "Lavender → Sky",
+    badgeType: "featured",
+    palette: buildPromoPalette({
+      presetId: "lavender-sky",
+      stubStart: "#C985E5",
+      stubEnd: "#B56FD9",
+      bodyStart: "#A89BFA",
+      bodyVia: "#8EB5FC",
+      bodyEnd: "#68B4FA",
+      angle: 95,
+      pillTone: "#8B5CF6",
+      inkColor: "#FFFFFF",
+      actionColor: "#0F172A",
+    }),
+  },
+  {
+    id: "peach-coral",
+    name: "Peach → Coral",
+    badgeType: "trade",
+    palette: buildPromoPalette({
+      presetId: "peach-coral",
+      stubStart: "#FCC266",
+      stubEnd: "#F5A84B",
+      bodyStart: "#FF9F70",
+      bodyVia: "#FF7E8F",
+      bodyEnd: "#FF5C8D",
+      angle: 95,
+      pillTone: "#F43F5E",
+      inkColor: "#FFFFFF",
+      actionColor: "#0F172A",
+    }),
+  },
+  {
+    id: "ocean-mint",
+    name: "Ocean → Mint",
+    badgeType: "bundle",
+    palette: buildPromoPalette({
+      presetId: "ocean-mint",
+      stubStart: "#7BB8F7",
+      stubEnd: "#5CA0EE",
+      bodyStart: "#2693FA",
+      bodyVia: "#24C5D4",
+      bodyEnd: "#24DFB3",
+      angle: 95,
+      pillTone: "#0284C7",
+      inkColor: "#FFFFFF",
+      actionColor: "#0F172A",
+    }),
+  },
+  {
+    id: "citrus-aqua",
+    name: "Citrus → Aqua",
+    badgeType: "shipping",
+    palette: buildPromoPalette({
+      presetId: "citrus-aqua",
+      stubStart: "#A2D47B",
+      stubEnd: "#84C05B",
+      bodyStart: "#3ED288",
+      bodyVia: "#3ECAB9",
+      bodyEnd: "#44B8E6",
+      angle: 95,
+      pillTone: "#059669",
+      inkColor: "#FFFFFF",
+      actionColor: "#0F172A",
+    }),
+  },
+  {
+    id: "hot-pink-pop",
+    name: "Hot Pink Pop",
+    badgeType: "welcome",
+    palette: buildPromoPalette({
+      presetId: "hot-pink-pop",
+      stubStart: "#E11D7E",
+      stubEnd: "#C21368",
+      bodyStart: "#FF1E8E",
+      bodyVia: "#F6338A",
+      bodyEnd: "#FF5C82",
+      angle: 105,
+      pillTone: "#E11D7E",
+      inkColor: "#FFFFFF",
+      actionColor: "#0F172A",
+    }),
+  },
+  {
+    id: "studio-teal",
+    name: "Studio Teal → Emerald",
+    badgeType: "shipping",
+    palette: buildPromoPalette({
+      presetId: "studio-teal",
+      stubStart: "#0E4B5D",
+      stubEnd: "#08303C",
+      bodyStart: "#0D7C8C",
+      bodyVia: "#089E96",
+      bodyEnd: "#10B981",
+      angle: 110,
+      pillTone: "#0E4B5D",
+      inkColor: "#FFFFFF",
+      actionColor: "#FFFFFF",
+    }),
+  },
+  {
+    id: "sunset-amber",
+    name: "Sunset Amber → Rose",
+    badgeType: "trade",
+    palette: buildPromoPalette({
+      presetId: "sunset-amber",
+      stubStart: "#F59E0B",
+      stubEnd: "#D97706",
+      bodyStart: "#FB923C",
+      bodyVia: "#F43F5E",
+      bodyEnd: "#DB2777",
+      angle: 110,
+      pillTone: "#E11D48",
+      inkColor: "#FFFFFF",
+      actionColor: "#FFFFFF",
+    }),
+  },
+  {
+    id: "royal-indigo",
+    name: "Royal Indigo → Cyan",
+    badgeType: "bundle",
+    palette: buildPromoPalette({
+      presetId: "royal-indigo",
+      stubStart: "#6D28D9",
+      stubEnd: "#5B21B6",
+      bodyStart: "#6366F1",
+      bodyVia: "#3B82F6",
+      bodyEnd: "#06B6D4",
+      angle: 105,
+      pillTone: "#4F46E5",
+      inkColor: "#FFFFFF",
+      actionColor: "#FFFFFF",
+    }),
+  },
+  {
+    id: "berry-orchid",
+    name: "Berry → Violet",
+    badgeType: "welcome",
+    palette: buildPromoPalette({
+      presetId: "berry-orchid",
+      stubStart: "#A21CAF",
+      stubEnd: "#86198F",
+      bodyStart: "#C026D3",
+      bodyVia: "#9333EA",
+      bodyEnd: "#6366F1",
+      angle: 105,
+      pillTone: "#9333EA",
+      inkColor: "#FFFFFF",
+      actionColor: "#FFFFFF",
+    }),
+  },
+  {
+    id: "obsidian-bronze",
+    name: "Obsidian → Bronze VIP",
+    badgeType: "featured",
+    palette: buildPromoPalette({
+      presetId: "obsidian-bronze",
+      stubStart: "#1E293B",
+      stubEnd: "#0F172A",
+      bodyStart: "#334155",
+      bodyVia: "#475569",
+      bodyEnd: "#B45309",
+      angle: 115,
+      pillTone: "#1E293B",
+      inkColor: "#FFFFFF",
+      actionColor: "#FFFFFF",
+    }),
+  },
+];
+
+const PRESET_BY_ID = new Map(PROMO_GRADIENT_PRESETS.map((p) => [p.id, p.palette]));
+
+export function getPromoGradientPreset(presetId: string): PromoTicketPalette {
+  const found = PRESET_BY_ID.get(presetId) || PROMO_GRADIENT_PRESETS[0].palette;
+  return { ...found };
+}
+
 export const PROMO_BADGE_PALETTES: Record<
   PromoOfferItem["badgeType"],
-  PromoOfferItem["palette"]
+  PromoTicketPalette
 > = {
-  featured: {
-    stubGradient: "from-[#D586E8] to-[#C074E0]",
-    bodyGradient: "from-[#C8B2FF] via-[#A9C6FF] to-[#87C8FF]",
-    accentGlow: "rgba(169, 198, 255, 0.45)",
-    textColor: "text-white",
-    pillTone: "#8B5CF6",
-  },
-  bundle: {
-    stubGradient: "from-[#8CC6FF] to-[#74B6FA]",
-    bodyGradient: "from-[#44A8FF] via-[#45D0DC] to-[#5AECC3]",
-    accentGlow: "rgba(69, 208, 220, 0.42)",
-    textColor: "text-white",
-    pillTone: "#0EA5E9",
-  },
-  trade: {
-    stubGradient: "from-[#FFCB7D] to-[#FFB36B]",
-    bodyGradient: "from-[#FFB284] via-[#FF9498] to-[#FF7F9E]",
-    accentGlow: "rgba(255, 148, 152, 0.45)",
-    textColor: "text-white",
-    pillTone: "#F43F5E",
-  },
-  shipping: {
-    stubGradient: "from-[#BCEB9E] to-[#9BE083]",
-    bodyGradient: "from-[#72E8A7] via-[#76E4CA] to-[#7FD4F6]",
-    accentGlow: "rgba(118, 228, 202, 0.42)",
-    textColor: "text-white",
-    pillTone: "#10B981",
-  },
-  welcome: {
-    stubGradient: "from-[#EC4899] to-[#DB2777]",
-    bodyGradient: "from-[#FF2E93] via-[#F43F8E] to-[#FB7185]",
-    accentGlow: "rgba(255, 46, 147, 0.45)",
-    textColor: "text-white",
-    pillTone: "#FF2E93",
-  },
+  featured: getPromoGradientPreset("lavender-sky"),
+  bundle: getPromoGradientPreset("ocean-mint"),
+  trade: getPromoGradientPreset("peach-coral"),
+  shipping: getPromoGradientPreset("citrus-aqua"),
+  welcome: getPromoGradientPreset("hot-pink-pop"),
 };
+
+/** Maps earlier un-scanned Tailwind seed strings onto the upgraded high-contrast presets */
+const LEGACY_BODY_GRADIENT_TO_PRESET: Record<string, string> = {
+  "from-[#C8B2FF] via-[#A9C6FF] to-[#87C8FF]": "lavender-sky",
+  "from-[#44A8FF] via-[#45D0DC] to-[#5AECC3]": "ocean-mint",
+  "from-[#FFB284] via-[#FF9498] to-[#FF7F9E]": "peach-coral",
+  "from-[#72E8A7] via-[#76E4CA] to-[#7FD4F6]": "citrus-aqua",
+  "from-[#FF2E93] via-[#F43F8E] to-[#FB7185]": "hot-pink-pop",
+};
+
+function extractHexesFromTailwindGradient(raw?: string): string[] {
+  if (typeof raw !== "string" || !raw.trim()) return [];
+  const matches: string[] = [];
+  let m: RegExpExecArray | null;
+  const re = new RegExp(TAILWIND_HEX_RE.source, "g");
+  while ((m = re.exec(raw)) !== null) {
+    matches.push(sanitizeHexColor(`#${m[1]}`, "#64748B"));
+  }
+  return matches;
+}
+
+export function normalizePromoPalette(
+  raw: Partial<PromoTicketPalette> | null | undefined,
+  badgeType: PromoOfferItem["badgeType"] = "featured"
+): PromoTicketPalette {
+  const base = PROMO_BADGE_PALETTES[badgeType] || PROMO_BADGE_PALETTES.featured;
+  if (!raw || typeof raw !== "object") {
+    return { ...base };
+  }
+
+  const hasStructuredBody =
+    typeof raw.bodyStart === "string" && raw.bodyStart.trim().length > 0 &&
+    typeof raw.bodyEnd === "string" && raw.bodyEnd.trim().length > 0;
+
+  if (!hasStructuredBody) {
+    const legacyBodyKey = typeof raw.bodyGradient === "string" ? raw.bodyGradient.trim() : "";
+    if (legacyBodyKey && LEGACY_BODY_GRADIENT_TO_PRESET[legacyBodyKey]) {
+      return getPromoGradientPreset(LEGACY_BODY_GRADIENT_TO_PRESET[legacyBodyKey]);
+    }
+    const bodyHexes = extractHexesFromTailwindGradient(raw.bodyGradient);
+    const stubHexes = extractHexesFromTailwindGradient(raw.stubGradient);
+    if (bodyHexes.length >= 2) {
+      return buildPromoPalette({
+        stubStart: stubHexes[0] || bodyHexes[0],
+        stubEnd: stubHexes[1] || stubHexes[0] || bodyHexes[0],
+        bodyStart: bodyHexes[0],
+        bodyVia: bodyHexes.length >= 3 ? bodyHexes[1] : undefined,
+        bodyEnd: bodyHexes[bodyHexes.length - 1],
+        angle: clampGradientAngle(raw.angle, base.angle),
+        pillTone: sanitizeHexColor(raw.pillTone, base.pillTone),
+        inkColor: raw.inkColor || (raw.textColor === "text-slate-900" ? "#0F172A" : "#FFFFFF"),
+        actionColor: raw.actionColor || base.actionColor,
+      });
+    }
+    return { ...base };
+  }
+
+  const explicitVia =
+    raw.bodyVia === "" || raw.bodyVia === null
+      ? undefined
+      : typeof raw.bodyVia === "string"
+      ? raw.bodyVia
+      : undefined;
+
+  const safePresetId =
+    typeof raw.presetId === "string" && /^[a-z0-9-]{2,40}$/i.test(raw.presetId.trim())
+      ? raw.presetId.trim().toLowerCase()
+      : undefined;
+
+  return buildPromoPalette({
+    presetId: safePresetId,
+    stubStart: sanitizeHexColor(raw.stubStart, base.stubStart),
+    stubEnd: sanitizeHexColor(raw.stubEnd, sanitizeHexColor(raw.stubStart, base.stubEnd)),
+    stubAngle: clampGradientAngle(raw.stubAngle, 180),
+    bodyStart: sanitizeHexColor(raw.bodyStart, base.bodyStart),
+    bodyVia: explicitVia,
+    bodyEnd: sanitizeHexColor(raw.bodyEnd, base.bodyEnd),
+    angle: clampGradientAngle(raw.angle, base.angle),
+    pillTone: sanitizeHexColor(raw.pillTone, sanitizeHexColor(raw.bodyStart, base.pillTone)),
+    inkColor: sanitizeHexColor(raw.inkColor, base.inkColor),
+    actionColor: sanitizeHexColor(raw.actionColor, base.actionColor),
+  });
+}
+
+export function resolvePromoTicketStyle(
+  rawPalette?: Partial<PromoTicketPalette> | null,
+  badgeType: PromoOfferItem["badgeType"] = "featured"
+): ResolvedPromoTicketStyle {
+  const palette = normalizePromoPalette(rawPalette, badgeType);
+  const bodyStops = palette.bodyVia
+    ? `${palette.bodyStart} 0%, ${palette.bodyVia} 52%, ${palette.bodyEnd} 100%`
+    : `${palette.bodyStart} 0%, ${palette.bodyEnd} 100%`;
+  const popupStops = palette.bodyVia
+    ? `${palette.bodyStart} 0%, ${palette.bodyVia} 56%, ${palette.bodyEnd} 100%`
+    : `${palette.bodyStart} 0%, ${palette.bodyEnd} 100%`;
+
+  const isDarkInk = getRelativeLuminance(palette.inkColor) < 0.45;
+  const isLightAction = getRelativeLuminance(palette.actionColor) >= 0.5;
+
+  return {
+    palette,
+    bodyBackground: `linear-gradient(${palette.angle}deg, ${bodyStops})`,
+    stubBackground: `linear-gradient(${palette.stubAngle ?? 180}deg, ${palette.stubStart} 0%, ${palette.stubEnd} 100%)`,
+    popupTopFill: palette.bodyStart,
+    popupBackground: `linear-gradient(180deg, ${popupStops})`,
+    boxShadow: `0 12px 26px -10px ${palette.accentGlow}, 0 4px 10px -4px rgba(15, 23, 42, 0.08)`,
+    pillTone: palette.pillTone,
+    labelColor: darkenHexForWhiteBg(palette.pillTone),
+    inkColor: palette.inkColor,
+    inkMutedColor: isDarkInk ? "rgba(15, 23, 42, 0.8)" : "rgba(255, 255, 255, 0.94)",
+    isDarkInk,
+    headlineShadow: isDarkInk
+      ? "0 1px 2px rgba(255, 255, 255, 0.5)"
+      : "0 2px 8px rgba(15, 23, 42, 0.28)",
+    textShadow: isDarkInk ? "none" : "0 1px 2px rgba(15, 23, 42, 0.22)",
+    actionColor: palette.actionColor,
+    isLightAction,
+    barcodeColor: isLightAction ? "rgba(255, 255, 255, 0.92)" : "#1E293B",
+    barcodeLabelColor: isLightAction ? "rgba(255, 255, 255, 0.9)" : "rgba(15, 23, 42, 0.86)",
+    stubDividerColor: isDarkInk ? "rgba(15, 23, 42, 0.14)" : "rgba(255, 255, 255, 0.35)",
+  };
+}
+
+export function getPromoPaletteDisplayName(
+  rawPalette?: Partial<PromoTicketPalette> | null,
+  badgeType: PromoOfferItem["badgeType"] = "featured"
+): string {
+  const resolved = normalizePromoPalette(rawPalette, badgeType);
+  if (resolved.presetId) {
+    const byId = PROMO_GRADIENT_PRESETS.find((p) => p.id === resolved.presetId);
+    if (byId) return byId.name;
+  }
+  const byStops = PROMO_GRADIENT_PRESETS.find(
+    (p) =>
+      p.palette.bodyStart === resolved.bodyStart &&
+      (p.palette.bodyVia || "") === (resolved.bodyVia || "") &&
+      p.palette.bodyEnd === resolved.bodyEnd &&
+      p.palette.stubStart === resolved.stubStart
+  );
+  return byStops ? byStops.name : "Custom Gradient";
+}
 
 export const FREE_DELIVERY_THRESHOLD_LKR = 45000;
 export const STANDARD_DELIVERY_FEE_LKR = 7500;
@@ -153,7 +585,7 @@ export const PROMO_OFFERS: PromoOfferItem[] = [
     dealRoute: "/Deals",
     dealLabel: "Limited-Time Flash Event",
     perUserLimit: 99,
-    palette: PROMO_BADGE_PALETTES.bundle,
+    palette: getPromoGradientPreset("peach-coral"),
     terms: [
       "Automatically applied to every eligible bag over LKR 60,000 within the active campaign timeframe.",
       "Valid across all curated chairs and sofas.",
@@ -184,7 +616,7 @@ export const PROMO_OFFERS: PromoOfferItem[] = [
     dealLabel: "Architectural & Studio Systems",
     perUserLimit: 99,
     tradeOnly: true,
-    palette: PROMO_BADGE_PALETTES.trade,
+    palette: getPromoGradientPreset("ocean-mint"),
     terms: [
       "Automatically activated when signed in with a trade, corporate, or studio partner account.",
       "No manual claim required once your account role or company profile is verified.",
@@ -367,8 +799,12 @@ export function findPromoOfferByCode(
   );
 }
 
+export type PromoOfferInput = Omit<Partial<PromoOfferItem>, "palette"> & {
+  palette?: Partial<PromoTicketPalette> | null;
+};
+
 export function normalizePromoOfferItem(
-  raw: Partial<PromoOfferItem> | null | undefined,
+  raw: PromoOfferInput | null | undefined,
   index = 0
 ): PromoOfferItem {
   const claimMode: PromoClaimMode =
@@ -460,10 +896,7 @@ export function normalizePromoOfferItem(
       ? raw.conditionSnippet.trim()
       : `${claimMode === "AUTOMATIC" ? "Auto-applies" : "Claim first"} · Min LKR ${minSpendLkr.toLocaleString("en-US")}`;
 
-  const palette =
-    raw?.palette && raw.palette.bodyGradient && raw.palette.stubGradient
-      ? raw.palette
-      : PROMO_BADGE_PALETTES[badgeType];
+  const palette = normalizePromoPalette(raw?.palette, badgeType);
 
   const safeDateIso = (val: unknown, fallback: string): string => {
     if (typeof val !== "string" || !val.trim()) return fallback;

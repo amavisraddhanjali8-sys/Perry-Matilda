@@ -109,6 +109,7 @@ export const MIN_RIBBON_SPEED = 10;
 export const MAX_RIBBON_SPEED = 240;
 export const DEFAULT_PARTNERS_RIBBON_SPEED = 55;
 export const DEFAULT_CLIENTS_RIBBON_SPEED = 65;
+export const BRANDS_RIBBON_UPDATED_EVENT = "brands-ribbon-updated";
 
 export const MIN_LOGO_SCALE = 0.65;
 export const MAX_LOGO_SCALE = 1.65;

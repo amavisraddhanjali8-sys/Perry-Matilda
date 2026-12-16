@@ -6,10 +6,11 @@ import FurnishBentoCategories from "../components/furnish/FurnishBentoCategories
 import FurnishProductGrid from "../components/furnish/FurnishProductGrid";
 import FurnishSuperSale from "../components/furnish/FurnishSuperSale";
 import FurnishBestSellers from "../components/furnish/FurnishBestSellers";
-import FurnishInspirations from "../components/furnish/FurnishInspirations";
-import FurnishTestimonials from "../components/furnish/FurnishTestimonials";
-import FurnishDailyDealsShelf from "../components/furnish/FurnishDailyDealsShelf";
 import FurnishBrandShowcase from "../components/furnish/FurnishBrandShowcase";
+import FurnishShopByCategory from "../components/furnish/FurnishShopByCategory";
+import FurnishCategorySections from "../components/furnish/FurnishCategorySections";
+import InteractiveContactSection from "../components/InteractiveContactSection";
+import FurnishDailyDealsShelf from "../components/furnish/FurnishDailyDealsShelf";
 
 export default function Home() {
   const origin = typeof window !== "undefined" ? window.location.origin : "";
@@ -59,14 +60,23 @@ export default function Home() {
         {/* 7. Our Best Selling Product Carousel Shelf with Star Ratings */}
         <FurnishBestSellers />
 
-        {/* Certified Brand & Material Partners Showcase */}
+        {/* 8. Sliding Brands We Sell Showcase */}
         <FurnishBrandShowcase />
 
-        {/* 8. 70+ Unique Furniture Inspirations Living Gallery */}
-        <FurnishInspirations />
+        {/* 9. Shop by Category Editorial Grid */}
+        <FurnishShopByCategory />
 
-        {/* 9. Our Clients Beautiful Words For Furnish Testimonials */}
-        <FurnishTestimonials />
+        {/* 9. Category-Wise Product Rows & Sections */}
+        <FurnishCategorySections />
+
+        {/* 10. Interactive Contact Section (Perry Matilda 3D Character & Form) */}
+        <section
+          id="home-contact-section"
+          aria-label="Contact Perry Matilda"
+          className="w-full bg-white border-t border-slate-100"
+        >
+          <InteractiveContactSection variant="home" idPrefix="home-contact" />
+        </section>
       </div>
     </>
   );

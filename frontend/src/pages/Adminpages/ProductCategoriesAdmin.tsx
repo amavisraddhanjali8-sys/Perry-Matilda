@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   App as AntdApp,
   Button,
   Input,
   InputNumber,
-  Modal,
   Popconfirm,
   Select,
   Slider,
@@ -13,23 +12,37 @@ import {
   Switch,
 } from "antd";
 import {
+  AppstoreOutlined,
   ArrowDownOutlined,
   ArrowUpOutlined,
   BgColorsOutlined,
   DeleteOutlined,
   EditOutlined,
+  EyeInvisibleOutlined,
   EyeOutlined,
   LeftOutlined,
+  LinkOutlined,
   PlusOutlined,
   RightOutlined,
   SaveOutlined,
+  UnorderedListOutlined,
   UploadOutlined,
 } from "@ant-design/icons";
 import AxiosConfig from "../../Context/AxiosConfig";
+import { useFurniture } from "../../Context/useFurniture";
 import AdminPortalShell from "../../components/AdminPortalShell";
+import CategoryCard from "../../components/CategoryCard";
+import CategoryEditorModal, {
+  type CategoryEditorSection,
+} from "../../components/CategoryEditorModal";
 import HeroThemeEditor, {
   type HeroThemeCopySource,
 } from "../../components/HeroThemeEditor";
+import {
+  buildLiveUnifiedItems,
+  toCategoryMatchable,
+} from "../../data/platformTaxonomy";
+import { uploadCategoryImageFile } from "../../utils/productMediaUpload";
 import {
   DEFAULT_HERO_THEME,
   buildCategoryAccentFillCss,
@@ -44,16 +57,15 @@ import {
   getNextSlideIndex,
   getPrevSlideIndex,
   moveArrayItem,
-  type HeroSlide,
 } from "../../../../shared/aboutContentHelpers";
 import {
+  CATEGORIES_UPDATED_EVENT,
   DEFAULT_PRODUCT_CATEGORIES,
   DEFAULT_PRODUCT_LANDING_CMS,
   PRODUCT_ASSET_PRESETS,
-  createDefaultCategorySlides,
   normalizeProductCategory,
   normalizeProductLandingCms,
-  slugifyCategoryName,
+  productMatchesProductCategory,
   type ProductCategory,
   type ProductLandingCms,
   type WhyChooseAccent,
@@ -80,13 +92,17 @@ export default function ProductCategoriesAdmin() {
       ? "whychoose"
       : "categories";
 
+  const { products, designProducts, formatPrice, unifiedVersion, refreshCategories } =
+    useFurniture();
+
   const [activeTab, setActiveTab] = useState<
     "categories" | "slideshow" | "whychoose"
   >(initialTab);
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [loading, setLoading] = useState(false);
   const [savingLanding, setSavingLanding] = useState(false);
-  const [savingCategory, setSavingCategory] = useState(false);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
 
   // Product Landing Slideshow State
@@ -100,32 +116,27 @@ export default function ProductCategoriesAdmin() {
     DEFAULT_PRODUCT_CATEGORIES
   );
 
-  // Category Editor Modal State
+  // Shared Category Editor Modal State
   const [editorOpen, setEditorOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [catName, setCatName] = useState("");
-  const [catSlug, setCatSlug] = useState("");
-  const [catTagline, setCatTagline] = useState("");
-  const [catDescription, setCatDescription] = useState("");
-  const [catCoverImage, setCatCoverImage] = useState(PRODUCT_ASSET_PRESETS[0].url);
-  const [catFeatured, setCatFeatured] = useState(true);
-  const [catSpecsText, setCatSpecsText] = useState(
-    "Custom Dimensions, Anodized Finish, Site Tested"
-  );
-  const [catSlideshowSpeedMs, setCatSlideshowSpeedMs] = useState(4500);
-  const [catHeroSlides, setCatHeroSlides] = useState<HeroSlide[]>([]);
-  const [catHeroTheme, setCatHeroTheme] =
-    useState<HeroThemeConfig>(DEFAULT_HERO_THEME);
+  const [editingCategory, setEditingCategory] = useState<ProductCategory | null>(null);
+  const [editorSection, setEditorSection] = useState<CategoryEditorSection>("details");
+
   const [aboutHeroTheme, setAboutHeroTheme] =
     useState<HeroThemeConfig>(DEFAULT_HERO_THEME);
   const [applyingAllCategories, setApplyingAllCategories] = useState(false);
   const handledEditParamRef = useRef<string | null>(null);
 
+  const broadcastCategoriesUpdated = useCallback(() => {
+    window.dispatchEvent(new Event("innovista-api-cache-clear"));
+    window.dispatchEvent(new Event(CATEGORIES_UPDATED_EVENT));
+    void refreshCategories();
+  }, [refreshCategories]);
+
   const fetchAllProductCms = useCallback(async () => {
     try {
       setLoading(true);
       const [res, heroRes] = await Promise.all([
-        AxiosConfig.get("/products/cms"),
+        AxiosConfig.get("/products/cms", { headers: { "x-no-cache": "true" } }),
         AxiosConfig.get("/api/hero-themes").catch(() => null),
       ]);
       const rawLanding = res.data?.landing ?? res.data?.data;
@@ -152,63 +163,36 @@ export default function ProductCategoriesAdmin() {
   }, [message]);
 
   useEffect(() => {
-    fetchAllProductCms();
+    void fetchAllProductCms();
   }, [fetchAllProductCms]);
 
+  const allLiveProducts = useMemo(() => {
+    void unifiedVersion;
+    return buildLiveUnifiedItems(products, designProducts);
+  }, [products, designProducts, unifiedVersion]);
+
+  const categoryStats = useMemo(() => {
+    const map = new Map<string, { count: number; startingPriceLabel?: string }>();
+    for (const cat of categories) {
+      const matched = allLiveProducts.filter((item) =>
+        productMatchesProductCategory(toCategoryMatchable(item), cat)
+      );
+      const prices = matched.map((item) => item.price).filter((p) => p > 0);
+      map.set(cat.CategoryID, {
+        count: matched.length,
+        startingPriceLabel: prices.length > 0 ? formatPrice(Math.min(...prices)) : undefined,
+      });
+    }
+    return map;
+  }, [categories, allLiveProducts, formatPrice]);
+
   const openCategoryEditor = useCallback(
-    (cat?: ProductCategory, scrollToColors = false) => {
-      if (cat) {
-        setEditingId(cat.CategoryID);
-        setCatName(cat.name);
-        setCatSlug(cat.slug);
-        setCatTagline(cat.tagline);
-        setCatDescription(cat.description);
-        setCatCoverImage(cat.coverImage);
-        setCatFeatured(cat.featured);
-        setCatSpecsText((cat.specHighlights || []).join(", "));
-        setCatSlideshowSpeedMs(cat.slideshowSpeedMs || 4500);
-        setCatHeroTheme(normalizeHeroTheme(cat.heroTheme, DEFAULT_HERO_THEME));
-        setCatHeroSlides(
-          cat.heroSlides?.length
-            ? cat.heroSlides
-            : createDefaultCategorySlides(cat.name, cat.tagline, cat.coverImage)
-        );
-      } else {
-        const defaultCover =
-          PRODUCT_ASSET_PRESETS[categories.length % PRODUCT_ASSET_PRESETS.length]
-            .url;
-        setEditingId(null);
-        setCatName("");
-        setCatSlug("");
-        setCatTagline("");
-        setCatDescription("");
-        setCatCoverImage(defaultCover);
-        setCatFeatured(true);
-        setCatSpecsText("20mm Sightlines, Marine Powder Coat, Site Tested");
-        setCatSlideshowSpeedMs(4500);
-        setCatHeroTheme(
-          normalizeHeroTheme(landingCms.heroTheme, DEFAULT_HERO_THEME)
-        );
-        setCatHeroSlides([
-          {
-            id: `new-cat-s1-${Date.now()}`,
-            headline: "Architectural Category Series",
-            subheadline:
-              "Precision aluminium and laminated glass fabricated to exact site dimensions.",
-            image: defaultCover,
-          },
-        ]);
-      }
+    (cat?: ProductCategory, section: CategoryEditorSection = "details") => {
+      setEditingCategory(cat ? { ...cat } : null);
+      setEditorSection(section);
       setEditorOpen(true);
-      if (scrollToColors) {
-        setTimeout(() => {
-          document
-            .getElementById("cat-hero-color-studio")
-            ?.scrollIntoView({ behavior: "smooth", block: "start" });
-        }, 180);
-      }
     },
-    [categories.length, landingCms.heroTheme]
+    []
   );
 
   useEffect(() => {
@@ -225,39 +209,30 @@ export default function ProductCategoriesAdmin() {
       handledEditParamRef.current = null;
       return;
     }
-    if (handledEditParamRef.current !== editParam && categories.length > 0) {
+    const rawSection = searchParams.get("section");
+    const validSections: CategoryEditorSection[] = [
+      "details",
+      "images",
+      "buttons",
+      "products",
+      "colors",
+    ];
+    const resolvedSection: CategoryEditorSection = validSections.includes(
+      rawSection as CategoryEditorSection
+    )
+      ? (rawSection as CategoryEditorSection)
+      : "details";
+
+    if (handledEditParamRef.current !== `${editParam}:${resolvedSection}` && categories.length > 0) {
       const match = categories.find(
         (c) => c.CategoryID === editParam || c.slug === editParam
       );
       if (match) {
-        handledEditParamRef.current = editParam;
-        openCategoryEditor(match);
+        handledEditParamRef.current = `${editParam}:${resolvedSection}`;
+        openCategoryEditor(match, resolvedSection);
       }
     }
   }, [searchParams, categories, openCategoryEditor]);
-
-  const uploadImageFile = async (file: File): Promise<string | null> => {
-    try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await AxiosConfig.post<{ secure_url?: string; url?: string }>("/api/upload", fd);
-      const data = res.data;
-      const uploadedUrl = data.secure_url || data.url;
-      if (uploadedUrl) {
-        return uploadedUrl;
-      }
-    } catch {
-      // Fallback to FileReader below
-    }
-
-    return new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onload = (e) =>
-        resolve(typeof e.target?.result === "string" ? e.target.result : null);
-      reader.onerror = () => resolve(null);
-      reader.readAsDataURL(file);
-    });
-  };
 
   const handleUpload = async (
     file: File,
@@ -265,81 +240,58 @@ export default function ProductCategoriesAdmin() {
     onDone: (url: string) => void
   ) => {
     setUploadingKey(key);
-    const url = await uploadImageFile(file);
-    if (url) {
+    try {
+      const url = await uploadCategoryImageFile(file);
       onDone(url);
-      message.success("Image uploaded.");
-    } else {
-      message.error("Could not upload image.");
+      message.success("Image uploaded and saved.");
+    } catch (err) {
+      message.error((err as Error).message || "Could not upload image.");
+    } finally {
+      setUploadingKey(null);
     }
-    setUploadingKey(null);
   };
 
-  const handleSaveCategory = async () => {
-    if (!catName.trim()) {
-      message.warning("Please enter a category name.");
-      return;
-    }
-
-    const cleanedSlides = (
-      catHeroSlides.length > 0
-        ? catHeroSlides
-        : createDefaultCategorySlides(catName.trim(), catTagline.trim(), catCoverImage)
-    ).map((s, idx) => {
-      const rawHeadline = s.headline.trim();
-      const resolvedHeadline =
-        !rawHeadline || rawHeadline === "Architectural Category Series"
-          ? idx === 0
-            ? `${catName.trim()} Architectural Series`
-            : `${catName.trim()} Collection ${idx + 1}`
-          : rawHeadline;
-      return {
-        id: s.id || `cat-slide-${Date.now()}-${idx}`,
-        headline: resolvedHeadline,
-        subheadline:
-          s.subheadline.trim() ||
-          catTagline.trim() ||
-          "Engineered architectural aluminium and glazing suite.",
-        image: s.image.trim() || catCoverImage || PRODUCT_ASSET_PRESETS[0].url,
-      };
-    });
-
-    const payload = {
-      name: catName.trim(),
-      slug: slugifyCategoryName(catSlug.trim() || catName.trim()),
-      tagline:
-        catTagline.trim() ||
-        "Precision-engineered architectural aluminium systems.",
-      description:
-        catDescription.trim() ||
-        "Fabricated from structural aluminium alloys with weather-tight architectural sealing.",
-      coverImage: catCoverImage.trim() || PRODUCT_ASSET_PRESETS[0].url,
-      featured: catFeatured,
-      slideshowSpeedMs: clampSlideshowSpeedMs(catSlideshowSpeedMs, 4500),
-      heroSlides: cleanedSlides,
-      heroTheme: normalizeHeroTheme(catHeroTheme, DEFAULT_HERO_THEME),
-      specHighlights: catSpecsText
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean),
-    };
-
+  const handleQuickUploadCategoryImage = async (cat: ProductCategory, file: File) => {
+    const key = `quick-${cat.CategoryID}`;
+    setUploadingKey(key);
     try {
-      setSavingCategory(true);
-      if (editingId) {
-        await AxiosConfig.put(`/products/categories/${editingId}`, payload);
-        message.success(`Category "${payload.name}" updated.`);
-      } else {
-        await AxiosConfig.post("/products/categories", payload);
-        message.success(`Category "${payload.name}" added.`);
-      }
-      setEditorOpen(false);
+      const url = await uploadCategoryImageFile(file);
+      await AxiosConfig.put(`/products/categories/${encodeURIComponent(cat.CategoryID)}`, {
+        coverImage: url,
+      });
+      setCategories((prev) =>
+        prev.map((c) => (c.CategoryID === cat.CategoryID ? { ...c, coverImage: url } : c))
+      );
+      broadcastCategoriesUpdated();
       setRefreshTick((t) => t + 1);
-      await fetchAllProductCms();
-    } catch {
-      message.error("Failed to save product category.");
+      message.success(`Cover photo updated for "${cat.name}".`);
+    } catch (err) {
+      message.error((err as Error).message || "Could not upload cover photo.");
     } finally {
-      setSavingCategory(false);
+      setUploadingKey(null);
+    }
+  };
+
+  const handleToggleCategoryVisibility = async (cat: ProductCategory) => {
+    const nextActive = cat.isActive === false;
+    setTogglingId(cat.CategoryID);
+    try {
+      await AxiosConfig.put(`/products/categories/${encodeURIComponent(cat.CategoryID)}`, {
+        isActive: nextActive,
+      });
+      setCategories((prev) =>
+        prev.map((c) => (c.CategoryID === cat.CategoryID ? { ...c, isActive: nextActive } : c))
+      );
+      broadcastCategoriesUpdated();
+      message.success(
+        nextActive
+          ? `"${cat.name}" is now visible to shoppers.`
+          : `"${cat.name}" is now hidden from shoppers.`
+      );
+    } catch {
+      message.error("Could not update category visibility.");
+    } finally {
+      setTogglingId(null);
     }
   };
 
@@ -348,11 +300,11 @@ export default function ProductCategoriesAdmin() {
       setApplyingAllCategories(true);
       const clean = normalizeHeroTheme(theme, DEFAULT_HERO_THEME);
       await AxiosConfig.put("/products/categories/apply-theme", { theme: clean });
-      setCatHeroTheme(clean);
       message.success(
         `Applied color theme to all ${categories.length} product categories.`
       );
       setRefreshTick((t) => t + 1);
+      broadcastCategoriesUpdated();
       await fetchAllProductCms();
     } catch {
       message.error("Could not apply colors across all categories.");
@@ -363,9 +315,10 @@ export default function ProductCategoriesAdmin() {
 
   const handleDeleteCategory = async (categoryId: string, name: string) => {
     try {
-      await AxiosConfig.delete(`/products/categories/${categoryId}`);
+      await AxiosConfig.delete(`/products/categories/${encodeURIComponent(categoryId)}`);
       message.success(`Category "${name}" deleted.`);
       setRefreshTick((t) => t + 1);
+      broadcastCategoriesUpdated();
       await fetchAllProductCms();
     } catch {
       message.error("At least one active category must remain.");
@@ -379,6 +332,7 @@ export default function ProductCategoriesAdmin() {
       await AxiosConfig.put("/products/categories/reorder", {
         orderedIds: nextList.map((c) => c.CategoryID),
       });
+      broadcastCategoriesUpdated();
       message.success("Category display order saved.");
     } catch {
       await fetchAllProductCms();
@@ -390,11 +344,12 @@ export default function ProductCategoriesAdmin() {
       setSavingLanding(true);
       const cleaned = normalizeProductLandingCms(landingCms);
       await AxiosConfig.put("/products/cms", { landing: cleaned });
-      message.success("Product landing slideshow & headings published!");
+      message.success("Category page layout & settings published!");
       setRefreshTick((t) => t + 1);
+      broadcastCategoriesUpdated();
       await fetchAllProductCms();
     } catch {
-      message.error("Failed to save product landing slideshow.");
+      message.error("Failed to save category page settings.");
     } finally {
       setSavingLanding(false);
     }
@@ -403,11 +358,11 @@ export default function ProductCategoriesAdmin() {
   const activeLandingSlide =
     landingCms.heroSlides[previewSlideIdx] || landingCms.heroSlides[0];
   const landingSpeedSec = Number((landingCms.slideshowSpeedMs / 1000).toFixed(1));
-  const catSpeedSec = Number((catSlideshowSpeedMs / 1000).toFixed(1));
   const totalCategorySlides = categories.reduce(
     (acc, c) => acc + (c.heroSlides?.length || 1),
     0
   );
+  const visibleCategoryCount = categories.filter((c) => c.isActive !== false).length;
 
   return (
     <AdminPortalShell
@@ -415,15 +370,15 @@ export default function ProductCategoriesAdmin() {
       refreshTrigger={refreshTick}
       stats={[
         { label: "Categories", value: categories.length, tone: "navy" },
-        { label: "Main", value: landingCms.heroSlides.length },
+        { label: "Visible", value: visibleCategoryCount, tone: "green" },
+        { label: "Products", value: allLiveProducts.length },
         { label: "Slides", value: totalCategorySlides },
-        { label: "Highlights", value: landingCms.whyChooseUs.length, tone: "green" },
       ]}
       actions={[
         {
-          label: "Store",
+          label: "View Page",
           icon: <EyeOutlined />,
-          onClick: () => navigate("/products"),
+          onClick: () => navigate("/categories"),
         },
         {
           label: "Designs",
@@ -437,7 +392,7 @@ export default function ProductCategoriesAdmin() {
       primaryAction={
         activeTab === "categories"
           ? {
-              label: "Add",
+              label: "Add Category",
               icon: <PlusOutlined />,
               onClick: () => openCategoryEditor(),
             }
@@ -499,121 +454,397 @@ export default function ProductCategoriesAdmin() {
 
         {/* TAB 1: Categories */}
         {activeTab === "categories" && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between flex-wrap gap-3">
-              <h2 className="text-sm font-bold text-slate-900 m-0">
-                Categories
-              </h2>
-              <Button
-                type="primary"
-                icon={<PlusOutlined />}
-                onClick={() => openCategoryEditor()}
-                style={{ background: "#22577A", borderColor: "#22577A" }}
-              >
-                Add
-              </Button>
-            </div>
-
-            <div className="space-y-3">
-              {categories.map((cat, idx) => (
-                <div
-                  key={cat.CategoryID}
-                  className="rounded-xl border border-slate-200/90 bg-slate-50/60 hover:bg-white p-3.5 sm:p-4 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          <div className="space-y-5">
+            {/* Compact Page Display Settings */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-end justify-between gap-3">
+              <div className="flex-1 min-w-[200px]">
+                <label
+                  htmlFor="admin-cat-heading"
+                  className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1"
                 >
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    <img
-                      src={cat.coverImage}
-                      alt={cat.name}
-                      referrerPolicy="no-referrer"
-                      className="w-16 h-12 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-100"
-                    />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-sm font-bold text-slate-900 truncate">
-                          {cat.name}
-                        </span>
-                        <span className="text-[11px] font-medium text-[#22577A]">
-                          /products/category/{cat.slug}
-                        </span>
-                      </div>
-                      <div className="text-xs text-slate-600 line-clamp-1 mt-0.5">
-                        {cat.tagline}
-                      </div>
-                      <div className="flex items-center gap-2 flex-wrap text-[11px] text-slate-500 mt-1 tabular-nums">
-                        <span>
-                          {cat.heroSlides?.length || 1} category{" "}
-                          {(cat.heroSlides?.length || 1) === 1 ? "slide" : "slides"} ·{" "}
-                          {((cat.slideshowSpeedMs || 4500) / 1000).toFixed(1)}s auto-change
-                        </span>
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-600">
-                          <span
-                            className="w-2.5 h-2.5 rounded-full border border-slate-300 shrink-0"
-                            style={{ background: buildCategoryAccentFillCss(cat.heroTheme) }}
-                          />
-                          <span>{describeHeroThemeSummary(cat.heroTheme)}</span>
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+                  Page Heading
+                </label>
+                <Input
+                  id="admin-cat-heading"
+                  value={landingCms.categoriesHeading}
+                  placeholder="Shop by Category"
+                  onChange={(e) =>
+                    setLandingCms((prev) => ({
+                      ...prev,
+                      categoriesHeading: e.target.value,
+                    }))
+                  }
+                />
+              </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
-                    <Button
-                      size="small"
-                      icon={<ArrowUpOutlined />}
-                      disabled={idx === 0}
-                      aria-label={`Move ${cat.name} Up`}
-                      onClick={() => handleReorderCategory(idx, -1)}
-                    />
-                    <Button
-                      size="small"
-                      icon={<ArrowDownOutlined />}
-                      disabled={idx === categories.length - 1}
-                      aria-label={`Move ${cat.name} Down`}
-                      onClick={() => handleReorderCategory(idx, 1)}
-                    />
-                    <Button
-                      size="small"
-                      icon={<BgColorsOutlined />}
-                      aria-label={`Edit ${cat.name} Colors`}
-                      onClick={() => openCategoryEditor(cat, true)}
-                    >
-                      Colors
-                    </Button>
-                    <Button
-                      size="small"
-                      icon={<EyeOutlined />}
-                      onClick={() => navigate(`/products/category/${cat.slug}`)}
-                    >
-                      Landing
-                    </Button>
-                    <Button
-                      size="small"
-                      type="primary"
-                      icon={<EditOutlined />}
-                      onClick={() => openCategoryEditor(cat)}
-                      style={{ background: "#22577A", borderColor: "#22577A" }}
-                    >
-                      Edit
-                    </Button>
-                    <Popconfirm
-                      title={`Delete "${cat.name}" category?`}
-                      description="This removes the category card and its landing route."
-                      okText="Delete"
-                      cancelText="Cancel"
-                      onConfirm={() => handleDeleteCategory(cat.CategoryID, cat.name)}
-                    >
-                      <Button
-                        size="small"
-                        danger
-                        icon={<DeleteOutlined />}
-                        disabled={categories.length <= 1}
-                        aria-label={`Delete ${cat.name}`}
-                      />
-                    </Popconfirm>
+              <div className="flex flex-wrap items-center gap-3 shrink-0">
+                <div>
+                  <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+                    Default Columns
+                  </span>
+                  <div className="inline-flex border border-slate-300 bg-white rounded-md overflow-hidden">
+                    {([2, 3] as const).map((cols) => (
+                      <button
+                        key={cols}
+                        type="button"
+                        onClick={() =>
+                          setLandingCms((prev) => ({ ...prev, gridColumns: cols }))
+                        }
+                        className={`px-3 py-1 text-xs font-bold border-0 cursor-pointer transition-colors ${
+                          (landingCms.gridColumns ?? 2) === cols
+                            ? "bg-neutral-950 text-white"
+                            : "bg-white text-slate-700 hover:bg-slate-50"
+                        }`}
+                      >
+                        {cols} Col
+                      </button>
+                    ))}
                   </div>
                 </div>
-              ))}
+
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer pt-4">
+                  <Switch
+                    size="small"
+                    checked={Boolean(landingCms.showHeroBanner)}
+                    onChange={(checked) =>
+                      setLandingCms((prev) => ({ ...prev, showHeroBanner: checked }))
+                    }
+                  />
+                  <span>Show Top Hero Slideshow</span>
+                </label>
+
+                <div className="pt-4">
+                  <Button
+                    type="primary"
+                    loading={savingLanding}
+                    icon={<SaveOutlined />}
+                    onClick={handleSaveLandingSlideshow}
+                    style={{ background: "#22577A", borderColor: "#22577A" }}
+                  >
+                    Save Layout
+                  </Button>
+                </div>
+              </div>
             </div>
+
+            {/* Toolbar */}
+            <div className="flex items-center justify-between flex-wrap gap-3">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 m-0">
+                  Category Tiles ({categories.length})
+                </h2>
+                <p className="text-xs text-slate-500 m-0 mt-0.5">
+                  Upload cover photos, customize CTA buttons, and link catalog products directly to each category.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="inline-flex border border-slate-200 rounded-lg overflow-hidden bg-slate-50">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("grid")}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border-0 cursor-pointer transition-colors ${
+                      viewMode === "grid"
+                        ? "bg-[#22577A] text-white"
+                        : "bg-transparent text-slate-700 hover:bg-white"
+                    }`}
+                  >
+                    <AppstoreOutlined />
+                    <span>Preview Grid</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("list")}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border-0 cursor-pointer transition-colors ${
+                      viewMode === "list"
+                        ? "bg-[#22577A] text-white"
+                        : "bg-transparent text-slate-700 hover:bg-white"
+                    }`}
+                  >
+                    <UnorderedListOutlined />
+                    <span>Manage List</span>
+                  </button>
+                </div>
+                <Button
+                  type="primary"
+                  icon={<PlusOutlined />}
+                  onClick={() => openCategoryEditor()}
+                  style={{ background: "#22577A", borderColor: "#22577A" }}
+                >
+                  Add Category
+                </Button>
+              </div>
+            </div>
+
+            {/* PREVIEW GRID VIEW */}
+            {viewMode === "grid" && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {categories.map((cat, idx) => {
+                  const stats = categoryStats.get(cat.CategoryID);
+                  const isHidden = cat.isActive === false;
+                  const isUploading = uploadingKey === `quick-${cat.CategoryID}`;
+                  return (
+                    <div
+                      key={cat.CategoryID}
+                      className="bg-white border border-slate-200 p-3 space-y-2.5 flex flex-col"
+                    >
+                      <CategoryCard
+                        category={cat}
+                        itemCount={stats?.count ?? 0}
+                        startingPriceLabel={stats?.startingPriceLabel}
+                        variant="editorial"
+                        showDetails
+                        isOperator
+                        uploading={isUploading}
+                        onPrimaryClick={(c) =>
+                          navigate(`/categories/${encodeURIComponent(c.slug)}`)
+                        }
+                        onViewInShop={
+                          cat.secondaryCtaAction === "shop"
+                            ? undefined
+                            : (c) =>
+                                navigate(`/shop?category=${encodeURIComponent(c.slug)}`)
+                        }
+                        onSelectSub={(c, subSlug) =>
+                          navigate(
+                            `/categories/${encodeURIComponent(c.slug)}?sub=${encodeURIComponent(
+                              subSlug
+                            )}`
+                          )
+                        }
+                        onQuickUploadImage={(c, file) =>
+                          void handleQuickUploadCategoryImage(c, file)
+                        }
+                        onEdit={(c) => openCategoryEditor(c, "details")}
+                      />
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-600">
+                        <span className="truncate font-medium">
+                          CTA: <strong className="text-slate-900">{cat.ctaLabel || "SHOP NOW"}</strong>{" "}
+                          · /categories/{cat.slug}
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1 shrink-0">
+                          <Button
+                            size="small"
+                            icon={<ArrowUpOutlined />}
+                            disabled={idx === 0}
+                            aria-label={`Move ${cat.name} Up`}
+                            onClick={() => handleReorderCategory(idx, -1)}
+                          />
+                          <Button
+                            size="small"
+                            icon={<ArrowDownOutlined />}
+                            disabled={idx === categories.length - 1}
+                            aria-label={`Move ${cat.name} Down`}
+                            onClick={() => handleReorderCategory(idx, 1)}
+                          />
+                          <Button
+                            size="small"
+                            icon={<LinkOutlined />}
+                            onClick={() => openCategoryEditor(cat, "products")}
+                          >
+                            Products
+                          </Button>
+                          <Button
+                            size="small"
+                            loading={togglingId === cat.CategoryID}
+                            icon={isHidden ? <EyeOutlined /> : <EyeInvisibleOutlined />}
+                            onClick={() => void handleToggleCategoryVisibility(cat)}
+                          >
+                            {isHidden ? "Show" : "Hide"}
+                          </Button>
+                          <Button
+                            size="small"
+                            icon={<EyeOutlined />}
+                            onClick={() =>
+                              navigate(`/categories/${encodeURIComponent(cat.slug)}`)
+                            }
+                          >
+                            Live
+                          </Button>
+                          <Button
+                            size="small"
+                            type="primary"
+                            icon={<EditOutlined />}
+                            onClick={() => openCategoryEditor(cat, "details")}
+                            style={{ background: "#22577A", borderColor: "#22577A" }}
+                          >
+                            Edit
+                          </Button>
+                          <Popconfirm
+                            title={`Delete "${cat.name}" category?`}
+                            description="This removes the category tile and its landing route."
+                            okText="Delete"
+                            cancelText="Cancel"
+                            onConfirm={() => handleDeleteCategory(cat.CategoryID, cat.name)}
+                          >
+                            <Button
+                              size="small"
+                              danger
+                              icon={<DeleteOutlined />}
+                              disabled={categories.length <= 1}
+                              aria-label={`Delete ${cat.name}`}
+                            />
+                          </Popconfirm>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* MANAGE LIST VIEW */}
+            {viewMode === "list" && (
+              <div className="space-y-3">
+                {categories.map((cat, idx) => {
+                  const stats = categoryStats.get(cat.CategoryID);
+                  const isHidden = cat.isActive === false;
+                  const isUploading = uploadingKey === `quick-${cat.CategoryID}`;
+                  return (
+                    <div
+                      key={cat.CategoryID}
+                      className={`rounded-xl border border-slate-200/90 bg-slate-50/60 hover:bg-white p-3.5 sm:p-4 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                        isHidden ? "opacity-75" : ""
+                      }`}
+                    >
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <img
+                          src={cat.coverImage}
+                          alt={cat.name}
+                          referrerPolicy="no-referrer"
+                          className="w-20 h-14 object-cover border border-slate-200 shrink-0 bg-slate-100"
+                        />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm font-bold text-slate-900 truncate">
+                              {cat.name}
+                            </span>
+                            <span className="text-[11px] font-medium text-[#22577A]">
+                              /categories/{cat.slug}
+                            </span>
+                            {isHidden && (
+                              <span className="text-[11px] font-semibold text-amber-700">
+                                · Hidden
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs text-slate-600 line-clamp-1 mt-0.5">
+                            {cat.tagline}
+                          </div>
+                          <div className="flex items-center gap-2 flex-wrap text-[11px] text-slate-500 mt-1 tabular-nums">
+                            <span className="font-semibold text-slate-800">
+                              {stats?.count ?? 0}{" "}
+                              {(stats?.count ?? 0) === 1 ? "product" : "products"}
+                            </span>
+                            {stats?.startingPriceLabel && (
+                              <span>· From {stats.startingPriceLabel}</span>
+                            )}
+                            <span>· CTA: {cat.ctaLabel || "SHOP NOW"}</span>
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-600">
+                              <span
+                                className="w-2.5 h-2.5 rounded-full border border-slate-300 shrink-0"
+                                style={{
+                                  background: buildCategoryAccentFillCss(cat.heroTheme),
+                                }}
+                              />
+                              <span>{describeHeroThemeSummary(cat.heroTheme)}</span>
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                        <Button
+                          size="small"
+                          icon={<ArrowUpOutlined />}
+                          disabled={idx === 0}
+                          aria-label={`Move ${cat.name} Up`}
+                          onClick={() => handleReorderCategory(idx, -1)}
+                        />
+                        <Button
+                          size="small"
+                          icon={<ArrowDownOutlined />}
+                          disabled={idx === categories.length - 1}
+                          aria-label={`Move ${cat.name} Down`}
+                          onClick={() => handleReorderCategory(idx, 1)}
+                        />
+                        <label className="inline-flex items-center gap-1 h-6 px-2 rounded border border-slate-300 bg-white hover:border-[#22577A] text-xs font-medium text-slate-700 cursor-pointer whitespace-nowrap">
+                          <UploadOutlined />
+                          <span>{isUploading ? "Uploading..." : "Photo"}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            disabled={isUploading}
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (f) void handleQuickUploadCategoryImage(cat, f);
+                              e.target.value = "";
+                            }}
+                          />
+                        </label>
+                        <Button
+                          size="small"
+                          icon={<LinkOutlined />}
+                          onClick={() => openCategoryEditor(cat, "products")}
+                        >
+                          Products
+                        </Button>
+                        <Button
+                          size="small"
+                          icon={<BgColorsOutlined />}
+                          aria-label={`Edit ${cat.name} Colors`}
+                          onClick={() => openCategoryEditor(cat, "colors")}
+                        >
+                          Colors
+                        </Button>
+                        <Button
+                          size="small"
+                          loading={togglingId === cat.CategoryID}
+                          icon={isHidden ? <EyeOutlined /> : <EyeInvisibleOutlined />}
+                          onClick={() => void handleToggleCategoryVisibility(cat)}
+                        >
+                          {isHidden ? "Show" : "Hide"}
+                        </Button>
+                        <Button
+                          size="small"
+                          icon={<EyeOutlined />}
+                          onClick={() =>
+                            navigate(`/categories/${encodeURIComponent(cat.slug)}`)
+                          }
+                        >
+                          Live
+                        </Button>
+                        <Button
+                          size="small"
+                          type="primary"
+                          icon={<EditOutlined />}
+                          onClick={() => openCategoryEditor(cat, "details")}
+                          style={{ background: "#22577A", borderColor: "#22577A" }}
+                        >
+                          Edit
+                        </Button>
+                        <Popconfirm
+                          title={`Delete "${cat.name}" category?`}
+                          description="This removes the category tile and its landing route."
+                          okText="Delete"
+                          cancelText="Cancel"
+                          onConfirm={() => handleDeleteCategory(cat.CategoryID, cat.name)}
+                        >
+                          <Button
+                            size="small"
+                            danger
+                            icon={<DeleteOutlined />}
+                            disabled={categories.length <= 1}
+                            aria-label={`Delete ${cat.name}`}
+                          />
+                        </Popconfirm>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
@@ -1278,349 +1509,46 @@ export default function ProductCategoriesAdmin() {
         )}
       </Spin>
 
-      {/* Category Modal */}
-      <Modal
+      {/* Shared Category Editor Modal */}
+      <CategoryEditorModal
         open={editorOpen}
-        onCancel={() => setEditorOpen(false)}
-        width={780}
-        centered
-        title={
-          <span className="font-bold text-slate-900">
-            {editingId ? catName || "Category" : "Category"}
-          </span>
+        onClose={() => {
+          setEditorOpen(false);
+          setEditingCategory(null);
+        }}
+        category={editingCategory}
+        allCategories={categories}
+        defaultHeroTheme={landingCms.heroTheme}
+        initialSection={editorSection}
+        copySources={
+          [
+            {
+              id: "prod-landing",
+              label: "Categories Page",
+              theme: normalizeHeroTheme(landingCms.heroTheme, DEFAULT_HERO_THEME),
+            },
+            {
+              id: "about-hero",
+              label: "About",
+              theme: aboutHeroTheme,
+            },
+            ...categories
+              .filter((c) => c.CategoryID !== editingCategory?.CategoryID)
+              .map((c) => ({
+                id: `cat-${c.CategoryID}`,
+                label: c.name,
+                theme: normalizeHeroTheme(c.heroTheme, DEFAULT_HERO_THEME),
+              })),
+          ] as HeroThemeCopySource[]
         }
-        footer={[
-          <Button key="cancel" onClick={() => setEditorOpen(false)}>
-            Cancel
-          </Button>,
-          <Button
-            key="save"
-            type="primary"
-            loading={savingCategory}
-            icon={<SaveOutlined />}
-            onClick={handleSaveCategory}
-            style={{ background: "#22577A", borderColor: "#22577A" }}
-          >
-            Save
-          </Button>,
-        ]}
-      >
-        <div className="space-y-4 max-h-[72vh] overflow-y-auto pr-1 pt-2">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label
-                htmlFor="cat-name-input"
-                className="block text-xs font-semibold text-slate-700 mb-1"
-              >
-                Name
-              </label>
-              <Input
-                id="cat-name-input"
-                value={catName}
-                placeholder="Name"
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setCatName(val);
-                  if (!editingId) {
-                    setCatSlug(slugifyCategoryName(val));
-                  }
-                }}
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="cat-slug-input"
-                className="block text-xs font-semibold text-slate-700 mb-1"
-              >
-                Slug
-              </label>
-              <Input
-                id="cat-slug-input"
-                value={catSlug}
-                placeholder="slug"
-                onChange={(e) => setCatSlug(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div>
-            <label
-              htmlFor="cat-tagline-input"
-              className="block text-xs font-semibold text-slate-700 mb-1"
-            >
-              Tagline
-            </label>
-            <Input
-              id="cat-tagline-input"
-              value={catTagline}
-              placeholder="Tagline"
-              onChange={(e) => setCatTagline(e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="cat-desc-input"
-              className="block text-xs font-semibold text-slate-700 mb-1"
-            >
-              Description
-            </label>
-            <Input.TextArea
-              id="cat-desc-input"
-              rows={2}
-              value={catDescription}
-              onChange={(e) => setCatDescription(e.target.value)}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label
-                htmlFor="cat-specs-input"
-                className="block text-xs font-semibold text-slate-700 mb-1"
-              >
-                Specs
-              </label>
-              <Input
-                id="cat-specs-input"
-                value={catSpecsText}
-                onChange={(e) => setCatSpecsText(e.target.value)}
-              />
-            </div>
-            <div className="flex items-end pb-1.5 gap-3">
-              <Switch checked={catFeatured} onChange={setCatFeatured} />
-              <span className="text-xs font-semibold text-slate-700">Featured</span>
-            </div>
-          </div>
-
-          {/* Image */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
-            <label className="block text-xs font-semibold text-slate-700">
-              Image
-            </label>
-            <div className="flex items-center gap-3">
-              <img
-                src={catCoverImage}
-                alt="Cover"
-                referrerPolicy="no-referrer"
-                className="w-20 h-14 rounded-lg object-cover border border-slate-200 shrink-0"
-              />
-              <Input
-                value={catCoverImage}
-                onChange={(e) => setCatCoverImage(e.target.value)}
-              />
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-dashed border-slate-300 bg-white text-[11px] font-medium cursor-pointer">
-                <UploadOutlined />
-                <span>
-                  {uploadingKey === "cat-cover" ? "Uploading..." : "Upload"}
-                </span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  style={{ display: "none" }}
-                  onChange={(e) => {
-                    if (e.target.files?.[0]) {
-                      handleUpload(e.target.files[0], "cat-cover", (url) =>
-                        setCatCoverImage(url)
-                      );
-                    }
-                  }}
-                />
-              </label>
-              {PRODUCT_ASSET_PRESETS.slice(0, 8).map((preset) => (
-                <button
-                  key={preset.url}
-                  type="button"
-                  onClick={() => setCatCoverImage(preset.url)}
-                  className="px-2 py-1 rounded bg-white border border-slate-200 hover:border-[#3393B8] text-[11px] cursor-pointer"
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Slideshow */}
-          <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-4 space-y-3">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <div className="text-xs font-bold text-[#22577A]">
-                Slideshow ({catHeroSlides.length} · {catSpeedSec}s)
-              </div>
-              <Button
-                size="small"
-                type="dashed"
-                icon={<PlusOutlined />}
-                onClick={() => {
-                  const nextNum = catHeroSlides.length + 1;
-                  setCatHeroSlides((prev) => [
-                    ...prev,
-                    {
-                      id: `cat-slide-${Date.now()}-${nextNum}`,
-                      headline: `${catName || "Category"} Feature ${nextNum}`,
-                      subheadline:
-                        catTagline ||
-                        "Precision engineered aluminium systems built to order.",
-                      image:
-                        PRODUCT_ASSET_PRESETS[nextNum % PRODUCT_ASSET_PRESETS.length]
-                          .url,
-                    },
-                  ]);
-                }}
-              >
-                Add
-              </Button>
-            </div>
-
-            <Slider
-              min={1.5}
-              max={15}
-              step={0.5}
-              value={catSpeedSec}
-              onChange={(val) =>
-                setCatSlideshowSpeedMs(clampSlideshowSpeedMs(val * 1000))
-              }
-            />
-
-            <div className="space-y-3">
-              {catHeroSlides.map((slide, sIdx) => (
-                <div
-                  key={slide.id}
-                  className="rounded-lg border border-slate-200 bg-white p-3 space-y-2"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-slate-700">
-                      Slide {sIdx + 1}
-                    </span>
-                    <Button
-                      size="small"
-                      danger
-                      icon={<DeleteOutlined />}
-                      disabled={catHeroSlides.length <= 1}
-                      onClick={() =>
-                        setCatHeroSlides((prev) =>
-                          prev.filter((item) => item.id !== slide.id)
-                        )
-                      }
-                    />
-                  </div>
-                  <Input
-                    size="small"
-                    placeholder="Headline"
-                    value={slide.headline}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setCatHeroSlides((prev) =>
-                        prev.map((item) =>
-                          item.id === slide.id ? { ...item, headline: val } : item
-                        )
-                      );
-                    }}
-                  />
-                  <Input
-                    size="small"
-                    placeholder="Subtitle"
-                    value={slide.subheadline}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setCatHeroSlides((prev) =>
-                        prev.map((item) =>
-                          item.id === slide.id ? { ...item, subheadline: val } : item
-                        )
-                      );
-                    }}
-                  />
-                  <div className="flex items-center gap-2">
-                    <Input
-                      size="small"
-                      placeholder="Image"
-                      value={slide.image}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setCatHeroSlides((prev) =>
-                          prev.map((item) =>
-                            item.id === slide.id ? { ...item, image: val } : item
-                          )
-                        );
-                      }}
-                    />
-                    <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-dashed border-slate-300 text-[11px] cursor-pointer shrink-0">
-                      <UploadOutlined />
-                      <span>Upload</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        style={{ display: "none" }}
-                        onChange={(e) => {
-                          if (e.target.files?.[0]) {
-                            handleUpload(e.target.files[0], slide.id, (url) => {
-                              setCatHeroSlides((prev) =>
-                                prev.map((item) =>
-                                  item.id === slide.id ? { ...item, image: url } : item
-                                )
-                              );
-                            });
-                          }
-                        }}
-                      />
-                    </label>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Colors */}
-          <div id="cat-hero-color-studio">
-            <HeroThemeEditor
-              value={catHeroTheme}
-              onChange={setCatHeroTheme}
-              title="Colors"
-              previewHeadline={
-                catHeroSlides[0]?.headline || `${catName || "Category"} Systems`
-              }
-              previewSubheadline={
-                catTagline || "Custom engineered architectural aluminium & glazing."
-              }
-              previewImage={
-                catHeroSlides[0]?.image ||
-                catCoverImage ||
-                "/assets/products/hero-showroom.jpg"
-              }
-              copySources={
-                [
-                  {
-                    id: "prod-landing",
-                    label: "Products",
-                    theme: normalizeHeroTheme(
-                      landingCms.heroTheme,
-                      DEFAULT_HERO_THEME
-                    ),
-                  },
-                  {
-                    id: "about-hero",
-                    label: "About",
-                    theme: aboutHeroTheme,
-                  },
-                  ...categories
-                    .filter((c) => c.CategoryID !== editingId)
-                    .map((c) => ({
-                      id: `cat-${c.CategoryID}`,
-                      label: c.name,
-                      theme: normalizeHeroTheme(c.heroTheme, DEFAULT_HERO_THEME),
-                    })),
-                ] as HeroThemeCopySource[]
-              }
-              onApplyToAll={handleApplyThemeToAllCategories}
-              applyToAllLabel="Apply"
-              applyingToAll={applyingAllCategories}
-              compact
-            />
-          </div>
-        </div>
-      </Modal>
+        onApplyThemeToAll={handleApplyThemeToAllCategories}
+        applyingToAll={applyingAllCategories}
+        onSaved={() => {
+          setRefreshTick((t) => t + 1);
+          broadcastCategoriesUpdated();
+          void fetchAllProductCms();
+        }}
+      />
     </AdminPortalShell>
   );
 }

@@ -39,11 +39,13 @@ import AdApprovalQueuePanel, {
   AD_APPROVALS_UPDATED_EVENT,
 } from "../../components/AdApprovalQueuePanel";
 import PromoCardSetupModal from "../../components/PromoCardSetupModal";
+import { PromoTicketQuickColorPicker } from "../../components/PromoTicketVisuals";
 import { authFetch } from "../../utils/adminPortalHelpers";
 import { formatLkr } from "../../../../shared/currencyHelpers";
 import {
   PROMO_CARDS_UPDATED_EVENT,
   normalizePromoOfferItem,
+  type PromoGradientPreset,
   type PromoOfferItem,
 } from "../../../../shared/promoHelpers";
 import {
@@ -71,6 +73,8 @@ export default function PageAdsAdmin() {
   const isAdmin = isAdminPublisherRole(user?.role);
   const [promoCardModalOpen, setPromoCardModalOpen] = useState(false);
   const [editingPromoCard, setEditingPromoCard] = useState<PromoOfferItem | null>(null);
+  const [promoModalInitialSection, setPromoModalInitialSection] = useState<"details" | "colors">("details");
+  const [updatingPaletteCardId, setUpdatingPaletteCardId] = useState<string | null>(null);
   const [promoCardsList, setPromoCardsList] = useState<PromoOfferItem[]>([]);
   const [promoCardsLoading, setPromoCardsLoading] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -163,6 +167,41 @@ export default function PageAdsAdmin() {
       }
     } catch {
       msgApi.error("Error updating promo card.");
+    }
+  };
+
+  const handleQuickUpdatePromoPalette = async (
+    card: PromoOfferItem,
+    preset: PromoGradientPreset
+  ) => {
+    try {
+      setUpdatingPaletteCardId(card.id);
+      const res = await authFetch(`/api/v1/commerce/promo-cards/${encodeURIComponent(card.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          badgeType: preset.badgeType,
+          palette: { ...preset.palette },
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 202 || data?.requiresApproval) {
+        window.dispatchEvent(new CustomEvent(AD_APPROVALS_UPDATED_EVENT));
+        msgApi.info(data?.message || "Ticket color update submitted for Admin approval.");
+        return;
+      }
+      if (res.ok) {
+        window.dispatchEvent(new Event("innovista-api-cache-clear"));
+        window.dispatchEvent(new CustomEvent(PROMO_CARDS_UPDATED_EVENT));
+        msgApi.success(`Updated "${card.code}" ticket gradient to ${preset.name}.`);
+        void fetchPromoCards();
+      } else {
+        msgApi.error(data?.message || "Failed to update ticket gradient.");
+      }
+    } catch {
+      msgApi.error("Error updating ticket gradient.");
+    } finally {
+      setUpdatingPaletteCardId(null);
     }
   };
 
@@ -929,6 +968,7 @@ export default function PageAdsAdmin() {
                 style={{ background: "#0e4b5d", borderColor: "#0e4b5d" }}
                 onClick={() => {
                   setEditingPromoCard(null);
+                  setPromoModalInitialSection("details");
                   setPromoCardModalOpen(true);
                 }}
               >
@@ -983,12 +1023,25 @@ export default function PageAdsAdmin() {
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200/70">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70">
+                    <PromoTicketQuickColorPicker
+                      card={card}
+                      compact
+                      busy={updatingPaletteCardId === card.id}
+                      onSelectPreset={(preset) => handleQuickUpdatePromoPalette(card, preset)}
+                      onOpenCustomEditor={() => {
+                        setEditingPromoCard(card);
+                        setPromoModalInitialSection("colors");
+                        setPromoCardModalOpen(true);
+                      }}
+                    />
+                    <div className="flex items-center gap-2 ml-auto">
                     <Button
                       size="small"
                       icon={<EditOutlined />}
                       onClick={() => {
                         setEditingPromoCard(card);
+                        setPromoModalInitialSection("details");
                         setPromoCardModalOpen(true);
                       }}
                     >
@@ -1011,6 +1064,7 @@ export default function PageAdsAdmin() {
                         Delete
                       </Button>
                     </Popconfirm>
+                    </div>
                   </div>
                 </div>
               ))}
@@ -1774,11 +1828,13 @@ export default function PageAdsAdmin() {
         </div>
       </Modal>
       <PromoCardSetupModal
-        key={editingPromoCard?.id || "page-ads-new-promo-card"}
+        key={`${editingPromoCard?.id || "page-ads-new-promo-card"}-${promoModalInitialSection}`}
         open={promoCardModalOpen}
+        initialSection={promoModalInitialSection}
         onClose={() => {
           setPromoCardModalOpen(false);
           setEditingPromoCard(null);
+          setPromoModalInitialSection("details");
         }}
         editingCard={editingPromoCard}
         onSaved={() => void fetchPromoCards()}

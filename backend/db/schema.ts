@@ -758,6 +758,8 @@ export const customerFeedbacks = pgTable(
   },
   (table) => [
     index("idx_customer_feedbacks_product_id").on(table.productId),
+    index("idx_customer_feedbacks_user_id").on(table.customerUserId),
+    index("idx_customer_feedbacks_design_ref_id").on(table.designRefId),
     index("idx_customer_feedbacks_home_order").on(table.showOnHome, table.displayOrder),
     check("chk_customer_feedbacks_rating", sql`${table.rating} >= 1 AND ${table.rating} <= 5`),
   ]
@@ -1977,19 +1979,32 @@ export const permissions = pgTable("permissions", {
   description: text("description").notNull().default(""),
 });
 
-export const rolePermissions = pgTable("role_permissions", {
-  id: serial("id").primaryKey(),
-  roleId: integer("role_id").notNull().references(() => roles.id, { onDelete: "cascade" }),
-  permissionId: integer("permission_id").notNull().references(() => permissions.id, { onDelete: "cascade" }),
-});
+export const rolePermissions = pgTable(
+  "role_permissions",
+  {
+    id: serial("id").primaryKey(),
+    roleId: integer("role_id").notNull().references(() => roles.id, { onDelete: "cascade" }),
+    permissionId: integer("permission_id").notNull().references(() => permissions.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    uniqueIndex("uq_role_permissions_pair").on(table.roleId, table.permissionId),
+  ]
+);
 
-export const userRoles = pgTable("user_roles", {
-  id: serial("id").primaryKey(),
-  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  roleId: integer("role_id").notNull().references(() => roles.id, { onDelete: "cascade" }),
-  assignedByUserId: integer("assigned_by_user_id").references(() => users.id, { onDelete: "set null" }),
-  assignedAt: timestamp("assigned_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const userRoles = pgTable(
+  "user_roles",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    roleId: integer("role_id").notNull().references(() => roles.id, { onDelete: "cascade" }),
+    assignedByUserId: integer("assigned_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    assignedAt: timestamp("assigned_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("uq_user_roles_pair").on(table.userId, table.roleId),
+    index("idx_user_roles_role_id").on(table.roleId),
+  ]
+);
 
 export const customerConsents = pgTable("customer_consents", {
   id: serial("id").primaryKey(),
@@ -2064,19 +2079,36 @@ export const securityIncidents = pgTable("security_incidents", {
   resolvedAt: timestamp("resolved_at", { withTimezone: true }),
 });
 
-export const refunds = pgTable("refunds", {
-  id: serial("id").primaryKey(),
-  refundNumber: text("refund_number").notNull().unique(),
-  orderId: integer("order_id").notNull(),
-  amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
-  currency: text("currency").notNull().default("USD"),
-  reason: text("reason").notNull(),
-  status: text("status").notNull().default("PENDING_APPROVAL"),
-  requestedByUserId: integer("requested_by_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  approvedByUserId: integer("approved_by_user_id").references(() => users.id, { onDelete: "set null" }),
-  approvalRequestId: integer("approval_request_id").references(() => approvalRequests.id, { onDelete: "set null" }),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const refunds = pgTable(
+  "refunds",
+  {
+    id: serial("id").primaryKey(),
+    refundNumber: text("refund_number").notNull().unique(),
+    orderId: integer("order_id")
+      .notNull()
+      .references(() => enterpriseOrders.id, { onDelete: "cascade" }),
+    orderNumber: text("order_number").notNull().default(""),
+    customerEmail: text("customer_email").notNull().default(""),
+    amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+    approvedAmount: numeric("approved_amount", { precision: 12, scale: 2 }),
+    restockingFeeDeduction: numeric("restocking_fee_deduction", { precision: 12, scale: 2 }).default("0.00"),
+    currency: text("currency").notNull().default("USD"),
+    reason: text("reason").notNull(),
+    status: text("status").notNull().default("PENDING_APPROVAL"),
+    creditNoteNumber: text("credit_note_number"),
+    reviewNotes: text("review_notes").default(""),
+    requestedByUserId: integer("requested_by_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    approvedByUserId: integer("approved_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    approvalRequestId: integer("approval_request_id").references(() => approvalRequests.id, { onDelete: "set null" }),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_refunds_order_id").on(table.orderId),
+    index("idx_refunds_status").on(table.status),
+    check("chk_refunds_amount_non_neg", sql`${table.amount} >= 0`),
+  ]
+);
 
 export const supplierBankAccounts = pgTable("supplier_bank_accounts", {
   id: serial("id").primaryKey(),
@@ -2110,20 +2142,26 @@ export const inventoryWriteOffs = pgTable("inventory_write_offs", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-export const warrantyExceptions = pgTable("warranty_exceptions", {
-  id: serial("id").primaryKey(),
-  exceptionNumber: text("exception_number").notNull().unique(),
-  warrantyId: integer("warranty_id").notNull(),
-  customerName: text("customer_name").notNull(),
-  reason: text("reason").notNull(),
-  overrideCoverage: text("override_coverage").notNull(),
-  estimatedCost: numeric("estimated_cost", { precision: 12, scale: 2 }).notNull().default("0.00"),
-  status: text("status").notNull().default("PENDING_APPROVAL"),
-  requestedByUserId: integer("requested_by_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  approvedByUserId: integer("approved_by_user_id").references(() => users.id, { onDelete: "set null" }),
-  approvalRequestId: integer("approval_request_id").references(() => approvalRequests.id, { onDelete: "set null" }),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const warrantyExceptions = pgTable(
+  "warranty_exceptions",
+  {
+    id: serial("id").primaryKey(),
+    exceptionNumber: text("exception_number").notNull().unique(),
+    warrantyId: integer("warranty_id")
+      .notNull()
+      .references(() => warrantyCertificates.id, { onDelete: "cascade" }),
+    customerName: text("customer_name").notNull(),
+    reason: text("reason").notNull(),
+    overrideCoverage: text("override_coverage").notNull(),
+    estimatedCost: numeric("estimated_cost", { precision: 12, scale: 2 }).notNull().default("0.00"),
+    status: text("status").notNull().default("PENDING_APPROVAL"),
+    requestedByUserId: integer("requested_by_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    approvedByUserId: integer("approved_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    approvalRequestId: integer("approval_request_id").references(() => approvalRequests.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("idx_warranty_exceptions_warranty_id").on(table.warrantyId)]
+);
 
 export const financialRecordCorrections = pgTable("financial_record_corrections", {
   id: serial("id").primaryKey(),
@@ -2274,15 +2312,19 @@ export const warrantyClaims = pgTable("warranty_claims", {
   coverageDecision: text("coverage_decision").default("PENDING"),
   decisionReason: text("decision_reason").default(""),
   resolutionType: text("resolution_type").default("NONE"),
-  assignedTechnicianId: integer("assigned_technician_id"),
+  assignedTechnicianId: integer("assigned_technician_id").references(() => technicians.id, { onDelete: "set null" }),
   assignedTechnicianName: text("assigned_technician_name").default(""),
   customerAccepted: boolean("customer_accepted"),
   customerAcceptanceNote: text("customer_acceptance_note").default(""),
-  complaintId: integer("complaint_id"),
+  complaintId: integer("complaint_id").references(() => customerComplaints.id, { onDelete: "set null" }),
   timeline: jsonb("timeline").$type<Array<Record<string, unknown>>>().notNull().default([]),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  index("idx_warranty_claims_customer").on(table.customerUserId),
+  index("idx_warranty_claims_status").on(table.status),
+  index("idx_warranty_claims_technician").on(table.assignedTechnicianId),
+]);
 
 export const maintenancePlans = pgTable("maintenance_plans", {
   id: serial("id").primaryKey(),
@@ -2474,23 +2516,31 @@ export const messageJobs = pgTable(
   ]
 );
 
-export const deliveryEvents = pgTable("delivery_events", {
-  id: serial("id").primaryKey(),
-  jobKey: text("job_key").notNull(),
-  channel: text("channel").notNull(),
-  recipientContact: text("recipient_contact").notNull(),
-  eventType: text("event_type").notNull(),
-  details: text("details").default(""),
-  occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const deliveryEvents = pgTable(
+  "delivery_events",
+  {
+    id: serial("id").primaryKey(),
+    jobKey: text("job_key").notNull(),
+    channel: text("channel").notNull(),
+    recipientContact: text("recipient_contact").notNull(),
+    eventType: text("event_type").notNull(),
+    details: text("details").default(""),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("idx_delivery_events_job_key").on(table.jobKey)]
+);
 
-export const suppressionLists = pgTable("suppression_lists", {
-  id: serial("id").primaryKey(),
-  contact: text("contact").notNull(),
-  channel: text("channel").notNull().default("EMAIL"),
-  reason: text("reason").notNull().default("UNSUBSCRIBED"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const suppressionLists = pgTable(
+  "suppression_lists",
+  {
+    id: serial("id").primaryKey(),
+    contact: text("contact").notNull(),
+    channel: text("channel").notNull().default("EMAIL"),
+    reason: text("reason").notNull().default("UNSUBSCRIBED"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("uq_suppression_lists_contact_channel").on(table.contact, table.channel)]
+);
 
 export const marketingAutomations = pgTable("marketing_automations", {
   id: serial("id").primaryKey(),
@@ -2508,17 +2558,24 @@ export const marketingAutomations = pgTable("marketing_automations", {
   lastRunAt: timestamp("last_run_at", { withTimezone: true }),
 });
 
-export const productAlerts = pgTable("product_alerts", {
-  id: serial("id").primaryKey(),
-  customerUserId: integer("customer_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  customerEmail: text("customer_email").notNull(),
-  productId: text("product_id").notNull(),
-  productName: text("product_name").notNull(),
-  alertType: text("alert_type").notNull().default("PRICE_DROP"),
-  targetPrice: numeric("target_price", { precision: 12, scale: 2 }),
-  status: text("status").notNull().default("ACTIVE"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const productAlerts = pgTable(
+  "product_alerts",
+  {
+    id: serial("id").primaryKey(),
+    customerUserId: integer("customer_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    customerEmail: text("customer_email").notNull(),
+    productId: text("product_id").notNull(),
+    productName: text("product_name").notNull(),
+    alertType: text("alert_type").notNull().default("PRICE_DROP"),
+    targetPrice: numeric("target_price", { precision: 12, scale: 2 }),
+    status: text("status").notNull().default("ACTIVE"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_product_alerts_user").on(table.customerUserId),
+    index("idx_product_alerts_product").on(table.productId),
+  ]
+);
 
 // ============================================================================
 // EXPORTED TYPES
@@ -2618,7 +2675,10 @@ export const corporateMembers = pgTable("corporate_members", {
   canIssuePo: boolean("can_issue_po").notNull().default(true),
   isActive: boolean("is_active").notNull().default(true),
   addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  index("idx_corporate_members_account").on(table.corporateAccountId),
+  index("idx_corporate_members_email").on(table.email),
+]);
 
 export const corporatePurchaseOrders = pgTable("corporate_purchase_orders", {
   id: serial("id").primaryKey(),
@@ -2646,7 +2706,10 @@ export const corporatePurchaseOrders = pgTable("corporate_purchase_orders", {
   notes: text("notes").default(""),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  index("idx_corporate_pos_account").on(table.corporateAccountId),
+  index("idx_corporate_pos_status").on(table.status),
+]);
 
 export const corporateStatements = pgTable("corporate_statements", {
   id: serial("id").primaryKey(),
@@ -2665,7 +2728,9 @@ export const corporateStatements = pgTable("corporate_statements", {
   status: text("status").notNull().default("OPEN"),
   lineItems: jsonb("line_items").$type<Array<Record<string, unknown>>>().notNull().default([]),
   generatedAt: timestamp("generated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  index("idx_corporate_statements_account").on(table.corporateAccountId),
+]);
 
 export const systemValidationRuns = pgTable("system_validation_runs", {
   id: serial("id").primaryKey(),
@@ -2799,7 +2864,7 @@ export const promoCards = pgTable(
     createdByRole: text("created_by_role").default(""),
     createdByEmail: text("created_by_email").default(""),
     terms: jsonb("terms").$type<string[]>().notNull().default([]),
-    palette: jsonb("palette").$type<Record<string, string>>().notNull().default({}),
+    palette: jsonb("palette").$type<Record<string, unknown>>().notNull().default({}),
     sortOrder: integer("sort_order").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -2889,7 +2954,7 @@ export const negotiatedOffers = pgTable(
     catalogPrice: numeric("catalog_price", { precision: 12, scale: 2 }).notNull(),
     customerOfferedPrice: numeric("customer_offered_price", { precision: 12, scale: 2 }).notNull(),
     quantity: integer("quantity").notNull().default(1),
-    customerUserId: integer("customer_user_id"),
+    customerUserId: integer("customer_user_id").references(() => users.id, { onDelete: "set null" }),
     customerName: text("customer_name").notNull(),
     customerEmail: text("customer_email").notNull(),
     customerPhone: text("customer_phone").default(""),
@@ -2923,7 +2988,7 @@ export const auctions = pgTable(
     currentLeadingBid: numeric("current_leading_bid", { precision: 12, scale: 2 }).notNull(),
     minimumBidIncrement: numeric("minimum_bid_increment", { precision: 12, scale: 2 }).notNull(),
     totalBidsCount: integer("total_bids_count").notNull().default(0),
-    leadingBidderId: integer("leading_bidder_id"),
+    leadingBidderId: integer("leading_bidder_id").references(() => users.id, { onDelete: "set null" }),
     leadingBidderName: text("leading_bidder_name"),
     openingTime: text("opening_time").notNull(),
     closingTime: text("closing_time").notNull(),
@@ -2934,7 +2999,10 @@ export const auctions = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("idx_auctions_status").on(table.status)]
+  (table) => [
+    index("idx_auctions_status").on(table.status),
+    index("idx_auctions_leading_bidder").on(table.leadingBidderId),
+  ]
 );
 
 export const storefrontAds = pgTable(
@@ -3158,7 +3226,9 @@ export const invoices = pgTable(
   {
     id: serial("id").primaryKey(),
     invoiceNumber: text("invoice_number").notNull().unique(),
-    orderId: integer("order_id").notNull(),
+    orderId: integer("order_id")
+      .notNull()
+      .references(() => enterpriseOrders.id, { onDelete: "cascade" }),
     orderNumber: text("order_number").notNull(),
     invoiceType: text("invoice_type").notNull().default("PROFORMA"),
     version: integer("version").notNull().default(1),
@@ -3181,6 +3251,7 @@ export const invoices = pgTable(
   (table) => [
     index("idx_invoices_order_id").on(table.orderId),
     index("idx_invoices_order_number").on(table.orderNumber),
+    index("idx_invoices_status").on(table.status),
   ]
 );
 
@@ -3190,7 +3261,9 @@ export const financialLedger = pgTable(
     id: serial("id").primaryKey(),
     entryNumber: text("entry_number").notNull().unique(),
     entryType: text("entry_type").notNull(),
-    orderId: integer("order_id").notNull(),
+    orderId: integer("order_id")
+      .notNull()
+      .references(() => enterpriseOrders.id, { onDelete: "cascade" }),
     orderNumber: text("order_number").notNull(),
     amount: numeric("amount", { precision: 12, scale: 2 }).notNull().default("0.00"),
     currency: text("currency").notNull().default("USD"),
@@ -3201,6 +3274,7 @@ export const financialLedger = pgTable(
   },
   (table) => [
     index("idx_financial_ledger_type").on(table.entryType),
+    index("idx_financial_ledger_order_id").on(table.orderId),
     index("idx_financial_ledger_order_number").on(table.orderNumber),
   ]
 );
@@ -3334,3 +3408,385 @@ export type LocationPricingZoneRow = typeof locationPricingZones.$inferSelect;
 export type UnifiedProductRow = typeof unifiedProducts.$inferSelect;
 export type SeasonalEffectRuleRow = typeof seasonalEffectsRules.$inferSelect;
 export type PromoCardClaimRow = typeof promoCardClaims.$inferSelect;
+
+// ============================================================================
+// EMAIL AUTOMATION ENGINE, PAYMENT IDEMPOTENCY & STOREFRONT PERSISTENCE
+// ============================================================================
+
+export const emailTemplates = pgTable(
+  "email_templates",
+  {
+    id: serial("id").primaryKey(),
+    templateKey: text("template_key").notNull().unique(),
+    code: text("code").notNull(),
+    name: text("name").notNull(),
+    category: text("category").notNull().default("G"),
+    type: text("type").notNull().default("TRANSACTIONAL"),
+    triggerEvent: text("trigger_event").notNull().default("MANUAL_TRIGGER"),
+    departmentKey: text("department_key").notNull().default("marketing"),
+    subject: text("subject").notNull(),
+    preheader: text("preheader").notNull().default(""),
+    heading: text("heading").notNull().default(""),
+    bodyHtml: text("body_html").notNull(),
+    bodyText: text("body_text").notNull().default(""),
+    ctaText: text("cta_text").notNull().default(""),
+    ctaUrl: text("cta_url").notNull().default(""),
+    variables: jsonb("variables").$type<string[]>().notNull().default([]),
+    isActive: boolean("is_active").notNull().default(true),
+    version: integer("version").notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_email_templates_category").on(table.category),
+    index("idx_email_templates_trigger").on(table.triggerEvent),
+    index("idx_email_templates_active").on(table.isActive),
+    check("chk_email_templates_type", sql`${table.type} IN ('TRANSACTIONAL', 'MARKETING', 'SYSTEM')`),
+  ]
+);
+
+export const emailTemplateVersions = pgTable(
+  "email_template_versions",
+  {
+    id: serial("id").primaryKey(),
+    versionKey: text("version_key").notNull().unique(),
+    templateKey: text("template_key")
+      .notNull()
+      .references(() => emailTemplates.templateKey, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    subject: text("subject").notNull(),
+    preheader: text("preheader").notNull().default(""),
+    heading: text("heading").notNull().default(""),
+    bodyHtml: text("body_html").notNull(),
+    bodyText: text("body_text").notNull().default(""),
+    ctaText: text("cta_text").notNull().default(""),
+    ctaUrl: text("cta_url").notNull().default(""),
+    departmentKey: text("department_key").notNull().default("marketing"),
+    updatedBy: text("updated_by").notNull().default("system"),
+    changeSummary: text("change_summary").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("uq_email_template_versions_pair").on(table.templateKey, table.version),
+  ]
+);
+
+export const emailSignatures = pgTable("email_signatures", {
+  departmentKey: text("department_key").primaryKey(),
+  departmentName: text("department_name").notNull(),
+  payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
+  updatedBy: text("updated_by").notNull().default("system"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const emailAutomationRules = pgTable(
+  "email_automation_rules",
+  {
+    id: serial("id").primaryKey(),
+    ruleKey: text("rule_key").notNull().unique(),
+    name: text("name").notNull(),
+    isEnabled: boolean("is_enabled").notNull().default(true),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("idx_email_automation_rules_enabled").on(table.isEnabled)]
+);
+
+export const emailQueue = pgTable(
+  "email_queue",
+  {
+    id: serial("id").primaryKey(),
+    queueKey: text("queue_key").notNull().unique(),
+    templateKey: text("template_key").notNull(),
+    recipientEmail: text("recipient_email").notNull(),
+    recipientName: text("recipient_name").notNull().default(""),
+    subject: text("subject").notNull(),
+    renderedHtml: text("rendered_html").notNull().default(""),
+    renderedText: text("rendered_text").notNull().default(""),
+    status: text("status").notNull().default("QUEUED"),
+    attempts: integer("attempts").notNull().default(0),
+    maxAttempts: integer("max_attempts").notNull().default(5),
+    lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
+    errorMessage: text("error_message"),
+    triggerEvent: text("trigger_event").notNull().default(""),
+    idempotencyKey: text("idempotency_key"),
+    scheduledFor: timestamp("scheduled_for", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_email_queue_status").on(table.status),
+    index("idx_email_queue_idempotency").on(table.idempotencyKey),
+    index("idx_email_queue_recipient").on(table.recipientEmail),
+    check("chk_email_queue_status", sql`${table.status} IN ('QUEUED', 'PROCESSING', 'DELIVERED', 'FAILED', 'SUPPRESSED')`),
+  ]
+);
+
+export const emailDeliveryLogs = pgTable(
+  "email_delivery_logs",
+  {
+    id: serial("id").primaryKey(),
+    logKey: text("log_key").notNull().unique(),
+    queueKey: text("queue_key"),
+    templateKey: text("template_key").notNull(),
+    templateName: text("template_name").notNull().default(""),
+    recipientEmail: text("recipient_email").notNull(),
+    subject: text("subject").notNull().default(""),
+    triggerEvent: text("trigger_event").notNull().default(""),
+    deliveryStatus: text("delivery_status").notNull().default("DELIVERED"),
+    providerMessageId: text("provider_message_id"),
+    openedAt: timestamp("opened_at", { withTimezone: true }),
+    clickedAt: timestamp("clicked_at", { withTimezone: true }),
+    bounceType: text("bounce_type"),
+    ipAddress: text("ip_address"),
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_email_delivery_logs_recipient").on(table.recipientEmail),
+    index("idx_email_delivery_logs_template").on(table.templateKey),
+    index("idx_email_delivery_logs_status").on(table.deliveryStatus),
+    check("chk_email_delivery_status", sql`${table.deliveryStatus} IN ('DELIVERED', 'BOUNCED', 'SUPPRESSED', 'DROPPED')`),
+  ]
+);
+
+export const emailSuppressionList = pgTable("email_suppression_list", {
+  id: serial("id").primaryKey(),
+  entryKey: text("entry_key").notNull().unique(),
+  email: text("email").notNull().unique(),
+  reason: text("reason").notNull().default("ADMIN_SUPPRESSED"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const emailAuditLogs = pgTable(
+  "email_audit_logs",
+  {
+    id: serial("id").primaryKey(),
+    auditKey: text("audit_key").notNull().unique(),
+    entityType: text("entity_type").notNull(),
+    entityId: text("entity_id").notNull(),
+    action: text("action").notNull(),
+    operator: text("operator").notNull().default("system"),
+    details: text("details").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("idx_email_audit_logs_entity").on(table.entityType, table.entityId)]
+);
+
+export const emailSettings = pgTable("email_settings", {
+  settingKey: text("setting_key").primaryKey(),
+  payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
+  updatedBy: text("updated_by").notNull().default("system"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const paymentWebhookEvents = pgTable(
+  "payment_webhook_events",
+  {
+    id: serial("id").primaryKey(),
+    eventId: text("event_id").notNull().unique(),
+    provider: text("provider").notNull(),
+    transactionReference: text("transaction_reference").notNull(),
+    orderNumber: text("order_number").notNull().default(""),
+    amount: numeric("amount", { precision: 12, scale: 2 }).notNull().default("0.00"),
+    status: text("status").notNull().default("RECEIVED"),
+    signatureValid: boolean("signature_valid").notNull().default(false),
+    processedAt: timestamp("processed_at", { withTimezone: true }).notNull().defaultNow(),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
+  },
+  (table) => [
+    index("idx_payment_webhook_provider").on(table.provider),
+    index("idx_payment_webhook_order").on(table.orderNumber),
+  ]
+);
+
+export const productViewEvents = pgTable(
+  "product_view_events",
+  {
+    id: serial("id").primaryKey(),
+    productId: text("product_id").notNull(),
+    productName: text("product_name").notNull().default(""),
+    userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+    sessionId: text("session_id").default(""),
+    viewedAt: timestamp("viewed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_product_view_events_product").on(table.productId),
+    index("idx_product_view_events_viewed_at").on(table.viewedAt),
+  ]
+);
+
+export const deliverySlotReservations = pgTable(
+  "delivery_slot_reservations",
+  {
+    id: serial("id").primaryKey(),
+    reservationCode: text("reservation_code").notNull().unique(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    customerEmail: text("customer_email").notNull(),
+    orderNumber: text("order_number").default(""),
+    preferredDate: text("preferred_date").notNull(),
+    timeWindow: text("time_window").notNull().default("09:00 - 12:00"),
+    zone: text("zone").notNull().default("COLOMBO_METRO"),
+    notes: text("notes").default(""),
+    status: text("status").notNull().default("RESERVED"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_delivery_slots_user").on(table.userId),
+    index("idx_delivery_slots_date_zone").on(table.preferredDate, table.zone),
+  ]
+);
+
+export const userWishlists = pgTable(
+  "user_wishlists",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    productId: text("product_id").notNull(),
+    productTitle: text("product_title").default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("uq_user_wishlists_pair").on(table.userId, table.productId),
+    index("idx_user_wishlists_user").on(table.userId),
+  ]
+);
+
+export const feedbackHelpfulVotes = pgTable(
+  "feedback_helpful_votes",
+  {
+    id: serial("id").primaryKey(),
+    feedbackId: integer("feedback_id")
+      .notNull()
+      .references(() => customerFeedbacks.id, { onDelete: "cascade" }),
+    voterKey: text("voter_key").notNull(),
+    userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("uq_feedback_helpful_voter").on(table.feedbackId, table.voterKey),
+    index("idx_feedback_helpful_feedback").on(table.feedbackId),
+  ]
+);
+
+export const brands = pgTable(
+  "brands",
+  {
+    id: serial("id").primaryKey(),
+    brandKey: text("brand_key").notNull().unique(),
+    name: text("name").notNull(),
+    slug: text("slug").notNull().unique(),
+    logoUrl: text("logo_url").notNull().default(""),
+    websiteUrl: text("website_url").notNull().default(""),
+    description: text("description").notNull().default(""),
+    country: text("country").notNull().default(""),
+    displayOrder: integer("display_order").notNull().default(0),
+    isFeatured: boolean("is_featured").notNull().default(true),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_brands_active_order").on(table.isActive, table.displayOrder),
+  ]
+);
+
+// ============================================================================
+// EXTENDED DRIZZLE RELATIONS (ENTERPRISE, CORPORATE, COMMERCE & EMAIL)
+// ============================================================================
+export const rolesRelations = relations(roles, ({ many }) => ({
+  rolePermissions: many(rolePermissions),
+  userRoles: many(userRoles),
+}));
+
+export const permissionsRelations = relations(permissions, ({ many }) => ({
+  rolePermissions: many(rolePermissions),
+}));
+
+export const rolePermissionsRelations = relations(rolePermissions, ({ one }) => ({
+  role: one(roles, { fields: [rolePermissions.roleId], references: [roles.id] }),
+  permission: one(permissions, { fields: [rolePermissions.permissionId], references: [permissions.id] }),
+}));
+
+export const userRolesRelations = relations(userRoles, ({ one }) => ({
+  user: one(users, { fields: [userRoles.userId], references: [users.id] }),
+  role: one(roles, { fields: [userRoles.roleId], references: [roles.id] }),
+}));
+
+export const corporateAccountsRelations = relations(corporateAccounts, ({ many }) => ({
+  members: many(corporateMembers),
+  purchaseOrders: many(corporatePurchaseOrders),
+  statements: many(corporateStatements),
+}));
+
+export const corporateMembersRelations = relations(corporateMembers, ({ one }) => ({
+  account: one(corporateAccounts, {
+    fields: [corporateMembers.corporateAccountId],
+    references: [corporateAccounts.id],
+  }),
+  user: one(users, { fields: [corporateMembers.userId], references: [users.id] }),
+}));
+
+export const enterpriseOrdersRelations = relations(enterpriseOrders, ({ one, many }) => ({
+  customer: one(users, { fields: [enterpriseOrders.customerUserId], references: [users.id] }),
+  invoices: many(invoices),
+  ledgerEntries: many(financialLedger),
+  refunds: many(refunds),
+}));
+
+export const invoicesRelations = relations(invoices, ({ one }) => ({
+  order: one(enterpriseOrders, { fields: [invoices.orderId], references: [enterpriseOrders.id] }),
+}));
+
+export const financialLedgerRelations = relations(financialLedger, ({ one }) => ({
+  order: one(enterpriseOrders, { fields: [financialLedger.orderId], references: [enterpriseOrders.id] }),
+}));
+
+export const refundsRelations = relations(refunds, ({ one }) => ({
+  order: one(enterpriseOrders, { fields: [refunds.orderId], references: [enterpriseOrders.id] }),
+}));
+
+export const emailTemplatesRelations = relations(emailTemplates, ({ many }) => ({
+  versions: many(emailTemplateVersions),
+}));
+
+export const emailTemplateVersionsRelations = relations(emailTemplateVersions, ({ one }) => ({
+  template: one(emailTemplates, {
+    fields: [emailTemplateVersions.templateKey],
+    references: [emailTemplates.templateKey],
+  }),
+}));
+
+export const userWishlistsRelations = relations(userWishlists, ({ one }) => ({
+  user: one(users, { fields: [userWishlists.userId], references: [users.id] }),
+}));
+
+export const deliverySlotReservationsRelations = relations(deliverySlotReservations, ({ one }) => ({
+  user: one(users, { fields: [deliverySlotReservations.userId], references: [users.id] }),
+}));
+
+export const feedbackHelpfulVotesRelations = relations(feedbackHelpfulVotes, ({ one }) => ({
+  feedback: one(customerFeedbacks, {
+    fields: [feedbackHelpfulVotes.feedbackId],
+    references: [customerFeedbacks.id],
+  }),
+  user: one(users, { fields: [feedbackHelpfulVotes.userId], references: [users.id] }),
+}));
+
+export type EmailTemplateRow = typeof emailTemplates.$inferSelect;
+export type EmailTemplateVersionRow = typeof emailTemplateVersions.$inferSelect;
+export type EmailSignatureRow = typeof emailSignatures.$inferSelect;
+export type EmailAutomationRuleRow = typeof emailAutomationRules.$inferSelect;
+export type EmailQueueRow = typeof emailQueue.$inferSelect;
+export type EmailDeliveryLogRow = typeof emailDeliveryLogs.$inferSelect;
+export type EmailSuppressionRow = typeof emailSuppressionList.$inferSelect;
+export type EmailAuditLogRow = typeof emailAuditLogs.$inferSelect;
+export type EmailSettingRow = typeof emailSettings.$inferSelect;
+export type PaymentWebhookEventRow = typeof paymentWebhookEvents.$inferSelect;
+export type ProductViewEventRow = typeof productViewEvents.$inferSelect;
+export type DeliverySlotReservationRow = typeof deliverySlotReservations.$inferSelect;
+export type UserWishlistRow = typeof userWishlists.$inferSelect;
+export type FeedbackHelpfulVoteRow = typeof feedbackHelpfulVotes.$inferSelect;
+export type BrandRow = typeof brands.$inferSelect;

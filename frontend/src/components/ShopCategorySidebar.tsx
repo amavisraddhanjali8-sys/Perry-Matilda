@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   FiChevronDown,
   FiChevronRight,
@@ -8,9 +8,15 @@ import {
 } from "react-icons/fi";
 import {
   ARCHITECTURAL_CATEGORIES,
-  FURNITURE_CATEGORIES,
+  toCategoryMatchable,
   type UnifiedItem,
 } from "../data/platformTaxonomy";
+import { useFurniture } from "../Context/useFurniture";
+import {
+  productMatchesCategorySub,
+  productMatchesProductCategory,
+  type ProductCategory,
+} from "../../../shared/productCatalogHelpers";
 
 export interface ShopFilters {
   department: "all" | "architectural" | "furniture";
@@ -66,6 +72,15 @@ export default function ShopCategorySidebar({
   formatPrice,
   maxCatalogPrice,
 }: ShopCategorySidebarProps) {
+  const { categories } = useFurniture();
+  const liveCategories = useMemo(
+    () =>
+      [...categories]
+        .filter((c) => c.isActive !== false)
+        .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)),
+    [categories]
+  );
+
   // Accordion state for departments
   const [archOpen, setArchOpen] = useState(true);
   const [furnOpen, setFurnOpen] = useState(true);
@@ -88,16 +103,17 @@ export default function ShopCategorySidebar({
   const archCount = allItems.filter((i) => i.department === "architectural").length;
   const furnCount = allItems.filter((i) => i.department === "furniture").length;
 
-  const getCategoryCount = (slug: string) => {
-    return allItems.filter((i) => i.categorySlug === slug).length;
+  const getCategoryCount = (catOrSlug: ProductCategory | string) => {
+    return allItems.filter((i) =>
+      productMatchesProductCategory(toCategoryMatchable(i), catOrSlug)
+    ).length;
   };
 
-  const getSubcategoryCount = (catSlug: string, subName: string) => {
+  const getSubcategoryCount = (catOrSlug: ProductCategory | string, subSlugOrName: string) => {
     return allItems.filter(
       (i) =>
-        i.categorySlug === catSlug &&
-        (i.subCategory?.toLowerCase().includes(subName.toLowerCase()) ||
-          subName.toLowerCase().includes(i.subCategory?.toLowerCase() || ""))
+        productMatchesProductCategory(toCategoryMatchable(i), catOrSlug) &&
+        productMatchesCategorySub(toCategoryMatchable(i), subSlugOrName)
     ).length;
   };
 
@@ -110,7 +126,7 @@ export default function ShopCategorySidebar({
     });
   };
 
-  const handleSelectCategory = (catSlug: string, dept: "architectural" | "furniture") => {
+  const handleSelectCategory = (catSlug: string, dept: "all" | "architectural" | "furniture") => {
     onChangeFilters({
       ...filters,
       department: dept,
@@ -122,7 +138,7 @@ export default function ShopCategorySidebar({
   const handleSelectSubCategory = (
     catSlug: string,
     subSlug: string,
-    dept: "architectural" | "furniture"
+    dept: "all" | "architectural" | "furniture"
   ) => {
     onChangeFilters({
       ...filters,
@@ -286,7 +302,7 @@ export default function ShopCategorySidebar({
           </div>
         )}
 
-        {/* DEPARTMENT 2: CHAIRS & SOFAS */}
+        {/* DEPARTMENT 2: LIVE CATEGORIES */}
         <div className="border border-slate-200/80 rounded-md overflow-hidden">
           <div
             onClick={() => setFurnOpen(!furnOpen)}
@@ -294,7 +310,7 @@ export default function ShopCategorySidebar({
           >
             <div className="flex items-center gap-1.5">
               {furnOpen ? <FiChevronDown className="text-xs text-slate-500" /> : <FiChevronRight className="text-xs text-slate-500" />}
-              <span>Chairs &amp; Sofas</span>
+              <span>Categories</span>
             </div>
             <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-sm bg-amber-100 text-amber-900 tabular-nums">
               {furnCount}
@@ -303,17 +319,17 @@ export default function ShopCategorySidebar({
 
           {furnOpen && (
             <div className="p-2 space-y-1 bg-white">
-              {FURNITURE_CATEGORIES.map((cat) => {
-                const isCatSelected =
-                  filters.department === "furniture" && filters.categorySlug === cat.slug;
+              {liveCategories.map((cat) => {
+                const isCatSelected = filters.categorySlug === cat.slug;
                 const isExpanded = Boolean(expandedCatSlugs[cat.slug]);
-                const cCount = getCategoryCount(cat.slug);
+                const cCount = getCategoryCount(cat);
+                const subs = cat.subcategories || [];
 
                 return (
-                  <div key={cat.id} className="space-y-0.5">
+                  <div key={cat.CategoryID} className="space-y-0.5">
                     {/* Category Item */}
                     <div
-                      onClick={() => handleSelectCategory(cat.slug, "furniture")}
+                      onClick={() => handleSelectCategory(cat.slug, "all")}
                       className={`flex items-center justify-between px-2 py-1.5 rounded-md text-xs cursor-pointer transition-colors ${
                         isCatSelected && filters.subCategorySlug === "all"
                           ? "bg-amber-50 text-amber-900 font-bold"
@@ -321,7 +337,7 @@ export default function ShopCategorySidebar({
                       }`}
                     >
                       <div className="flex items-center gap-1.5 truncate">
-                        {cat.subcategories.length > 0 && (
+                        {subs.length > 0 && (
                           <button
                             type="button"
                             onClick={(e) => toggleCatExpand(cat.slug, e)}
@@ -339,19 +355,19 @@ export default function ShopCategorySidebar({
                     </div>
 
                     {/* Subcategories Dropdown list */}
-                    {isExpanded && cat.subcategories.length > 0 && (
+                    {isExpanded && subs.length > 0 && (
                       <div className="pl-6 pr-1 py-0.5 space-y-0.5 border-l border-slate-100 ml-3">
-                        {cat.subcategories.map((sub) => {
+                        {subs.map((sub) => {
                           const isSubSelected =
                             filters.categorySlug === cat.slug &&
                             filters.subCategorySlug === sub.slug;
-                          const sCount = getSubcategoryCount(cat.slug, sub.name);
+                          const sCount = getSubcategoryCount(cat, sub.slug);
 
                           return (
                             <button
                               key={sub.id}
                               type="button"
-                              onClick={() => handleSelectSubCategory(cat.slug, sub.slug, "furniture")}
+                              onClick={() => handleSelectSubCategory(cat.slug, sub.slug, "all")}
                               className={`w-full flex items-center justify-between py-1 px-1.5 rounded-sm text-[11px] text-left cursor-pointer transition-colors ${
                                 isSubSelected
                                   ? "bg-[#0e4b5d] text-white font-bold"

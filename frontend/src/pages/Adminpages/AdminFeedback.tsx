@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   App as AntdApp,
@@ -24,6 +24,7 @@ import {
   FiUpload,
 } from "react-icons/fi";
 import AxiosConfig from "../../Context/AxiosConfig";
+import { useFurniture } from "../../Context/useFurniture";
 import AdminPortalShell from "../../components/AdminPortalShell";
 import SafeImage from "../../components/SafeImage";
 import { computeFeedbackMetrics } from "../../utils/adminPortalHelpers";
@@ -34,6 +35,7 @@ import {
   validateCustomerFeedbackForm,
   type CustomerFeedbackRecord,
 } from "../../../../shared/customerFeedbackHelpers";
+import { listAllUnifiedProducts } from "../../../../shared/unifiedProductTypes";
 
 interface DesignOption {
   DesignID: number | string;
@@ -43,6 +45,7 @@ interface DesignOption {
 function AdminFeedback() {
   const { message } = AntdApp.useApp();
   const navigate = useNavigate();
+  const { products: furnitureProducts, designProducts } = useFurniture();
   const [feedbacks, setFeedbacks] = useState<CustomerFeedbackRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [designOptions, setDesignOptions] = useState<DesignOption[]>([]);
@@ -108,6 +111,23 @@ function AdminFeedback() {
       });
   }, [fetchFeedbacks]);
 
+  const productOptions = useMemo(() => {
+    const map = new Map<string, { value: string; label: string }>();
+    for (const item of listAllUnifiedProducts(furnitureProducts, designProducts)) {
+      const id = String(item.id || "").trim();
+      const title = String(item.title || "").trim();
+      if (!id || !title || map.has(id)) continue;
+      map.set(id, { value: id, label: title });
+    }
+    for (const d of designOptions) {
+      const id = String(d.DesignID || "").trim();
+      const title = String(d.Design_Name || "").trim();
+      if (!id || !title || map.has(id)) continue;
+      map.set(id, { value: id, label: title });
+    }
+    return Array.from(map.values());
+  }, [furnitureProducts, designProducts, designOptions]);
+
   const openCreateModal = () => {
     setEditingRecord(null);
     setCustomerName("");
@@ -169,11 +189,9 @@ function AdminFeedback() {
   };
 
   const handleSaveFeedback = async () => {
-    const matchedDesign = designOptions.find(
-      (d) => String(d.DesignID) === designId
-    );
+    const matchedProduct = productOptions.find((p) => p.value === designId);
     const resolvedDesignName =
-      matchedDesign?.Design_Name ||
+      matchedProduct?.label ||
       designName.trim() ||
       "Custom Architectural Aluminium System";
 
@@ -183,7 +201,7 @@ function AdminFeedback() {
       companyName,
       avatarUrl,
       designName: resolvedDesignName,
-      designId: matchedDesign ? String(matchedDesign.DesignID) : designId || undefined,
+      designId: matchedProduct ? matchedProduct.value : designId || undefined,
       rating,
       comment,
       images: photoUrl.trim() ? [photoUrl.trim()] : [],
@@ -210,7 +228,7 @@ function AdminFeedback() {
         message.success("Customer feedback updated.");
       } else {
         await AxiosConfig.post("/feedback/createFeedback", payload);
-        message.success("Customer feedback added and linked to Home.");
+        message.success("Customer feedback added and published.");
       }
       setModalOpen(false);
       await fetchFeedbacks(currentPage, pageSize);
@@ -238,11 +256,11 @@ function AdminFeedback() {
       );
       message.success(
         checked
-          ? "Displayed on Home page Client Testimonials."
-          : "Hidden from Home page."
+          ? "Visible on product customer feedback."
+          : "Hidden from product pages."
       );
     } catch {
-      message.error("Failed to update Home visibility.");
+      message.error("Failed to update feedback visibility.");
     }
   };
 
@@ -257,7 +275,7 @@ function AdminFeedback() {
       await AxiosConfig.put("/feedback/reorder", {
         orderedIds: next.map((item) => item.Feed_backId),
       });
-      message.success("Home display order updated.");
+      message.success("Feedback display order updated.");
     } catch {
       message.error("Failed to reorder customer feedbacks.");
       fetchFeedbacks(currentPage, pageSize);
@@ -293,6 +311,7 @@ function AdminFeedback() {
               DEFAULT_FEEDBACK_AVATAR
             }
             alt={name}
+            referrerPolicy="no-referrer"
             className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
           />
           <div className="min-w-0">
@@ -309,7 +328,7 @@ function AdminFeedback() {
       ),
     },
     {
-      title: "Design",
+      title: "Product",
       dataIndex: ["Design", "Design_Name"],
       key: "Design_Name",
       width: 145,
@@ -365,14 +384,14 @@ function AdminFeedback() {
       ),
     },
     {
-      title: "Home",
+      title: "Visible",
       dataIndex: "showOnHome",
       key: "showOnHome",
-      width: 62,
+      width: 68,
       render: (_: boolean, record: CustomerFeedbackRecord) => (
         <Switch
           size="small"
-          aria-label={`Show ${record.Customer?.Cus_Name} on Home`}
+          aria-label={`Show ${record.Customer?.Cus_Name} on product page`}
           checked={record.showOnHome !== false}
           onChange={(checked) => handleToggleHome(record, checked)}
         />
@@ -428,7 +447,7 @@ function AdminFeedback() {
       sectionTitle="Feedback"
       stats={[
         { label: "Total", value: fbMetrics.total },
-        { label: "Home", value: homeVisibleCount, tone: "navy" },
+        { label: "Visible", value: homeVisibleCount, tone: "navy" },
         { label: "Rating", value: `${fbMetrics.averageRating}/5`, tone: "green" },
         { label: "Top", value: fbMetrics.fiveStarCount },
       ]}
@@ -528,27 +547,22 @@ function AdminFeedback() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Design
+                Product
               </label>
               <Select
                 allowClear
                 showSearch
                 optionFilterProp="label"
-                placeholder="Design"
-                style={{ width: "100%" }}
+                placeholder="Select product"
+                className="w-full"
                 value={designId || undefined}
                 onChange={(val) => {
                   const nextId = val || "";
                   setDesignId(nextId);
-                  const found = designOptions.find(
-                    (d) => String(d.DesignID) === nextId
-                  );
-                  if (found) setDesignName(found.Design_Name);
+                  const found = productOptions.find((p) => p.value === nextId);
+                  if (found) setDesignName(found.label);
                 }}
-                options={designOptions.map((d) => ({
-                  value: String(d.DesignID),
-                  label: d.Design_Name,
-                }))}
+                options={productOptions}
               />
             </div>
             <div>
@@ -571,6 +585,7 @@ function AdminFeedback() {
               <img
                 src={avatarUrl || DEFAULT_FEEDBACK_AVATAR}
                 alt="Avatar"
+                referrerPolicy="no-referrer"
                 className="w-11 h-11 rounded-full object-cover border border-slate-200"
               />
               <Select
@@ -644,7 +659,9 @@ function AdminFeedback() {
           </div>
 
           <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
-            <span className="text-xs font-semibold text-slate-800">Home</span>
+            <span className="text-xs font-semibold text-slate-800">
+              Visible on product page
+            </span>
             <Switch checked={showOnHome} onChange={setShowOnHome} />
           </div>
 

@@ -546,8 +546,12 @@ test("Checkout supports both LKR OrderCart and FurnishCartDrawer payloads, and O
 });
 
 test("Email Automation admin auth guard & rule toggle PUT endpoint", async () => {
+  const unauthRulesRes = await apiJson("/api/v1/emails/rules");
+  assert.equal(unauthRulesRes.status, 401);
+
   const rulesRes = await apiJson<{ success: boolean; data: Array<{ id: string; isEnabled: boolean }> }>(
-    "/api/v1/emails/rules"
+    "/api/v1/emails/rules",
+    { token: adminToken }
   );
   assert.equal(rulesRes.status, 200);
   assert.ok(rulesRes.body.data.length > 0);

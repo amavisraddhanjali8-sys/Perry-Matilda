@@ -130,7 +130,9 @@ export const DEFAULT_CUSTOMER_FEEDBACKS: CustomerFeedbackRecord[] = [
   },
 ];
 
-const UNSAFE_IMAGE_PREFIX_RE = /^(javascript:|vbscript:)/i;
+const SAFE_RELATIVE_IMAGE_RE = /^\/(?!\/)/;
+const SAFE_HTTP_IMAGE_RE = /^https?:\/\//i;
+const SAFE_RASTER_DATA_IMAGE_RE = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[a-z0-9+/=]+$/i;
 const BLOCKED_EXTERNAL_IMAGE_HOSTS = [
   "images.unsplash.com",
   "picsum.photos",
@@ -139,13 +141,25 @@ const BLOCKED_EXTERNAL_IMAGE_HOSTS = [
   "randomuser.me",
 ];
 
+export const MAX_FEEDBACK_NAME_LENGTH = 120;
+export const MAX_FEEDBACK_ROLE_LENGTH = 80;
+export const MAX_FEEDBACK_COMPANY_LENGTH = 100;
+export const MAX_FEEDBACK_DESIGN_NAME_LENGTH = 160;
+export const MAX_FEEDBACK_DESIGN_ID_LENGTH = 80;
+export const MAX_FEEDBACK_COMMENT_LENGTH = 2000;
+export const MAX_FEEDBACK_IMAGES = 4;
+
 export function sanitizeFeedbackImage(
   rawUrl?: string | null,
   fallback = DEFAULT_FEEDBACK_AVATAR
 ): string {
   const clean = (rawUrl || "").trim();
   if (!clean) return fallback;
-  if (UNSAFE_IMAGE_PREFIX_RE.test(clean)) return fallback;
+  const isAllowedScheme =
+    SAFE_RELATIVE_IMAGE_RE.test(clean) ||
+    SAFE_HTTP_IMAGE_RE.test(clean) ||
+    SAFE_RASTER_DATA_IMAGE_RE.test(clean);
+  if (!isAllowedScheme) return fallback;
   const lower = clean.toLowerCase();
   if (BLOCKED_EXTERNAL_IMAGE_HOSTS.some((host) => lower.includes(host))) {
     return fallback;
@@ -170,16 +184,23 @@ export function normalizeCustomerFeedbackRecord(
       : Date.now() + index;
 
   const rawCustomer = raw?.Customer;
-  const cusName = String(rawCustomer?.Cus_Name || "").trim() || "Valued Client";
-  const cusCompany = String(rawCustomer?.Cus_CompanyName || "").trim();
-  const cusRole = String(rawCustomer?.Cus_Role || "").trim();
+  const cusName =
+    String(rawCustomer?.Cus_Name || "").trim().slice(0, MAX_FEEDBACK_NAME_LENGTH) ||
+    "Valued Client";
+  const cusCompany = String(rawCustomer?.Cus_CompanyName || "")
+    .trim()
+    .slice(0, MAX_FEEDBACK_COMPANY_LENGTH);
+  const cusRole = String(rawCustomer?.Cus_Role || "")
+    .trim()
+    .slice(0, MAX_FEEDBACK_ROLE_LENGTH);
 
   const rawImages = Array.isArray(raw?.Feed_Back_Images)
     ? raw.Feed_Back_Images
     : [];
   const cleanImages = rawImages
     .map((img) => sanitizeFeedbackImage(String(img || ""), ""))
-    .filter(Boolean);
+    .filter(Boolean)
+    .slice(0, MAX_FEEDBACK_IMAGES);
 
   const rawAvatar = String(rawCustomer?.Cus_Avatar || "").trim();
   const cusAvatar = rawAvatar
@@ -188,11 +209,13 @@ export function normalizeCustomerFeedbackRecord(
 
   const rawDesign = raw?.Design;
   const designName =
-    String(rawDesign?.Design_Name || "").trim() ||
+    String(rawDesign?.Design_Name || "")
+      .trim()
+      .slice(0, MAX_FEEDBACK_DESIGN_NAME_LENGTH) ||
     "Custom Architectural Aluminium System";
   const designId =
     rawDesign?.DesignID !== undefined && String(rawDesign.DesignID).trim() !== ""
-      ? String(rawDesign.DesignID).trim()
+      ? String(rawDesign.DesignID).trim().slice(0, MAX_FEEDBACK_DESIGN_ID_LENGTH)
       : undefined;
 
   const displayOrder =
@@ -209,7 +232,9 @@ export function normalizeCustomerFeedbackRecord(
       Cus_Avatar: cusAvatar,
     },
     Rating: clampFeedbackRating(raw?.Rating),
-    Feed_back_comment: String(raw?.Feed_back_comment || "").trim(),
+    Feed_back_comment: String(raw?.Feed_back_comment || "")
+      .trim()
+      .slice(0, MAX_FEEDBACK_COMMENT_LENGTH),
     Feed_Back_Images: cleanImages,
     Design: {
       Design_Name: designName,
@@ -307,13 +332,88 @@ export interface CustomerFeedbackFormInput {
 export function validateCustomerFeedbackForm(
   input: CustomerFeedbackFormInput
 ): string | null {
-  if (!input.customerName || input.customerName.trim().length < 2) {
+  const cleanName = (input.customerName || "").trim();
+  if (cleanName.length < 2) {
     return "Please enter the customer's name (at least 2 characters).";
   }
-  if (!input.comment || input.comment.trim().length < 10) {
+  if (cleanName.length > MAX_FEEDBACK_NAME_LENGTH) {
+    return `Name must be ${MAX_FEEDBACK_NAME_LENGTH} characters or fewer.`;
+  }
+  const cleanComment = (input.comment || "").trim();
+  if (cleanComment.length < 10) {
     return "Please enter a testimonial comment (at least 10 characters).";
   }
+  if (cleanComment.length > MAX_FEEDBACK_COMMENT_LENGTH) {
+    return `Feedback comment must be ${MAX_FEEDBACK_COMMENT_LENGTH} characters or fewer.`;
+  }
   return null;
+}
+
+export interface ProductFeedbackTarget {
+  id?: string;
+  slug?: string;
+  title?: string;
+}
+
+function normalizeProductMatchToken(value?: string | null): string {
+  return String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function stripProductIdPrefix(value: string): string {
+  return value.replace(/^(arch-|furn-)/i, "");
+}
+
+export function feedbackMatchesProduct(
+  record: CustomerFeedbackRecord | null | undefined,
+  target: ProductFeedbackTarget
+): boolean {
+  if (!record || !record.Design) return false;
+  const targetIds = new Set<string>();
+  for (const raw of [target.id, target.slug]) {
+    const token = normalizeProductMatchToken(raw);
+    if (!token) continue;
+    targetIds.add(token);
+    const stripped = stripProductIdPrefix(token);
+    if (stripped) targetIds.add(stripped);
+  }
+
+  const recordId = normalizeProductMatchToken(record.Design.DesignID);
+  if (recordId && targetIds.size > 0) {
+    if (targetIds.has(recordId) || targetIds.has(stripProductIdPrefix(recordId))) {
+      return true;
+    }
+  }
+
+  const targetTitle = normalizeProductMatchToken(target.title);
+  const recordTitle = normalizeProductMatchToken(record.Design.Design_Name);
+  if (targetTitle && recordTitle && targetTitle === recordTitle) {
+    return true;
+  }
+
+  return false;
+}
+
+export function resolveProductFeedbackRecords(
+  records: CustomerFeedbackRecord[] | null | undefined,
+  target: ProductFeedbackTarget
+): CustomerFeedbackRecord[] {
+  if (!Array.isArray(records) || records.length === 0) return [];
+  return [...records]
+    .filter(
+      (item) =>
+        item &&
+        item.showOnHome !== false &&
+        String(item.Feed_back_comment || "").trim().length > 0 &&
+        feedbackMatchesProduct(item, target)
+    )
+    .sort((a, b) => {
+      const timeA = a.createdAt ? Date.parse(a.createdAt) : 0;
+      const timeB = b.createdAt ? Date.parse(b.createdAt) : 0;
+      if (Number.isFinite(timeA) && Number.isFinite(timeB) && timeA !== timeB) {
+        return timeB - timeA;
+      }
+      return Number(b.Feed_backId) - Number(a.Feed_backId);
+    });
 }
 
 export function buildCustomerFeedbackPayload(

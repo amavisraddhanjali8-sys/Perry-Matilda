@@ -30,10 +30,12 @@ interface TrackingData {
   customerName: string;
   createdAt: string;
   estimatedDeliveryDate: string;
-  shippingAddress: {
+  shippingAddress?: {
     address?: string;
+    addressLine?: string;
     city?: string;
     postalCode?: string;
+    country?: string;
   };
   items: Array<{
     productName: string;
@@ -400,12 +402,19 @@ export default function TrackOrder() {
                   <p className="font-bold text-slate-900 text-sm m-0">
                     {trackingData.customerName}
                   </p>
+                  {(trackingData.shippingAddress?.address || trackingData.shippingAddress?.addressLine) && (
+                    <p className="m-0 text-slate-600">
+                      {trackingData.shippingAddress.address || trackingData.shippingAddress.addressLine}
+                    </p>
+                  )}
                   <p className="m-0 text-slate-600">
-                    {trackingData.shippingAddress.address || "12 Rue des Fleurs, Cinnamon Gardens"}
-                  </p>
-                  <p className="m-0 text-slate-600">
-                    {trackingData.shippingAddress.city || "Colombo 07"},{" "}
-                    {trackingData.shippingAddress.postalCode || "00700"}
+                    {[
+                      trackingData.shippingAddress?.city,
+                      trackingData.shippingAddress?.postalCode,
+                      trackingData.shippingAddress?.country,
+                    ]
+                      .filter(Boolean)
+                      .join(", ") || "Destination verified at dispatch"}
                   </p>
                 </div>
               </div>

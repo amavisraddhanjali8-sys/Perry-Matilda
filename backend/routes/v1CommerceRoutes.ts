@@ -85,7 +85,16 @@ import {
 } from "../services/adApprovalService.ts";
 import { isOfferInTimeframe } from "../../shared/promoHelpers.ts";
 import { emailAutomationStore } from "../db/emailAutomationStore.ts";
-import { listUnifiedProductsStore } from "../db/locationAndUnifiedRepos.ts";
+import {
+  createPromoCardClaim,
+  listMergedUnifiedProducts,
+  listPromoCardClaims,
+} from "../db/storefrontAndGovernanceRepos.ts";
+import {
+  getSafeErrorMessage,
+  isSafeHttpOrRelativeUrl,
+  sanitizeEmailAddress,
+} from "../utils/errorResponse.ts";
 
 export const v1CommerceRouter = express.Router();
 
@@ -93,12 +102,15 @@ function isAdminUser(req: AuthRequest): boolean {
   return isOperatorRole(req.user?.role);
 }
 
-function safeCommerceErr(err: unknown): string {
-  const msg = err instanceof Error ? err.message : "Operation failed";
-  if (/sql|postgres|syntax|stack|enoent/i.test(msg)) {
-    return "An internal processing constraint prevented completing this request.";
-  }
-  return msg;
+function safeCommerceErr(err: unknown, allowDomain = false): string {
+  return getSafeErrorMessage(err, "An internal processing constraint prevented completing this request.", allowDomain);
+}
+
+function maskRecipientName(rawName: string): string {
+  const parts = String(rawName || "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "Valued Client";
+  if (parts.length === 1) return parts[0];
+  return `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`;
 }
 
 // ============================================================================
@@ -388,7 +400,7 @@ v1CommerceRouter.post("/promo-cards", requireAdminOrStaff, async (req: AuthReque
       data: created,
     });
   } catch (err) {
-    const msg = safeCommerceErr(err);
+    const msg = safeCommerceErr(err, true);
     if (/already exists/i.test(msg)) {
       return res.status(409).json({ message: msg });
     }
@@ -436,7 +448,7 @@ async function handleUpdatePromoCard(req: AuthRequest, res: Response) {
       data: updated,
     });
   } catch (err) {
-    const msg = safeCommerceErr(err);
+    const msg = safeCommerceErr(err, true);
     if (/already exists/i.test(msg)) {
       return res.status(409).json({ message: msg });
     }
@@ -484,6 +496,15 @@ v1CommerceRouter.delete("/promo-cards/:id", requireAdminOrStaff, async (req: Aut
   }
 });
 
+v1CommerceRouter.get("/promo-cards/claims/me", requireAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    const claims = await listPromoCardClaims(Number(req.user!.userId));
+    return res.json({ data: claims, total: claims.length });
+  } catch (err) {
+    return res.status(500).json({ message: safeCommerceErr(err) });
+  }
+});
+
 v1CommerceRouter.post("/promo-cards/:id/claim", requireAuth, async (req: AuthRequest, res: Response) => {
   try {
     const cardRef = String(req.params.id || "").trim().toLowerCase();
@@ -498,30 +519,45 @@ v1CommerceRouter.post("/promo-cards/:id/claim", requireAuth, async (req: AuthReq
       return res.status(400).json({ message: "This promotional voucher is outside its active date window." });
     }
 
-    const claimRecord = {
-      id: `CLAIM-${Date.now().toString(36).toUpperCase()}`,
+    const discountLkr =
+      matched.discountType === "PERCENTAGE" ? 0 : Math.max(0, Number(matched.discountValue || 0));
+    const savedClaim = await createPromoCardClaim({
       promoCardId: matched.id,
       promoCode: matched.code,
       userId: req.user?.userId ?? null,
       userEmail: req.user?.email || "",
+      discountLkr,
+    });
+
+    const claimRecord = {
+      ...savedClaim,
+      id: savedClaim.claimKey || String(savedClaim.id),
       discountDisplay: matched.discountDisplay,
-      status: "CLAIMED",
-      claimedAt: new Date().toISOString(),
+      status: savedClaim.status || "CLAIMED",
     };
 
     if (req.user?.email) {
+      const displayName = req.user.name || "Valued Client";
+      const firstName = displayName.split(/\s+/)[0] || "Valued Client";
+      const minSpendFormatted = `LKR ${matched.minSpendLkr.toLocaleString("en-US")}`;
+      const discountFormatted = `${matched.discountDisplay} ${matched.discountSuffix}`.trim();
       emailAutomationStore.enqueueEmail({
+        templateId: "EM-246",
         templateCode: "EM-246",
         recipientEmail: req.user.email,
-        recipientName: req.user.name || "Valued Client",
+        recipientName: displayName,
         variables: {
-          customer_name: req.user.name || "Valued Client",
+          customer_name: displayName,
+          customer_first_name: firstName,
           promo_code: matched.code,
           promo_title: matched.title,
-          discount_display: `${matched.discountDisplay} ${matched.discountSuffix}`,
-          min_spend_lkr: `LKR ${matched.minSpendLkr.toLocaleString("en-US")}`,
+          promo_discount: discountFormatted,
+          discount_display: discountFormatted,
+          min_spend: minSpendFormatted,
+          min_spend_lkr: minSpendFormatted,
           valid_until: matched.validUntil,
         },
+        triggerEvent: "PROMO_CARD_CLAIM",
         triggeredBy: "PROMO_CARD_CLAIM",
         priority: 2,
       });
@@ -1298,7 +1334,7 @@ v1CommerceRouter.get("/sitemap", async (req: Request, res: Response) => {
     const [guides, campaigns, unifiedProducts] = await Promise.all([
       listContentGuides(),
       listCampaigns(),
-      listUnifiedProductsStore().catch(() => []),
+      listMergedUnifiedProducts().catch(() => []),
     ]);
 
     const staticRoutes = [
@@ -1353,7 +1389,7 @@ v1CommerceRouter.get("/orders", requireAuth, async (req: AuthRequest, res: Respo
   }
 });
 
-v1CommerceRouter.get("/orders/track/:orderNumber", async (req: Request, res: Response) => {
+v1CommerceRouter.get("/orders/track/:orderNumber", optionalAuth, async (req: AuthRequest, res: Response) => {
   try {
     const rawNumber = String(req.params.orderNumber || "").trim();
     if (!rawNumber) {
@@ -1361,6 +1397,23 @@ v1CommerceRouter.get("/orders/track/:orderNumber", async (req: Request, res: Res
     }
     const order = await getEnterpriseOrderById(rawNumber);
     if (order) {
+      const orderEmail = sanitizeEmailAddress(order.customerEmail);
+      const queryEmail = sanitizeEmailAddress(req.query.email);
+      const authEmail = sanitizeEmailAddress(req.user?.email);
+      const canViewFullDetails =
+        isAdminUser(req) ||
+        (Boolean(req.user?.userId) && order.customerUserId === req.user?.userId) ||
+        (Boolean(orderEmail) && Boolean(authEmail) && orderEmail === authEmail) ||
+        (Boolean(orderEmail) && Boolean(queryEmail) && orderEmail === queryEmail);
+
+      const rawAddr = (order.shippingAddress || {}) as Record<string, unknown>;
+      const safeShippingAddress = canViewFullDetails
+        ? order.shippingAddress
+        : {
+            city: rawAddr.city ? String(rawAddr.city) : "Colombo",
+            country: rawAddr.country ? String(rawAddr.country) : "Sri Lanka",
+          };
+
       return res.json({
         success: true,
         data: {
@@ -1369,13 +1422,13 @@ v1CommerceRouter.get("/orders/track/:orderNumber", async (req: Request, res: Res
           orderStatus: order.orderStatus,
           paymentStatus: order.paymentStatus,
           orderType: order.orderType,
-          customerName: order.customerName,
-          customerEmail: order.customerEmail,
+          customerName: canViewFullDetails ? order.customerName : maskRecipientName(order.customerName),
+          ...(canViewFullDetails ? { customerEmail: order.customerEmail } : {}),
           createdAt: order.createdAt,
           estimatedDeliveryDate:
             order.milestones?.[order.milestones.length - 1]?.targetDate ||
             new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10),
-          shippingAddress: order.shippingAddress,
+          shippingAddress: safeShippingAddress,
           itemsCount: order.items?.length || 1,
           items: (order.items || []).map((it) => ({
             productId: it.productId,
@@ -1680,29 +1733,46 @@ v1CommerceRouter.post("/orders/:id/notes", requireAuth, async (req: AuthRequest,
 // ============================================================================
 // PHASE 052 & 053: PAYMENT ABSTRACTION & SECURE CALLBACKS
 // ============================================================================
-v1CommerceRouter.post("/payments/initiate", async (req: Request, res: Response) => {
+v1CommerceRouter.post("/payments/initiate", requireAuth, async (req: AuthRequest, res: Response) => {
   try {
-    const response = await initiatePaymentTransaction(req.body);
+    const body = req.body || {};
+    const parsedAmount = Number(body.amount);
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      return res.status(400).json({ message: "A positive payment amount is required." });
+    }
+    const response = await initiatePaymentTransaction({
+      ...body,
+      amount: parsedAmount,
+    });
     return res.json({ data: response });
   } catch (err) {
     return res.status(500).json({ message: safeCommerceErr(err) });
   }
 });
 
-v1CommerceRouter.post("/payments/callback", async (req: Request, res: Response) => {
+v1CommerceRouter.post("/payments/callback", optionalAuth, async (req: AuthRequest, res: Response) => {
   try {
-    const { provider, eventId, transactionReference, orderNumber, amount, signature, status } = req.body;
+    const { provider, eventId, transactionReference, orderNumber, amount, signature, status } = req.body || {};
     if (!provider || !eventId || !transactionReference) {
       return res.status(400).json({ message: "Missing required callback metadata." });
     }
-    const result = await processPaymentGatewayWebhook(provider, {
-      eventId,
-      transactionReference,
-      orderNumber,
-      amount: Number(amount),
-      signature,
-      status,
-    });
+    const result = await processPaymentGatewayWebhook(
+      provider,
+      {
+        eventId: String(eventId),
+        transactionReference: String(transactionReference),
+        orderNumber: String(orderNumber || ""),
+        amount: Number(amount),
+        signature: String(signature || ""),
+        status: String(status || "SUCCESS"),
+      },
+      { allowAdminSimulation: isAdminUser(req) }
+    );
+    if (!result.providerSignatureValid) {
+      return res.status(401).json({
+        message: result.error || "Invalid payment callback signature.",
+      });
+    }
     return res.json({ data: result });
   } catch (err) {
     return res.status(500).json({ message: safeCommerceErr(err) });
@@ -1730,6 +1800,14 @@ v1CommerceRouter.get("/bank-transfers", requireAuth, async (req: AuthRequest, re
 v1CommerceRouter.post("/bank-transfers", optionalAuth, async (req: AuthRequest, res: Response) => {
   try {
     const body = req.body || {};
+    const transferAmount = Number(body.transferAmount ?? body.amountTransferred ?? 0);
+    if (!Number.isFinite(transferAmount) || transferAmount <= 0) {
+      return res.status(400).json({ message: "Transfer amount must be greater than zero." });
+    }
+    const rawSlipUrl = String(body.paymentSlipUrl || body.slipImageUrl || body.evidenceUrl || "").trim();
+    if (rawSlipUrl && !isSafeHttpOrRelativeUrl(rawSlipUrl)) {
+      return res.status(400).json({ message: "Payment slip URL must be a valid relative path or http/https link." });
+    }
     const transfer = await submitBankTransferSlip({
       orderId: Number(body.orderId || 0),
       orderNumber: String(body.orderNumber || `ORD-${Date.now()}`),
@@ -1737,9 +1815,9 @@ v1CommerceRouter.post("/bank-transfers", optionalAuth, async (req: AuthRequest, 
       bankName: String(body.bankName || "Bank Transfer"),
       branchName: body.branchName ? String(body.branchName) : undefined,
       transactionReference: String(body.transactionReference || body.referenceNumber || `REF-${Date.now()}`),
-      transferAmount: Number(body.transferAmount ?? body.amountTransferred ?? 0),
+      transferAmount,
       depositDate: String(body.depositDate || new Date().toISOString().slice(0, 10)),
-      paymentSlipUrl: String(body.paymentSlipUrl || body.evidenceUrl || "/uploads/bank_slips/receipt.pdf"),
+      paymentSlipUrl: rawSlipUrl || "/uploads/bank_slips/receipt.pdf",
     });
     return res.status(201).json({ message: "Bank transfer slip submitted for finance verification", data: transfer });
   } catch (err) {

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { App as AntdApp, Modal } from "antd";
 import {
+  FiAward,
   FiBriefcase,
   FiDroplet,
   FiFilm,
@@ -31,8 +32,13 @@ import PasswordReset from "../../components/PasswordReset";
 import HomeSlideshowEditor from "../../components/HomeSlideshowEditor";
 import HomeServicesEditor from "../../components/HomeServicesEditor";
 import HomeTopPicksEditor from "../../components/HomeTopPicksEditor";
+import HomeBrandsSpeedEditor from "../../components/HomeBrandsSpeedEditor";
 import PageHeroColorsEditor from "../../components/PageHeroColorsEditor";
 import ProductCardColorModal from "../../components/ProductCardColorModal";
+import {
+  DEFAULT_PARTNERS_RIBBON_SPEED,
+  clampRibbonSpeed,
+} from "../../../../shared/aboutContentHelpers";
 import {
   validateSiteContactSettings,
   type SiteContactSettings,
@@ -46,6 +52,7 @@ interface AdminHomeProps {
     | "slideshow"
     | "services"
     | "top-picks"
+    | "brands"
     | "colors";
 }
 
@@ -61,6 +68,7 @@ function AdminHome({ defaultMode = "team" }: AdminHomeProps) {
     | "slideshow"
     | "services"
     | "top-picks"
+    | "brands"
     | "colors"
   >(() => {
     const t = searchParams.get("tab");
@@ -69,6 +77,7 @@ function AdminHome({ defaultMode = "team" }: AdminHomeProps) {
       t === "slideshow" ||
       t === "services" ||
       t === "top-picks" ||
+      t === "brands" ||
       t === "colors" ||
       t === "contact" ||
       t === "team"
@@ -80,6 +89,7 @@ function AdminHome({ defaultMode = "team" }: AdminHomeProps) {
   const [heroSlidesCount, setHeroSlidesCount] = useState(6);
   const [servicesCount, setServicesCount] = useState(12);
   const [topPicksCount, setTopPicksCount] = useState(6);
+  const [brandsSpeed, setBrandsSpeed] = useState(DEFAULT_PARTNERS_RIBBON_SPEED);
   const [contactDraft, setContactDraft] = useState<SiteContactSettings>(contactSettings);
   const [savingContact, setSavingContact] = useState(false);
   const [adminRefresh, setAdminRefresh] = useState(0);
@@ -106,6 +116,7 @@ function AdminHome({ defaultMode = "team" }: AdminHomeProps) {
       requested === "slideshow" ||
       requested === "services" ||
       requested === "top-picks" ||
+      requested === "brands" ||
       requested === "colors" ||
       requested === "contact" ||
       requested === "team"
@@ -124,6 +135,7 @@ function AdminHome({ defaultMode = "team" }: AdminHomeProps) {
       | "slideshow"
       | "services"
       | "top-picks"
+      | "brands"
       | "colors"
   ) => {
     setActiveMode(mode);
@@ -131,6 +143,7 @@ function AdminHome({ defaultMode = "team" }: AdminHomeProps) {
       mode === "slideshow" ||
       mode === "services" ||
       mode === "top-picks" ||
+      mode === "brands" ||
       mode === "colors" ||
       mode === "contact"
     ) {
@@ -179,6 +192,17 @@ function AdminHome({ defaultMode = "team" }: AdminHomeProps) {
       })
       .catch(() => {
         // Keep fallback count
+      });
+    AxiosConfig.get<{ partnersRibbonSpeed?: number }>("/about/partners")
+      .then((res) => {
+        if (typeof res.data?.partnersRibbonSpeed === "number") {
+          setBrandsSpeed(
+            clampRibbonSpeed(res.data.partnersRibbonSpeed, DEFAULT_PARTNERS_RIBBON_SPEED)
+          );
+        }
+      })
+      .catch(() => {
+        // Keep fallback speed
       });
   };
 
@@ -386,6 +410,8 @@ function AdminHome({ defaultMode = "team" }: AdminHomeProps) {
             ? "Services"
             : activeMode === "top-picks"
             ? "Featured"
+            : activeMode === "brands"
+            ? "Brands Speed"
             : activeMode === "colors"
             ? "Colors"
             : "Contact"}
@@ -449,6 +475,18 @@ function AdminHome({ defaultMode = "team" }: AdminHomeProps) {
           >
             <FiStar className="text-xs" />
             <span>Featured ({topPicksCount})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSelectMode("brands")}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+              activeMode === "brands"
+                ? "bg-white text-[#22577A] shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            <FiAward className="text-xs" />
+            <span>Brands ({brandsSpeed} px/s)</span>
           </button>
           <button
             type="button"
@@ -527,6 +565,8 @@ function AdminHome({ defaultMode = "team" }: AdminHomeProps) {
         <HomeTopPicksEditor
           onCountChange={(count) => setTopPicksCount(count)}
         />
+      ) : activeMode === "brands" ? (
+        <HomeBrandsSpeedEditor onSpeedSaved={setBrandsSpeed} />
       ) : activeMode === "colors" ? (
         <div className="space-y-6">
           <div className="bg-gradient-to-r from-teal-50 via-cyan-50 to-emerald-50 border border-teal-200 p-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">

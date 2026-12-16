@@ -32,6 +32,7 @@ import {
   MASTER_DATA_DICTIONARY,
 } from "../../shared/corporateOpsHelpers.ts";
 import { isOperatorRole } from "../../shared/roleHelpers.ts";
+import { getSafeErrorMessage } from "../utils/errorResponse.ts";
 
 export const v1CorporateOpsRouter = express.Router();
 
@@ -39,12 +40,8 @@ function isAdmin(req: AuthRequest): boolean {
   return isOperatorRole(req.user?.role);
 }
 
-function safeErr(err: unknown): string {
-  const msg = err instanceof Error ? err.message : "Operation failed";
-  if (/sql|postgres|syntax|stack|enoent/i.test(msg)) {
-    return "An internal processing constraint prevented completing this request.";
-  }
-  return msg;
+function safeErr(err: unknown, allowDomain = false): string {
+  return getSafeErrorMessage(err, "An internal processing constraint prevented completing this request.", allowDomain);
 }
 
 // ============================================================================

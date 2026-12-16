@@ -230,7 +230,7 @@ export type RichChatIntent =
 
 export const DEFAULT_CHATBOT_CONFIG: ChatbotConfig = {
   enabled: true,
-  assistantName: "INNOASSIST",
+  assistantName: "Perry Matilda",
   welcomeMessage:
     "Hi! Welcome to Innovista Metal Fabriconix. Ask about aluminium, glass, steel systems, quotations, or book a site visit.",
   systemInstructions:
@@ -281,7 +281,7 @@ export const DEFAULT_CHATBOT_CONFIG: ChatbotConfig = {
     "other customer details",
     "private client phone",
   ],
-  accentColor: "#0A74C9",
+  accentColor: "#E6192E",
   notifyOnHandover: true,
   notifyOnLead: true,
   notifyOnUnanswered: true,

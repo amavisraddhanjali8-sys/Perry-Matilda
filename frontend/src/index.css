@@ -1255,6 +1255,15 @@ button:focus-visible,
   animation-play-state: paused;
 }
 
+.brands-marquee-viewport {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.brands-marquee-viewport::-webkit-scrollbar {
+  display: none;
+}
+
 @keyframes bentoShimmerSweep {
   0% {
     transform: translateX(-150%) skewX(-20deg);

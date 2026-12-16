@@ -1,5 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { signOut } from "firebase/auth";
+import { auth } from "../lib/firebase";
 import type { AccountClassification } from "../components/SecurityAuthWidgets";
 import { isOperatorRole, normalizeUserRole, type UserRole } from "../../../shared/roleHelpers";
 import {
@@ -253,6 +255,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     sessionStorage.removeItem("refreshToken");
     localStorage.removeItem("refreshToken");
     setUser(null);
+    void signOut(auth).catch(() => {});
   }, []);
 
   return (

@@ -24,7 +24,12 @@ import {
   normalizeProductLandingCms,
   normalizeWhyChooseItems,
   parseFeatureTableFromExcelArrayBuffer,
+  productMatchesCategorySub,
+  productMatchesProductCategory,
   resolveRelatedDesigns,
+  sanitizeCategoryHex,
+  sanitizeCategoryImage,
+  sanitizeCategoryUrl,
   sanitizeDesignImages,
   slugifyCategoryName,
 } from "./productCatalogHelpers.ts";
@@ -341,6 +346,120 @@ describe("productCatalogHelpers", () => {
     assert.equal(resolved[1].DesignID, 5);
     assert.ok(!resolved.some((d) => d.DesignID === 1), "Must exclude self DesignID");
     assert.equal(resolved[2].DesignID, 9, "Fills remaining slot with same-category Chair item");
+  });
+
+  it("sanitizes category URLs, images, and hex colors safely", () => {
+    assert.equal(sanitizeCategoryUrl("/categories/chair"), "/categories/chair");
+    assert.equal(sanitizeCategoryUrl("https://example.com/lookbook"), "https://example.com/lookbook");
+    assert.equal(sanitizeCategoryUrl("//evil.example.com"), "");
+    assert.equal(sanitizeCategoryUrl("javascript:alert(1)"), "");
+    assert.equal(sanitizeCategoryUrl("vbscript:msgbox(1)"), "");
+
+    assert.equal(sanitizeCategoryImage("/uploads/cat.jpg", "/fallback.jpg"), "/uploads/cat.jpg");
+    assert.equal(sanitizeCategoryImage("blob:http://localhost/123", "/fallback.jpg"), "/fallback.jpg");
+    assert.equal(sanitizeCategoryImage("javascript:alert(1)", "/fallback.jpg"), "/fallback.jpg");
+    assert.equal(sanitizeCategoryImage("data:text/html,<script>", "/fallback.jpg"), "/fallback.jpg");
+    assert.equal(
+      sanitizeCategoryImage("data:image/png;base64,iVBORw0KGgo=", "/fallback.jpg"),
+      "data:image/png;base64,iVBORw0KGgo="
+    );
+
+    assert.equal(sanitizeCategoryHex("#abc"), "#AABBCC");
+    assert.equal(sanitizeCategoryHex("0e4b5d"), "#0E4B5D");
+    assert.equal(sanitizeCategoryHex("#12"), undefined);
+    assert.equal(sanitizeCategoryHex(""), undefined);
+  });
+
+  it("matches products to categories by auto-match or explicit linkedProductIds and matches subcategories", () => {
+    const chairItem = {
+      id: "furn-101",
+      name: "Irul Swivel Armchair",
+      category: "Chairs",
+      categorySlug: "chair",
+      subCategory: "Lounge Chairs",
+      room: "drawing",
+      description: "Organic linen weave upholstery with swivel base.",
+    };
+    const patioItem = {
+      id: "furn-202",
+      name: "Veranda Teak Seat",
+      category: "Outdoor",
+      categorySlug: "outdoor",
+      subCategory: "Patio Seating",
+      description: "Weatherproof exterior frame.",
+    };
+    const sofaItem = {
+      id: "furn-303",
+      name: "Sora Modular Couch",
+      category: "Sofas",
+      categorySlug: "sofa",
+      subCategory: "Living Room Sofas",
+      description: "Soft bouclé fabric finish.",
+    };
+
+    const chairsCat = DEFAULT_PRODUCT_CATEGORIES[0];
+    const customCat = normalizeProductCategory({
+      name: "Editor Picks",
+      slug: "editor-picks",
+      linkedProductIds: ["101", "furn-303", "101"],
+    });
+
+    assert.equal(productMatchesProductCategory(chairItem, chairsCat), true);
+    assert.equal(productMatchesProductCategory(sofaItem, chairsCat), false);
+    assert.equal(productMatchesProductCategory(chairItem, customCat), true);
+    assert.equal(productMatchesProductCategory(sofaItem, customCat), true);
+    assert.equal(productMatchesProductCategory(patioItem, customCat), false);
+    assert.deepEqual(customCat.linkedProductIds, ["101", "furn-303"]);
+
+    assert.equal(productMatchesCategorySub(chairItem, "all"), true);
+    assert.equal(productMatchesCategorySub(chairItem, "swivel-chairs"), true);
+    assert.equal(productMatchesCategorySub(chairItem, "lounge-chairs"), true);
+    assert.equal(productMatchesCategorySub(chairItem, "outdoor-chairs"), false);
+    assert.equal(productMatchesCategorySub(patioItem, "outdoor-chairs"), true);
+    assert.equal(productMatchesCategorySub(sofaItem, "curved-sofas"), true);
+    assert.equal(productMatchesCategorySub(sofaItem, "fabric-sofas"), true);
+  });
+
+  it("normalizes editorial category showcase fields and landing CMS defaults", () => {
+    const cat = normalizeProductCategory({
+      name: "Dining Tables",
+      ctaLabel: "EXPLORE",
+      ctaUrl: "javascript:void(0)",
+      buttonStyle: "outline",
+      buttonBgColor: "#fff",
+      overlayStrength: 5,
+      imageFocalPoint: "top",
+      isActive: false,
+      subcategories: [
+        { id: "s1", name: "Oak Tables", slug: "oak-tables" },
+        { id: "s2", name: "Oak Tables", slug: "oak-tables" },
+        { id: "s3", name: "Marble Tables", slug: "marble-tables" },
+      ],
+    });
+    assert.equal(cat.ctaLabel, "EXPLORE");
+    assert.equal(cat.ctaUrl, "");
+    assert.equal(cat.buttonStyle, "outline");
+    assert.equal(cat.buttonBgColor, "#FFFFFF");
+    assert.equal(cat.overlayStrength, 20);
+    assert.equal(cat.imageFocalPoint, "top");
+    assert.equal(cat.isActive, false);
+    assert.equal(cat.subcategories?.length, 2);
+
+    const upgradedLanding = normalizeProductLandingCms({
+      categoriesHeading: "Product Categories",
+    });
+    assert.equal(upgradedLanding.categoriesHeading, "Shop by Category");
+    assert.equal(upgradedLanding.showHeroBanner, false);
+    assert.equal(upgradedLanding.gridColumns, 2);
+
+    const customLanding = normalizeProductLandingCms({
+      categoriesHeading: "Curated Rooms",
+      showHeroBanner: true,
+      gridColumns: 3,
+    });
+    assert.equal(customLanding.categoriesHeading, "Curated Rooms");
+    assert.equal(customLanding.showHeroBanner, true);
+    assert.equal(customLanding.gridColumns, 3);
   });
 });
 

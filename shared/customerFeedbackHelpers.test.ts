@@ -3,11 +3,15 @@ import { describe, it } from "node:test";
 import {
   DEFAULT_CUSTOMER_FEEDBACKS,
   DEFAULT_FEEDBACK_AVATAR,
+  MAX_FEEDBACK_COMMENT_LENGTH,
+  MAX_FEEDBACK_NAME_LENGTH,
   buildCustomerFeedbackPayload,
   clampFeedbackRating,
+  feedbackMatchesProduct,
   formatCustomerRoleSubtitle,
   normalizeCustomerFeedbackRecord,
   resolveHomeFeedbackCards,
+  resolveProductFeedbackRecords,
   sanitizeFeedbackImage,
   validateCustomerFeedbackForm,
 } from "./customerFeedbackHelpers.ts";
@@ -92,6 +96,18 @@ describe("customerFeedbackHelpers", () => {
       DEFAULT_FEEDBACK_AVATAR
     );
     assert.equal(
+      sanitizeFeedbackImage("data:image/svg+xml;base64,PHN2Zz4="),
+      DEFAULT_FEEDBACK_AVATAR
+    );
+    assert.equal(
+      sanitizeFeedbackImage("//evil.example/a.png"),
+      DEFAULT_FEEDBACK_AVATAR
+    );
+    assert.equal(
+      sanitizeFeedbackImage("/assets/about/terrace.jpg"),
+      "/assets/about/terrace.jpg"
+    );
+    assert.equal(
       validateCustomerFeedbackForm({
         customerName: "A",
         comment: "Too short",
@@ -106,6 +122,20 @@ describe("customerFeedbackHelpers", () => {
         rating: 5,
       }),
       "Please enter a testimonial comment (at least 10 characters)."
+    );
+    assert.ok(
+      validateCustomerFeedbackForm({
+        customerName: "x".repeat(MAX_FEEDBACK_NAME_LENGTH + 1),
+        comment: "Valid customer feedback text here.",
+        rating: 5,
+      })
+    );
+    assert.ok(
+      validateCustomerFeedbackForm({
+        customerName: "Saman Kumara",
+        comment: "x".repeat(MAX_FEEDBACK_COMMENT_LENGTH + 1),
+        rating: 5,
+      })
     );
 
     const payload = buildCustomerFeedbackPayload(
@@ -127,5 +157,57 @@ describe("customerFeedbackHelpers", () => {
     assert.equal(payload.Customer.Cus_Avatar, "/assets/products/partition.jpg");
     assert.equal(payload.Design.DesignID, "3");
     assert.equal(payload.showOnHome, true);
+  });
+
+  it("matches product feedbacks by id, stripped prefix, or title and sorts newest first", () => {
+    const chairOlder = normalizeCustomerFeedbackRecord({
+      Feed_backId: 101,
+      Customer: { Cus_Name: "Maya Silva", Cus_CompanyName: "" },
+      Rating: 5,
+      Feed_back_comment: "Very comfortable lounge chair for reading.",
+      Design: { DesignID: "irul-chair", Design_Name: "Irul Chair" },
+      showOnHome: true,
+      createdAt: "2026-10-01T10:00:00.000Z",
+    });
+    const chairNewer = normalizeCustomerFeedbackRecord({
+      Feed_backId: 102,
+      Customer: { Cus_Name: "Ruwan Perera", Cus_CompanyName: "Colombo" },
+      Rating: 4,
+      Feed_back_comment: "Solid timber legs and rich cognac upholstery.",
+      Design: { Design_Name: "Irul Chair" },
+      showOnHome: true,
+      createdAt: "2026-11-15T10:00:00.000Z",
+    });
+    const chairHidden = normalizeCustomerFeedbackRecord({
+      Feed_backId: 103,
+      Customer: { Cus_Name: "Hidden User", Cus_CompanyName: "" },
+      Rating: 2,
+      Feed_back_comment: "This entry was hidden by an administrator.",
+      Design: { DesignID: "irul-chair", Design_Name: "Irul Chair" },
+      showOnHome: false,
+      createdAt: "2026-12-01T10:00:00.000Z",
+    });
+
+    assert.equal(
+      feedbackMatchesProduct(DEFAULT_CUSTOMER_FEEDBACKS[0], { id: "arch-1", title: "Other" }),
+      true
+    );
+    assert.equal(
+      feedbackMatchesProduct(chairNewer, { id: "irul-chair", title: "Irul Chair" }),
+      true
+    );
+    assert.equal(
+      feedbackMatchesProduct(chairNewer, { id: "malik-chair", title: "Malik Chair" }),
+      false
+    );
+
+    const resolved = resolveProductFeedbackRecords(
+      [chairOlder, chairHidden, chairNewer, DEFAULT_CUSTOMER_FEEDBACKS[0]],
+      { id: "furn-irul-chair", slug: "irul-chair", title: "Irul Chair" }
+    );
+    assert.deepEqual(
+      resolved.map((r) => r.Feed_backId),
+      [102, 101]
+    );
   });
 });

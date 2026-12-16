@@ -1,10 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  PROMO_GRADIENT_PRESETS,
   PROMO_OFFERS,
   evaluateCartPromotions,
   normalizePromoCode,
   normalizePromoOfferItem,
+  normalizePromoPalette,
+  resolvePromoTicketStyle,
+  sanitizeHexColor,
 } from "./promoHelpers.ts";
 
 test("promoHelpers - separates automatic promotions and claimable vouchers in LKR", () => {
@@ -115,4 +119,75 @@ test("promoHelpers - evaluates custom live promo cards targeting specific produc
   assert.equal(result.autoDiscountLkr, Math.round(30800 * 0.15));
   assert.equal(result.activeClaimedPromo, null, "Inactive promo cards must not apply even if claimed");
 });
+
+test("promoHelpers - sanitizeHexColor validates 3/6-digit hex and blocks unsafe CSS strings", () => {
+  assert.equal(sanitizeHexColor("#abc", "#000000"), "#AABBCC");
+  assert.equal(sanitizeHexColor("0e4b5d", "#000000"), "#0E4B5D");
+  assert.equal(sanitizeHexColor(" #FF1e8e ", "#000000"), "#FF1E8E");
+  assert.equal(sanitizeHexColor("red; background:url(javascript:alert(1))", "#112233"), "#112233");
+  assert.equal(sanitizeHexColor("expression(1)", "#112233"), "#112233");
+  assert.equal(sanitizeHexColor(null, "#112233"), "#112233");
+});
+
+test("promoHelpers - upgrades legacy Tailwind palette strings and preserves custom 2/3-stop gradients", () => {
+  assert.ok(PROMO_GRADIENT_PRESETS.length >= 8, "Should expose curated gradient presets");
+
+  // Legacy seeded Tailwind string upgrades cleanly to enhanced preset
+  const upgraded = normalizePromoPalette(
+    {
+      stubGradient: "from-[#D586E8] to-[#C074E0]",
+      bodyGradient: "from-[#C8B2FF] via-[#A9C6FF] to-[#87C8FF]",
+      accentGlow: "rgba(169, 198, 255, 0.45)",
+      textColor: "text-white",
+      pillTone: "#8B5CF6",
+    },
+    "featured"
+  );
+  assert.equal(upgraded.presetId, "lavender-sky");
+  assert.equal(upgraded.bodyStart, "#A89BFA");
+  assert.equal(upgraded.bodyVia, "#8EB5FC");
+  assert.equal(upgraded.bodyEnd, "#68B4FA");
+
+  // Custom legacy Tailwind hex string extracts exact hexes
+  const extracted = normalizePromoPalette(
+    {
+      stubGradient: "from-[#112233] to-[#445566]",
+      bodyGradient: "from-[#123456] to-[#654321]",
+    },
+    "bundle"
+  );
+  assert.equal(extracted.stubStart, "#112233");
+  assert.equal(extracted.stubEnd, "#445566");
+  assert.equal(extracted.bodyStart, "#123456");
+  assert.equal(extracted.bodyVia, undefined);
+  assert.equal(extracted.bodyEnd, "#654321");
+
+  // Structured custom 2-stop gradient (bodyVia explicitly cleared) + clamped angle + popup match
+  const custom = normalizePromoPalette(
+    {
+      stubStart: "#0f172a",
+      stubEnd: "#334155",
+      bodyStart: "#1e293b",
+      bodyVia: "",
+      bodyEnd: "#b45309",
+      angle: 540,
+      inkColor: "#ffffff",
+      actionColor: "#ffffff",
+      pillTone: "#fef08a",
+    },
+    "featured"
+  );
+  assert.equal(custom.angle, 360);
+  assert.equal(custom.bodyVia, undefined);
+  assert.equal(custom.bodyGradient, "from-[#1E293B] to-[#B45309]");
+
+  const style = resolvePromoTicketStyle(custom, "featured");
+  assert.equal(style.bodyBackground, "linear-gradient(360deg, #1E293B 0%, #B45309 100%)");
+  assert.equal(style.stubBackground, "linear-gradient(180deg, #0F172A 0%, #334155 100%)");
+  assert.equal(style.popupTopFill, "#1E293B");
+  assert.equal(style.popupBackground, "linear-gradient(180deg, #1E293B 0%, #B45309 100%)");
+  assert.equal(style.isLightAction, true);
+  assert.notEqual(style.labelColor, "#FEF08A", "Very bright accent label should darken on white background");
+});
+
 

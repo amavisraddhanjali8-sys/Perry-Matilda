@@ -100,7 +100,7 @@ function mapPromoCardRow(row: typeof promoCards.$inferSelect, idx: number): Prom
       createdByEmail: row.createdByEmail || undefined,
       updatedAt: row.updatedAt.toISOString(),
       terms: Array.isArray(row.terms) ? row.terms : [],
-      palette: (row.palette as PromoOfferItem["palette"]) || undefined,
+      palette: (row.palette as unknown as Partial<PromoOfferItem["palette"]>) || undefined,
     },
     idx
   );
@@ -167,7 +167,7 @@ export async function listPromoCards(activeOnly = false): Promise<PromoOfferItem
             createdByRole: c.createdByRole || "",
             createdByEmail: c.createdByEmail || "",
             terms: c.terms || [],
-            palette: c.palette as unknown as Record<string, string>,
+            palette: c.palette as unknown as Record<string, unknown>,
             sortOrder: idx,
           })
           .onConflictDoNothing();
@@ -242,7 +242,7 @@ export async function createPromoCard(
           createdByRole: savedCard.createdByRole || "",
           createdByEmail: savedCard.createdByEmail || "",
           terms: savedCard.terms || [],
-          palette: savedCard.palette as unknown as Record<string, string>,
+          palette: savedCard.palette as unknown as Record<string, unknown>,
           sortOrder: duplicateIdx >= 0 ? duplicateIdx : 0,
         })
         .onConflictDoUpdate({
@@ -274,7 +274,7 @@ export async function createPromoCard(
             tradeOnly: Boolean(savedCard.tradeOnly),
             isActive: savedCard.isActive !== false,
             terms: savedCard.terms || [],
-            palette: savedCard.palette as unknown as Record<string, string>,
+            palette: savedCard.palette as unknown as Record<string, unknown>,
             updatedAt: new Date(),
           },
         })
@@ -352,8 +352,13 @@ export async function updatePromoCard(
   ) {
     delete mergedDraft.description;
   }
-  if (patch.palette === undefined && patch.badgeType !== undefined) {
-    mergedDraft.palette = PROMO_BADGE_PALETTES[patch.badgeType];
+  if (
+    patch.palette === undefined &&
+    patch.badgeType !== undefined &&
+    patch.badgeType !== current.badgeType &&
+    PROMO_BADGE_PALETTES[patch.badgeType]
+  ) {
+    mergedDraft.palette = { ...PROMO_BADGE_PALETTES[patch.badgeType] };
   }
 
   const updated = normalizePromoOfferItem(mergedDraft, idx);
@@ -399,7 +404,7 @@ export async function updatePromoCard(
           createdByRole: updated.createdByRole || "",
           createdByEmail: updated.createdByEmail || "",
           terms: updated.terms || [],
-          palette: updated.palette as unknown as Record<string, string>,
+          palette: updated.palette as unknown as Record<string, unknown>,
           sortOrder: idx,
         })
         .onConflictDoUpdate({
@@ -431,7 +436,7 @@ export async function updatePromoCard(
             tradeOnly: Boolean(updated.tradeOnly),
             isActive: updated.isActive !== false,
             terms: updated.terms || [],
-            palette: updated.palette as unknown as Record<string, string>,
+            palette: updated.palette as unknown as Record<string, unknown>,
             updatedAt: new Date(),
           },
         })

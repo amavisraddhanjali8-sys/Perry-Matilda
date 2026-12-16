@@ -1,16 +1,31 @@
-import express, { type Request, type Response } from "express";
+import express, { type NextFunction, type Request, type Response } from "express";
 import { emailAutomationStore } from "../db/emailAutomationStore.ts";
 import { renderMasterHtmlEmail, EMAIL_CATEGORIES, MASTER_EMAIL_TEMPLATES } from "../../shared/ecommerceEmailMasterRegister.ts";
-import { requireAdminOrStaff, requireAuth } from "../middleware/auth.ts";
+import { requireAdminOrStaff, requireAuth, type AuthRequest } from "../middleware/auth.ts";
+import { isOperatorRole } from "../../shared/roleHelpers.ts";
+import { getSafeErrorMessage, sanitizeEmailAddress } from "../utils/errorResponse.ts";
 
 export const v1EmailAutomationRouter = express.Router();
 
-function safeErr(err: unknown): string {
-  return err instanceof Error ? err.message : "Internal processing constraint";
+function safeErr(err: unknown, allowDomain = false): string {
+  return getSafeErrorMessage(err, undefined, allowDomain);
 }
 
+function getOperator(req: AuthRequest): string {
+  return req.user?.email || req.user?.name || "Admin";
+}
+
+v1EmailAutomationRouter.use(async (_req: Request, _res: Response, next: NextFunction) => {
+  try {
+    await emailAutomationStore.ensureHydrated();
+  } catch (err) {
+    console.error("[EmailAutomation] Hydration skipped:", err instanceof Error ? err.message : err);
+  }
+  return next();
+});
+
 // 1. List email templates with rich filters
-v1EmailAutomationRouter.get("/templates", (req: Request, res: Response) => {
+v1EmailAutomationRouter.get("/templates", requireAdminOrStaff, (req: AuthRequest, res: Response) => {
   try {
     const category = req.query.category ? String(req.query.category) : undefined;
     const query = req.query.q ? String(req.query.q) : undefined;
@@ -30,7 +45,7 @@ v1EmailAutomationRouter.get("/templates", (req: Request, res: Response) => {
 });
 
 // 2. Categories listing
-v1EmailAutomationRouter.get("/categories", (_req: Request, res: Response) => {
+v1EmailAutomationRouter.get("/categories", requireAdminOrStaff, (_req: AuthRequest, res: Response) => {
   try {
     const analytics = emailAutomationStore.getAnalytics();
     const result = EMAIL_CATEGORIES.map((c) => ({
@@ -44,9 +59,9 @@ v1EmailAutomationRouter.get("/categories", (_req: Request, res: Response) => {
 });
 
 // 3. Get single template by ID / Code
-v1EmailAutomationRouter.get("/templates/:id", (req: Request, res: Response) => {
+v1EmailAutomationRouter.get("/templates/:id", requireAdminOrStaff, (req: AuthRequest, res: Response) => {
   try {
-    const tpl = emailAutomationStore.getTemplate(req.params.id);
+    const tpl = emailAutomationStore.getTemplate(String(req.params.id || ""));
     if (!tpl) {
       return res.status(404).json({ success: false, message: `Template ${req.params.id} not found.` });
     }
@@ -62,9 +77,9 @@ v1EmailAutomationRouter.get("/templates/:id", (req: Request, res: Response) => {
 });
 
 // 4. Create template
-v1EmailAutomationRouter.post("/templates", requireAdminOrStaff, (req: Request, res: Response) => {
+v1EmailAutomationRouter.post("/templates", requireAdminOrStaff, (req: AuthRequest, res: Response) => {
   try {
-    const operator = req.headers["x-operator-name"] ? String(req.headers["x-operator-name"]) : "Admin";
+    const operator = getOperator(req);
     const created = emailAutomationStore.createTemplate(req.body || {}, operator);
     return res.status(201).json({
       success: true,
@@ -72,30 +87,30 @@ v1EmailAutomationRouter.post("/templates", requireAdminOrStaff, (req: Request, r
       message: `Template ${created.id} created successfully.`,
     });
   } catch (err) {
-    return res.status(400).json({ success: false, message: safeErr(err) });
+    return res.status(400).json({ success: false, message: safeErr(err, true) });
   }
 });
 
 // 4b. Update template
-v1EmailAutomationRouter.put("/templates/:id", requireAdminOrStaff, (req: Request, res: Response) => {
+v1EmailAutomationRouter.put("/templates/:id", requireAdminOrStaff, (req: AuthRequest, res: Response) => {
   try {
-    const operator = req.headers["x-operator-name"] ? String(req.headers["x-operator-name"]) : "Admin";
-    const updated = emailAutomationStore.updateTemplate(req.params.id, req.body, operator);
+    const operator = getOperator(req);
+    const updated = emailAutomationStore.updateTemplate(String(req.params.id || ""), req.body, operator);
     return res.json({
       success: true,
       data: updated,
       message: `Template ${updated.id} successfully updated to v${updated.version}.`,
     });
   } catch (err) {
-    return res.status(400).json({ success: false, message: safeErr(err) });
+    return res.status(400).json({ success: false, message: safeErr(err, true) });
   }
 });
 
 // 4c. Delete template
-v1EmailAutomationRouter.delete("/templates/:id", requireAdminOrStaff, (req: Request, res: Response) => {
+v1EmailAutomationRouter.delete("/templates/:id", requireAdminOrStaff, (req: AuthRequest, res: Response) => {
   try {
-    const operator = req.headers["x-operator-name"] ? String(req.headers["x-operator-name"]) : "Admin";
-    const ok = emailAutomationStore.deleteTemplate(req.params.id, operator);
+    const operator = getOperator(req);
+    const ok = emailAutomationStore.deleteTemplate(String(req.params.id || ""), operator);
     if (!ok) {
       return res.status(404).json({ success: false, message: `Template ${req.params.id} not found.` });
     }
@@ -104,31 +119,31 @@ v1EmailAutomationRouter.delete("/templates/:id", requireAdminOrStaff, (req: Requ
       message: `Template ${req.params.id} deleted.`,
     });
   } catch (err) {
-    return res.status(400).json({ success: false, message: safeErr(err) });
+    return res.status(400).json({ success: false, message: safeErr(err, true) });
   }
 });
 
 // 5. Rollback template
-v1EmailAutomationRouter.post("/templates/:id/rollback", requireAdminOrStaff, (req: Request, res: Response) => {
+v1EmailAutomationRouter.post("/templates/:id/rollback", requireAdminOrStaff, (req: AuthRequest, res: Response) => {
   try {
     const targetVersion = Number(req.body.version);
     if (!targetVersion) {
       return res.status(400).json({ success: false, message: "Target version number is required." });
     }
-    const operator = req.headers["x-operator-name"] ? String(req.headers["x-operator-name"]) : "Admin";
-    const rolledBack = emailAutomationStore.rollbackTemplate(req.params.id, targetVersion, operator);
+    const operator = getOperator(req);
+    const rolledBack = emailAutomationStore.rollbackTemplate(String(req.params.id || ""), targetVersion, operator);
     return res.json({
       success: true,
       data: rolledBack,
       message: `Template ${rolledBack.id} successfully rolled back to content from v${targetVersion}.`,
     });
   } catch (err) {
-    return res.status(400).json({ success: false, message: safeErr(err) });
+    return res.status(400).json({ success: false, message: safeErr(err, true) });
   }
 });
 
 // 6. Preview rendered HTML
-v1EmailAutomationRouter.post("/preview", (req: Request, res: Response) => {
+v1EmailAutomationRouter.post("/preview", requireAdminOrStaff, (req: AuthRequest, res: Response) => {
   try {
     const { templateId, template, variables, brand } = req.body;
     let tpl = template;
@@ -189,13 +204,34 @@ v1EmailAutomationRouter.post("/send-test", requireAdminOrStaff, (req: Request, r
 });
 
 // 8. Trigger automated email from authenticated client / admin workflow
-v1EmailAutomationRouter.post("/trigger", requireAuth, (req: Request, res: Response) => {
+v1EmailAutomationRouter.post("/trigger", requireAuth, (req: AuthRequest, res: Response) => {
   try {
-    const { event, context, recipientEmail } = req.body;
+    const { event, context, recipientEmail } = req.body || {};
     if (!event) {
       return res.status(400).json({ success: false, message: "Trigger event name is required." });
     }
-    const result = emailAutomationStore.triggerAutomatedEvent(event, context || {}, recipientEmail);
+    const safeContext: Record<string, string | number> = {};
+    if (context && typeof context === "object" && !Array.isArray(context)) {
+      for (const [k, v] of Object.entries(context as Record<string, unknown>)) {
+        if (typeof v === "string" || typeof v === "number") {
+          safeContext[k] = v;
+        }
+      }
+    }
+    let targetRecipient = recipientEmail ? sanitizeEmailAddress(recipientEmail) : undefined;
+    if (!isOperatorRole(req.user?.role)) {
+      const ownEmail = sanitizeEmailAddress(req.user?.email);
+      if (!ownEmail) {
+        return res.status(403).json({ success: false, message: "Verified account email is required." });
+      }
+      if (targetRecipient && targetRecipient !== ownEmail) {
+        return res.status(403).json({ success: false, message: "You can only trigger notifications for your own email address." });
+      }
+      targetRecipient = ownEmail;
+      safeContext.customer_email = ownEmail;
+      safeContext.email = ownEmail;
+    }
+    const result = emailAutomationStore.triggerAutomatedEvent(event, safeContext, targetRecipient);
     return res.json({
       success: true,
       data: result,
@@ -207,7 +243,7 @@ v1EmailAutomationRouter.post("/trigger", requireAuth, (req: Request, res: Respon
 });
 
 // 9. Department Signatures
-v1EmailAutomationRouter.get("/signatures", (_req: Request, res: Response) => {
+v1EmailAutomationRouter.get("/signatures", requireAdminOrStaff, (_req: AuthRequest, res: Response) => {
   try {
     return res.json({ success: true, data: emailAutomationStore.listSignatures() });
   } catch (err) {
@@ -215,18 +251,18 @@ v1EmailAutomationRouter.get("/signatures", (_req: Request, res: Response) => {
   }
 });
 
-v1EmailAutomationRouter.put("/signatures/:key", requireAdminOrStaff, (req: Request, res: Response) => {
+v1EmailAutomationRouter.put("/signatures/:key", requireAdminOrStaff, (req: AuthRequest, res: Response) => {
   try {
-    const operator = req.headers["x-operator-name"] ? String(req.headers["x-operator-name"]) : "Admin";
+    const operator = getOperator(req);
     const updated = emailAutomationStore.updateSignature(req.params.key as never, req.body, operator);
     return res.json({ success: true, data: updated, message: `Signature for ${updated.departmentName} updated.` });
   } catch (err) {
-    return res.status(400).json({ success: false, message: safeErr(err) });
+    return res.status(400).json({ success: false, message: safeErr(err, true) });
   }
 });
 
 // 10. Automation Rules & Thresholds
-v1EmailAutomationRouter.get("/rules", (_req: Request, res: Response) => {
+v1EmailAutomationRouter.get("/rules", requireAdminOrStaff, (_req: AuthRequest, res: Response) => {
   try {
     return res.json({ success: true, data: emailAutomationStore.listAutomationRules() });
   } catch (err) {
@@ -234,13 +270,13 @@ v1EmailAutomationRouter.get("/rules", (_req: Request, res: Response) => {
   }
 });
 
-v1EmailAutomationRouter.put("/rules/:id", requireAdminOrStaff, (req: Request, res: Response) => {
+v1EmailAutomationRouter.put("/rules/:id", requireAdminOrStaff, (req: AuthRequest, res: Response) => {
   try {
-    const operator = req.headers["x-operator-name"] ? String(req.headers["x-operator-name"]) : "Admin";
-    const updated = emailAutomationStore.updateAutomationRule(req.params.id, req.body, operator);
+    const operator = getOperator(req);
+    const updated = emailAutomationStore.updateAutomationRule(String(req.params.id || ""), req.body, operator);
     return res.json({ success: true, data: updated, message: `Rule ${updated.id} updated.` });
   } catch (err) {
-    return res.status(400).json({ success: false, message: safeErr(err) });
+    return res.status(400).json({ success: false, message: safeErr(err, true) });
   }
 });
 
@@ -255,7 +291,7 @@ v1EmailAutomationRouter.get("/queue", requireAdminOrStaff, (_req: Request, res: 
 
 v1EmailAutomationRouter.post("/queue/:id/retry", requireAdminOrStaff, (req: Request, res: Response) => {
   try {
-    const ok = emailAutomationStore.retryQueueItem(req.params.id);
+    const ok = emailAutomationStore.retryQueueItem(String(req.params.id || ""));
     return res.json({ success: ok, message: ok ? "Queue item retried successfully." : "Retry attempted." });
   } catch (err) {
     return res.status(400).json({ success: false, message: safeErr(err) });
@@ -280,28 +316,28 @@ v1EmailAutomationRouter.get("/suppression", requireAdminOrStaff, (_req: Request,
   }
 });
 
-v1EmailAutomationRouter.post("/suppression", requireAdminOrStaff, (req: Request, res: Response) => {
+v1EmailAutomationRouter.post("/suppression", requireAdminOrStaff, (req: AuthRequest, res: Response) => {
   try {
-    const { email, reason } = req.body;
+    const { email, reason } = req.body || {};
     if (!email) return res.status(400).json({ success: false, message: "Email is required." });
-    const entry = emailAutomationStore.addSuppression(email, reason || "ADMIN_SUPPRESSED");
+    const entry = emailAutomationStore.addSuppression(email, reason || "ADMIN_SUPPRESSED", getOperator(req));
     return res.json({ success: true, data: entry, message: `${email} added to suppression list.` });
   } catch (err) {
-    return res.status(400).json({ success: false, message: safeErr(err) });
+    return res.status(400).json({ success: false, message: safeErr(err, true) });
   }
 });
 
-v1EmailAutomationRouter.delete("/suppression/:email", requireAdminOrStaff, (req: Request, res: Response) => {
+v1EmailAutomationRouter.delete("/suppression/:email", requireAdminOrStaff, (req: AuthRequest, res: Response) => {
   try {
-    const ok = emailAutomationStore.removeSuppression(req.params.email);
+    const ok = emailAutomationStore.removeSuppression(String(req.params.email || ""), getOperator(req));
     return res.json({ success: ok, message: ok ? "Removed from suppression." : "Entry not found." });
   } catch (err) {
-    return res.status(400).json({ success: false, message: safeErr(err) });
+    return res.status(400).json({ success: false, message: safeErr(err, true) });
   }
 });
 
 // 14. Delivery Analytics
-v1EmailAutomationRouter.get("/analytics", (_req: Request, res: Response) => {
+v1EmailAutomationRouter.get("/analytics", requireAdminOrStaff, (_req: AuthRequest, res: Response) => {
   try {
     return res.json({ success: true, data: emailAutomationStore.getAnalytics() });
   } catch (err) {
@@ -310,7 +346,7 @@ v1EmailAutomationRouter.get("/analytics", (_req: Request, res: Response) => {
 });
 
 // 15. Brand & Provider Settings (Admin/Staff protected so SMTP host/user stay private)
-v1EmailAutomationRouter.get("/settings", requireAdminOrStaff, (_req: Request, res: Response) => {
+v1EmailAutomationRouter.get("/settings", requireAdminOrStaff, (_req: AuthRequest, res: Response) => {
   try {
     return res.json({
       success: true,
@@ -324,11 +360,12 @@ v1EmailAutomationRouter.get("/settings", requireAdminOrStaff, (_req: Request, re
   }
 });
 
-v1EmailAutomationRouter.put("/settings", requireAdminOrStaff, (req: Request, res: Response) => {
+v1EmailAutomationRouter.put("/settings", requireAdminOrStaff, (req: AuthRequest, res: Response) => {
   try {
-    const { brand, provider } = req.body;
-    if (brand) emailAutomationStore.updateBrandConfig(brand);
-    if (provider) emailAutomationStore.updateProviderSettings(provider);
+    const { brand, provider } = req.body || {};
+    const operator = getOperator(req);
+    if (brand) emailAutomationStore.updateBrandConfig(brand, operator);
+    if (provider) emailAutomationStore.updateProviderSettings(provider, operator);
     return res.json({
       success: true,
       message: "Email platform settings updated.",
@@ -338,7 +375,7 @@ v1EmailAutomationRouter.put("/settings", requireAdminOrStaff, (req: Request, res
       },
     });
   } catch (err) {
-    return res.status(400).json({ success: false, message: safeErr(err) });
+    return res.status(400).json({ success: false, message: safeErr(err, true) });
   }
 });
 

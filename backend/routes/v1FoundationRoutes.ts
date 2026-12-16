@@ -32,18 +32,39 @@ import {
 import {
   createUserAccount,
   listAuditLogs,
+  listUserSessionsForUser,
+  revokeUserSessionByIdForUser,
+  updateUserAccount,
 } from "../db/repositories.ts";
+import {
+  assignUserRole,
+  deleteBusinessRule,
+  listBusinessRules,
+  listSystemSettings,
+  listUserRoles,
+  removeUserRole,
+  upsertBusinessRule,
+  upsertSystemSetting,
+} from "../db/storefrontAndGovernanceRepos.ts";
 import {
   findUserByEmail,
   findUserByIdentifier,
+  findUserByVerificationTokenHash,
 } from "../db/users.ts";
-import { getMemoryStore } from "../db/memoryStore.ts";
 import { isOperatorRole } from "../../shared/roleHelpers.ts";
 import {
   hashPassword,
   verifyPassword,
   issueSignedToken,
+  sha256Hex,
+  validatePasswordStrength,
 } from "../utils/securityHelpers.ts";
+import { randomBytes, createHash } from "node:crypto";
+import {
+  getSafeErrorMessage,
+  isSafeHttpOrRelativeUrl,
+  sanitizeEmailAddress,
+} from "../utils/errorResponse.ts";
 import { evaluateAndGateAction } from "../services/approvalService.ts";
 import { optionalAuth, requireAuth, requireAdminOrStaff, type AuthRequest } from "../middleware/auth.ts";
 
@@ -52,12 +73,12 @@ export const v1Router = express.Router();
 // ============================================================================
 // PHASE 001: SYSTEM INSPECTION & REGISTERS
 // ============================================================================
-v1Router.get("/system/inspection", (_req: Request, res: Response) => {
+v1Router.get("/system/inspection", requireAdminOrStaff, (_req: AuthRequest, res: Response) => {
   try {
     const report = getSystemInspectionData();
     return res.json({ status: "ok", report });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -69,7 +90,7 @@ v1Router.get("/governance/business-models", async (_req: Request, res: Response)
     const models = await listBusinessModels();
     return res.json({ data: models, total: models.length });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -93,17 +114,28 @@ v1Router.patch(
       }
       return res.json({ message: "Business model updated", data: updated });
     } catch (err) {
-      return res.status(500).json({ message: (err as Error).message });
+      return res.status(500).json({ message: getSafeErrorMessage(err) });
     }
   }
 );
 
-v1Router.get("/governance/feature-flags", async (_req: Request, res: Response) => {
+v1Router.get("/governance/feature-flags", optionalAuth, async (req: AuthRequest, res: Response) => {
   try {
     const flags = await listFeatureFlags();
-    return res.json({ data: flags, total: flags.length });
+    const isOperator = isOperatorRole(req.user?.role);
+    const data = isOperator
+      ? flags
+      : flags.map((f) => ({
+          key: f.key,
+          name: f.name,
+          isEnabled: f.isEnabled,
+          rolloutPercentage: f.rolloutPercentage,
+          description: f.description,
+          updatedAt: f.updatedAt,
+        }));
+    return res.json({ data, total: data.length });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -126,17 +158,17 @@ v1Router.patch(
       }
       return res.json({ message: "Feature flag updated", data: flag });
     } catch (err) {
-      return res.status(500).json({ message: (err as Error).message });
+      return res.status(500).json({ message: getSafeErrorMessage(err) });
     }
   }
 );
 
-v1Router.get("/governance/versions", async (_req: Request, res: Response) => {
+v1Router.get("/governance/versions", requireAdminOrStaff, async (_req: AuthRequest, res: Response) => {
   try {
     const versions = await listConfigurationVersions();
     return res.json({ data: versions, total: versions.length });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -152,14 +184,89 @@ v1Router.post(
       const version = await createConfigurationVersion(
         req.user?.email || "admin",
         changeSummary,
-        snapshot
+        snapshot,
+        req.user?.userId
       );
       return res.status(201).json({ message: "Configuration version created", data: version });
     } catch (err) {
-      return res.status(500).json({ message: (err as Error).message });
+      return res.status(500).json({ message: getSafeErrorMessage(err) });
     }
   }
 );
+
+v1Router.get("/governance/system-settings", requireAdminOrStaff, async (_req: AuthRequest, res: Response) => {
+  try {
+    const settings = await listSystemSettings(false);
+    return res.json({ data: settings, total: settings.length });
+  } catch (err) {
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
+  }
+});
+
+v1Router.put("/governance/system-settings/:key", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const key = String(req.params.key || "").trim();
+    if (!key) return res.status(400).json({ message: "Setting key is required." });
+    const body = req.body || {};
+    const saved = await upsertSystemSetting({
+      key,
+      value: body.value ?? {},
+      category: typeof body.category === "string" ? body.category : undefined,
+      isPublic: Boolean(body.isPublic),
+      description: typeof body.description === "string" ? body.description : undefined,
+      updatedByUserId: req.user?.userId ?? null,
+    });
+    return res.json({ message: "System setting saved", data: saved });
+  } catch (err) {
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
+  }
+});
+
+v1Router.get("/governance/business-rules", requireAdminOrStaff, async (_req: AuthRequest, res: Response) => {
+  try {
+    const rules = await listBusinessRules();
+    return res.json({ data: rules, total: rules.length });
+  } catch (err) {
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
+  }
+});
+
+v1Router.post("/governance/business-rules", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const body = req.body || {};
+    const code = String(body.code || "").trim();
+    const name = String(body.name || "").trim();
+    const ruleType = String(body.ruleType || "").trim();
+    if (!code || !name || !ruleType) {
+      return res.status(400).json({ message: "code, name, and ruleType are required." });
+    }
+    const saved = await upsertBusinessRule({
+      id: body.id ? Number(body.id) : undefined,
+      code,
+      name,
+      ruleType,
+      parameters: body.parameters && typeof body.parameters === "object" ? body.parameters : {},
+      isActive: body.isActive !== false,
+      priority: Number(body.priority) || 0,
+      description: typeof body.description === "string" ? body.description : undefined,
+    });
+    return res.status(201).json({ message: "Business rule saved", data: saved });
+  } catch (err) {
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
+  }
+});
+
+v1Router.delete("/governance/business-rules/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id)) return res.status(400).json({ message: "Invalid rule ID." });
+    const removed = await deleteBusinessRule(id);
+    if (!removed) return res.status(404).json({ message: "Business rule not found." });
+    return res.json({ message: "Business rule removed", id });
+  } catch (err) {
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
+  }
+});
 
 // ============================================================================
 // PHASE 004: SECURE AUTHENTICATION AND IDENTITY
@@ -167,24 +274,36 @@ v1Router.post(
 v1Router.post("/auth/register", async (req: Request, res: Response) => {
   try {
     const { name, email, password, phone = "", company = "" } = req.body || {};
-    if (!name || !email || !password) {
+    const cleanName = typeof name === "string" ? name.trim() : "";
+    const cleanEmail = sanitizeEmailAddress(email);
+    const rawPassword = typeof password === "string" ? password : "";
+    if (!cleanName || !cleanEmail || !rawPassword) {
       return res.status(400).json({ message: "Name, email, and password are required." });
     }
-    const cleanEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({ message: "Please provide a valid email address." });
+    }
+    const strength = validatePasswordStrength(rawPassword);
+    if (!strength.valid) {
+      return res.status(400).json({ message: strength.error || "Please choose a stronger password." });
+    }
     const existing = await findUserByEmail(cleanEmail);
     if (existing) {
       return res.status(409).json({ message: "An account with this email address already exists." });
     }
 
+    const rawVerificationToken = randomBytes(24).toString("hex");
     const created = await createUserAccount({
-      name,
+      name: cleanName,
       email: cleanEmail,
-      phone,
-      company,
+      phone: typeof phone === "string" ? phone.trim() : "",
+      company: typeof company === "string" ? company.trim() : "",
       role: "customer",
-      passwordHash: hashPassword(password),
-      isVerified: true,
-      emailVerified: true,
+      passwordHash: hashPassword(rawPassword),
+      isVerified: false,
+      emailVerified: false,
+      emailVerificationTokenHash: sha256Hex(rawVerificationToken),
+      emailVerificationExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       accountStatus: "ACTIVE",
     });
 
@@ -200,17 +319,19 @@ v1Router.post("/auth/register", async (req: Request, res: Response) => {
     );
 
     return res.status(201).json({
-      message: "Customer registration successful",
+      message: "Customer registration successful. Please verify your email address.",
+      verificationRequired: true,
       user: {
         id: created.id,
         name: created.name,
         email: created.email,
         role: created.role,
+        emailVerified: false,
       },
       token: accessToken,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -226,12 +347,34 @@ v1Router.post("/auth/login", async (req: Request, res: Response) => {
     if (!user) {
       return res.status(401).json({ message: "Invalid email or credentials." });
     }
-    if (user.accountStatus === "SUSPENDED") {
-      return res.status(403).json({ message: "This account has been suspended." });
+    if (user.isActive === false || user.accountStatus === "SUSPENDED") {
+      return res.status(403).json({ message: "This account is currently inactive or suspended." });
+    }
+    if (user.lockedUntil && new Date(user.lockedUntil).getTime() > Date.now()) {
+      return res.status(423).json({ message: "Too many failed sign-in attempts. Please try again later." });
     }
     const valid = verifyPassword(password, user.passwordHash);
     if (!valid) {
+      const nextAttempts = Number(user.failedLoginAttempts || 0) + 1;
+      await updateUserAccount(user.id, {
+        failedLoginAttempts: nextAttempts,
+        lockedUntil: nextAttempts >= 5 ? new Date(Date.now() + 15 * 60 * 1000) : null,
+      }).catch(() => null);
       return res.status(401).json({ message: "Invalid email or password." });
+    }
+
+    await updateUserAccount(user.id, {
+      failedLoginAttempts: 0,
+      lockedUntil: null,
+      lastLoginAt: new Date(),
+      lastLoginIp: req.ip || "",
+    }).catch(() => null);
+
+    if (isOperatorRole(user.role)) {
+      return res.status(403).json({
+        message: "Staff and administrator accounts must sign in through the multi-step portal.",
+        requiresPortalLogin: true,
+      });
     }
 
     const token = issueSignedToken(
@@ -256,7 +399,7 @@ v1Router.post("/auth/login", async (req: Request, res: Response) => {
       },
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -265,11 +408,36 @@ v1Router.post("/auth/logout", requireAuth, (_req: AuthRequest, res: Response) =>
 });
 
 v1Router.post("/auth/verify", async (req: Request, res: Response) => {
-  const { code, token } = req.body || {};
-  if (!code && !token) {
-    return res.status(400).json({ message: "Verification token or 6-digit code required." });
+  try {
+    const rawToken = String(req.body?.token || req.body?.code || "").trim();
+    if (!rawToken) {
+      return res.status(400).json({ message: "Verification token or 6-digit code is required." });
+    }
+    const tokenHash = sha256Hex(rawToken);
+    let user = await findUserByVerificationTokenHash(tokenHash);
+    if (!user && req.body?.email) {
+      const candidate = await findUserByEmail(sanitizeEmailAddress(req.body.email));
+      if (candidate?.emailVerificationCodeHash === sha256Hex(`${candidate.id}:${rawToken}`)) {
+        user = candidate;
+      }
+    }
+    if (!user) {
+      return res.status(400).json({ message: "Invalid or expired verification token." });
+    }
+    if (user.emailVerificationExpiresAt && new Date(user.emailVerificationExpiresAt).getTime() < Date.now()) {
+      return res.status(400).json({ message: "Verification token has expired. Please request a new one." });
+    }
+    await updateUserAccount(user.id, {
+      emailVerified: true,
+      isVerified: true,
+      emailVerificationTokenHash: null,
+      emailVerificationCodeHash: null,
+      emailVerificationExpiresAt: null,
+    });
+    return res.json({ message: "Account verification confirmed." });
+  } catch (err) {
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
-  return res.json({ message: "Account verification confirmed." });
 });
 
 v1Router.post("/auth/recovery", async (req: Request, res: Response) => {
@@ -282,52 +450,44 @@ v1Router.post("/auth/recovery", async (req: Request, res: Response) => {
   });
 });
 
-v1Router.get("/auth/sessions", requireAuth, (req: AuthRequest, res: Response) => {
-  const store = getMemoryStore();
-  const userSessions = store.userSessions
-    .filter((s) => s.userId === req.user?.userId)
-    .map((s) => ({
-      id: s.id,
-      sessionKey: s.sessionKey,
-      ipAddress: s.ipAddress,
-      userAgent: s.userAgent,
-      lastUsedAt: s.lastUsedAt,
-      createdAt: s.createdAt,
-      mfaVerified: s.mfaVerified,
-    }));
-
-  return res.json({
-    data: userSessions,
-    total: userSessions.length,
-    activeSession: {
-      userId: req.user?.userId,
-      email: req.user?.email,
-      role: req.user?.role,
-    },
-  });
+v1Router.get("/auth/sessions", requireAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    const userSessions = await listUserSessionsForUser(Number(req.user!.userId));
+    return res.json({
+      data: userSessions,
+      total: userSessions.length,
+      activeSession: {
+        userId: req.user?.userId,
+        email: req.user?.email,
+        role: req.user?.role,
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
+  }
 });
 
-v1Router.delete("/auth/sessions/:id", requireAuth, (req: AuthRequest, res: Response) => {
-  const id = Number(req.params.id);
-  const store = getMemoryStore();
-  const idx = store.userSessions.findIndex(
-    (s) => s.id === id && s.userId === req.user?.userId
-  );
-  if (idx > -1) {
-    store.userSessions.splice(idx, 1);
+v1Router.delete("/auth/sessions/:id", requireAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    const revoked = await revokeUserSessionByIdForUser(String(req.params.id || ""), Number(req.user!.userId));
+    if (!revoked) {
+      return res.status(404).json({ message: "Session not found." });
+    }
+    return res.json({ message: "Session terminated successfully." });
+  } catch (err) {
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
-  return res.json({ message: "Session terminated successfully." });
 });
 
 // ============================================================================
 // PHASE 005: ADVANCED PERMISSIONS ARCHITECTURE
 // ============================================================================
-v1Router.get("/permissions/roles", async (_req: Request, res: Response) => {
+v1Router.get("/permissions/roles", requireAdminOrStaff, async (_req: AuthRequest, res: Response) => {
   try {
     const roles = await listRoles();
     return res.json({ data: roles, total: roles.length });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -373,12 +533,53 @@ v1Router.patch(
       }
       return res.json({ message: "Role permissions updated", data: updated });
     } catch (err) {
-      return res.status(500).json({ message: (err as Error).message });
+      return res.status(500).json({ message: getSafeErrorMessage(err) });
     }
   }
 );
 
-v1Router.get("/permissions/matrix", (_req: Request, res: Response) => {
+v1Router.get("/permissions/users/:userId/roles", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = Number(req.params.userId);
+    if (!Number.isFinite(userId)) return res.status(400).json({ message: "Invalid user ID." });
+    const assignments = await listUserRoles(userId);
+    return res.json({ data: assignments, total: assignments.length });
+  } catch (err) {
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
+  }
+});
+
+v1Router.post("/permissions/users/:userId/roles", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = Number(req.params.userId);
+    const roleCode = String(req.body?.roleCode || "").trim();
+    if (!Number.isFinite(userId) || !roleCode) {
+      return res.status(400).json({ message: "Valid user ID and roleCode are required." });
+    }
+    const assignment = await assignUserRole(userId, roleCode, req.user?.userId ?? null);
+    if (!assignment) return res.status(404).json({ message: "Role not found." });
+    return res.status(201).json({ message: "Role assigned to user", data: assignment });
+  } catch (err) {
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
+  }
+});
+
+v1Router.delete("/permissions/users/:userId/roles/:roleCode", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = Number(req.params.userId);
+    const roleCode = String(req.params.roleCode || "").trim();
+    if (!Number.isFinite(userId) || !roleCode) {
+      return res.status(400).json({ message: "Valid user ID and roleCode are required." });
+    }
+    const removed = await removeUserRole(userId, roleCode);
+    if (!removed) return res.status(404).json({ message: "Role assignment not found." });
+    return res.json({ message: "Role removed from user" });
+  } catch (err) {
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
+  }
+});
+
+v1Router.get("/permissions/matrix", requireAdminOrStaff, (_req: AuthRequest, res: Response) => {
   const modules = [
     "IDENTITY",
     "CATALOGUE",
@@ -418,34 +619,64 @@ v1Router.get("/audit/logs", requireAdminOrStaff, async (_req: AuthRequest, res: 
     const logs = await listAuditLogs({ limit: 100 });
     return res.json({ data: logs, total: logs.length });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
 v1Router.get("/audit/verify-integrity", requireAdminOrStaff, async (_req: AuthRequest, res: Response) => {
   try {
-    const logs = await listAuditLogs({ limit: 50 });
+    const logs = await listAuditLogs({ limit: 100 });
     const hashesChecked = logs.length;
+    const anomalies: string[] = [];
+    const hasher = createHash("sha256");
+    let prevTime = Number.POSITIVE_INFINITY;
+
+    for (let i = 0; i < logs.length; i += 1) {
+      const entry = logs[i] as unknown as Record<string, unknown>;
+      const eventId = String(entry.eventId ?? entry.id ?? "").trim();
+      const action = String(entry.action ?? "").trim();
+      const createdRaw = String(entry.createdAt ?? entry.timestamp ?? "").trim();
+      if (!eventId || !action || !createdRaw) {
+        anomalies.push(`Row ${i} is missing required audit fields.`);
+      }
+      const ts = createdRaw ? Date.parse(createdRaw) : Number.NaN;
+      if (Number.isNaN(ts)) {
+        anomalies.push(`Row ${i} has an unreadable timestamp.`);
+      } else {
+        if (ts > prevTime + 1000) {
+          anomalies.push(`Row ${i} is out of chronological order.`);
+        }
+        prevTime = Math.min(prevTime, ts);
+      }
+      hasher.update(`${eventId}|${action}|${createdRaw}|${String(entry.details ?? "")}\n`);
+    }
+
+    const digestSha256 = hasher.digest("hex");
+    const valid = anomalies.length === 0;
     return res.json({
-      status: "VALID",
+      status: valid ? "VALID" : "ANOMALY_DETECTED",
       hashesChecked,
+      digestSha256,
+      anomalies,
       verifiedAt: new Date().toISOString(),
-      message: `Audit log integrity verified across ${hashesChecked} events. No tamper signatures detected.`,
+      message: valid
+        ? `Audit log integrity verified across ${hashesChecked} events.`
+        : `Audit log check found ${anomalies.length} anomaly item(s) across ${hashesChecked} events.`,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
 // ============================================================================
 // SECTION 3.6: ADMINISTRATIVE APPROVAL CONTROLS (FOUR-EYES PRINCIPLE)
 // ============================================================================
-v1Router.get("/approvals/rules", async (_req: Request, res: Response) => {
+v1Router.get("/approvals/rules", requireAdminOrStaff, async (_req: AuthRequest, res: Response) => {
   try {
     const rules = await listApprovalRules();
     return res.json({ data: rules, total: rules.length });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -456,7 +687,7 @@ v1Router.get("/approvals/requests", requireAdminOrStaff, async (req: AuthRequest
     const requests = await listApprovalRequests({ status, actionType });
     return res.json({ data: requests, total: requests.length });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -484,7 +715,7 @@ v1Router.post(
 
       return res.json({ message: outcome.message, data: outcome.request });
     } catch (err) {
-      return res.status(500).json({ message: (err as Error).message });
+      return res.status(500).json({ message: getSafeErrorMessage(err) });
     }
   }
 );
@@ -524,7 +755,7 @@ v1Router.post("/finance/refunds", requireAdminOrStaff, async (req: AuthRequest, 
       message: `Refund of $${parsedAmount} approved and processed directly for Order #${orderId}.`,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -563,7 +794,7 @@ v1Router.post(
 
       return res.json({ status: "UPDATED", message: "Supplier banking details updated." });
     } catch (err) {
-      return res.status(500).json({ message: (err as Error).message });
+      return res.status(500).json({ message: getSafeErrorMessage(err) });
     }
   }
 );
@@ -602,7 +833,7 @@ v1Router.post(
 
       return res.json({ status: "WRITTEN_OFF", message: `Stock write-off of $${val} applied.` });
     } catch (err) {
-      return res.status(500).json({ message: (err as Error).message });
+      return res.status(500).json({ message: getSafeErrorMessage(err) });
     }
   }
 );
@@ -615,7 +846,7 @@ v1Router.get("/privacy/consents", requireAuth, async (req: AuthRequest, res: Res
     const list = await listConsentsForUser(req.user?.userId || 1);
     return res.json({ data: list, total: list.length });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -636,7 +867,7 @@ v1Router.post("/privacy/consents", requireAuth, async (req: AuthRequest, res: Re
     });
     return res.json({ message: "Consent preference recorded", data: record });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -645,7 +876,7 @@ v1Router.get("/privacy/requests", requireAdminOrStaff, async (req: AuthRequest, 
     const list = await listPrivacyRequests();
     return res.json({ data: list, total: list.length });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -663,7 +894,7 @@ v1Router.post("/privacy/requests", requireAuth, async (req: AuthRequest, res: Re
     });
     return res.status(201).json({ message: "Privacy request submitted", data: created });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -686,7 +917,7 @@ v1Router.patch(
       }
       return res.json({ message: "Privacy request updated", data: updated });
     } catch (err) {
-      return res.status(500).json({ message: (err as Error).message });
+      return res.status(500).json({ message: getSafeErrorMessage(err) });
     }
   }
 );
@@ -696,7 +927,7 @@ v1Router.get("/privacy/preferences", requireAuth, async (req: AuthRequest, res: 
     const prefs = await getCommunicationPreferences(req.user?.userId || 1);
     return res.json({ data: prefs });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -705,7 +936,7 @@ v1Router.put("/privacy/preferences", requireAuth, async (req: AuthRequest, res: 
     const updated = await updateCommunicationPreferences(req.user?.userId || 1, req.body || {});
     return res.json({ message: "Communication preferences updated", data: updated });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -729,7 +960,7 @@ v1Router.get("/documents", optionalAuth, async (req: AuthRequest, res: Response)
     });
     return res.json({ data: visibleDocs, total: visibleDocs.length });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -738,6 +969,9 @@ v1Router.post("/documents", requireAuth, async (req: AuthRequest, res: Response)
     const { title, documentCategory, visibility, fileUrl, originalFilename, fileSizeBytes, tags } = req.body || {};
     if (!title || !fileUrl || !originalFilename) {
       return res.status(400).json({ message: "Title, file URL, and original filename are required." });
+    }
+    if (!isSafeHttpOrRelativeUrl(fileUrl)) {
+      return res.status(400).json({ message: "File URL must be a valid relative path or http/https link." });
     }
     const isAdminUser = isOperatorRole(req.user?.role);
     const requestedVis = visibility || "PUBLIC";
@@ -755,7 +989,7 @@ v1Router.post("/documents", requireAuth, async (req: AuthRequest, res: Response)
     });
     return res.status(201).json({ message: "Vault document stored", data: doc });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -804,7 +1038,7 @@ v1Router.get("/security/incidents", requireAdminOrStaff, async (req: AuthRequest
     const incidents = await listSecurityIncidents({ status, severity });
     return res.json({ data: incidents, total: incidents.length });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -825,7 +1059,7 @@ v1Router.patch(
       }
       return res.json({ message: "Incident resolved", data: resolved });
     } catch (err) {
-      return res.status(500).json({ message: (err as Error).message });
+      return res.status(500).json({ message: getSafeErrorMessage(err) });
     }
   }
 );
@@ -839,7 +1073,7 @@ v1Router.post("/security/backups/export", requireAdminOrStaff, async (_req: Auth
     const backup = await exportEncryptedBackup();
     return res.json({ message: "Encrypted backup exported successfully", backup });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 

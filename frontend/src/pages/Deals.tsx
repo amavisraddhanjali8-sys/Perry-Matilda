@@ -32,6 +32,7 @@ import {
   persistClaimedCouponCode,
   readClaimedCouponCodes,
   isOfferInTimeframe,
+  resolvePromoTicketStyle,
   type PromoOfferItem,
 } from "../../../shared/promoHelpers";
 
@@ -296,28 +297,73 @@ export default function Deals() {
             const isClaimed = !isAuto && claimedCodes.includes(v.code);
             const isPaused = v.isActive === false;
             const isExpired = !isOfferInTimeframe(v);
+            const ticketStyle = resolvePromoTicketStyle(v.palette, v.badgeType);
             return (
               <div
                 key={v.id}
-                className={`rounded-xl p-2.5 bg-gradient-to-br ${v.palette.bodyGradient} ${isPaused ? "opacity-75" : ""} text-white shadow-sm space-y-1.5 flex flex-col justify-between`}
+                className={`relative overflow-hidden rounded-xl flex ${isPaused ? "opacity-75" : ""}`}
+                style={{
+                  background: ticketStyle.bodyBackground,
+                  boxShadow: ticketStyle.boxShadow,
+                }}
               >
+                <span
+                  aria-hidden="true"
+                  className="w-3.5 h-3.5 rounded-full bg-white absolute -left-[7px] top-1/2 -translate-y-1/2 z-10"
+                />
+                <span
+                  aria-hidden="true"
+                  className="w-3.5 h-3.5 rounded-full bg-white absolute -right-[7px] top-1/2 -translate-y-1/2 z-10"
+                />
+                <div
+                  aria-hidden="true"
+                  className="w-3 shrink-0"
+                  style={{
+                    background: ticketStyle.stubBackground,
+                    borderRight: `1px solid ${ticketStyle.stubDividerColor}`,
+                  }}
+                />
+                <div className="flex-1 min-w-0 p-2.5 pl-3 pr-3.5 space-y-1.5 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between gap-1 mb-0.5">
-                    <span className="text-[8.5px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-white/20">
+                    <span
+                      className="text-[8.5px] font-extrabold uppercase px-1.5 py-0.5 rounded truncate"
+                      style={{
+                        backgroundColor: ticketStyle.isDarkInk ? "rgba(15,23,42,0.12)" : "rgba(255,255,255,0.22)",
+                        color: ticketStyle.inkColor,
+                      }}
+                    >
                       {isPaused ? "Paused" : isExpired ? "Expired" : isAuto ? "Auto-Applied" : "Claimable"} · {v.badge}
                     </span>
-                    <span className="font-extrabold text-xs text-amber-200 tabular-nums">
+                    <span
+                      className="font-black text-xs tabular-nums shrink-0"
+                      style={{
+                        color: ticketStyle.inkColor,
+                        textShadow: ticketStyle.headlineShadow,
+                      }}
+                    >
                       {v.discountDisplay}
                     </span>
                   </div>
-                  <h3 className="font-bold text-[11px] text-white m-0 truncate">{v.title}</h3>
-                  <p className="text-[10px] text-white/85 m-0 mt-0.5 leading-snug line-clamp-2">
+                  <h3
+                    className="font-bold text-[11px] m-0 truncate"
+                    style={{ color: ticketStyle.inkColor, textShadow: ticketStyle.textShadow }}
+                  >
+                    {v.title}
+                  </h3>
+                  <p
+                    className="text-[10px] m-0 mt-0.5 leading-snug line-clamp-2"
+                    style={{ color: ticketStyle.inkMutedColor, textShadow: ticketStyle.textShadow }}
+                  >
                     {v.description}
                   </p>
                 </div>
 
-                <div className="pt-1.5 border-t border-white/20 flex items-center justify-between gap-1.5">
-                  <span className="font-mono text-[9.5px] font-bold bg-black/30 px-1.5 py-0.5 rounded border border-white/10">
+                <div
+                  className="pt-1.5 flex items-center justify-between gap-1.5"
+                  style={{ borderTop: `1px solid ${ticketStyle.stubDividerColor}` }}
+                >
+                  <span className="font-mono text-[9.5px] font-bold bg-black/25 text-white px-1.5 py-0.5 rounded border border-white/15">
                     {v.code}
                   </span>
                   <div className="flex items-center gap-1">
@@ -390,6 +436,7 @@ export default function Deals() {
                       )}
                     </button>
                   </div>
+                </div>
                 </div>
               </div>
             );

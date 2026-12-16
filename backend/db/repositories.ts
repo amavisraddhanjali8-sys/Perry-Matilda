@@ -1,4 +1,4 @@
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import { db, markDatabaseOffline, isMemoryFallbackActive } from "./index.ts";
 import {
   addAppointmentSlotRecordMem,
@@ -57,7 +57,9 @@ import {
   reorderFeedbackRecordsMem,
   replaceRelatedPortalsMem,
   resetSeedDataCheckMem,
+  listUserSessionsForUserMem,
   revokeAllUserSessionsForUserMem,
+  revokeUserSessionByIdForUserMem,
   revokeUserSessionByTokenHashMem,
   setCmsDocMem,
   toggleBlockedSiteVisitKeyMem,
@@ -514,16 +516,103 @@ export async function deleteUserAccount(id: number) {
 // ============================================================================
 // CATEGORIES REPOSITORY
 // ============================================================================
-function mapCategoryRow(row: typeof categories.$inferSelect): ProductCategory {
+type CategoryShowcaseMeta = Partial<
+  Pick<
+    ProductCategory,
+    | "hoverImage"
+    | "badgeText"
+    | "ctaLabel"
+    | "ctaUrl"
+    | "buttonStyle"
+    | "buttonBgColor"
+    | "buttonTextColor"
+    | "showSecondaryCta"
+    | "secondaryCtaLabel"
+    | "secondaryCtaAction"
+    | "secondaryCtaUrl"
+    | "overlayStrength"
+    | "imageFocalPoint"
+    | "subcategories"
+    | "linkedProductIds"
+    | "isActive"
+  >
+>;
+
+function extractCategoryMeta(cat: ProductCategory): CategoryShowcaseMeta {
+  return {
+    hoverImage: cat.hoverImage ?? "",
+    badgeText: cat.badgeText ?? "",
+    ctaLabel: cat.ctaLabel ?? "SHOP NOW",
+    ctaUrl: cat.ctaUrl ?? "",
+    buttonStyle: cat.buttonStyle ?? "white",
+    ...(cat.buttonBgColor ? { buttonBgColor: cat.buttonBgColor } : {}),
+    ...(cat.buttonTextColor ? { buttonTextColor: cat.buttonTextColor } : {}),
+    showSecondaryCta: cat.showSecondaryCta ?? true,
+    secondaryCtaLabel: cat.secondaryCtaLabel ?? "Request Quote",
+    secondaryCtaAction: cat.secondaryCtaAction ?? "quote",
+    secondaryCtaUrl: cat.secondaryCtaUrl ?? "",
+    overlayStrength: cat.overlayStrength ?? 62,
+    imageFocalPoint: cat.imageFocalPoint ?? "center",
+    subcategories: cat.subcategories ?? [],
+    linkedProductIds: cat.linkedProductIds ?? [],
+    isActive: cat.isActive !== undefined ? cat.isActive : true,
+  };
+}
+
+async function loadCategoryMetaMap(): Promise<Record<string, CategoryShowcaseMeta>> {
+  const rows = await db
+    .select()
+    .from(cmsDocuments)
+    .where(eq(cmsDocuments.key, "category_showcase_meta"))
+    .limit(1);
+  const raw = (rows[0]?.payload || {}) as Record<string, CategoryShowcaseMeta>;
+  const out: Record<string, CategoryShowcaseMeta> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (v && typeof v === "object") {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+async function saveCategoryMetaMap(
+  metaMap: Record<string, CategoryShowcaseMeta>
+): Promise<void> {
+  await db
+    .insert(cmsDocuments)
+    .values({
+      key: "category_showcase_meta",
+      payload: metaMap as unknown as Record<string, unknown>,
+      updatedByUserId: null,
+      updatedAt: new Date(),
+    })
+    .onConflictDoUpdate({
+      target: cmsDocuments.key,
+      set: {
+        payload: metaMap as unknown as Record<string, unknown>,
+        updatedByUserId: null,
+        updatedAt: new Date(),
+      },
+    });
+}
+
+function mapCategoryRow(
+  row: typeof categories.$inferSelect,
+  metaMap?: Record<string, CategoryShowcaseMeta>
+): ProductCategory {
+  const key = row.categoryKey || String(row.id);
+  const meta = metaMap ? metaMap[key] || metaMap[row.slug] : undefined;
   return normalizeProductCategory(
     {
-      CategoryID: row.categoryKey || String(row.id),
+      ...meta,
+      CategoryID: key,
       name: row.name,
       slug: row.slug,
       tagline: row.tagline,
       description: row.description,
       coverImage: row.coverImage,
       featured: row.featured,
+      isActive: row.isActive,
       displayOrder: row.displayOrder,
       slideshowSpeedMs: row.slideshowSpeedMs,
       heroSlides: row.heroSlides,
@@ -596,14 +685,15 @@ export async function listCategories(): Promise<ProductCategory[]> {
   if (isMemoryFallbackActive()) return listCategoriesMem();
   try {
     await ensureDatabaseSeeded();
-    const [rows, themeMap] = await Promise.all([
+    const [rows, themeMap, metaMap] = await Promise.all([
       db
         .select()
         .from(categories)
         .orderBy(asc(categories.displayOrder), asc(categories.id)),
       loadCategoryThemeMap(),
+      loadCategoryMetaMap(),
     ]);
-    return rows.map((row) => mergeCategoryTheme(mapCategoryRow(row), row, themeMap));
+    return rows.map((row) => mergeCategoryTheme(mapCategoryRow(row, metaMap), row, themeMap));
   } catch (error) {
     markDatabaseOffline(error);
     return listCategoriesMem();
@@ -634,6 +724,7 @@ export async function createCategoryRecord(raw: Partial<ProductCategory>) {
         coverAssetId,
         coverImage: normalized.coverImage,
         featured: normalized.featured,
+        isActive: normalized.isActive !== undefined ? normalized.isActive : true,
         displayOrder: normalized.displayOrder,
         slideshowSpeedMs: normalized.slideshowSpeedMs,
         heroSlides: normalized.heroSlides,
@@ -642,12 +733,18 @@ export async function createCategoryRecord(raw: Partial<ProductCategory>) {
       })
       .returning();
 
-    const mapped = mapCategoryRow(inserted);
-    const themeMap = await loadCategoryThemeMap();
-    themeMap[mapped.CategoryID] = theme;
-    themeMap[mapped.slug] = theme;
-    await saveCategoryThemeMap(themeMap);
-    return { ...mapped, heroTheme: theme };
+    const [themeMap, metaMap] = await Promise.all([
+      loadCategoryThemeMap(),
+      loadCategoryMetaMap(),
+    ]);
+    const key = inserted.categoryKey || String(inserted.id);
+    themeMap[key] = theme;
+    themeMap[inserted.slug] = theme;
+    const meta = extractCategoryMeta(normalized);
+    metaMap[key] = meta;
+    metaMap[inserted.slug] = meta;
+    await Promise.all([saveCategoryThemeMap(themeMap), saveCategoryMetaMap(metaMap)]);
+    return { ...mapCategoryRow(inserted, metaMap), heroTheme: theme };
   } catch (error) {
     markDatabaseOffline(error);
     return createCategoryRecordMem(raw);
@@ -658,9 +755,10 @@ export async function updateCategoryRecord(keyOrId: string, raw: Partial<Product
   if (isMemoryFallbackActive()) return updateCategoryRecordMem(keyOrId, raw);
   try {
     await ensureDatabaseSeeded();
-    const [all, themeMap] = await Promise.all([
+    const [all, themeMap, metaMap] = await Promise.all([
       db.select().from(categories),
       loadCategoryThemeMap(),
+      loadCategoryMetaMap(),
     ]);
     const match = all.find(
       (c) =>
@@ -670,7 +768,7 @@ export async function updateCategoryRecord(keyOrId: string, raw: Partial<Product
     );
     if (!match) return null;
 
-    const current = mergeCategoryTheme(mapCategoryRow(match), match, themeMap);
+    const current = mergeCategoryTheme(mapCategoryRow(match, metaMap), match, themeMap);
     const normalized = normalizeProductCategory(
       { ...current, ...raw, CategoryID: current.CategoryID },
       match.displayOrder
@@ -695,6 +793,7 @@ export async function updateCategoryRecord(keyOrId: string, raw: Partial<Product
         coverAssetId,
         coverImage: normalized.coverImage,
         featured: normalized.featured,
+        isActive: normalized.isActive !== undefined ? normalized.isActive : true,
         displayOrder: normalized.displayOrder,
         slideshowSpeedMs: normalized.slideshowSpeedMs,
         heroSlides: normalized.heroSlides,
@@ -707,12 +806,16 @@ export async function updateCategoryRecord(keyOrId: string, raw: Partial<Product
 
     if (match.slug !== normalized.slug) {
       delete themeMap[match.slug];
+      delete metaMap[match.slug];
     }
     themeMap[current.CategoryID] = theme;
     themeMap[normalized.slug] = theme;
-    await saveCategoryThemeMap(themeMap);
+    const meta = extractCategoryMeta(normalized);
+    metaMap[current.CategoryID] = meta;
+    metaMap[normalized.slug] = meta;
+    await Promise.all([saveCategoryThemeMap(themeMap), saveCategoryMetaMap(metaMap)]);
 
-    return { ...mapCategoryRow(updated), heroTheme: theme };
+    return { ...mapCategoryRow(updated, metaMap), heroTheme: theme };
   } catch (error) {
     markDatabaseOffline(error);
     return updateCategoryRecordMem(keyOrId, raw);
@@ -732,10 +835,13 @@ export async function applyHeroThemeToAllCategories(
         heroTheme: theme as unknown as Record<string, unknown>,
         updatedAt: new Date(),
       });
-    const rows = await db
-      .select()
-      .from(categories)
-      .orderBy(asc(categories.displayOrder), asc(categories.id));
+    const [rows, metaMap] = await Promise.all([
+      db
+        .select()
+        .from(categories)
+        .orderBy(asc(categories.displayOrder), asc(categories.id)),
+      loadCategoryMetaMap(),
+    ]);
     const themeMap: Record<string, HeroThemeConfig> = {};
     for (const row of rows) {
       const key = row.categoryKey || String(row.id);
@@ -743,7 +849,7 @@ export async function applyHeroThemeToAllCategories(
       themeMap[row.slug] = { ...theme };
     }
     await saveCategoryThemeMap(themeMap);
-    return rows.map((row) => ({ ...mapCategoryRow(row), heroTheme: { ...theme } }));
+    return rows.map((row) => ({ ...mapCategoryRow(row, metaMap), heroTheme: { ...theme } }));
   } catch (error) {
     markDatabaseOffline(error);
     return applyHeroThemeToAllCategoriesMem(rawTheme);
@@ -786,6 +892,16 @@ export async function deleteCategoryRecord(keyOrId: string) {
     );
     if (!match) return null;
     await db.delete(categories).where(eq(categories.id, match.id));
+    const [themeMap, metaMap] = await Promise.all([
+      loadCategoryThemeMap(),
+      loadCategoryMetaMap(),
+    ]);
+    const key = match.categoryKey || String(match.id);
+    delete themeMap[key];
+    delete themeMap[match.slug];
+    delete metaMap[key];
+    delete metaMap[match.slug];
+    await Promise.all([saveCategoryThemeMap(themeMap), saveCategoryMetaMap(metaMap)]);
     return mapCategoryRow(match);
   } catch (error) {
     markDatabaseOffline(error);
@@ -2660,14 +2776,18 @@ export async function replaceRelatedPortals(items: RelatedPortalItem[]) {
   }
 }
 
-export async function listNotifications() {
-  if (isMemoryFallbackActive()) return listNotificationsMem();
+export async function listNotifications(userId?: number) {
+  if (isMemoryFallbackActive()) return listNotificationsMem(userId);
   try {
     await ensureDatabaseSeeded();
-    const rows = await db
-      .select()
-      .from(notifications)
-      .orderBy(desc(notifications.createdAt));
+    const rows =
+      userId !== undefined
+        ? await db
+            .select()
+            .from(notifications)
+            .where(eq(notifications.userId, userId))
+            .orderBy(desc(notifications.createdAt))
+        : await db.select().from(notifications).orderBy(desc(notifications.createdAt));
     return rows.map((n) => ({
       id: n.notifKey,
       NotificationsID: n.notifKey,
@@ -2677,12 +2797,13 @@ export async function listNotifications() {
       relatedEntityType: n.relatedEntityType || "",
       relatedEntityId: n.relatedEntityId || "",
       metadata: n.metadata,
+      userId: n.userId ?? null,
       Date_Timestamp: n.createdAt.toISOString(),
       isRead: n.isRead,
     }));
   } catch (error) {
     markDatabaseOffline(error);
-    return listNotificationsMem();
+    return listNotificationsMem(userId);
   }
 }
 
@@ -2745,6 +2866,7 @@ export async function createNotificationRecord(input: {
       relatedEntityType: inserted.relatedEntityType || "",
       relatedEntityId: inserted.relatedEntityId || "",
       metadata: inserted.metadata,
+      userId: inserted.userId ?? null,
       Date_Timestamp: inserted.createdAt.toISOString(),
       isRead: inserted.isRead,
     };
@@ -3090,6 +3212,48 @@ export async function revokeAllUserSessionsForUser(userId: number) {
   } catch (error) {
     markDatabaseOffline(error);
     return revokeAllUserSessionsForUserMem(userId);
+  }
+}
+
+export async function listUserSessionsForUser(userId: number) {
+  if (isMemoryFallbackActive()) return listUserSessionsForUserMem(userId);
+  try {
+    return await db
+      .select()
+      .from(userSessions)
+      .where(
+        and(
+          eq(userSessions.userId, userId),
+          isNull(userSessions.revokedAt),
+          gt(userSessions.expiresAt, new Date())
+        )
+      )
+      .orderBy(desc(userSessions.lastUsedAt));
+  } catch (error) {
+    markDatabaseOffline(error);
+    return listUserSessionsForUserMem(userId);
+  }
+}
+
+export async function revokeUserSessionByIdForUser(idOrKey: string | number, userId: number) {
+  const target = String(idOrKey).trim();
+  if (!target) return false;
+  if (isMemoryFallbackActive()) return revokeUserSessionByIdForUserMem(target, userId);
+  try {
+    const numId = /^\d+$/.test(target) ? Number(target) : null;
+    const matchCond =
+      numId !== null
+        ? or(eq(userSessions.id, numId), eq(userSessions.sessionKey, target))
+        : eq(userSessions.sessionKey, target);
+    const updated = await db
+      .update(userSessions)
+      .set({ revokedAt: new Date() })
+      .where(and(eq(userSessions.userId, userId), matchCond!, isNull(userSessions.revokedAt)))
+      .returning({ id: userSessions.id });
+    return updated.length > 0;
+  } catch (error) {
+    markDatabaseOffline(error);
+    return revokeUserSessionByIdForUserMem(target, userId);
   }
 }
 

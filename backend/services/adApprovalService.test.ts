@@ -2,10 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   approveAdApprovalSubmission,
+  createPromoCard,
+  deletePromoCard,
   listAdApprovalSubmissions,
   listPromoCards,
   queueAdApprovalSubmission,
   rejectAdApprovalSubmission,
+  updatePromoCard,
   withdrawAdApprovalSubmission,
 } from "./adApprovalService.ts";
 import { getCmsDoc } from "../db/repositories.ts";
@@ -434,5 +437,64 @@ test("product manager and advertising manager promo card and LKR coupon requests
     true
   );
 });
+
+test("promo card custom gradient palette persists across create and partial update", async () => {
+  const created = await createPromoCard(
+    {
+      code: "GRAD-TEST-01",
+      title: "Custom Gradient Ticket",
+      claimMode: "CLAIMABLE",
+      discountType: "PERCENTAGE",
+      discountValue: 18,
+      badgeType: "featured",
+      palette: {
+        stubStart: "#0E4B5D",
+        stubEnd: "#08303C",
+        bodyStart: "#0D7C8C",
+        bodyVia: "#089E96",
+        bodyEnd: "#10B981",
+        angle: 125,
+        pillTone: "#0E4B5D",
+        inkColor: "#FFFFFF",
+        actionColor: "#FFFFFF",
+      },
+    } as Parameters<typeof createPromoCard>[0],
+    { role: "admin", email: ADMIN_ACTOR.email },
+    { allowOverwrite: true }
+  );
+
+  assert.equal(created.palette.bodyStart, "#0D7C8C");
+  assert.equal(created.palette.bodyVia, "#089E96");
+  assert.equal(created.palette.angle, 125);
+
+  // Editing title with the same badgeType must NOT wipe out the custom gradient
+  const updatedTitleOnly = await updatePromoCard(created.id, {
+    title: "Custom Gradient Ticket v2",
+    badgeType: "featured",
+  });
+  assert.ok(updatedTitleOnly);
+  assert.equal(updatedTitleOnly.palette.bodyStart, "#0D7C8C");
+  assert.equal(updatedTitleOnly.palette.angle, 125);
+
+  // Explicitly updating palette to a 2-stop gradient clears bodyVia
+  const updatedPalette = await updatePromoCard(created.id, {
+    palette: {
+      ...updatedTitleOnly.palette,
+      bodyStart: "#FF1E8E",
+      bodyVia: "",
+      bodyEnd: "#FF9F70",
+      angle: 90,
+      actionColor: "#0F172A",
+    },
+  });
+  assert.ok(updatedPalette);
+  assert.equal(updatedPalette.palette.bodyStart, "#FF1E8E");
+  assert.equal(updatedPalette.palette.bodyVia, undefined);
+  assert.equal(updatedPalette.palette.bodyEnd, "#FF9F70");
+  assert.equal(updatedPalette.palette.angle, 90);
+
+  await deletePromoCard(created.id);
+});
+
 
 

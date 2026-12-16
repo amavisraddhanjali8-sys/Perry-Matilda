@@ -54,6 +54,7 @@ import { formatLkr } from "../../../../shared/currencyHelpers";
 import { authFetch } from "../../utils/adminPortalHelpers";
 import { useFurniture } from "../../Context/useFurniture";
 import PromoCardSetupModal from "../PromoCardSetupModal";
+import { PromoTicketMiniSwatch } from "../PromoTicketVisuals";
 
 export type ManagementTab =
   | "info"
@@ -113,6 +114,7 @@ export default function UnifiedProductManagementModal({
 }: UnifiedProductManagementModalProps) {
   const {
     formatPrice,
+    categories: liveCategories,
     products: furnitureCatalog,
     designProducts,
     campaigns,
@@ -999,10 +1001,17 @@ export default function UnifiedProductManagementModal({
                   <label className="font-bold text-slate-700">Category</label>
                   <input
                     type="text"
+                    list="live-storefront-categories"
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
+                    placeholder="Select or type category..."
                     className="w-full mt-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
                   />
+                  <datalist id="live-storefront-categories">
+                    {liveCategories.map((cat) => (
+                      <option key={cat.CategoryID} value={cat.name} />
+                    ))}
+                  </datalist>
                 </div>
                 <div>
                   <label className="font-bold text-slate-700">Room</label>
@@ -2818,12 +2827,21 @@ export default function UnifiedProductManagementModal({
                       key={card.id}
                       className="p-2.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2"
                     >
-                      <div className="min-w-0">
-                        <span className="font-mono font-bold text-[#0e4b5d] mr-2">{card.code}</span>
-                        <span className="font-bold text-slate-900">{card.title}</span>
-                        <span className="text-slate-500 ml-2">
-                          ({card.discountDisplay} · Min {formatLkr(card.minSpendLkr)})
-                        </span>
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <PromoTicketMiniSwatch
+                          palette={card.palette}
+                          badgeType={card.badgeType}
+                          discountText={card.discountDisplay.length > 6 ? "%" : card.discountDisplay}
+                          notchBgClass="bg-slate-50"
+                          size="sm"
+                        />
+                        <div className="min-w-0 truncate">
+                          <span className="font-mono font-bold text-[#0e4b5d] mr-2">{card.code}</span>
+                          <span className="font-bold text-slate-900">{card.title}</span>
+                          <span className="text-slate-500 ml-2">
+                            ({card.discountDisplay} · Min {formatLkr(card.minSpendLkr)})
+                          </span>
+                        </div>
                       </div>
                       <div className="flex items-center gap-1">
                         <button

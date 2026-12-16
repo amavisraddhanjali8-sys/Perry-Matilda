@@ -22,6 +22,7 @@ import AdminPortalShell from "../../components/AdminPortalShell";
 import TopRibbonEditor from "../../components/TopRibbonEditor";
 import AdApprovalQueuePanel, { AD_APPROVALS_UPDATED_EVENT } from "../../components/AdApprovalQueuePanel";
 import PromoCardSetupModal from "../../components/PromoCardSetupModal";
+import { PromoTicketQuickColorPicker } from "../../components/PromoTicketVisuals";
 import { useAuth } from "../../Context/AuthContext";
 import { useFurniture } from "../../Context/useFurniture";
 import { isAdminPublisherRole } from "../../../../shared/roleHelpers";
@@ -37,6 +38,7 @@ import {
   PROMO_CARDS_UPDATED_EVENT,
   PROMO_OFFERS,
   normalizePromoOfferItem,
+  type PromoGradientPreset,
   type PromoOfferItem,
 } from "../../../../shared/promoHelpers";
 import { Badge, Button, Card, DataTable, Modal } from "../../components/designSystem";
@@ -117,6 +119,8 @@ export default function AdminCommerce() {
   // Modals
   const [promoCardModalOpen, setPromoCardModalOpen] = useState(false);
   const [editingPromoCard, setEditingPromoCard] = useState<PromoOfferItem | null>(null);
+  const [promoModalInitialSection, setPromoModalInitialSection] = useState<"details" | "colors">("details");
+  const [updatingPaletteCardId, setUpdatingPaletteCardId] = useState<string | null>(null);
 
   const [couponModalOpen, setCouponModalOpen] = useState(false);
   const [editingCoupon, setEditingCoupon] = useState<CouponRecord | null>(null);
@@ -254,6 +258,41 @@ export default function AdminCommerce() {
       }
     } catch {
       message.error("Error updating promo card");
+    }
+  };
+
+  const handleQuickUpdatePromoPalette = async (
+    card: PromoOfferItem,
+    preset: PromoGradientPreset
+  ) => {
+    try {
+      setUpdatingPaletteCardId(card.id);
+      const res = await authFetch(`/api/v1/commerce/promo-cards/${encodeURIComponent(card.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          badgeType: preset.badgeType,
+          palette: { ...preset.palette },
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 202 || data?.requiresApproval) {
+        window.dispatchEvent(new CustomEvent(AD_APPROVALS_UPDATED_EVENT));
+        message.info(data?.message || "Ticket color update submitted for Admin approval.");
+        return;
+      }
+      if (res.ok) {
+        window.dispatchEvent(new Event("innovista-api-cache-clear"));
+        window.dispatchEvent(new CustomEvent(PROMO_CARDS_UPDATED_EVENT));
+        message.success(`Updated "${card.code}" ticket gradient to ${preset.name}.`);
+        void fetchCommerceData();
+      } else {
+        message.error(data?.message || "Failed to update ticket gradient.");
+      }
+    } catch {
+      message.error("Error updating ticket gradient.");
+    } finally {
+      setUpdatingPaletteCardId(null);
     }
   };
 
@@ -1129,6 +1168,7 @@ export default function AdminCommerce() {
                   variant="primary"
                   onClick={() => {
                     setEditingPromoCard(null);
+                    setPromoModalInitialSection("details");
                     setPromoCardModalOpen(true);
                   }}
                 >
@@ -1154,6 +1194,22 @@ export default function AdminCommerce() {
                         </div>
                         <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-1">{c.description}</p>
                       </div>
+                    ),
+                  },
+                  {
+                    key: "colors",
+                    header: "Ticket Gradient",
+                    render: (c) => (
+                      <PromoTicketQuickColorPicker
+                        card={c}
+                        busy={updatingPaletteCardId === c.id}
+                        onSelectPreset={(preset) => handleQuickUpdatePromoPalette(c, preset)}
+                        onOpenCustomEditor={() => {
+                          setEditingPromoCard(c);
+                          setPromoModalInitialSection("colors");
+                          setPromoCardModalOpen(true);
+                        }}
+                      />
                     ),
                   },
                   {
@@ -1216,6 +1272,7 @@ export default function AdminCommerce() {
                           variant="outline"
                           onClick={() => {
                             setEditingPromoCard(c);
+                            setPromoModalInitialSection("details");
                             setPromoCardModalOpen(true);
                           }}
                           title="Edit promo card"
@@ -2650,11 +2707,13 @@ export default function AdminCommerce() {
       </Modal>
 
       <PromoCardSetupModal
-        key={editingPromoCard?.id || "new-promo-card"}
+        key={`${editingPromoCard?.id || "new-promo-card"}-${promoModalInitialSection}`}
         open={promoCardModalOpen}
+        initialSection={promoModalInitialSection}
         onClose={() => {
           setPromoCardModalOpen(false);
           setEditingPromoCard(null);
+          setPromoModalInitialSection("details");
         }}
         editingCard={editingPromoCard}
         onSaved={() => void fetchCommerceData()}

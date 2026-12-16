@@ -265,3 +265,120 @@ export function getContactCardTheme(
   return CONTACT_CARD_THEMES[kind] || CONTACT_CARD_THEMES.hotline;
 }
 
+export const PERRY_MATILDA_CHARACTER_IMAGE =
+  "/assets/aistudio/IMG-20261216-WA0001_6cc5331d.jpg";
+
+export const PERRY_MATILDA_RIG_ASSETS = {
+  laptop: PERRY_MATILDA_CHARACTER_IMAGE,
+  waveBase: "/assets/perry-matilda/wave-base.jpg",
+  waveHand: "/assets/perry-matilda/wave-hand.png",
+  waveCuff: "/assets/perry-matilda/wave-cuff.png",
+  handshakeBase: "/assets/perry-matilda/handshake-base.jpg",
+  handshakeHand: "/assets/perry-matilda/handshake-hand.png",
+  guideBase: "/assets/perry-matilda/guide-base.jpg",
+  guideHand: "/assets/perry-matilda/guide-hand.png",
+  guideCuff: "/assets/perry-matilda/guide-cuff.png",
+  callBase: "/assets/perry-matilda/call-base.jpg",
+  blinkEyes: "/assets/perry-matilda/blink-eyes.png",
+} as const;
+
+export type PerryMood =
+  | "hi"
+  | "handshake"
+  | "call"
+  | "guide"
+  | "typing"
+  | "ready"
+  | "sent"
+  | "error"
+  | "bye";
+
+export function buildTelHref(phone: string, fallback = "+94760818098"): string {
+  const cleaned = String(phone || "").replace(/[^\d+]/g, "");
+  const normalized = cleaned.replace(/(?!^)\+/g, "");
+  return `tel:${normalized.length >= 6 ? normalized : fallback}`;
+}
+
+export type PerryContactField = "none" | "name" | "email" | "message";
+export type PerryGuideField = Exclude<PerryContactField, "none">;
+
+export interface PerryGuideStep {
+  id: PerryGuideField;
+  stepNumber: number;
+  label: string;
+  title: string;
+  message: string;
+}
+
+export const PERRY_GUIDE_STEPS: PerryGuideStep[] = [
+  {
+    id: "name",
+    stepNumber: 1,
+    label: "Name",
+    title: "Step 1 of 3 · Your Name",
+    message: "Start by typing your name so I know who I'm replying to.",
+  },
+  {
+    id: "email",
+    stepNumber: 2,
+    label: "Email",
+    title: "Step 2 of 3 · Your Email",
+    message: "Add your email address so our team can send your reply or quote.",
+  },
+  {
+    id: "message",
+    stepNumber: 3,
+    label: "Message",
+    title: "Step 3 of 3 · Your Message",
+    message: "Tell me how I can help, then hit Send Message right below!",
+  },
+];
+
+export interface SimpleContactValues {
+  name: string;
+  email: string;
+  message: string;
+}
+
+export type SimpleContactErrors = Partial<Record<PerryGuideField, string>>;
+
+export function validateSimpleContactForm(
+  values: SimpleContactValues
+): SimpleContactErrors {
+  const errors: SimpleContactErrors = {};
+  const trimmedName = (values.name || "").trim();
+  const trimmedEmail = (values.email || "").trim();
+  const trimmedMessage = (values.message || "").trim();
+
+  if (!trimmedName) {
+    errors.name = "Please enter your name.";
+  } else if (trimmedName.length < 2) {
+    errors.name = "Name should be at least 2 characters.";
+  }
+
+  if (!trimmedEmail) {
+    errors.email = "Please enter your email address.";
+  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+    errors.email = "Please enter a valid email address.";
+  }
+
+  if (!trimmedMessage) {
+    errors.message = "Please write a short message.";
+  } else if (trimmedMessage.length < 5) {
+    errors.message = "Message should be at least 5 characters.";
+  }
+
+  return errors;
+}
+
+export function getNextIncompleteContactField(
+  values: SimpleContactValues
+): PerryGuideField | null {
+  const errors = validateSimpleContactForm(values);
+  if (errors.name) return "name";
+  if (errors.email) return "email";
+  if (errors.message) return "message";
+  return null;
+}
+
+

@@ -152,7 +152,9 @@ import {
   resolveRequestOrigin,
 } from "../shared/seoMetadataHelpers.ts";
 import {
+  feedbackMatchesProduct,
   normalizeCustomerFeedbackRecord,
+  validateCustomerFeedbackForm,
 } from "../shared/customerFeedbackHelpers.ts";
 import {
   DEFAULT_HERO_THEME,
@@ -190,6 +192,16 @@ import {
   listUnifiedProductsStore,
   upsertUnifiedProductStore,
 } from "./db/locationAndUnifiedRepos.ts";
+import {
+  deleteBrand,
+  listBrands,
+  listMergedUnifiedProducts,
+  loadSeasonalEffectsRulesFromDb,
+  syncSeasonalEffectsRulesToDb,
+  toggleFeedbackHelpfulVote,
+  upsertBrand,
+} from "./db/storefrontAndGovernanceRepos.ts";
+import { getSafeErrorMessage, isSafeHttpOrRelativeUrl } from "./utils/errorResponse.ts";
 import { listAllUnifiedProducts, type UnifiedProduct } from "../shared/unifiedProductTypes.ts";
 import { FURNITURE_CATALOG } from "../frontend/src/data/furnitureCatalog.ts";
 import { randomBytes, randomInt } from "node:crypto";
@@ -844,7 +856,7 @@ app.get("/api/media", requireAdminOrStaff, async (req: AuthRequest, res: Respons
     });
     return res.json({ data: items, total: items.length });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -864,7 +876,7 @@ app.post("/api/media", requireAuth, async (req: AuthRequest, res: Response) => {
     });
     return res.status(201).json({ message: "Media asset saved", data: asset });
   } catch (err) {
-    return res.status(400).json({ message: (err as Error).message });
+    return res.status(400).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -878,7 +890,7 @@ app.delete("/api/media/:id", requireAdminOrStaff, async (req: AuthRequest, res: 
     if (!deleted) return res.status(404).json({ message: "Media asset not found" });
     return res.json({ message: "Media asset deleted", data: deleted });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -1172,7 +1184,7 @@ app.get("/api/auth/captcha", authRateLimiter, async (_req: Request, res: Respons
       expiresInSeconds: 300,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -1203,7 +1215,7 @@ app.post(["/api/auth/check-status", "/auth/check-status"], authRateLimiter, asyn
 
     return res.json({ classification });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -1213,7 +1225,7 @@ app.get("/api/auth/bootstrap-status", async (_req: Request, res: Response) => {
     const hasAdmin = await hasAnyAdminUser();
     return res.json({ needsBootstrap: !hasAdmin, hasAdmin });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -1297,7 +1309,7 @@ app.post("/api/auth/bootstrap-admin", strictLoginRateLimiter, async (req: Reques
       admin: mapAdminUserToLegacy(created),
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -1554,7 +1566,7 @@ async function handleCredentialLogin(req: Request, res: Response, expectedScope?
       user: sanitizeUserRecord(matched),
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 }
 
@@ -1791,7 +1803,7 @@ async function handleLoginRobotVerification(req: Request, res: Response) {
       user: sanitizeUserRecord(user),
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 }
 
@@ -1918,7 +1930,7 @@ app.post(
           : { customer: mapCustomerUserToLegacy(finalUser) }),
       });
     } catch (err) {
-      return res.status(500).json({ message: (err as Error).message });
+      return res.status(500).json({ message: getSafeErrorMessage(err) });
     }
   }
 );
@@ -2025,7 +2037,7 @@ app.post(
         admin: mapAdminUserToLegacy(finalUser),
       });
     } catch (err) {
-      return res.status(500).json({ message: (err as Error).message });
+      return res.status(500).json({ message: getSafeErrorMessage(err) });
     }
   }
 );
@@ -2151,7 +2163,7 @@ app.post("/api/auth/send-verification-email", authRateLimiter, optionalAuth, asy
       ...issued,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -2256,7 +2268,7 @@ app.post(["/api/auth/verify-email", "/customer/verify-email"], authRateLimiter, 
       customer: finalUser.role === "customer" ? mapCustomerUserToLegacy(finalUser) : undefined,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -2319,7 +2331,7 @@ app.post("/api/admin/totp/setup", requireAdminOrStaff, async (req: AuthRequest, 
       otpauthUri,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -2371,7 +2383,7 @@ app.post("/api/admin/totp/enable", requireAdminOrStaff, async (req: AuthRequest,
       tokens,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -2410,7 +2422,7 @@ app.post("/api/admin/totp/disable", requireAdminOrStaff, async (req: AuthRequest
 
     return res.json({ message: "Google Authenticator 2FA disabled.", totpEnabled: false });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -2429,7 +2441,7 @@ app.get("/api/admin/secret-key", requireAdminOrStaff, async (_req: AuthRequest, 
       isDefault: active.isDefault,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -2495,7 +2507,7 @@ app.post("/api/admin/secret-key/recreate", requireAdminOrStaff, async (req: Auth
       isDefault: nextSecretKey === DEFAULT_ADMIN_SECRET_KEY,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -2569,7 +2581,7 @@ app.patch("/api/admin/customers/:id/status", requireAdminOrStaff, async (req: Au
       classification,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -2593,7 +2605,7 @@ app.get("/api/admin/audit-logs", requireAdminOrStaff, async (req: AuthRequest, r
 
     return res.json({ data: logs, total: logs.length, summary });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -2626,7 +2638,7 @@ app.get("/api/admin/audit-logs/export.csv", requireAdminOrStaff, async (req: Aut
     res.setHeader("Cache-Control", "no-store");
     return res.send(csvContent);
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -2639,7 +2651,7 @@ app.get("/api/users", requireAdminOrStaff, async (req: AuthRequest, res: Respons
     const rows = await listUsersByRoles(roleParam ? roleParam.split(",") : undefined);
     return res.json({ data: rows.map(sanitizeUserRecord) });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -2677,7 +2689,7 @@ app.post("/api/users", requireAdminOrStaff, async (req: AuthRequest, res: Respon
     });
     return res.status(201).json({ message: "User created", data: sanitizeUserRecord(created) });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -2721,7 +2733,7 @@ app.put("/api/users/:id", requireAdminOrStaff, async (req: AuthRequest, res: Res
     if (!updated) return res.status(404).json({ message: "User not found" });
     return res.json({ message: "User updated", data: sanitizeUserRecord(updated) });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -2744,7 +2756,7 @@ app.delete("/api/users/:id", requireAdminOrStaff, async (req: AuthRequest, res: 
     });
     return res.json({ message: "User deleted" });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -2807,7 +2819,7 @@ app.post("/auth/register", requireAdminOrStaff, async (req: AuthRequest, res: Re
       admin: mapAdminUserToLegacy(created),
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -2818,7 +2830,7 @@ app.get("/auth/getAllAdmins", requireAdminOrStaff, async (_req: Request, res: Re
       data: list.map(mapAdminUserToLegacy),
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -2859,7 +2871,7 @@ app.delete("/auth/RemoveAdmin", requireAdminOrStaff, async (req: AuthRequest, re
     });
     return res.json({ message: "Admin removed" });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -2989,7 +3001,7 @@ app.post("/api/auth/change-password", requireAuth, async (req: AuthRequest, res:
     });
     return res.json({ message: "Password updated successfully.", tokens });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3052,7 +3064,7 @@ app.get("/admin/summary", requireAdminOrStaff, async (_req: AuthRequest, res: Re
       auditEvents: auditRows.length,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3087,7 +3099,7 @@ app.get("/projects/getAllProjects", async (req: Request, res: Response) => {
     const sliced = all.slice(start, start + limit);
     return res.json({ data: sliced, total: all.length, page, limit });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3115,7 +3127,7 @@ app.post("/projects/createProject", requireAdminOrStaff, async (req: AuthRequest
     });
     return res.status(201).json({ message: "Project created", project: created });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3129,7 +3141,7 @@ app.delete("/projects/deleteProject", requireAdminOrStaff, async (req: AuthReque
     if (!deleted) return res.status(404).json({ message: "Project not found" });
     return res.json({ message: "Project deleted" });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3153,7 +3165,7 @@ app.put("/projects/updateProject", requireAdminOrStaff, async (req: AuthRequest,
     if (!updated) return res.status(404).json({ message: "Project not found" });
     return res.json({ message: "Project updated", project: updated });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3172,7 +3184,7 @@ app.get("/api/products", async (req: Request, res: Response) => {
       : all;
     return res.json({ data: filtered, total: filtered.length });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3184,7 +3196,7 @@ app.get("/api/products/:id", async (req: Request, res: Response) => {
     const relatedDesigns = resolveRelatedDesigns(found, all, cats, 6);
     return res.json({ data: found, relatedDesigns });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3193,7 +3205,7 @@ app.post("/api/products", requireAdminOrStaff, async (req: AuthRequest, res: Res
     const created = await createProductRecord(req.body || {});
     return res.status(201).json({ message: "Product created", data: created });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3203,7 +3215,7 @@ app.put("/api/products/:id", requireAdminOrStaff, async (req: AuthRequest, res: 
     if (!updated) return res.status(404).json({ message: "Product not found" });
     return res.json({ message: "Product updated", data: updated });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3213,7 +3225,7 @@ app.delete("/api/products/:id", requireAdminOrStaff, async (req: AuthRequest, re
     if (!ok) return res.status(404).json({ message: "Product not found" });
     return res.json({ message: "Product deleted" });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3275,7 +3287,7 @@ app.get("/api/v1/products/unified", async (_req: Request, res: Response) => {
     const store = await listUnifiedProductsStore();
     return res.json({ data: store });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3337,7 +3349,7 @@ app.get("/api/v1/products/search/linkable", async (req: Request, res: Response) 
 
     return res.json({ data: candidates });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3350,7 +3362,7 @@ app.get("/api/v1/products/unified/:id", async (req: Request, res: Response) => {
     }
     return res.json({ data: found });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3378,7 +3390,7 @@ app.post("/api/v1/products/unified", requireAdminOrStaff, async (req: AuthReques
     });
     return res.status(201).json({ message: "Product created", data: saved });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3392,7 +3404,7 @@ async function handleUpdateUnifiedProduct(req: AuthRequest, res: Response) {
     });
     return res.json({ message: "Product saved", data: saved });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 }
 
@@ -3408,7 +3420,7 @@ app.delete("/api/v1/products/unified/:id", requireAdminOrStaff, async (req: Auth
     await deleteProductRecord(prodId).catch(() => false);
     return res.json({ message: "Product deleted", deleted: true, id: prodId });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3428,7 +3440,7 @@ app.put("/api/v1/products/:id/links", requireAdminOrStaff, async (req: AuthReque
     const saved = await upsertUnifiedProductStore(prodId, patch);
     return res.json({ message: "Product links & keywords updated", data: saved });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3559,7 +3571,7 @@ app.get("/designs/all", async (req: Request, res: Response) => {
     const sliced = all.slice(start, start + limit);
     return res.json({ designs: sliced, data: sliced, total: all.length, page, limit });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3573,7 +3585,7 @@ app.get("/designs/byCategory", async (req: Request, res: Response) => {
     const matchedCat = findCategoryByParam(cats, category);
     return res.json(all.filter((d) => designMatchesCategory(d, matchedCat || category)));
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3584,7 +3596,7 @@ app.get("/designs/DesignDetails", async (req: Request, res: Response) => {
     const all = await listProducts();
     return res.json(all.filter((d) => ids.includes(String(d.DesignID))));
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3596,7 +3608,7 @@ app.get("/designs/:id", async (req: Request, res: Response) => {
     const relatedDesigns = resolveRelatedDesigns(found, all, cats, 6);
     return res.json({ data: found, relatedDesigns });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3610,7 +3622,7 @@ app.post("/designs/create", requireAdminOrStaff, async (req: AuthRequest, res: R
       data: created,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3633,7 +3645,7 @@ app.delete("/designs/deleteDesign", requireAdminOrStaff, async (req: AuthRequest
     }
     return res.json({ message: "Design deleted" });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3644,7 +3656,7 @@ app.put("/designs/updateDesign", requireAdminOrStaff, async (req: AuthRequest, r
     if (!updated) return res.status(404).json({ message: "Design not found" });
     return res.json({ message: "Design updated", design: updated, data: updated });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3669,7 +3681,7 @@ app.put("/designs/:id/related", requireAdminOrStaff, async (req: AuthRequest, re
       relatedDesigns,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3679,7 +3691,7 @@ app.put("/designs/:id", requireAdminOrStaff, async (req: AuthRequest, res: Respo
     if (!updated) return res.status(404).json({ message: "Design not found" });
     return res.json({ message: "Design updated", design: updated, data: updated });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3700,7 +3712,7 @@ app.get("/customer/getAllCustomers", requireAdminOrStaff, async (req: AuthReques
       limit,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3793,7 +3805,7 @@ app.post("/customer/Customer_register", strictLoginRateLimiter, optionalAuth, as
       verification,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3862,7 +3874,7 @@ app.put("/customer/updateCustomer", requireAdminOrStaff, async (req: AuthRequest
       customer: mapCustomerUserToLegacy(updated),
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3891,7 +3903,7 @@ app.delete("/customer/deleteCustomer", requireAdminOrStaff, async (req: AuthRequ
     });
     return res.json({ message: "Customer deleted" });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3944,7 +3956,7 @@ app.get("/customer/profile", requireAuth, async (req: AuthRequest, res: Response
       siteVisits: customerVisits,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -3986,7 +3998,7 @@ app.put("/customer/updateProfile", requireAuth, async (req: AuthRequest, res: Re
       classification: classifyAccountStatus(finalUser),
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4026,7 +4038,7 @@ app.post("/customer/verifyCustomer", requireAdminOrStaff, async (req: AuthReques
       classification,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4045,7 +4057,7 @@ app.get("/order/getAllOrders", requireAuth, async (req: AuthRequest, res: Respon
     const start = (page - 1) * limit;
     return res.json({ data: scoped.slice(start, start + limit), total: scoped.length, page, limit });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4131,7 +4143,7 @@ app.post("/order/createOrder", publicSubmissionRateLimiter, optionalAuth, async 
       data: created,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4164,7 +4176,7 @@ app.put("/order/ChangeStates", requireAdminOrStaff, async (req: AuthRequest, res
     });
     return res.json({ message: "Order status updated", order: updated });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4192,7 +4204,7 @@ app.post("/api/commerce/calculate", async (req: Request, res: Response) => {
     );
     return res.json({ data: result });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4424,7 +4436,7 @@ app.post("/api/commerce/checkout", publicSubmissionRateLimiter, optionalAuth, as
       warranties: generatedWarranties,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4454,7 +4466,7 @@ app.post("/api/commerce/payments/submit", optionalAuth, async (req: AuthRequest,
     });
     return res.status(201).json({ message: "Payment transaction recorded", data: txn });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4478,7 +4490,7 @@ app.post("/api/commerce/payments/verify", requireAdminOrStaff, async (req: AuthR
     });
     return res.json({ message: "Payment verified successfully", data: verified });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4489,7 +4501,7 @@ app.get("/api/commerce/payments/:orderId", requireAuth, async (req: AuthRequest,
     const txns = await listPaymentTransactions(orderId);
     return res.json({ data: txns });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4552,7 +4564,7 @@ app.get("/api/commerce/invoice/:orderId", requireAuth, async (req: AuthRequest, 
 
     return res.json({ data: invoiceData });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4562,7 +4574,7 @@ app.get("/api/customization/options", async (_req: Request, res: Response) => {
     const options = await listCustomizationOptions();
     return res.json({ data: options });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4572,7 +4584,7 @@ app.get("/api/showcases", async (_req: Request, res: Response) => {
     const showcases = await listInteriorShowcases();
     return res.json({ data: showcases });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4582,7 +4594,7 @@ app.get("/api/showcases/:slug", async (req: Request, res: Response) => {
     if (!showcase) return res.status(404).json({ message: "Showcase not found." });
     return res.json({ data: showcase });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4594,7 +4606,7 @@ app.get("/api/suppliers", requireAdminOrStaff, async (_req: AuthRequest, res: Re
     const sups = await listSuppliers();
     return res.json({ data: sups, total: sups.length });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4620,7 +4632,7 @@ app.post("/api/suppliers", requireAdminOrStaff, async (req: AuthRequest, res: Re
     });
     return res.status(201).json({ message: "Supplier created", data: created });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4631,7 +4643,7 @@ app.put("/api/suppliers/:id", requireAdminOrStaff, async (req: AuthRequest, res:
     if (!updated) return res.status(404).json({ message: "Supplier not found." });
     return res.json({ message: "Supplier updated", data: updated });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4642,7 +4654,7 @@ app.delete("/api/suppliers/:id", requireAdminOrStaff, async (req: AuthRequest, r
     if (!deleted) return res.status(404).json({ message: "Supplier not found." });
     return res.json({ message: "Supplier deleted" });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4652,7 +4664,7 @@ app.get("/api/procurement/orders", requireAdminOrStaff, async (req: AuthRequest,
     const pos = await listPurchaseOrders(supplierId);
     return res.json({ data: pos, total: pos.length });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4671,7 +4683,7 @@ app.post("/api/procurement/orders", requireAdminOrStaff, async (req: AuthRequest
     });
     return res.status(201).json({ message: "Purchase order created", data: created });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4684,7 +4696,7 @@ app.put("/api/procurement/orders/:id/status", requireAdminOrStaff, async (req: A
     if (!updated) return res.status(404).json({ message: "Purchase order not found." });
     return res.json({ message: "Purchase order status updated", data: updated });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4718,7 +4730,7 @@ app.post("/api/crm/trade-apply", requireAuth, async (req: AuthRequest, res: Resp
     });
     return res.status(201).json({ message: "Trade account application submitted for review.", data: created });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4727,7 +4739,7 @@ app.get("/api/crm/trade-applications", requireAdminOrStaff, async (_req: AuthReq
     const list = await listTradeApplications();
     return res.json({ data: list, total: list.length });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4756,7 +4768,7 @@ app.put("/api/crm/trade-applications/:id/review", requireAdminOrStaff, async (re
     });
     return res.json({ message: `Trade application ${status.toLowerCase()}`, data: reviewed });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4766,7 +4778,7 @@ app.get("/api/crm/cases", requireAuth, async (req: AuthRequest, res: Response) =
     const cases = await listCrmCases(isAdmin ? undefined : req.user!.userId);
     return res.json({ data: cases, total: cases.length });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4785,7 +4797,7 @@ app.post("/api/crm/cases", requireAuth, async (req: AuthRequest, res: Response) 
     });
     return res.status(201).json({ message: "Case opened", data: created });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4804,7 +4816,7 @@ app.post("/api/crm/cases/:id/message", requireAuth, async (req: AuthRequest, res
     if (!updated) return res.status(404).json({ message: "Case not found." });
     return res.json({ message: "Message added", data: updated });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4817,7 +4829,7 @@ app.get("/api/services/tickets", requireAuth, async (req: AuthRequest, res: Resp
     const tickets = await listServiceTickets(isAdmin ? undefined : req.user!.userId);
     return res.json({ data: tickets, total: tickets.length });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4838,7 +4850,7 @@ app.post("/api/services/tickets", requireAuth, async (req: AuthRequest, res: Res
     });
     return res.status(201).json({ message: "Service ticket created", data: created });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4849,7 +4861,7 @@ app.put("/api/services/tickets/:id", requireAdminOrStaff, async (req: AuthReques
     if (!updated) return res.status(404).json({ message: "Service ticket not found." });
     return res.json({ message: "Service ticket updated", data: updated });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4859,7 +4871,7 @@ app.get("/api/services/warranties", requireAuth, async (req: AuthRequest, res: R
     const userWarranties = await listWarranties(isAdmin ? undefined : req.user!.userId);
     return res.json({ data: userWarranties, total: userWarranties.length });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4871,7 +4883,7 @@ app.get("/api/services/warranties/:code", async (req: Request, res: Response) =>
     if (!found) return res.status(404).json({ message: "Warranty certificate not found." });
     return res.json({ data: found });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4888,7 +4900,7 @@ app.get("/api/rfq", requireAuth, async (req: AuthRequest, res: Response) => {
         );
     return res.json({ data: scoped });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4953,7 +4965,7 @@ app.post(
         attachments: attachmentEntries,
       });
     } catch (err) {
-      return res.status(500).json({ message: (err as Error).message });
+      return res.status(500).json({ message: getSafeErrorMessage(err) });
     }
   }
 );
@@ -4983,7 +4995,7 @@ app.patch("/api/rfq/:id", requireAdminOrStaff, async (req: AuthRequest, res: Res
     }
     return res.json({ message: "RFQ updated", data: updated });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -4992,7 +5004,7 @@ app.get("/api/contact-inquiries", requireAdminOrStaff, async (_req: AuthRequest,
     const rows = await listContactInquiries();
     return res.json({ data: rows, total: rows.length });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -5033,7 +5045,7 @@ app.post(
         data: created,
       });
     } catch (err) {
-      return res.status(500).json({ message: (err as Error).message });
+      return res.status(500).json({ message: getSafeErrorMessage(err) });
     }
   }
 );
@@ -5060,7 +5072,7 @@ app.patch("/api/contact-inquiries/:id", requireAdminOrStaff, async (req: AuthReq
     }
     return res.json({ message: "Contact inquiry updated", data: updated });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -5070,14 +5082,28 @@ app.patch("/api/contact-inquiries/:id", requireAdminOrStaff, async (req: AuthReq
 app.get("/feedback/allFeedbacks", async (req: Request, res: Response) => {
   try {
     const all = await listFeedbacks();
-    const limit = parseInt(req.query.limit as string, 10) || 100;
-    const page = parseInt(req.query.page as string, 10) || 1;
+    const rawLimit = parseInt(String(req.query.limit ?? "100"), 10);
+    const rawPage = parseInt(String(req.query.page ?? "1"), 10);
+    const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(200, rawLimit) : 100;
+    const page = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1;
     const homeOnly = req.query.homeOnly === "true";
-    const pool = homeOnly ? all.filter((f) => f.showOnHome) : all;
+    const visibleOnly = req.query.visibleOnly === "true" || homeOnly;
+    const designId = typeof req.query.designId === "string" ? req.query.designId.trim() : "";
+    const designSlug = typeof req.query.designSlug === "string" ? req.query.designSlug.trim() : "";
+    const designName = typeof req.query.designName === "string" ? req.query.designName.trim() : "";
+
+    let pool = visibleOnly ? all.filter((f) => f.showOnHome !== false) : all;
+    if (designId || designSlug || designName) {
+      pool = pool.filter((f) =>
+        feedbackMatchesProduct(f, { id: designId, slug: designSlug, title: designName })
+      );
+    }
+
     const start = (page - 1) * limit;
     return res.json({ data: pool.slice(start, start + limit), total: pool.length, page, limit });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    console.error("Failed to list feedbacks:", err);
+    return res.status(500).json({ message: "Could not load customer feedback." });
   }
 });
 
@@ -5100,22 +5126,94 @@ app.delete("/feedback/deleteFeedback", requireAdminOrStaff, async (req: AuthRequ
     }
     return res.json({ message: "Feedback deleted", data: await listFeedbacks() });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    console.error("Failed to delete feedback:", err);
+    return res.status(500).json({ message: "Could not delete customer feedback." });
   }
 });
 
 app.post("/feedback/createFeedback", publicSubmissionRateLimiter, optionalAuth, async (req: AuthRequest, res: Response) => {
   try {
+    const body = req.body && typeof req.body === "object" ? (req.body as Record<string, unknown>) : {};
+    const rawCustomer =
+      body.Customer && typeof body.Customer === "object"
+        ? (body.Customer as Record<string, unknown>)
+        : {};
+    const rawDesign =
+      body.Design && typeof body.Design === "object"
+        ? (body.Design as Record<string, unknown>)
+        : {};
+    const customerName =
+      typeof rawCustomer.Cus_Name === "string"
+        ? rawCustomer.Cus_Name
+        : typeof body.customerName === "string"
+        ? body.customerName
+        : "";
+    const comment =
+      typeof body.Feed_back_comment === "string"
+        ? body.Feed_back_comment
+        : typeof body.comment === "string"
+        ? body.comment
+        : "";
+
+    const validationError = validateCustomerFeedbackForm({
+      customerName,
+      comment,
+      rating: Number(body.Rating ?? body.rating ?? 5),
+    });
+    if (validationError) {
+      return res.status(400).json({ message: validationError });
+    }
+
+    const isOperator =
+      Boolean(req.user?.role) &&
+      ["ADMIN", "SUPER_ADMIN", "STAFF", "MANAGER"].includes(String(req.user?.role).toUpperCase());
+
     const existing = await listFeedbacks();
-    const normalized = normalizeCustomerFeedbackRecord(req.body || {}, existing.length);
-    const created = await createFeedbackRecord(normalized);
+    const normalized = normalizeCustomerFeedbackRecord(
+      {
+        Customer: {
+          Cus_Name: customerName,
+          Cus_CompanyName:
+            typeof rawCustomer.Cus_CompanyName === "string" ? rawCustomer.Cus_CompanyName : "",
+          Cus_Role: typeof rawCustomer.Cus_Role === "string" ? rawCustomer.Cus_Role : "",
+          Cus_Avatar:
+            isOperator && typeof rawCustomer.Cus_Avatar === "string" ? rawCustomer.Cus_Avatar : "",
+        },
+        Rating: Number(body.Rating ?? body.rating ?? 5),
+        Feed_back_comment: comment,
+        Feed_Back_Images:
+          isOperator && Array.isArray(body.Feed_Back_Images)
+            ? body.Feed_Back_Images.map((img) => String(img ?? ""))
+            : [],
+        Design: {
+          Design_Name:
+            typeof rawDesign.Design_Name === "string" ? rawDesign.Design_Name : "",
+          DesignID:
+            rawDesign.DesignID !== undefined && rawDesign.DesignID !== null
+              ? String(rawDesign.DesignID)
+              : undefined,
+        },
+        showOnHome: isOperator ? body.showOnHome !== false : true,
+        displayOrder:
+          isOperator && typeof body.displayOrder === "number" && Number.isFinite(body.displayOrder)
+            ? body.displayOrder
+            : existing.length,
+        createdAt: new Date().toISOString(),
+      },
+      existing.length
+    );
+
+    const { Feed_backId: _ignoredId, ...recordToInsert } = normalized;
+    void _ignoredId;
+    const created = await createFeedbackRecord(recordToInsert);
     return res.status(201).json({
       message: "Feedback created",
       feedback: created,
       data: await listFeedbacks(),
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    console.error("Failed to create feedback:", err);
+    return res.status(500).json({ message: "Could not save customer feedback." });
   }
 });
 
@@ -5133,7 +5231,7 @@ app.put("/feedback/updateFeedback/:id", requireAdminOrStaff, async (req: AuthReq
       data: await listFeedbacks(),
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -5155,7 +5253,7 @@ app.patch("/feedback/toggleHome/:id", requireAdminOrStaff, async (req: AuthReque
       data: await listFeedbacks(),
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -5167,7 +5265,23 @@ app.put("/feedback/reorder", requireAdminOrStaff, async (req: AuthRequest, res: 
     const data = await reorderFeedbackRecords(orderedIds);
     return res.json({ message: "Feedback order updated", data });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
+  }
+});
+
+app.post("/feedback/:id/helpful", optionalAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    const feedbackId = Number(req.params.id);
+    if (!Number.isFinite(feedbackId) || feedbackId <= 0) {
+      return res.status(400).json({ message: "Valid feedback ID is required." });
+    }
+    const voterKey = req.user?.userId
+      ? `user:${req.user.userId}`
+      : `ip:${sha256Hex(String(req.ip || "anon")).slice(0, 24)}`;
+    const result = await toggleFeedbackHelpfulVote(feedbackId, voterKey, req.user?.userId ?? null);
+    return res.json({ success: true, ...result });
+  } catch (err) {
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -5179,7 +5293,7 @@ app.get("/Notification/getalerts", requireAdminOrStaff, async (_req: AuthRequest
     const list = await listNotifications();
     return res.json({ data: list });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -5193,7 +5307,7 @@ app.post("/Notification/markAsRead", requireAdminOrStaff, async (req: AuthReques
     await markNotificationRead(rawId ? String(rawId) : undefined);
     return res.json({ message: "Marked as read" });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -5205,7 +5319,7 @@ app.get("/about/vision-mission", async (_req: Request, res: Response) => {
     const data = await getCmsDoc<AboutCmsPayload>("about_cms", DEFAULT_ABOUT_FALLBACK);
     return res.json({ data });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -5216,7 +5330,7 @@ app.put("/about/vision-mission", requireAdminOrStaff, async (req: AuthRequest, r
     await setCmsDoc("about_cms", normalized as unknown as Record<string, unknown>);
     return res.json({ message: "About page content updated", data: normalized });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -5330,7 +5444,7 @@ app.get(["/products/categories", "/api/categories"], async (_req: Request, res: 
     const cats = await listCategories();
     return res.json({ data: cats });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -5355,7 +5469,7 @@ app.post(["/products/categories", "/api/categories"], requireAdminOrStaff, async
       data: await listCategories(),
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -5367,7 +5481,7 @@ app.put("/products/categories/reorder", requireAdminOrStaff, async (req: AuthReq
     const data = await reorderCategoryRecords(orderedIds);
     return res.json({ message: "Categories reordered", data });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -5383,7 +5497,7 @@ app.put(
         data,
       });
     } catch (err) {
-      return res.status(500).json({ message: (err as Error).message });
+      return res.status(500).json({ message: getSafeErrorMessage(err) });
     }
   }
 );
@@ -5393,7 +5507,27 @@ app.put(
   requireAdminOrStaff,
   async (req: AuthRequest, res: Response) => {
     try {
-      const updated = await updateCategoryRecord(String(req.params.id || ""), req.body || {});
+      const targetId = String(req.params.id || "");
+      const body = (req.body || {}) as Record<string, unknown>;
+      if (typeof body.slug === "string" && body.slug.trim()) {
+        const candidateSlug = body.slug
+          .toLowerCase()
+          .trim()
+          .replace(/&/g, " and ")
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "");
+        const existing = await listCategories();
+        const conflict = existing.find(
+          (c) =>
+            c.slug === candidateSlug &&
+            c.CategoryID !== targetId &&
+            c.slug !== targetId
+        );
+        if (conflict) {
+          return res.status(409).json({ message: "Another category already uses this slug." });
+        }
+      }
+      const updated = await updateCategoryRecord(targetId, body);
       if (!updated) return res.status(404).json({ message: "Category not found" });
       return res.json({
         message: "Category updated",
@@ -5401,7 +5535,7 @@ app.put(
         data: await listCategories(),
       });
     } catch (err) {
-      return res.status(500).json({ message: (err as Error).message });
+      return res.status(500).json({ message: getSafeErrorMessage(err) });
     }
   }
 );
@@ -5411,6 +5545,10 @@ app.delete(
   requireAdminOrStaff,
   async (req: AuthRequest, res: Response) => {
     try {
+      const existing = await listCategories();
+      if (existing.length <= 1) {
+        return res.status(400).json({ message: "At least one category must remain." });
+      }
       const removed = await deleteCategoryRecord(String(req.params.id || ""));
       if (!removed) return res.status(404).json({ message: "Category not found" });
       return res.json({
@@ -5419,7 +5557,7 @@ app.delete(
         data: await listCategories(),
       });
     } catch (err) {
-      return res.status(500).json({ message: (err as Error).message });
+      return res.status(500).json({ message: getSafeErrorMessage(err) });
     }
   }
 );
@@ -5443,7 +5581,7 @@ app.get("/api/hero-themes", async (_req: Request, res: Response) => {
       ),
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -5531,7 +5669,7 @@ app.put("/api/hero-themes", requireAdminOrStaff, async (req: AuthRequest, res: R
       productLandingHeroTheme,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -5795,7 +5933,7 @@ app.get("/api/top-ribbon", async (_req: Request, res: Response) => {
     const data = normalizeTopRibbonCms(raw, DEFAULT_TOP_RIBBON_CMS);
     return res.json({ data, ...data });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -5850,7 +5988,7 @@ app.put("/api/top-ribbon", requireAdminOrStaff, async (req: AuthRequest, res: Re
       ...next,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -5897,7 +6035,7 @@ app.post("/api/top-ribbon/items", requireAdminOrStaff, async (req: AuthRequest, 
       data: next,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -5953,7 +6091,7 @@ app.put("/api/top-ribbon/items/:itemId", requireAdminOrStaff, async (req: AuthRe
       data: next,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -6003,7 +6141,7 @@ app.delete("/api/top-ribbon/items/:itemId", requireAdminOrStaff, async (req: Aut
       data: next,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -6019,7 +6157,7 @@ app.get("/api/ad-approvals", requireAdminOrStaff, async (req: AuthRequest, res: 
     const pendingCount = items.filter((item) => item.status === "PENDING_APPROVAL").length;
     return res.json({ data: items, pendingCount, total: items.length });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -6042,7 +6180,7 @@ app.post("/api/ad-approvals/:id/approve", requireAdminOnly, async (req: AuthRequ
       appliedData: result.appliedData,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -6064,7 +6202,7 @@ app.post("/api/ad-approvals/:id/reject", requireAdminOnly, async (req: AuthReque
       data: result.submission,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -6085,7 +6223,7 @@ app.delete("/api/ad-approvals/:id", requireAdminOrStaff, async (req: AuthRequest
       data: result.submission,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -6844,7 +6982,7 @@ app.post(
         documents: await listKnowledgeDocuments(),
       });
     } catch (err) {
-      return res.status(500).json({ message: (err as Error).message });
+      return res.status(500).json({ message: getSafeErrorMessage(err) });
     }
   }
 );
@@ -8029,7 +8167,7 @@ app.get("/api/bento-tiles", async (_req: Request, res: Response) => {
     const data = normalizeBentoSectionConfig(raw, DEFAULT_BENTO_SECTION_CONFIG);
     return res.json({ data, ...data });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -8086,7 +8224,7 @@ app.put("/api/bento-tiles", requireAdminOrStaff, async (req: AuthRequest, res: R
       ...next,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -8104,7 +8242,7 @@ app.post("/api/bento-tiles/reset", requireAdminOrStaff, async (req: AuthRequest,
       ...reset,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -8112,11 +8250,15 @@ app.post("/api/bento-tiles/reset", requireAdminOrStaff, async (req: AuthRequest,
 // SCHEDULED SEASONAL EFFECTS, EYE-SAFE MOTION & HEADER/FOOTER RIBBONS API
 // ============================================================================
 async function loadSeasonalEffectsConfig(): Promise<SeasonalEffectsSystemConfig> {
-  const raw = await getCmsDoc<SeasonalEffectsSystemConfig>(
-    "seasonal_effects_config",
-    DEFAULT_SEASONAL_EFFECTS_CONFIG
-  );
-  return normalizeSeasonalEffectsConfig(raw);
+  const [raw, dbRules] = await Promise.all([
+    getCmsDoc<SeasonalEffectsSystemConfig>("seasonal_effects_config", DEFAULT_SEASONAL_EFFECTS_CONFIG),
+    loadSeasonalEffectsRulesFromDb().catch(() => null),
+  ]);
+  const normalized = normalizeSeasonalEffectsConfig(raw);
+  if (dbRules && dbRules.length > 0) {
+    return normalizeSeasonalEffectsConfig({ ...normalized, rules: dbRules });
+  }
+  return normalized;
 }
 
 app.get("/api/v1/seasonal-effects", async (_req: Request, res: Response) => {
@@ -8130,7 +8272,7 @@ app.get("/api/v1/seasonal-effects", async (_req: Request, res: Response) => {
       serverTime: now.toISOString(),
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -8142,6 +8284,7 @@ app.put("/api/v1/seasonal-effects", requireAdminOrStaff, async (req: AuthRequest
       updatedBy: req.user?.email || req.user?.name || "admin",
     });
     await setCmsDoc("seasonal_effects_config", next as unknown as Record<string, unknown>);
+    await syncSeasonalEffectsRulesToDb(next.rules, req.user?.userId ?? null).catch(() => null);
     await recordAuditEvent(req, {
       action: "SEASONAL_EFFECTS_UPDATED",
       category: "MARKETING",
@@ -8156,7 +8299,7 @@ app.put("/api/v1/seasonal-effects", requireAdminOrStaff, async (req: AuthRequest
       activeEffect,
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -8170,6 +8313,7 @@ app.post("/api/v1/seasonal-effects/rules", requireAdminOrStaff, async (req: Auth
       updatedAt: new Date().toISOString(),
     };
     await setCmsDoc("seasonal_effects_config", next as unknown as Record<string, unknown>);
+    await syncSeasonalEffectsRulesToDb(next.rules, req.user?.userId ?? null).catch(() => null);
     return res.status(201).json({
       message: `Seasonal effect "${newRule.name}" added.`,
       rule: newRule,
@@ -8177,7 +8321,7 @@ app.post("/api/v1/seasonal-effects/rules", requireAdminOrStaff, async (req: Auth
       activeEffect: resolveActiveSeasonalEffect(next, new Date()),
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -8202,6 +8346,7 @@ app.put("/api/v1/seasonal-effects/rules/:id", requireAdminOrStaff, async (req: A
       updatedAt: new Date().toISOString(),
     };
     await setCmsDoc("seasonal_effects_config", next as unknown as Record<string, unknown>);
+    await syncSeasonalEffectsRulesToDb(next.rules, req.user?.userId ?? null).catch(() => null);
     return res.json({
       message: `Seasonal effect "${updatedRule.name}" updated.`,
       rule: updatedRule,
@@ -8209,7 +8354,7 @@ app.put("/api/v1/seasonal-effects/rules/:id", requireAdminOrStaff, async (req: A
       activeEffect: resolveActiveSeasonalEffect(next, new Date()),
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -8228,13 +8373,102 @@ app.delete("/api/v1/seasonal-effects/rules/:id", requireAdminOrStaff, async (req
       updatedAt: new Date().toISOString(),
     };
     await setCmsDoc("seasonal_effects_config", next as unknown as Record<string, unknown>);
+    await syncSeasonalEffectsRulesToDb(next.rules, req.user?.userId ?? null).catch(() => null);
     return res.json({
       message: "Seasonal effect rule deleted.",
       config: next,
       activeEffect: resolveActiveSeasonalEffect(next, new Date()),
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
+  }
+});
+
+// ============================================================================
+// BRANDS & PARTNER SHOWCASE API (/api/v1/brands)
+// ============================================================================
+app.get("/api/v1/brands", async (req: Request, res: Response) => {
+  try {
+    const activeOnly = req.query.activeOnly === "true";
+    const items = await listBrands(activeOnly);
+    return res.json({ data: items, total: items.length });
+  } catch (err) {
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
+  }
+});
+
+app.post("/api/v1/brands", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const body = req.body || {};
+    const name = String(body.name || "").trim();
+    if (!name) return res.status(400).json({ message: "Brand name is required." });
+    const logoUrl = body.logoUrl ? String(body.logoUrl).trim() : "";
+    const websiteUrl = body.websiteUrl ? String(body.websiteUrl).trim() : "";
+    if (logoUrl && !isSafeHttpOrRelativeUrl(logoUrl)) {
+      return res.status(400).json({ message: "Logo URL must be a valid relative path or http/https link." });
+    }
+    if (websiteUrl && !isSafeHttpOrRelativeUrl(websiteUrl)) {
+      return res.status(400).json({ message: "Website URL must be a valid relative path or http/https link." });
+    }
+    const saved = await upsertBrand({
+      brandKey: body.brandKey ? String(body.brandKey) : undefined,
+      name,
+      slug: body.slug ? String(body.slug) : undefined,
+      logoUrl,
+      websiteUrl,
+      description: body.description ? String(body.description) : undefined,
+      country: body.country ? String(body.country) : undefined,
+      displayOrder: body.displayOrder !== undefined ? Number(body.displayOrder) : undefined,
+      isFeatured: body.isFeatured !== undefined ? Boolean(body.isFeatured) : undefined,
+      isActive: body.isActive !== undefined ? Boolean(body.isActive) : true,
+    });
+    return res.status(201).json({ message: "Brand saved", data: saved });
+  } catch (err) {
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
+  }
+});
+
+app.put("/api/v1/brands/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const idParam = String(req.params.id || "").trim();
+    const numericId = Number(idParam);
+    const body = req.body || {};
+    const name = String(body.name || "").trim();
+    if (!name) return res.status(400).json({ message: "Brand name is required." });
+    const logoUrl = body.logoUrl ? String(body.logoUrl).trim() : "";
+    const websiteUrl = body.websiteUrl ? String(body.websiteUrl).trim() : "";
+    if (logoUrl && !isSafeHttpOrRelativeUrl(logoUrl)) {
+      return res.status(400).json({ message: "Logo URL must be a valid relative path or http/https link." });
+    }
+    if (websiteUrl && !isSafeHttpOrRelativeUrl(websiteUrl)) {
+      return res.status(400).json({ message: "Website URL must be a valid relative path or http/https link." });
+    }
+    const saved = await upsertBrand({
+      id: Number.isFinite(numericId) && numericId > 0 ? numericId : undefined,
+      slug: Number.isFinite(numericId) && numericId > 0 ? (body.slug ? String(body.slug) : undefined) : idParam,
+      brandKey: body.brandKey ? String(body.brandKey) : undefined,
+      name,
+      logoUrl,
+      websiteUrl,
+      description: body.description ? String(body.description) : undefined,
+      country: body.country ? String(body.country) : undefined,
+      displayOrder: body.displayOrder !== undefined ? Number(body.displayOrder) : undefined,
+      isFeatured: body.isFeatured !== undefined ? Boolean(body.isFeatured) : undefined,
+      isActive: body.isActive !== undefined ? Boolean(body.isActive) : true,
+    });
+    return res.json({ message: "Brand updated", data: saved });
+  } catch (err) {
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
+  }
+});
+
+app.delete("/api/v1/brands/:id", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const removed = await deleteBrand(String(req.params.id || "").trim());
+    if (!removed) return res.status(404).json({ message: "Brand not found." });
+    return res.json({ message: "Brand deleted." });
+  } catch (err) {
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -8248,11 +8482,13 @@ app.get("/api/v1/search", async (req: Request, res: Response) => {
     const categoryFilter = String(req.query.category || "").trim().toLowerCase();
     const limit = Math.max(1, Math.min(40, Number(req.query.limit || 20)));
 
-    const [unifiedProducts, promoCards, campaigns, guides] = await Promise.all([
-      listUnifiedProductsStore().catch(() => listAllUnifiedProducts(FURNITURE_CATALOG, [])),
+    const [unifiedProducts, promoCards, campaigns, guides, categories, scenes] = await Promise.all([
+      listMergedUnifiedProducts().catch(() => listAllUnifiedProducts(FURNITURE_CATALOG, [])),
       listPromoCards(true).catch(() => []),
       listCampaigns().catch(() => []),
       listContentGuides().catch(() => []),
+      listCategories().catch(() => []),
+      listInteriorShowcases().catch(() => []),
     ]);
 
     const chairsAndSofas = unifiedProducts.filter((p) => {
@@ -8262,16 +8498,16 @@ app.get("/api/v1/search", async (req: Request, res: Response) => {
 
     const scoredProducts = chairsAndSofas
       .filter((p) => {
-        if (categoryFilter && categoryFilter !== "all" && p.category.toLowerCase() !== categoryFilter) {
+        if (categoryFilter && categoryFilter !== "all" && String(p.category || "").toLowerCase() !== categoryFilter) {
           return false;
         }
         if (!q) return true;
-        const haystack = `${p.name} ${p.sku} ${p.category} ${p.description} ${p.badge || ""} ${p.promoHighlightLabel || ""}`.toLowerCase();
+        const haystack = `${p.title} ${p.subtitle || ""} ${p.sku} ${p.brand} ${p.category} ${p.shortDescription || ""} ${p.description || ""} ${(p.seo?.keywords || []).join(" ")}`.toLowerCase();
         return haystack.includes(q);
       })
       .map((p) => {
-        const nameLower = p.name.toLowerCase();
-        const score = !q ? 1 : nameLower.startsWith(q) ? 10 : nameLower.includes(q) ? 6 : 2;
+        const titleLower = String(p.title || "").toLowerCase();
+        const score = !q ? 1 : titleLower.startsWith(q) ? 10 : titleLower.includes(q) ? 6 : 2;
         return { product: p, score };
       })
       .sort((a, b) => b.score - a.score)
@@ -8299,6 +8535,13 @@ app.get("/api/v1/search", async (req: Request, res: Response) => {
       })
       .slice(0, 6);
 
+    const matchedCategories = q
+      ? categories.filter((c) => String(c.name || "").toLowerCase().includes(q))
+      : categories;
+    const matchedScenes = q
+      ? scenes.filter((s) => String(s.title || "").toLowerCase().includes(q))
+      : scenes;
+
     return res.json({
       query: rawQuery,
       totalResults: scoredProducts.length + matchedPromos.length + matchedCampaigns.length + matchedGuides.length,
@@ -8306,9 +8549,16 @@ app.get("/api/v1/search", async (req: Request, res: Response) => {
       promoCards: matchedPromos,
       campaigns: matchedCampaigns,
       guides: matchedGuides,
+      categories: matchedCategories,
+      scenes: matchedScenes,
+      data: {
+        products: scoredProducts,
+        categories: matchedCategories,
+        scenes: matchedScenes,
+      },
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -8320,7 +8570,7 @@ app.get("/api/v1/seo/audit", requireAdminOrStaff, async (req: AuthRequest, res: 
       host: (req.headers["x-forwarded-host"] as string) || req.get("host"),
     });
     const [unifiedProducts, campaigns, guides, blogs] = await Promise.all([
-      listUnifiedProductsStore().catch(() => listAllUnifiedProducts(FURNITURE_CATALOG, [])),
+      listMergedUnifiedProducts().catch(() => listAllUnifiedProducts(FURNITURE_CATALOG, [])),
       listCampaigns().catch(() => []),
       listContentGuides().catch(() => []),
       listBlogPosts().catch(() => []),
@@ -8329,8 +8579,13 @@ app.get("/api/v1/seo/audit", requireAdminOrStaff, async (req: AuthRequest, res: 
       const cat = String(p.category || "").toLowerCase();
       return cat === "chair" || cat === "sofa";
     });
-    const missingDescriptions = chairSofaProducts.filter((p) => !p.description || p.description.trim().length < 25);
-    const missingImages = chairSofaProducts.filter((p) => !p.image || !p.image.trim());
+    const missingDescriptions = chairSofaProducts.filter(
+      (p) => !p.description || p.description.trim().length < 25
+    );
+    const missingImages = chairSofaProducts.filter((p) => {
+      const primary = p.coverImage || p.mediaGallery?.[0]?.url || "";
+      return !String(primary).trim();
+    });
 
     return res.json({
       origin,
@@ -8355,13 +8610,13 @@ app.get("/api/v1/seo/audit", requireAdminOrStaff, async (req: AuthRequest, res: 
         maxUploadLimitMb: 5,
       },
       diagnostics: {
-        productsMissingDetailedDescription: missingDescriptions.map((p) => ({ id: p.id, name: p.name })),
-        productsMissingPrimaryImage: missingImages.map((p) => ({ id: p.id, name: p.name })),
+        productsMissingDetailedDescription: missingDescriptions.map((p) => ({ id: p.id, name: p.title })),
+        productsMissingPrimaryImage: missingImages.map((p) => ({ id: p.id, name: p.title })),
       },
       auditedAt: new Date().toISOString(),
     });
   } catch (err) {
-    return res.status(500).json({ message: (err as Error).message });
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
 });
 
@@ -8398,7 +8653,7 @@ app.get("/sitemap.xml", async (req: Request, res: Response) => {
       host: (req.headers["x-forwarded-host"] as string) || req.get("host"),
     });
     const [unifiedProducts, campaigns, guides, blogs] = await Promise.all([
-      listUnifiedProductsStore().catch(() => listAllUnifiedProducts(FURNITURE_CATALOG, [])),
+      listMergedUnifiedProducts().catch(() => listAllUnifiedProducts(FURNITURE_CATALOG, [])),
       listCampaigns().catch(() => []),
       listContentGuides().catch(() => []),
       listBlogPosts().catch(() => []),

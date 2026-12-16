@@ -27,6 +27,7 @@ import AdminPortalShell from "../components/AdminPortalShell";
 import AdminProductDetailFields from "../components/AdminProductDetailFields";
 import { AD_APPROVALS_UPDATED_EVENT } from "../components/AdApprovalQueuePanel";
 import PromoCardSetupModal, { type ProductPromoScope } from "../components/PromoCardSetupModal";
+import { PromoTicketMiniSwatch } from "../components/PromoTicketVisuals";
 import SafeImage from "../components/SafeImage";
 import { authFetch } from "../utils/adminPortalHelpers";
 import { formatLkr } from "../../../shared/currencyHelpers";
@@ -600,6 +601,14 @@ function ViewAllDesigns() {
                     key={card.id}
                     className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
                   >
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <PromoTicketMiniSwatch
+                        palette={card.palette}
+                        badgeType={card.badgeType}
+                        discountText={card.discountDisplay.length > 6 ? "%" : card.discountDisplay}
+                        notchBgClass="bg-slate-50"
+                        size="sm"
+                      />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-mono text-xs font-extrabold text-[#22577A] bg-white px-2 py-0.5 rounded border border-slate-200">
@@ -616,6 +625,7 @@ function ViewAllDesigns() {
                       <p className="text-[11px] text-slate-600 m-0 mt-1">
                         {card.discountDisplay} {card.discountSuffix} · Min {formatLkr(card.minSpendLkr)} · {card.conditionSnippet}
                       </p>
+                    </div>
                     </div>
 
                     <Space size="small" className="shrink-0">

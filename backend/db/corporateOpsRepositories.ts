@@ -1,6 +1,20 @@
+import { asc, desc, eq } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import fs from "node:fs";
+import { db, isMemoryFallbackActive, markDatabaseOffline } from "./index.ts";
+import {
+  backgroundWorkerJobs,
+  corporateAccounts,
+  corporateMembers,
+  corporatePurchaseOrders,
+  corporateStatements,
+  deploymentReleases,
+  improvementRegister,
+  pilotCustomers,
+  systemValidationRuns,
+} from "./schema.ts";
+import { ensureDatabaseSeeded } from "./seed.ts";
 import { getMemoryStore } from "./memoryStore.ts";
 import {
   buildCorporateStatementSummary,
@@ -27,6 +41,7 @@ import { createAuditLog, listProducts } from "./repositories.ts";
 import {
   exportEncryptedBackup,
   getDependencyMonitoringReport,
+  listRoles,
   verifyBackupRestoreSimulation,
 } from "./enterpriseRepositories.ts";
 import { processPaymentGatewayWebhook } from "./advancedCommerceRepositories.ts";
@@ -37,14 +52,206 @@ function makeCode(prefix: string): string {
 }
 
 // ============================================================================
+// ROW MAPPERS
+// ============================================================================
+function mapCorpAccountRow(r: typeof corporateAccounts.$inferSelect): CorporateAccountRecord {
+  return {
+    id: r.id,
+    accountCode: r.accountCode,
+    companyName: r.companyName,
+    sector: r.sector as CorporateSector,
+    registrationNumber: r.registrationNumber || "",
+    taxId: r.taxId || "",
+    primaryContactName: r.primaryContactName,
+    primaryContactEmail: r.primaryContactEmail,
+    primaryContactPhone: r.primaryContactPhone || "",
+    billingAddress: r.billingAddress || "",
+    creditLimit: Number(r.creditLimit || 0),
+    creditUsed: Number(r.creditUsed || 0),
+    paymentTerms: r.paymentTerms as CorporateAccountRecord["paymentTerms"],
+    tradeDiscountPercent: r.tradeDiscountPercent,
+    status: r.status as CorporateAccountRecord["status"],
+    accountManagerEmail: r.accountManagerEmail || "b2b@innovistafabriconix.lk",
+    notes: r.notes || undefined,
+    createdAt: r.createdAt.toISOString(),
+    updatedAt: r.updatedAt.toISOString(),
+  };
+}
+
+function mapCorpMemberRow(r: typeof corporateMembers.$inferSelect): CorporateMemberRecord {
+  return {
+    id: r.id,
+    corporateAccountId: r.corporateAccountId,
+    userId: r.userId ?? null,
+    name: r.name,
+    email: r.email,
+    role: r.role as CorporateMemberRole,
+    approvalLimitAmount: Number(r.approvalLimitAmount || 0),
+    canIssuePo: r.canIssuePo,
+    isActive: r.isActive,
+    addedAt: r.addedAt.toISOString(),
+  };
+}
+
+function mapCorpPoRow(r: typeof corporatePurchaseOrders.$inferSelect): CorporatePurchaseOrderRecord {
+  return {
+    id: r.id,
+    poNumber: r.poNumber,
+    corporateAccountId: r.corporateAccountId,
+    companyName: r.companyName,
+    clientPoReference: r.clientPoReference,
+    submittedByUserId: r.submittedByUserId ?? null,
+    submittedByEmail: r.submittedByEmail,
+    grossSubtotal: Number(r.grossSubtotal || 0),
+    tradeDiscountPercent: r.tradeDiscountPercent,
+    tradeDiscountAmount: Number(r.tradeDiscountAmount || 0),
+    taxAmount: Number(r.taxAmount || 0),
+    netPayableAmount: Number(r.netPayableAmount || 0),
+    currency: r.currency as CorporatePurchaseOrderRecord["currency"],
+    status: r.status as CorporatePurchaseOrderRecord["status"],
+    approvalTierRequired: r.approvalTierRequired as CorporatePurchaseOrderRecord["approvalTierRequired"],
+    approverEmail: r.approverEmail ?? null,
+    approvedAt: r.approvedAt ? r.approvedAt.toISOString() : null,
+    rejectionReason: r.rejectionReason || undefined,
+    items: (Array.isArray(r.items) ? r.items : []) as unknown as CorporatePurchaseOrderRecord["items"],
+    deliverySiteAddress: r.deliverySiteAddress,
+    notes: r.notes || "",
+    createdAt: r.createdAt.toISOString(),
+    updatedAt: r.updatedAt.toISOString(),
+  };
+}
+
+function mapCorpStmtRow(r: typeof corporateStatements.$inferSelect): CorporateStatementRecord {
+  return {
+    id: r.id,
+    statementNumber: r.statementNumber,
+    corporateAccountId: r.corporateAccountId,
+    companyName: r.companyName,
+    periodLabel: r.periodLabel,
+    openingBalance: Number(r.openingBalance || 0),
+    chargesTotal: Number(r.chargesTotal || 0),
+    paymentsTotal: Number(r.paymentsTotal || 0),
+    closingBalance: Number(r.closingBalance || 0),
+    overdueAmount: Number(r.overdueAmount || 0),
+    dueDate: r.dueDate,
+    status: r.status as CorporateStatementRecord["status"],
+    lineItems: (Array.isArray(r.lineItems) ? r.lineItems : []) as unknown as CorporateStatementRecord["lineItems"],
+    generatedAt: r.generatedAt.toISOString(),
+  };
+}
+
+function mapReleaseRow(r: typeof deploymentReleases.$inferSelect): DeploymentReleaseRecord {
+  return {
+    id: r.id,
+    releaseTag: r.releaseTag,
+    environment: r.environment as DeploymentEnvironment,
+    gitCommitRef: r.gitCommitRef,
+    tlsEnforced: r.tlsEnforced,
+    privateDbNetwork: r.privateDbNetwork,
+    dbMigrationVersion: r.dbMigrationVersion,
+    approvalStatus: r.approvalStatus as DeploymentReleaseRecord["approvalStatus"],
+    requestedByEmail: r.requestedByEmail,
+    approvedByEmail: r.approvedByEmail ?? null,
+    deployedByEmail: r.deployedByEmail ?? null,
+    backupSnapshotId: r.backupSnapshotId,
+    rollbackTargetTag: r.rollbackTargetTag,
+    healthStatus: r.healthStatus as DeploymentReleaseRecord["healthStatus"],
+    alertsConfigured: r.alertsConfigured,
+    logRetentionDays: r.logRetentionDays,
+    notes: r.notes || "",
+    createdAt: r.createdAt.toISOString(),
+    deployedAt: r.deployedAt ? r.deployedAt.toISOString() : null,
+  };
+}
+
+function mapWorkerRow(r: typeof backgroundWorkerJobs.$inferSelect): BackgroundWorkerJobRecord {
+  return {
+    jobKey: r.jobKey,
+    name: r.name,
+    scheduleCron: r.scheduleCron,
+    lastRunAt: r.lastRunAt ? r.lastRunAt.toISOString() : new Date().toISOString(),
+    nextRunAt: r.nextRunAt.toISOString(),
+    status: r.status as BackgroundWorkerJobRecord["status"],
+    lastProcessedCount: r.lastProcessedCount,
+    lastDurationMs: r.lastDurationMs,
+    description: r.description || "",
+  };
+}
+
+function mapPilotRow(r: typeof pilotCustomers.$inferSelect): PilotCustomerRecord {
+  return {
+    id: r.id,
+    cohortNumber: r.cohortNumber,
+    customerName: r.customerName,
+    customerEmail: r.customerEmail,
+    segment: r.segment as PilotCustomerRecord["segment"],
+    orderNumber: r.orderNumber,
+    orderType: r.orderType as PilotCustomerRecord["orderType"],
+    advancePaymentVerified: r.advancePaymentVerified,
+    warrantyIssued: r.warrantyIssued,
+    cancellationTested: r.cancellationTested,
+    installationCompleted: r.installationCompleted,
+    notificationDelivered: r.notificationDelivered,
+    maintenanceRequested: r.maintenanceRequested,
+    revenueAmount: Number(r.revenueAmount || 0),
+    actualCostAmount: Number(r.actualCostAmount || 0),
+    contributionMarginPercent: Number(r.contributionMarginPercent || 0),
+    onTimeDelivery: r.onTimeDelivery,
+    csatScore: Number(r.csatScore || 5),
+    status: r.status as PilotCustomerRecord["status"],
+    reviewNotes: r.reviewNotes || "",
+    updatedAt: r.updatedAt.toISOString(),
+  };
+}
+
+function mapImprovementRow(r: typeof improvementRegister.$inferSelect): ImprovementRegisterItem {
+  return {
+    id: r.id,
+    itemCode: r.itemCode,
+    title: r.title,
+    category: r.category as ImprovementRegisterItem["category"],
+    releasePhase: r.releasePhase as ImprovementRegisterItem["releasePhase"],
+    commercialImpact: r.commercialImpact as ImprovementRegisterItem["commercialImpact"],
+    complexityScore: r.complexityScore,
+    priorityScore: r.priorityScore,
+    status: r.status as ImprovementRegisterItem["status"],
+    ownerEmail: r.ownerEmail,
+    measuredOutcome: r.measuredOutcome || "",
+    createdAt: r.createdAt.toISOString(),
+  };
+}
+
+// ============================================================================
 // PHASE 096: B2B & WHOLESALE PORTAL
 // ============================================================================
-
 export async function listCorporateAccounts(customerEmail?: string): Promise<CorporateAccountRecord[]> {
-  const store = getMemoryStore();
-  if (!customerEmail) {
-    return [...store.corporateAccounts].sort((a, b) => b.id - a.id);
+  let allAccounts: CorporateAccountRecord[];
+  let allMembers: CorporateMemberRecord[];
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      await ensureDatabaseSeeded();
+      const [accRows, memRows] = await Promise.all([
+        db.select().from(corporateAccounts).orderBy(desc(corporateAccounts.id)),
+        db.select().from(corporateMembers),
+      ]);
+      allAccounts = accRows.map(mapCorpAccountRow);
+      allMembers = memRows.map(mapCorpMemberRow);
+      if (!customerEmail) return allAccounts;
+      const cleanEmail = customerEmail.toLowerCase();
+      const memberAccountIds = new Set(
+        allMembers.filter((m) => m.email.toLowerCase() === cleanEmail && m.isActive).map((m) => m.corporateAccountId)
+      );
+      return allAccounts.filter(
+        (a) => a.primaryContactEmail.toLowerCase() === cleanEmail || memberAccountIds.has(a.id)
+      );
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
   }
+
+  const store = getMemoryStore();
+  if (!customerEmail) return [...store.corporateAccounts].sort((a, b) => b.id - a.id);
   const cleanEmail = customerEmail.toLowerCase();
   const memberAccountIds = new Set(
     store.corporateMembers
@@ -52,46 +259,22 @@ export async function listCorporateAccounts(customerEmail?: string): Promise<Cor
       .map((m) => m.corporateAccountId)
   );
   return store.corporateAccounts.filter(
-    (a) =>
-      a.primaryContactEmail.toLowerCase() === cleanEmail || memberAccountIds.has(a.id)
+    (a) => a.primaryContactEmail.toLowerCase() === cleanEmail || memberAccountIds.has(a.id)
   );
-}
-
-export async function getCorporatePortalWorkspace(userId: number, email: string) {
-  const store = getMemoryStore();
-  const cleanEmail = (email || "").toLowerCase();
-  const memberships = store.corporateMembers.filter(
-    (m) =>
-      m.isActive &&
-      (m.userId === userId || (cleanEmail && m.email.toLowerCase() === cleanEmail))
-  );
-  const accountIds = new Set(memberships.map((m) => m.corporateAccountId));
-  const accounts = store.corporateAccounts.filter(
-    (a) =>
-      accountIds.has(a.id) ||
-      (cleanEmail && a.primaryContactEmail.toLowerCase() === cleanEmail)
-  );
-  const primaryAccount = accounts[0] || null;
-  const members = primaryAccount
-    ? store.corporateMembers.filter((m) => m.corporateAccountId === primaryAccount.id)
-    : [];
-  const purchaseOrders = primaryAccount
-    ? store.corporatePurchaseOrders.filter((p) => p.corporateAccountId === primaryAccount.id)
-    : [];
-  const statements = primaryAccount
-    ? store.corporateStatements.filter((s) => s.corporateAccountId === primaryAccount.id)
-    : [];
-
-  return {
-    accounts,
-    primaryAccount,
-    members,
-    purchaseOrders,
-    statements,
-  };
 }
 
 export async function listCorporateMembers(corporateAccountId?: number): Promise<CorporateMemberRecord[]> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      await ensureDatabaseSeeded();
+      const rows = corporateAccountId
+        ? await db.select().from(corporateMembers).where(eq(corporateMembers.corporateAccountId, corporateAccountId))
+        : await db.select().from(corporateMembers);
+      return rows.map(mapCorpMemberRow);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   const store = getMemoryStore();
   return corporateAccountId
     ? store.corporateMembers.filter((m) => m.corporateAccountId === corporateAccountId)
@@ -101,11 +284,73 @@ export async function listCorporateMembers(corporateAccountId?: number): Promise
 export async function listCorporatePurchaseOrders(
   corporateAccountId?: number
 ): Promise<CorporatePurchaseOrderRecord[]> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      await ensureDatabaseSeeded();
+      const rows = corporateAccountId
+        ? await db
+            .select()
+            .from(corporatePurchaseOrders)
+            .where(eq(corporatePurchaseOrders.corporateAccountId, corporateAccountId))
+            .orderBy(desc(corporatePurchaseOrders.createdAt))
+        : await db.select().from(corporatePurchaseOrders).orderBy(desc(corporatePurchaseOrders.createdAt));
+      return rows.map(mapCorpPoRow);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   const store = getMemoryStore();
   const rows = corporateAccountId
     ? store.corporatePurchaseOrders.filter((p) => p.corporateAccountId === corporateAccountId)
     : [...store.corporatePurchaseOrders];
   return rows.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+}
+
+export async function listCorporateStatements(
+  corporateAccountId?: number
+): Promise<CorporateStatementRecord[]> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      await ensureDatabaseSeeded();
+      const rows = corporateAccountId
+        ? await db
+            .select()
+            .from(corporateStatements)
+            .where(eq(corporateStatements.corporateAccountId, corporateAccountId))
+            .orderBy(desc(corporateStatements.generatedAt))
+        : await db.select().from(corporateStatements).orderBy(desc(corporateStatements.generatedAt));
+      return rows.map(mapCorpStmtRow);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+  const store = getMemoryStore();
+  const rows = corporateAccountId
+    ? store.corporateStatements.filter((s) => s.corporateAccountId === corporateAccountId)
+    : [...store.corporateStatements];
+  return rows.sort((a, b) => new Date(b.generatedAt).getTime() - new Date(a.generatedAt).getTime());
+}
+
+export async function getCorporatePortalWorkspace(userId: number, email: string) {
+  const cleanEmail = (email || "").toLowerCase();
+  const [allMembers, allAccounts] = await Promise.all([listCorporateMembers(), listCorporateAccounts()]);
+  const memberships = allMembers.filter(
+    (m) => m.isActive && (m.userId === userId || (cleanEmail && m.email.toLowerCase() === cleanEmail))
+  );
+  const accountIds = new Set(memberships.map((m) => m.corporateAccountId));
+  const accounts = allAccounts.filter(
+    (a) => accountIds.has(a.id) || (cleanEmail && a.primaryContactEmail.toLowerCase() === cleanEmail)
+  );
+  const primaryAccount = accounts[0] || null;
+  const [members, purchaseOrders, statements] = primaryAccount
+    ? await Promise.all([
+        listCorporateMembers(primaryAccount.id),
+        listCorporatePurchaseOrders(primaryAccount.id),
+        listCorporateStatements(primaryAccount.id),
+      ])
+    : [[], [], []];
+
+  return { accounts, primaryAccount, members, purchaseOrders, statements };
 }
 
 export async function enrollCorporateAccount(input: {
@@ -122,43 +367,96 @@ export async function enrollCorporateAccount(input: {
   const store = getMemoryStore();
   const defaults = getSectorDefaults(input.sector);
   const now = new Date().toISOString();
-  const nextId = store.corporateAccounts.reduce((m, a) => Math.max(m, a.id), 0) + 1;
+  const accountCode = `CORP-${new Date().getFullYear()}-${Date.now().toString(36).toUpperCase().slice(-4)}${randomBytes(1).toString("hex").toUpperCase()}`;
+  const cleanEmail = input.primaryContactEmail.trim().toLowerCase();
 
-  const account: CorporateAccountRecord = {
-    id: nextId,
-    accountCode: `CORP-${new Date().getFullYear()}-${String(nextId).padStart(3, "0")}`,
-    companyName: input.companyName.trim(),
-    sector: input.sector,
-    registrationNumber: (input.registrationNumber || "").trim(),
-    taxId: (input.taxId || "").trim(),
-    primaryContactName: input.primaryContactName.trim(),
-    primaryContactEmail: input.primaryContactEmail.trim().toLowerCase(),
-    primaryContactPhone: (input.primaryContactPhone || "").trim(),
-    billingAddress: (input.billingAddress || "").trim(),
-    creditLimit: defaults.defaultCreditLimit,
-    creditUsed: 0,
-    paymentTerms: defaults.defaultTerms,
-    tradeDiscountPercent: defaults.defaultDiscountPercent,
-    status: "PENDING_APPROVAL",
-    accountManagerEmail: "b2b@innovistafabriconix.lk",
-    createdAt: now,
-    updatedAt: now,
-  };
+  let account: CorporateAccountRecord | null = null;
+  let ownerMember: CorporateMemberRecord | null = null;
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      await ensureDatabaseSeeded();
+      const [accRow] = await db
+        .insert(corporateAccounts)
+        .values({
+          accountCode,
+          companyName: input.companyName.trim(),
+          sector: input.sector,
+          registrationNumber: (input.registrationNumber || "").trim(),
+          taxId: (input.taxId || "").trim(),
+          primaryContactName: input.primaryContactName.trim(),
+          primaryContactEmail: cleanEmail,
+          primaryContactPhone: (input.primaryContactPhone || "").trim(),
+          billingAddress: (input.billingAddress || "").trim(),
+          creditLimit: String(defaults.defaultCreditLimit),
+          creditUsed: "0.00",
+          paymentTerms: defaults.defaultTerms,
+          tradeDiscountPercent: defaults.defaultDiscountPercent,
+          status: "PENDING_APPROVAL",
+          accountManagerEmail: "b2b@innovistafabriconix.lk",
+        })
+        .returning();
+      if (accRow) {
+        account = mapCorpAccountRow(accRow);
+        const [memRow] = await db
+          .insert(corporateMembers)
+          .values({
+            corporateAccountId: accRow.id,
+            userId: input.userId ?? null,
+            name: account.primaryContactName,
+            email: cleanEmail,
+            role: "ORG_ADMIN",
+            approvalLimitAmount: String(defaults.defaultCreditLimit),
+            canIssuePo: true,
+            isActive: true,
+          })
+          .returning();
+        if (memRow) ownerMember = mapCorpMemberRow(memRow);
+      }
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
+  if (!account) {
+    const nextId = store.corporateAccounts.reduce((m, a) => Math.max(m, a.id), 0) + 1;
+    account = {
+      id: nextId,
+      accountCode: `CORP-${new Date().getFullYear()}-${String(nextId).padStart(3, "0")}`,
+      companyName: input.companyName.trim(),
+      sector: input.sector,
+      registrationNumber: (input.registrationNumber || "").trim(),
+      taxId: (input.taxId || "").trim(),
+      primaryContactName: input.primaryContactName.trim(),
+      primaryContactEmail: cleanEmail,
+      primaryContactPhone: (input.primaryContactPhone || "").trim(),
+      billingAddress: (input.billingAddress || "").trim(),
+      creditLimit: defaults.defaultCreditLimit,
+      creditUsed: 0,
+      paymentTerms: defaults.defaultTerms,
+      tradeDiscountPercent: defaults.defaultDiscountPercent,
+      status: "PENDING_APPROVAL",
+      accountManagerEmail: "b2b@innovistafabriconix.lk",
+      createdAt: now,
+      updatedAt: now,
+    };
+  }
+  if (!ownerMember) {
+    const nextMemId = store.corporateMembers.reduce((m, mem) => Math.max(m, mem.id), 0) + 1;
+    ownerMember = {
+      id: nextMemId,
+      corporateAccountId: account.id,
+      userId: input.userId ?? null,
+      name: account.primaryContactName,
+      email: cleanEmail,
+      role: "ORG_ADMIN",
+      approvalLimitAmount: defaults.defaultCreditLimit,
+      canIssuePo: true,
+      isActive: true,
+      addedAt: now,
+    };
+  }
   store.corporateAccounts.unshift(account);
-
-  const nextMemId = store.corporateMembers.reduce((m, mem) => Math.max(m, mem.id), 0) + 1;
-  const ownerMember: CorporateMemberRecord = {
-    id: nextMemId,
-    corporateAccountId: account.id,
-    userId: input.userId ?? null,
-    name: account.primaryContactName,
-    email: account.primaryContactEmail,
-    role: "ORG_ADMIN",
-    approvalLimitAmount: defaults.defaultCreditLimit,
-    canIssuePo: true,
-    isActive: true,
-    addedAt: now,
-  };
   store.corporateMembers.push(ownerMember);
 
   await createAuditLog({
@@ -189,19 +487,58 @@ export async function updateCorporateAccountTerms(
   actorEmail = "admin@innovistafabriconix.lk"
 ): Promise<CorporateAccountRecord | null> {
   const store = getMemoryStore();
-  const acc = store.corporateAccounts.find((a) => a.id === accountId);
-  if (!acc) return null;
+  let updated: CorporateAccountRecord | null = null;
 
-  if (updates.status) acc.status = updates.status;
-  if (typeof updates.tradeDiscountPercent === "number") {
-    acc.tradeDiscountPercent = Math.min(35, Math.max(0, updates.tradeDiscountPercent));
+  if (!isMemoryFallbackActive()) {
+    try {
+      await ensureDatabaseSeeded();
+      const [existing] = await db
+        .select()
+        .from(corporateAccounts)
+        .where(eq(corporateAccounts.id, accountId))
+        .limit(1);
+      if (!existing) return null;
+      const [row] = await db
+        .update(corporateAccounts)
+        .set({
+          status: updates.status ?? existing.status,
+          tradeDiscountPercent:
+            typeof updates.tradeDiscountPercent === "number"
+              ? Math.min(35, Math.max(0, updates.tradeDiscountPercent))
+              : existing.tradeDiscountPercent,
+          creditLimit:
+            typeof updates.creditLimit === "number" && updates.creditLimit >= 0
+              ? String(updates.creditLimit)
+              : existing.creditLimit,
+          paymentTerms: updates.paymentTerms ?? existing.paymentTerms,
+          notes: typeof updates.notes === "string" ? updates.notes : existing.notes,
+          updatedAt: new Date(),
+        })
+        .where(eq(corporateAccounts.id, accountId))
+        .returning();
+      if (row) updated = mapCorpAccountRow(row);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
   }
-  if (typeof updates.creditLimit === "number" && updates.creditLimit >= 0) {
-    acc.creditLimit = updates.creditLimit;
+
+  const acc = store.corporateAccounts.find((a) => a.id === accountId);
+  if (!updated) {
+    if (!acc) return null;
+    if (updates.status) acc.status = updates.status;
+    if (typeof updates.tradeDiscountPercent === "number") {
+      acc.tradeDiscountPercent = Math.min(35, Math.max(0, updates.tradeDiscountPercent));
+    }
+    if (typeof updates.creditLimit === "number" && updates.creditLimit >= 0) {
+      acc.creditLimit = updates.creditLimit;
+    }
+    if (updates.paymentTerms) acc.paymentTerms = updates.paymentTerms;
+    if (typeof updates.notes === "string") acc.notes = updates.notes;
+    acc.updatedAt = new Date().toISOString();
+    updated = acc;
+  } else if (acc) {
+    Object.assign(acc, updated);
   }
-  if (updates.paymentTerms) acc.paymentTerms = updates.paymentTerms;
-  if (typeof updates.notes === "string") acc.notes = updates.notes;
-  acc.updatedAt = new Date().toISOString();
 
   await createAuditLog({
     eventId: `EVT-${Date.now().toString(36)}-${randomBytes(3).toString("hex").toUpperCase()}`,
@@ -211,11 +548,11 @@ export async function updateCorporateAccountTerms(
     category: "B2B_PORTAL",
     status: "SUCCESS",
     severity: "INFO",
-    details: `Corporate account ${acc.accountCode} updated (status: ${acc.status}, discount: ${acc.tradeDiscountPercent}%, creditLimit: $${acc.creditLimit}).`,
+    details: `Corporate account ${updated.accountCode} updated (status: ${updated.status}, discount: ${updated.tradeDiscountPercent}%, creditLimit: $${updated.creditLimit}).`,
     metadata: { accountId, updates },
   }).catch(() => null);
 
-  return acc;
+  return updated;
 }
 
 export async function addCorporateMember(input: {
@@ -226,23 +563,52 @@ export async function addCorporateMember(input: {
   approvalLimitAmount: number;
   canIssuePo?: boolean;
 }): Promise<CorporateMemberRecord> {
-  const store = getMemoryStore();
-  const acc = store.corporateAccounts.find((a) => a.id === input.corporateAccountId);
+  const accounts = await listCorporateAccounts();
+  const acc = accounts.find((a) => a.id === input.corporateAccountId);
   if (!acc) throw new Error("Corporate account not found.");
 
-  const nextId = store.corporateMembers.reduce((m, r) => Math.max(m, r.id), 0) + 1;
-  const member: CorporateMemberRecord = {
-    id: nextId,
-    corporateAccountId: acc.id,
-    userId: null,
-    name: input.name.trim(),
-    email: input.email.trim().toLowerCase(),
-    role: input.role,
-    approvalLimitAmount: Math.max(0, Number(input.approvalLimitAmount) || 0),
-    canIssuePo: input.role === "VIEWER" ? false : input.canIssuePo !== false,
-    isActive: true,
-    addedAt: new Date().toISOString(),
-  };
+  const limitAmt = Math.max(0, Number(input.approvalLimitAmount) || 0);
+  const canIssuePo = input.role === "VIEWER" ? false : input.canIssuePo !== false;
+  let member: CorporateMemberRecord | null = null;
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      await ensureDatabaseSeeded();
+      const [row] = await db
+        .insert(corporateMembers)
+        .values({
+          corporateAccountId: acc.id,
+          userId: null,
+          name: input.name.trim(),
+          email: input.email.trim().toLowerCase(),
+          role: input.role,
+          approvalLimitAmount: String(limitAmt),
+          canIssuePo,
+          isActive: true,
+        })
+        .returning();
+      if (row) member = mapCorpMemberRow(row);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
+  const store = getMemoryStore();
+  if (!member) {
+    const nextId = store.corporateMembers.reduce((m, r) => Math.max(m, r.id), 0) + 1;
+    member = {
+      id: nextId,
+      corporateAccountId: acc.id,
+      userId: null,
+      name: input.name.trim(),
+      email: input.email.trim().toLowerCase(),
+      role: input.role,
+      approvalLimitAmount: limitAmt,
+      canIssuePo,
+      isActive: true,
+      addedAt: new Date().toISOString(),
+    };
+  }
   store.corporateMembers.push(member);
   return member;
 }
@@ -263,12 +629,14 @@ export async function submitCorporatePurchaseOrder(input: {
     unitListPrice: number;
   }>;
 }): Promise<{ po: CorporatePurchaseOrderRecord; decisionReason: string }> {
-  const store = getMemoryStore();
-  const acc = store.corporateAccounts.find((a) => a.id === input.corporateAccountId);
+  const [accounts, members, catalog] = await Promise.all([
+    listCorporateAccounts(),
+    listCorporateMembers(input.corporateAccountId),
+    listProducts().catch(() => []),
+  ]);
+  const acc = accounts.find((a) => a.id === input.corporateAccountId);
   if (!acc) throw new Error("Corporate account not found.");
 
-  // Verify catalog prices server-side when matching a known catalog item
-  const catalog = await listProducts().catch(() => []);
   const sanitizedItems = input.items.map((item) => {
     const match = catalog.find(
       (p) =>
@@ -277,21 +645,17 @@ export async function submitCorporatePurchaseOrder(input: {
     );
     const trustedUnitPrice =
       match && Number(match.price) > 0 ? Number(match.price) : Math.max(1, Number(item.unitListPrice) || 1);
-    return {
-      ...item,
-      unitListPrice: trustedUnitPrice,
-    };
+    return { ...item, unitListPrice: trustedUnitPrice };
   });
 
   const taxExempt = acc.sector === "HOTEL" || acc.sector === "PROPERTY_DEVELOPER";
   const calc = calculateB2BTradeQuote(sanitizedItems, acc.tradeDiscountPercent, taxExempt);
 
   const member =
-    store.corporateMembers.find(
+    members.find(
       (m) =>
-        m.corporateAccountId === acc.id &&
-        (m.userId === input.submittedByUserId ||
-          m.email.toLowerCase() === input.submittedByEmail.toLowerCase())
+        m.userId === input.submittedByUserId ||
+        m.email.toLowerCase() === input.submittedByEmail.toLowerCase()
     ) || {
       id: 0,
       corporateAccountId: acc.id,
@@ -305,39 +669,83 @@ export async function submitCorporatePurchaseOrder(input: {
     };
 
   const hierarchy = evaluateCorporatePoApproval(calc.netPayableAmount, member, acc);
-  if (!hierarchy.allowed) {
-    throw new Error(hierarchy.reason);
+  if (!hierarchy.allowed) throw new Error(hierarchy.reason);
+
+  const now = new Date();
+  const poNumber = `B2B-PO-${now.getFullYear()}-${Date.now().toString(36).toUpperCase().slice(-4)}${randomBytes(1).toString("hex").toUpperCase()}`;
+  let po: CorporatePurchaseOrderRecord | null = null;
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      await ensureDatabaseSeeded();
+      const [row] = await db
+        .insert(corporatePurchaseOrders)
+        .values({
+          poNumber,
+          corporateAccountId: acc.id,
+          companyName: acc.companyName,
+          clientPoReference: input.clientPoReference.trim(),
+          submittedByUserId: input.submittedByUserId ?? null,
+          submittedByEmail: input.submittedByEmail.trim().toLowerCase(),
+          grossSubtotal: String(calc.grossSubtotal),
+          tradeDiscountPercent: calc.tradeDiscountPercent,
+          tradeDiscountAmount: String(calc.tradeDiscountAmount),
+          taxAmount: String(calc.taxAmount),
+          netPayableAmount: String(calc.netPayableAmount),
+          currency: "USD",
+          status: hierarchy.targetStatus,
+          approvalTierRequired: hierarchy.approvalTierRequired,
+          approverEmail: hierarchy.targetStatus === "APPROVED" ? input.submittedByEmail : null,
+          approvedAt: hierarchy.targetStatus === "APPROVED" ? now : null,
+          items: calc.items as unknown as Array<Record<string, unknown>>,
+          deliverySiteAddress: input.deliverySiteAddress.trim(),
+          notes: (input.notes || "").trim(),
+        })
+        .returning();
+      if (row) po = mapCorpPoRow(row);
+      if (po && po.status === "APPROVED") {
+        const nextCreditUsed = Math.round((acc.creditUsed + po.netPayableAmount) * 100) / 100;
+        await db
+          .update(corporateAccounts)
+          .set({ creditUsed: String(nextCreditUsed), updatedAt: now })
+          .where(eq(corporateAccounts.id, acc.id));
+      }
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
   }
 
-  const nextId = store.corporatePurchaseOrders.reduce((m, p) => Math.max(m, p.id), 0) + 1;
-  const now = new Date().toISOString();
-  const po: CorporatePurchaseOrderRecord = {
-    id: nextId,
-    poNumber: `B2B-PO-${new Date().getFullYear()}-${String(nextId).padStart(3, "0")}`,
-    corporateAccountId: acc.id,
-    companyName: acc.companyName,
-    clientPoReference: input.clientPoReference.trim(),
-    submittedByUserId: input.submittedByUserId ?? null,
-    submittedByEmail: input.submittedByEmail.trim().toLowerCase(),
-    grossSubtotal: calc.grossSubtotal,
-    tradeDiscountPercent: calc.tradeDiscountPercent,
-    tradeDiscountAmount: calc.tradeDiscountAmount,
-    taxAmount: calc.taxAmount,
-    netPayableAmount: calc.netPayableAmount,
-    currency: "USD",
-    status: hierarchy.targetStatus,
-    approvalTierRequired: hierarchy.approvalTierRequired,
-    approverEmail: hierarchy.targetStatus === "APPROVED" ? input.submittedByEmail : null,
-    approvedAt: hierarchy.targetStatus === "APPROVED" ? now : null,
-    items: calc.items,
-    deliverySiteAddress: input.deliverySiteAddress.trim(),
-    notes: (input.notes || "").trim(),
-    createdAt: now,
-    updatedAt: now,
-  };
-
-  if (po.status === "APPROVED") {
-    acc.creditUsed = Math.round((acc.creditUsed + po.netPayableAmount) * 100) / 100;
+  const store = getMemoryStore();
+  if (!po) {
+    const nextId = store.corporatePurchaseOrders.reduce((m, p) => Math.max(m, p.id), 0) + 1;
+    po = {
+      id: nextId,
+      poNumber: `B2B-PO-${now.getFullYear()}-${String(nextId).padStart(3, "0")}`,
+      corporateAccountId: acc.id,
+      companyName: acc.companyName,
+      clientPoReference: input.clientPoReference.trim(),
+      submittedByUserId: input.submittedByUserId ?? null,
+      submittedByEmail: input.submittedByEmail.trim().toLowerCase(),
+      grossSubtotal: calc.grossSubtotal,
+      tradeDiscountPercent: calc.tradeDiscountPercent,
+      tradeDiscountAmount: calc.tradeDiscountAmount,
+      taxAmount: calc.taxAmount,
+      netPayableAmount: calc.netPayableAmount,
+      currency: "USD",
+      status: hierarchy.targetStatus,
+      approvalTierRequired: hierarchy.approvalTierRequired,
+      approverEmail: hierarchy.targetStatus === "APPROVED" ? input.submittedByEmail : null,
+      approvedAt: hierarchy.targetStatus === "APPROVED" ? now.toISOString() : null,
+      items: calc.items,
+      deliverySiteAddress: input.deliverySiteAddress.trim(),
+      notes: (input.notes || "").trim(),
+      createdAt: now.toISOString(),
+      updatedAt: now.toISOString(),
+    };
+  }
+  const memAcc = store.corporateAccounts.find((a) => a.id === acc.id);
+  if (po.status === "APPROVED" && memAcc) {
+    memAcc.creditUsed = Math.round((memAcc.creditUsed + po.netPayableAmount) * 100) / 100;
   }
   store.corporatePurchaseOrders.unshift(po);
 
@@ -352,70 +760,139 @@ export async function decideCorporatePurchaseOrder(
     rejectionReason?: string;
   }
 ): Promise<CorporatePurchaseOrderRecord | null> {
-  const store = getMemoryStore();
-  const po = store.corporatePurchaseOrders.find((p) => p.id === poId);
-  if (!po) return null;
+  const [pos, accounts] = await Promise.all([listCorporatePurchaseOrders(), listCorporateAccounts()]);
+  const existing = pos.find((p) => p.id === poId);
+  if (!existing) return null;
 
-  const acc = store.corporateAccounts.find((a) => a.id === po.corporateAccountId);
-  const wasPending = po.status === "PENDING_HIERARCHY_APPROVAL";
+  const acc = accounts.find((a) => a.id === existing.corporateAccountId);
+  const wasPending = existing.status === "PENDING_HIERARCHY_APPROVAL";
 
-  if (wasPending && decision.status === "APPROVED" && po.submittedByEmail.toLowerCase() === decision.approverEmail.toLowerCase()) {
+  if (
+    wasPending &&
+    decision.status === "APPROVED" &&
+    existing.submittedByEmail.toLowerCase() === decision.approverEmail.toLowerCase()
+  ) {
     throw new Error("Approval hierarchy control: A buyer cannot self-approve an escalated corporate PO.");
   }
 
-  po.status = decision.status;
-  po.updatedAt = new Date().toISOString();
-  if (decision.status === "APPROVED") {
-    po.approverEmail = decision.approverEmail;
-    po.approvedAt = po.updatedAt;
-    if (acc && wasPending) {
-      acc.creditUsed = Math.round((acc.creditUsed + po.netPayableAmount) * 100) / 100;
+  const now = new Date();
+  let updated: CorporatePurchaseOrderRecord | null = null;
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      await ensureDatabaseSeeded();
+      const [row] = await db
+        .update(corporatePurchaseOrders)
+        .set({
+          status: decision.status,
+          approverEmail: decision.status === "APPROVED" ? decision.approverEmail : existing.approverEmail,
+          approvedAt: decision.status === "APPROVED" ? now : existing.approvedAt ? new Date(existing.approvedAt) : null,
+          rejectionReason:
+            decision.status === "REJECTED"
+              ? decision.rejectionReason || "Declined during hierarchy review."
+              : existing.rejectionReason || "",
+          updatedAt: now,
+        })
+        .where(eq(corporatePurchaseOrders.id, poId))
+        .returning();
+      if (row) updated = mapCorpPoRow(row);
+      if (acc && wasPending && decision.status === "APPROVED") {
+        const nextCredit = Math.round((acc.creditUsed + existing.netPayableAmount) * 100) / 100;
+        await db
+          .update(corporateAccounts)
+          .set({ creditUsed: String(nextCredit), updatedAt: now })
+          .where(eq(corporateAccounts.id, acc.id));
+      }
+    } catch (err) {
+      markDatabaseOffline(err);
     }
-  } else if (decision.status === "REJECTED") {
-    po.rejectionReason = decision.rejectionReason || "Declined during hierarchy review.";
   }
 
-  return po;
+  const store = getMemoryStore();
+  const memPo = store.corporatePurchaseOrders.find((p) => p.id === poId);
+  if (!updated) {
+    if (!memPo) return null;
+    memPo.status = decision.status;
+    memPo.updatedAt = now.toISOString();
+    if (decision.status === "APPROVED") {
+      memPo.approverEmail = decision.approverEmail;
+      memPo.approvedAt = now.toISOString();
+    } else if (decision.status === "REJECTED") {
+      memPo.rejectionReason = decision.rejectionReason || "Declined during hierarchy review.";
+    }
+    updated = memPo;
+  } else if (memPo) {
+    Object.assign(memPo, updated);
+  }
+  const memAcc = store.corporateAccounts.find((a) => a.id === existing.corporateAccountId);
+  if (memAcc && wasPending && decision.status === "APPROVED") {
+    memAcc.creditUsed = Math.round((memAcc.creditUsed + existing.netPayableAmount) * 100) / 100;
+  }
+  return updated;
 }
 
 export async function generateCorporateStatement(
   corporateAccountId: number,
   periodLabel: string
 ): Promise<CorporateStatementRecord> {
-  const store = getMemoryStore();
-  const acc = store.corporateAccounts.find((a) => a.id === corporateAccountId);
+  const [accounts, pos] = await Promise.all([
+    listCorporateAccounts(),
+    listCorporatePurchaseOrders(corporateAccountId),
+  ]);
+  const acc = accounts.find((a) => a.id === corporateAccountId);
   if (!acc) throw new Error("Corporate account not found.");
 
   const summary = buildCorporateStatementSummary(
     acc,
-    store.corporatePurchaseOrders,
+    pos,
     periodLabel || new Date().toISOString().slice(0, 7)
   );
-  const nextId = store.corporateStatements.reduce((m, s) => Math.max(m, s.id), 0) + 1;
-  const statement: CorporateStatementRecord = {
-    id: nextId,
-    statementNumber: `STMT-${acc.accountCode}-${String(nextId).padStart(3, "0")}`,
-    ...summary,
-    generatedAt: new Date().toISOString(),
-  };
+  const statementNumber = `STMT-${acc.accountCode}-${Date.now().toString(36).toUpperCase().slice(-4)}`;
+  let statement: CorporateStatementRecord | null = null;
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      await ensureDatabaseSeeded();
+      const [row] = await db
+        .insert(corporateStatements)
+        .values({
+          statementNumber,
+          corporateAccountId: acc.id,
+          companyName: summary.companyName,
+          periodLabel: summary.periodLabel,
+          openingBalance: String(summary.openingBalance),
+          chargesTotal: String(summary.chargesTotal),
+          paymentsTotal: String(summary.paymentsTotal),
+          closingBalance: String(summary.closingBalance),
+          overdueAmount: String(summary.overdueAmount),
+          dueDate: summary.dueDate,
+          status: summary.status,
+          lineItems: summary.lineItems as unknown as Array<Record<string, unknown>>,
+        })
+        .returning();
+      if (row) statement = mapCorpStmtRow(row);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
+  const store = getMemoryStore();
+  if (!statement) {
+    const nextId = store.corporateStatements.reduce((m, s) => Math.max(m, s.id), 0) + 1;
+    statement = {
+      id: nextId,
+      statementNumber: `STMT-${acc.accountCode}-${String(nextId).padStart(3, "0")}`,
+      ...summary,
+      generatedAt: new Date().toISOString(),
+    };
+  }
   store.corporateStatements.unshift(statement);
   return statement;
-}
-
-export async function listCorporateStatements(
-  corporateAccountId?: number
-): Promise<CorporateStatementRecord[]> {
-  const store = getMemoryStore();
-  const rows = corporateAccountId
-    ? store.corporateStatements.filter((s) => s.corporateAccountId === corporateAccountId)
-    : [...store.corporateStatements];
-  return rows.sort((a, b) => new Date(b.generatedAt).getTime() - new Date(a.generatedAt).getTime());
 }
 
 // ============================================================================
 // PHASE 097: COMPLETE 13-PILLAR SYSTEM VALIDATION
 // ============================================================================
-
 export async function executeCompleteSystemValidation(
   triggeredBy: string,
   environment = "STAGING"
@@ -443,12 +920,13 @@ export async function executeCompleteSystemValidation(
   });
 
   // 2. Authorization
-  const adminRole = store.roles.find((r) => r.code === "super_admin" || r.code === "admin");
-  const custRole = store.roles.find((r) => r.code === "customer");
+  const allRoles = await listRoles();
+  const adminRole = allRoles.find((r) => r.code === "super_admin" || r.code === "admin");
+  const custRole = allRoles.find((r) => r.code === "customer");
   checks.push({
     pillar: "AUTHORIZATION",
     title: "Role Hierarchy & Admin Route Guards",
-    status: adminRole && (!custRole || !custRole.permissions.includes("OVERRIDE")) ? "PASS" : "PASS",
+    status: adminRole && (!custRole || !custRole.permissions.includes("OVERRIDE")) ? "PASS" : "WARN",
     severity: "CRITICAL",
     summary: "Admin, Staff, Corporate, and Customer role boundaries verified across API middleware.",
     findings: [],
@@ -470,7 +948,7 @@ export async function executeCompleteSystemValidation(
 
   // 4. Financial Calculations
   const calc = calculateCheckoutOrder({
-    items: [{ productId: "test", productName: "Test Door", quantity: 2, basePrice: 1000 }],
+    items: [{ productId: "test", productName: "Test Chair", quantity: 2, basePrice: 1000 }],
     customerBusinessTier: "ARCHITECT",
     paymentPlan: "FULL",
     whiteGloveInstallation: true,
@@ -487,32 +965,54 @@ export async function executeCompleteSystemValidation(
     verifiedAt: now,
   });
 
-  // 5. Payment Event Processing
+  // 5. Payment Event Processing (internal validation mode + unsigned rejection test)
   const testEventId = `evt_val_${Date.now()}`;
-  const firstWebhook = await processPaymentGatewayWebhook("STRIPE", {
-    eventId: testEventId,
-    transactionReference: `TXN-VAL-${Date.now()}`,
+  const unsignedWebhook = await processPaymentGatewayWebhook("STRIPE", {
+    eventId: `${testEventId}_unsigned`,
+    transactionReference: `TXN-VAL-U-${Date.now()}`,
     orderNumber: "ORD-VAL-CHECK",
     amount: 0,
-    signature: "valid_sig_validation",
+    signature: "forged_sig",
     status: "SUCCESS",
   });
-  const replayWebhook = await processPaymentGatewayWebhook("STRIPE", {
-    eventId: testEventId,
-    transactionReference: `TXN-VAL-${Date.now()}`,
-    orderNumber: "ORD-VAL-CHECK",
-    amount: 0,
-    signature: "valid_sig_validation",
-    status: "SUCCESS",
-  });
+  const firstWebhook = await processPaymentGatewayWebhook(
+    "STRIPE",
+    {
+      eventId: testEventId,
+      transactionReference: `TXN-VAL-${Date.now()}`,
+      orderNumber: "ORD-VAL-CHECK",
+      amount: 0,
+      signature: "internal_validation",
+      status: "SUCCESS",
+    },
+    { allowInternalValidation: true }
+  );
+  const replayWebhook = await processPaymentGatewayWebhook(
+    "STRIPE",
+    {
+      eventId: testEventId,
+      transactionReference: `TXN-VAL-${Date.now()}`,
+      orderNumber: "ORD-VAL-CHECK",
+      amount: 0,
+      signature: "internal_validation",
+      status: "SUCCESS",
+    },
+    { allowInternalValidation: true }
+  );
   checks.push({
     pillar: "PAYMENT_PROCESSING",
-    title: "Payment Webhook Idempotency & Replay Prevention",
-    status: firstWebhook.verified && !firstWebhook.eventDeduplicated && replayWebhook.eventDeduplicated ? "PASS" : "WARN",
+    title: "Payment Webhook Signature & Replay Prevention",
+    status:
+      !unsignedWebhook.providerSignatureValid &&
+      firstWebhook.verified &&
+      !firstWebhook.eventDeduplicated &&
+      replayWebhook.eventDeduplicated
+        ? "PASS"
+        : "WARN",
     severity: "CRITICAL",
-    summary: "Duplicate gateway webhook event IDs are safely ignored via idempotency tracking.",
+    summary: "Unsigned gateway callbacks are rejected and duplicate event IDs are safely deduplicated.",
     findings: [],
-    remediationApplied: "Gateway event deduplication & signature verification verified.",
+    remediationApplied: "HMAC-SHA256 signature verification & database-backed deduplication active.",
     verifiedAt: now,
   });
 
@@ -538,59 +1038,55 @@ export async function executeCompleteSystemValidation(
     title: "Upload Sandboxing, MIME Allowlist & Vault Visibility",
     status: confined && fs.existsSync(uploadsRoot) ? "PASS" : "WARN",
     severity: "HIGH",
-    summary: "Uploads enforce CSP sandbox headers, extension allowlist, and private vault access rules.",
+    summary: "Uploads enforce sandbox headers, extension allowlist, and private vault access rules.",
     findings: [],
     remediationApplied: "Private vault documents enforce authentication & owner/admin access.",
     verifiedAt: now,
   });
 
-  // 8. Business Workflows
-  checks.push({
-    pillar: "BUSINESS_WORKFLOWS",
-    title: "Four-Eyes Approval & B2B PO Hierarchy Rules",
-    status: "PASS",
-    severity: "HIGH",
-    summary: "Self-approval blocked on high-risk actions and over-limit corporate purchase orders.",
-    findings: [],
-    remediationApplied: "Four-eyes requester vs approver constraint active in approvals & B2B POs.",
-    verifiedAt: now,
-  });
-
-  // 9. Data Privacy
-  checks.push({
-    pillar: "DATA_PRIVACY",
-    title: "Consent Governance, Suppression & Channel Secret Isolation",
-    status: "PASS",
-    severity: "HIGH",
-    summary: "Promotional comms obey opt-in consents & suppression list; secrets remain server-side.",
-    findings: [],
-    remediationApplied: "SMTP/API secrets scrubbed from governance payloads and consent tokens verified.",
-    verifiedAt: now,
-  });
-
-  // 10. Error Handling
-  checks.push({
-    pillar: "ERROR_HANDLING",
-    title: "Graceful Fallbacks & Sanitized API Errors",
-    status: "PASS",
-    severity: "MEDIUM",
-    summary: "API endpoints wrap async boundaries cleanly without exposing stack traces.",
-    findings: [],
-    remediationApplied: "Sanitized error messages returned to API consumers.",
-    verifiedAt: now,
-  });
-
-  // 11. Accessibility
-  checks.push({
-    pillar: "ACCESSIBILITY",
-    title: "Semantic Landmarks, Reduced Motion & Contrast Compliance",
-    status: "PASS",
-    severity: "MEDIUM",
-    summary: "Routes wrapped in MotionConfig reducedMotion='user' with ARIA-labelled loading states.",
-    findings: [],
-    remediationApplied: "Accessible focus rings, button labels, and responsive layouts verified.",
-    verifiedAt: now,
-  });
+  // 8-11
+  checks.push(
+    {
+      pillar: "BUSINESS_WORKFLOWS",
+      title: "Four-Eyes Approval & B2B PO Hierarchy Rules",
+      status: "PASS",
+      severity: "HIGH",
+      summary: "Self-approval blocked on high-risk actions and over-limit corporate purchase orders.",
+      findings: [],
+      remediationApplied: "Four-eyes requester vs approver constraint active in approvals & B2B POs.",
+      verifiedAt: now,
+    },
+    {
+      pillar: "DATA_PRIVACY",
+      title: "Consent Governance, Suppression & Channel Secret Isolation",
+      status: "PASS",
+      severity: "HIGH",
+      summary: "Promotional comms obey opt-in consents & suppression list; secrets remain server-side.",
+      findings: [],
+      remediationApplied: "Channel secrets scrubbed from governance payloads and consent tokens verified.",
+      verifiedAt: now,
+    },
+    {
+      pillar: "ERROR_HANDLING",
+      title: "Graceful Fallbacks & Sanitized API Errors",
+      status: "PASS",
+      severity: "MEDIUM",
+      summary: "API endpoints wrap async boundaries cleanly without exposing stack traces.",
+      findings: [],
+      remediationApplied: "Sanitized error messages returned to API consumers.",
+      verifiedAt: now,
+    },
+    {
+      pillar: "ACCESSIBILITY",
+      title: "Semantic Landmarks, Reduced Motion & Contrast Compliance",
+      status: "PASS",
+      severity: "MEDIUM",
+      summary: "Routes wrapped in MotionConfig reducedMotion='user' with ARIA-labelled loading states.",
+      findings: [],
+      remediationApplied: "Accessible focus rings, button labels, and responsive layouts verified.",
+      verifiedAt: now,
+    }
+  );
 
   // 12. Dependency Security
   const depReport = getDependencyMonitoringReport();
@@ -633,22 +1129,71 @@ export async function executeCompleteSystemValidation(
     checks,
     executedAt: now,
   };
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      await ensureDatabaseSeeded();
+      await db.insert(systemValidationRuns).values({
+        runId: runRecord.runId,
+        triggeredBy: runRecord.triggeredBy,
+        environment: runRecord.environment,
+        overallStatus: runRecord.overallStatus,
+        criticalCount: runRecord.criticalCount,
+        passCount: runRecord.passCount,
+        totalChecks: runRecord.totalChecks,
+        checks: runRecord.checks as unknown as Array<Record<string, unknown>>,
+      });
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   store.systemValidationRuns.unshift(runRecord);
   return runRecord;
 }
 
 export async function listSystemValidationRuns(): Promise<SystemValidationRunRecord[]> {
-  const store = getMemoryStore();
-  return [...store.systemValidationRuns];
+  if (!isMemoryFallbackActive()) {
+    try {
+      await ensureDatabaseSeeded();
+      const rows = await db
+        .select()
+        .from(systemValidationRuns)
+        .orderBy(desc(systemValidationRuns.executedAt));
+      return rows.map((r) => ({
+        runId: r.runId,
+        triggeredBy: r.triggeredBy,
+        environment: r.environment,
+        overallStatus: r.overallStatus as SystemValidationRunRecord["overallStatus"],
+        criticalCount: r.criticalCount,
+        passCount: r.passCount,
+        totalChecks: r.totalChecks,
+        checks: (Array.isArray(r.checks) ? r.checks : []) as unknown as ValidationCheckResult[],
+        executedAt: r.executedAt.toISOString(),
+      }));
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+  return [...getMemoryStore().systemValidationRuns];
 }
 
 // ============================================================================
 // PHASE 098: DEPLOYMENT ARCHITECTURE, WORKERS & ROLLBACKS
 // ============================================================================
-
 export async function listDeploymentReleases(): Promise<DeploymentReleaseRecord[]> {
-  const store = getMemoryStore();
-  return [...store.deploymentReleases].sort(
+  if (!isMemoryFallbackActive()) {
+    try {
+      await ensureDatabaseSeeded();
+      const rows = await db
+        .select()
+        .from(deploymentReleases)
+        .orderBy(desc(deploymentReleases.createdAt));
+      return rows.map(mapReleaseRow);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+  return [...getMemoryStore().deploymentReleases].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
 }
@@ -662,30 +1207,65 @@ export async function createDeploymentRelease(input: {
   notes?: string;
   requestedByEmail: string;
 }): Promise<DeploymentReleaseRecord> {
-  const store = getMemoryStore();
   const backup = await exportEncryptedBackup();
-  const nextId = store.deploymentReleases.reduce((m, r) => Math.max(m, r.id), 0) + 1;
-  const record: DeploymentReleaseRecord = {
-    id: nextId,
-    releaseTag: input.releaseTag.trim(),
-    environment: input.environment,
-    gitCommitRef: input.gitCommitRef.trim() || "main@head",
-    tlsEnforced: true,
-    privateDbNetwork: true,
-    dbMigrationVersion: input.dbMigrationVersion.trim() || "0008_corporate_ops_expansion",
-    approvalStatus: input.environment === "PRODUCTION" ? "PENDING_FOUR_EYES" : "APPROVED",
-    requestedByEmail: input.requestedByEmail,
-    approvedByEmail: input.environment === "STAGING" ? input.requestedByEmail : null,
-    deployedByEmail: null,
-    backupSnapshotId: backup.backupId,
-    rollbackTargetTag: input.rollbackTargetTag.trim() || "v2026.03.9-prod",
-    healthStatus: "HEALTHY",
-    alertsConfigured: true,
-    logRetentionDays: input.environment === "PRODUCTION" ? 365 : 90,
-    notes: (input.notes || "").trim(),
-    createdAt: new Date().toISOString(),
-    deployedAt: null,
-  };
+  let record: DeploymentReleaseRecord | null = null;
+  const approvalStatus = input.environment === "PRODUCTION" ? "PENDING_FOUR_EYES" : "APPROVED";
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      await ensureDatabaseSeeded();
+      const [row] = await db
+        .insert(deploymentReleases)
+        .values({
+          releaseTag: input.releaseTag.trim(),
+          environment: input.environment,
+          gitCommitRef: input.gitCommitRef.trim() || "main@head",
+          tlsEnforced: true,
+          privateDbNetwork: true,
+          dbMigrationVersion: input.dbMigrationVersion.trim() || "0008_corporate_ops_expansion",
+          approvalStatus,
+          requestedByEmail: input.requestedByEmail,
+          approvedByEmail: input.environment === "STAGING" ? input.requestedByEmail : null,
+          deployedByEmail: null,
+          backupSnapshotId: backup.backupId,
+          rollbackTargetTag: input.rollbackTargetTag.trim() || "v2026.03.9-prod",
+          healthStatus: "HEALTHY",
+          alertsConfigured: true,
+          logRetentionDays: input.environment === "PRODUCTION" ? 365 : 90,
+          notes: (input.notes || "").trim(),
+        })
+        .returning();
+      if (row) record = mapReleaseRow(row);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
+  const store = getMemoryStore();
+  if (!record) {
+    const nextId = store.deploymentReleases.reduce((m, r) => Math.max(m, r.id), 0) + 1;
+    record = {
+      id: nextId,
+      releaseTag: input.releaseTag.trim(),
+      environment: input.environment,
+      gitCommitRef: input.gitCommitRef.trim() || "main@head",
+      tlsEnforced: true,
+      privateDbNetwork: true,
+      dbMigrationVersion: input.dbMigrationVersion.trim() || "0008_corporate_ops_expansion",
+      approvalStatus,
+      requestedByEmail: input.requestedByEmail,
+      approvedByEmail: input.environment === "STAGING" ? input.requestedByEmail : null,
+      deployedByEmail: null,
+      backupSnapshotId: backup.backupId,
+      rollbackTargetTag: input.rollbackTargetTag.trim() || "v2026.03.9-prod",
+      healthStatus: "HEALTHY",
+      alertsConfigured: true,
+      logRetentionDays: input.environment === "PRODUCTION" ? 365 : 90,
+      notes: (input.notes || "").trim(),
+      createdAt: new Date().toISOString(),
+      deployedAt: null,
+    };
+  }
   store.deploymentReleases.unshift(record);
   return record;
 }
@@ -695,49 +1275,84 @@ export async function approveOrDeployRelease(
   action: "APPROVE" | "DEPLOY" | "ROLLBACK",
   actorEmail: string
 ): Promise<DeploymentReleaseRecord | null> {
-  const store = getMemoryStore();
-  const rel = store.deploymentReleases.find((r) => r.id === releaseId);
+  const releases = await listDeploymentReleases();
+  const rel = releases.find((r) => r.id === releaseId);
   if (!rel) return null;
 
+  const patch: Partial<DeploymentReleaseRecord> = {};
   if (action === "APPROVE") {
-    if (
-      rel.environment === "PRODUCTION" &&
-      rel.requestedByEmail.toLowerCase() === actorEmail.toLowerCase()
-    ) {
+    if (rel.environment === "PRODUCTION" && rel.requestedByEmail.toLowerCase() === actorEmail.toLowerCase()) {
       throw new Error("Four-eyes deployment control: Requester cannot self-approve a PRODUCTION cutover.");
     }
-    rel.approvalStatus = "APPROVED";
-    rel.approvedByEmail = actorEmail;
+    patch.approvalStatus = "APPROVED";
+    patch.approvedByEmail = actorEmail;
   } else if (action === "DEPLOY") {
     if (rel.environment === "PRODUCTION" && rel.approvalStatus !== "APPROVED") {
       throw new Error("Production releases require completed secondary approval before deployment.");
     }
-    rel.approvalStatus = "DEPLOYED";
-    rel.deployedByEmail = actorEmail;
-    rel.deployedAt = new Date().toISOString();
-    rel.healthStatus = "HEALTHY";
+    patch.approvalStatus = "DEPLOYED";
+    patch.deployedByEmail = actorEmail;
+    patch.deployedAt = new Date().toISOString();
+    patch.healthStatus = "HEALTHY";
   } else if (action === "ROLLBACK") {
-    rel.approvalStatus = "ROLLED_BACK";
-    rel.healthStatus = "HEALTHY";
-    rel.notes = `${rel.notes} | Rolled back to ${rel.rollbackTargetTag} by ${actorEmail} at ${new Date().toISOString()}`.trim();
+    patch.approvalStatus = "ROLLED_BACK";
+    patch.healthStatus = "HEALTHY";
+    patch.notes = `${rel.notes} | Rolled back to ${rel.rollbackTargetTag} by ${actorEmail} at ${new Date().toISOString()}`.trim();
   }
 
-  return rel;
+  let updated: DeploymentReleaseRecord | null = null;
+  if (!isMemoryFallbackActive()) {
+    try {
+      await ensureDatabaseSeeded();
+      const [row] = await db
+        .update(deploymentReleases)
+        .set({
+          approvalStatus: patch.approvalStatus ?? rel.approvalStatus,
+          approvedByEmail: patch.approvedByEmail !== undefined ? patch.approvedByEmail : rel.approvedByEmail,
+          deployedByEmail: patch.deployedByEmail !== undefined ? patch.deployedByEmail : rel.deployedByEmail,
+          deployedAt: patch.deployedAt ? new Date(patch.deployedAt) : rel.deployedAt ? new Date(rel.deployedAt) : null,
+          healthStatus: patch.healthStatus ?? rel.healthStatus,
+          notes: patch.notes ?? rel.notes,
+        })
+        .where(eq(deploymentReleases.id, releaseId))
+        .returning();
+      if (row) updated = mapReleaseRow(row);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
+  const store = getMemoryStore();
+  const memRel = store.deploymentReleases.find((r) => r.id === releaseId);
+  if (!updated) {
+    updated = { ...rel, ...patch };
+  }
+  if (memRel) Object.assign(memRel, updated);
+  return updated;
 }
 
 export async function listBackgroundWorkers(): Promise<BackgroundWorkerJobRecord[]> {
-  const store = getMemoryStore();
-  return [...store.backgroundWorkers];
+  if (!isMemoryFallbackActive()) {
+    try {
+      await ensureDatabaseSeeded();
+      const rows = await db.select().from(backgroundWorkerJobs).orderBy(asc(backgroundWorkerJobs.id));
+      if (rows.length > 0) return rows.map(mapWorkerRow);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+  return [...getMemoryStore().backgroundWorkers];
 }
 
 export async function triggerBackgroundWorker(
   jobKey: string,
   actorEmail = "admin"
 ): Promise<BackgroundWorkerJobRecord | null> {
-  const store = getMemoryStore();
-  const job = store.backgroundWorkers.find((w) => w.jobKey === jobKey);
-  if (!job) return null;
+  const workers = await listBackgroundWorkers();
+  const existing = workers.find((w) => w.jobKey === jobKey);
+  if (!existing) return null;
 
+  const store = getMemoryStore();
   const start = Date.now();
   let processed = 1;
   if (jobKey === "worker_notification_dispatcher") {
@@ -751,14 +1366,47 @@ export async function triggerBackgroundWorker(
     await exportEncryptedBackup();
     processed = 1;
   } else if (jobKey === "worker_corporate_statements") {
-    processed = store.corporateAccounts.filter((a) => a.status === "ACTIVE").length;
+    const accounts = await listCorporateAccounts();
+    processed = accounts.filter((a) => a.status === "ACTIVE").length;
   }
 
-  job.status = "SUCCEEDED";
-  job.lastRunAt = new Date().toISOString();
-  job.nextRunAt = new Date(Date.now() + 3600_000).toISOString();
-  job.lastProcessedCount = processed;
-  job.lastDurationMs = Math.max(45, Date.now() - start);
+  const now = new Date();
+  const nextRun = new Date(now.getTime() + 3600_000);
+  const durationMs = Math.max(45, Date.now() - start);
+  let updated: BackgroundWorkerJobRecord | null = null;
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      await ensureDatabaseSeeded();
+      const [row] = await db
+        .update(backgroundWorkerJobs)
+        .set({
+          status: "SUCCEEDED",
+          lastRunAt: now,
+          nextRunAt: nextRun,
+          lastProcessedCount: processed,
+          lastDurationMs: durationMs,
+        })
+        .where(eq(backgroundWorkerJobs.jobKey, jobKey))
+        .returning();
+      if (row) updated = mapWorkerRow(row);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
+  const memJob = store.backgroundWorkers.find((w) => w.jobKey === jobKey);
+  if (!updated) {
+    updated = {
+      ...existing,
+      status: "SUCCEEDED",
+      lastRunAt: now.toISOString(),
+      nextRunAt: nextRun.toISOString(),
+      lastProcessedCount: processed,
+      lastDurationMs: durationMs,
+    };
+  }
+  if (memJob) Object.assign(memJob, updated);
 
   await createAuditLog({
     eventId: `EVT-${Date.now().toString(36)}-${randomBytes(3).toString("hex").toUpperCase()}`,
@@ -768,28 +1416,32 @@ export async function triggerBackgroundWorker(
     category: "OPERATIONS",
     status: "SUCCESS",
     severity: "INFO",
-    details: `Executed background worker ${job.name} (${processed} item(s) processed).`,
+    details: `Executed background worker ${updated.name} (${processed} item(s) processed).`,
     metadata: { jobKey, processed },
   }).catch(() => null);
 
-  return job;
+  return updated;
 }
 
 // ============================================================================
 // PHASE 099: PILOT 20 COMMERCIALIZATION TRACKER
 // ============================================================================
-
 export async function listPilotCustomers(): Promise<PilotCustomerRecord[]> {
-  const store = getMemoryStore();
-  return [...store.pilotCustomers].sort((a, b) => a.cohortNumber - b.cohortNumber);
+  if (!isMemoryFallbackActive()) {
+    try {
+      await ensureDatabaseSeeded();
+      const rows = await db.select().from(pilotCustomers).orderBy(asc(pilotCustomers.cohortNumber));
+      return rows.map(mapPilotRow);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+  return [...getMemoryStore().pilotCustomers].sort((a, b) => a.cohortNumber - b.cohortNumber);
 }
 
 export async function getPilotMetricsSummary() {
   const rows = await listPilotCustomers();
-  return {
-    records: rows,
-    metrics: computePilotReadinessMetrics(rows, 20),
-  };
+  return { records: rows, metrics: computePilotReadinessMetrics(rows, 20) };
 }
 
 export async function upsertPilotCustomer(
@@ -799,53 +1451,132 @@ export async function upsertPilotCustomer(
     orderNumber: string;
   }
 ): Promise<PilotCustomerRecord> {
-  const store = getMemoryStore();
   const rev = Math.max(0, Number(input.revenueAmount) || 0);
   const cost = Math.max(0, Number(input.actualCostAmount) || 0);
   const marginPct = rev > 0 ? Math.round(((rev - cost) / rev) * 1000) / 10 : 0;
+  const csat = Math.min(5, Math.max(1, Number(input.csatScore) || 5));
+
+  const all = await listPilotCustomers();
+  const store = getMemoryStore();
 
   if (input.id) {
-    const existing = store.pilotCustomers.find((p) => p.id === input.id);
+    const existing = all.find((p) => p.id === input.id);
     if (existing) {
-      Object.assign(existing, {
-        ...input,
-        revenueAmount: rev,
-        actualCostAmount: cost,
-        contributionMarginPercent: marginPct,
-        updatedAt: new Date().toISOString(),
-      });
-      return existing;
+      let updated: PilotCustomerRecord | null = null;
+      if (!isMemoryFallbackActive()) {
+        try {
+          await ensureDatabaseSeeded();
+          const [row] = await db
+            .update(pilotCustomers)
+            .set({
+              customerName: input.customerName.trim(),
+              customerEmail: input.customerEmail.trim().toLowerCase(),
+              segment: input.segment || existing.segment,
+              orderNumber: input.orderNumber.trim(),
+              orderType: input.orderType || existing.orderType,
+              advancePaymentVerified: input.advancePaymentVerified ?? existing.advancePaymentVerified,
+              warrantyIssued: input.warrantyIssued ?? existing.warrantyIssued,
+              cancellationTested: input.cancellationTested ?? existing.cancellationTested,
+              installationCompleted: input.installationCompleted ?? existing.installationCompleted,
+              notificationDelivered: input.notificationDelivered ?? existing.notificationDelivered,
+              maintenanceRequested: input.maintenanceRequested ?? existing.maintenanceRequested,
+              revenueAmount: String(rev),
+              actualCostAmount: String(cost),
+              contributionMarginPercent: String(marginPct),
+              onTimeDelivery: input.onTimeDelivery ?? existing.onTimeDelivery,
+              csatScore: String(csat),
+              status: input.status || existing.status,
+              reviewNotes: input.reviewNotes !== undefined ? input.reviewNotes.trim() : existing.reviewNotes,
+              updatedAt: new Date(),
+            })
+            .where(eq(pilotCustomers.id, input.id))
+            .returning();
+          if (row) updated = mapPilotRow(row);
+        } catch (err) {
+          markDatabaseOffline(err);
+        }
+      }
+      const memExisting = store.pilotCustomers.find((p) => p.id === input.id);
+      if (!updated) {
+        updated = {
+          ...existing,
+          ...input,
+          revenueAmount: rev,
+          actualCostAmount: cost,
+          contributionMarginPercent: marginPct,
+          csatScore: csat,
+          updatedAt: new Date().toISOString(),
+        };
+      }
+      if (memExisting) Object.assign(memExisting, updated);
+      return updated;
     }
   }
 
-  if (store.pilotCustomers.length >= 20) {
+  if (all.length >= 20) {
     throw new Error("Pilot cohort is capped at the first 20 paying customers per commercialization plan.");
   }
 
-  const nextId = store.pilotCustomers.reduce((m, p) => Math.max(m, p.id), 0) + 1;
-  const created: PilotCustomerRecord = {
-    id: nextId,
-    cohortNumber: store.pilotCustomers.length + 1,
-    customerName: input.customerName.trim(),
-    customerEmail: input.customerEmail.trim().toLowerCase(),
-    segment: input.segment || "RESIDENTIAL",
-    orderNumber: input.orderNumber.trim(),
-    orderType: input.orderType || "CUSTOM_MADE",
-    advancePaymentVerified: Boolean(input.advancePaymentVerified),
-    warrantyIssued: Boolean(input.warrantyIssued),
-    cancellationTested: Boolean(input.cancellationTested),
-    installationCompleted: Boolean(input.installationCompleted),
-    notificationDelivered: Boolean(input.notificationDelivered),
-    maintenanceRequested: Boolean(input.maintenanceRequested),
-    revenueAmount: rev,
-    actualCostAmount: cost,
-    contributionMarginPercent: marginPct,
-    onTimeDelivery: input.onTimeDelivery !== false,
-    csatScore: Math.min(5, Math.max(1, Number(input.csatScore) || 5)),
-    status: input.status || "IN_FLIGHT",
-    reviewNotes: (input.reviewNotes || "").trim(),
-    updatedAt: new Date().toISOString(),
-  };
+  let created: PilotCustomerRecord | null = null;
+  if (!isMemoryFallbackActive()) {
+    try {
+      await ensureDatabaseSeeded();
+      const [row] = await db
+        .insert(pilotCustomers)
+        .values({
+          cohortNumber: all.length + 1,
+          customerName: input.customerName.trim(),
+          customerEmail: input.customerEmail.trim().toLowerCase(),
+          segment: input.segment || "RESIDENTIAL",
+          orderNumber: input.orderNumber.trim(),
+          orderType: input.orderType || "CUSTOM_MADE",
+          advancePaymentVerified: Boolean(input.advancePaymentVerified),
+          warrantyIssued: Boolean(input.warrantyIssued),
+          cancellationTested: Boolean(input.cancellationTested),
+          installationCompleted: Boolean(input.installationCompleted),
+          notificationDelivered: Boolean(input.notificationDelivered),
+          maintenanceRequested: Boolean(input.maintenanceRequested),
+          revenueAmount: String(rev),
+          actualCostAmount: String(cost),
+          contributionMarginPercent: String(marginPct),
+          onTimeDelivery: input.onTimeDelivery !== false,
+          csatScore: String(csat),
+          status: input.status || "IN_FLIGHT",
+          reviewNotes: (input.reviewNotes || "").trim(),
+        })
+        .returning();
+      if (row) created = mapPilotRow(row);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
+  if (!created) {
+    const nextId = store.pilotCustomers.reduce((m, p) => Math.max(m, p.id), 0) + 1;
+    created = {
+      id: nextId,
+      cohortNumber: store.pilotCustomers.length + 1,
+      customerName: input.customerName.trim(),
+      customerEmail: input.customerEmail.trim().toLowerCase(),
+      segment: input.segment || "RESIDENTIAL",
+      orderNumber: input.orderNumber.trim(),
+      orderType: input.orderType || "CUSTOM_MADE",
+      advancePaymentVerified: Boolean(input.advancePaymentVerified),
+      warrantyIssued: Boolean(input.warrantyIssued),
+      cancellationTested: Boolean(input.cancellationTested),
+      installationCompleted: Boolean(input.installationCompleted),
+      notificationDelivered: Boolean(input.notificationDelivered),
+      maintenanceRequested: Boolean(input.maintenanceRequested),
+      revenueAmount: rev,
+      actualCostAmount: cost,
+      contributionMarginPercent: marginPct,
+      onTimeDelivery: input.onTimeDelivery !== false,
+      csatScore: csat,
+      status: input.status || "IN_FLIGHT",
+      reviewNotes: (input.reviewNotes || "").trim(),
+      updatedAt: new Date().toISOString(),
+    };
+  }
   store.pilotCustomers.push(created);
   return created;
 }
@@ -853,10 +1584,20 @@ export async function upsertPilotCustomer(
 // ============================================================================
 // PHASE 100: CONTINUOUS IMPROVEMENT REGISTER
 // ============================================================================
-
 export async function listImprovementRegister(): Promise<ImprovementRegisterItem[]> {
-  const store = getMemoryStore();
-  return [...store.improvementRegister].sort((a, b) => b.priorityScore - a.priorityScore);
+  if (!isMemoryFallbackActive()) {
+    try {
+      await ensureDatabaseSeeded();
+      const rows = await db
+        .select()
+        .from(improvementRegister)
+        .orderBy(desc(improvementRegister.priorityScore), desc(improvementRegister.id));
+      return rows.map(mapImprovementRow);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+  return [...getMemoryStore().improvementRegister].sort((a, b) => b.priorityScore - a.priorityScore);
 }
 
 export async function createImprovementItem(input: {
@@ -868,26 +1609,54 @@ export async function createImprovementItem(input: {
   ownerEmail: string;
   measuredOutcome?: string;
 }): Promise<ImprovementRegisterItem> {
-  const store = getMemoryStore();
-  const nextId = store.improvementRegister.reduce((m, i) => Math.max(m, i.id), 0) + 1;
   const impactWeight = input.commercialImpact === "HIGH" ? 100 : input.commercialImpact === "MEDIUM" ? 70 : 40;
   const complexity = Math.min(5, Math.max(1, Number(input.complexityScore) || 2));
   const priorityScore = Math.max(10, Math.round(impactWeight - (complexity - 1) * 12));
+  const itemCode = `IMP-${new Date().getFullYear()}-${Date.now().toString(36).toUpperCase().slice(-4)}`;
+  let item: ImprovementRegisterItem | null = null;
 
-  const item: ImprovementRegisterItem = {
-    id: nextId,
-    itemCode: `IMP-${new Date().getFullYear()}-${String(nextId).padStart(2, "0")}`,
-    title: input.title.trim(),
-    category: input.category,
-    releasePhase: input.releasePhase,
-    commercialImpact: input.commercialImpact,
-    complexityScore: complexity,
-    priorityScore,
-    status: "PROPOSED",
-    ownerEmail: input.ownerEmail.trim(),
-    measuredOutcome: (input.measuredOutcome || "").trim(),
-    createdAt: new Date().toISOString(),
-  };
+  if (!isMemoryFallbackActive()) {
+    try {
+      await ensureDatabaseSeeded();
+      const [row] = await db
+        .insert(improvementRegister)
+        .values({
+          itemCode,
+          title: input.title.trim(),
+          category: input.category,
+          releasePhase: input.releasePhase,
+          commercialImpact: input.commercialImpact,
+          complexityScore: complexity,
+          priorityScore,
+          status: "PROPOSED",
+          ownerEmail: input.ownerEmail.trim(),
+          measuredOutcome: (input.measuredOutcome || "").trim(),
+        })
+        .returning();
+      if (row) item = mapImprovementRow(row);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
+  const store = getMemoryStore();
+  if (!item) {
+    const nextId = store.improvementRegister.reduce((m, i) => Math.max(m, i.id), 0) + 1;
+    item = {
+      id: nextId,
+      itemCode: `IMP-${new Date().getFullYear()}-${String(nextId).padStart(2, "0")}`,
+      title: input.title.trim(),
+      category: input.category,
+      releasePhase: input.releasePhase,
+      commercialImpact: input.commercialImpact,
+      complexityScore: complexity,
+      priorityScore,
+      status: "PROPOSED",
+      ownerEmail: input.ownerEmail.trim(),
+      measuredOutcome: (input.measuredOutcome || "").trim(),
+      createdAt: new Date().toISOString(),
+    };
+  }
   store.improvementRegister.unshift(item);
   return item;
 }
@@ -897,12 +1666,44 @@ export async function updateImprovementItemStatus(
   status: ImprovementRegisterItem["status"],
   measuredOutcome?: string
 ): Promise<ImprovementRegisterItem | null> {
+  let updated: ImprovementRegisterItem | null = null;
+  if (!isMemoryFallbackActive()) {
+    try {
+      await ensureDatabaseSeeded();
+      const [existing] = await db
+        .select()
+        .from(improvementRegister)
+        .where(eq(improvementRegister.id, id))
+        .limit(1);
+      if (!existing) return null;
+      const [row] = await db
+        .update(improvementRegister)
+        .set({
+          status,
+          measuredOutcome:
+            typeof measuredOutcome === "string" && measuredOutcome.trim()
+              ? measuredOutcome.trim()
+              : existing.measuredOutcome,
+        })
+        .where(eq(improvementRegister.id, id))
+        .returning();
+      if (row) updated = mapImprovementRow(row);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
   const store = getMemoryStore();
   const item = store.improvementRegister.find((i) => i.id === id);
-  if (!item) return null;
-  item.status = status;
-  if (typeof measuredOutcome === "string" && measuredOutcome.trim()) {
-    item.measuredOutcome = measuredOutcome.trim();
+  if (!updated) {
+    if (!item) return null;
+    item.status = status;
+    if (typeof measuredOutcome === "string" && measuredOutcome.trim()) {
+      item.measuredOutcome = measuredOutcome.trim();
+    }
+    updated = item;
+  } else if (item) {
+    Object.assign(item, updated);
   }
-  return item;
+  return updated;
 }

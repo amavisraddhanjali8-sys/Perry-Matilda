@@ -19,6 +19,8 @@ import {
 import AxiosConfig from "../Context/AxiosConfig";
 import { useAuth } from "../Context/AuthContext";
 import { useFurniture } from "../Context/useFurniture";
+import { auth } from "../lib/firebase";
+import { saveOrderToFirestore } from "../lib/firestoreService";
 import PageMetadata from "../components/PageMetadata";
 import { formatCurrencyLkr } from "../utils/adminPortalHelpers";
 import { formatLkr, LKR_RATE_PER_USD } from "../../../shared/currencyHelpers";
@@ -818,6 +820,26 @@ function OrderCart() {
         setConfirmedArchOrder(createdOrder.orderNumber);
         message.success(`Order #${createdOrder.orderNumber} successfully registered!`);
 
+        if (auth.currentUser?.emailVerified) {
+          void saveOrderToFirestore(auth.currentUser, {
+            orderNumber: String(createdOrder.orderNumber || `ARC_${Date.now()}`),
+            customerName: String(values.name || ""),
+            customerPhone: String(values.phone || ""),
+            shippingAddress: orderPayload.shippingAddress,
+            shippingCity: String(deliveryZone || ""),
+            shippingCountry: "Sri Lanka",
+            currency: "LKR",
+            totalAmount: Number(totalPayable || 0),
+            notes: values.company ? `Company: ${values.company}` : "",
+            items: itemsPayload.map((it) => ({
+              productId: it.productId,
+              productName: it.productName,
+              quantity: it.quantity,
+              unitPrice: it.unitPrice,
+            })),
+          }).catch(() => {});
+        }
+
         if (appliedCoupon?.code) {
           AxiosConfig.post(`/api/v1/commerce/coupons/${appliedCoupon.code}/redeem`, {
             orderNumber: createdOrder.orderNumber,
@@ -890,6 +912,28 @@ function OrderCart() {
       }>("/api/commerce/checkout", payload);
 
       const orderId = res.data?.data?.OrderID || `FRN-${Date.now().toString().slice(-6)}`;
+
+      if (auth.currentUser?.emailVerified) {
+        void saveOrderToFirestore(auth.currentUser, {
+          orderNumber: String(orderId),
+          customerName: furnishCustomerName.trim(),
+          customerPhone: furnishCustomerPhone.trim(),
+          shippingAddress: furnishAddress.trim() || "Standard Showroom Delivery",
+          shippingCity: "",
+          shippingCountry: "Sri Lanka",
+          currency: "LKR",
+          totalAmount: Number(furnishTotalLkr || 0),
+          notes: furnishWhiteGlove ? "White-glove delivery requested" : "",
+          items: furnishCart.map((item) => ({
+            productId: item.product.id,
+            productName: item.product.name,
+            quantity: item.quantity,
+            unitPrice: Math.round(
+              (item.product.price + (item.customization?.totalCustomizationDelta || 0)) * LKR_RATE_PER_USD
+            ),
+          })),
+        }).catch(() => {});
+      }
 
       if (activeCode) {
         AxiosConfig.post(`/api/v1/commerce/coupons/${activeCode}/redeem`, {

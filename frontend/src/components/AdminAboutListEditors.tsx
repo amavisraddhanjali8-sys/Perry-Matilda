@@ -415,7 +415,7 @@ export function JourneyEditorTab({
   );
 }
 
-function RibbonSpeedControl({
+export function RibbonSpeedControl({
   id,
   label,
   description,
@@ -525,8 +525,8 @@ export function PartnersEditorTab({
     <div className="space-y-4">
       <RibbonSpeedControl
         id="partners-ribbon-speed"
-        label="Partners Logo Ribbon Speed"
-        description="Controls automatic horizontal sliding speed for the logos-only Partners ribbon."
+        label="Brands & Partners Sliding Speed"
+        description="Controls the automatic horizontal sliding speed for the homepage Brands We Sell strip and the About page Partners ribbon."
         speed={ribbonSpeed}
         onChange={onRibbonSpeedChange}
       />

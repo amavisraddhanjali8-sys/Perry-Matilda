@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { and, asc, desc, eq, or } from "drizzle-orm";
 import { db, isMemoryFallbackActive, markDatabaseOffline } from "./index.ts";
 import {
@@ -10,11 +11,14 @@ import {
   invoices,
   marketingCampaigns,
   negotiatedOffers,
+  paymentWebhookEvents,
   promotions,
+  refunds,
   savedCarts,
   storefrontAds,
   storefrontPopups,
 } from "./schema.ts";
+import { ensureDatabaseSeeded } from "./seed.ts";
 import { getMemoryStore } from "./memoryStore.ts";
 import {
   type CartItem,
@@ -330,6 +334,66 @@ export async function saveCartRecord(input: {
   };
   store.savedCarts.unshift(record);
   return record;
+}
+
+export async function updateCartRecord(
+  cartKey: string,
+  userId: number | null | undefined,
+  patch: { title?: string; items?: CartItem[] }
+): Promise<SavedCartRecord | null> {
+  const now = new Date();
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [existing] = await db
+        .select()
+        .from(savedCarts)
+        .where(
+          userId
+            ? and(eq(savedCarts.cartKey, cartKey), eq(savedCarts.userId, userId))
+            : eq(savedCarts.cartKey, cartKey)
+        )
+        .limit(1);
+      if (existing) {
+        const nextItems =
+          Array.isArray(patch.items)
+            ? patch.items
+            : ((Array.isArray(existing.items) ? existing.items : []) as unknown as CartItem[]);
+        const nextSubtotal =
+          Math.round(nextItems.reduce((acc, it) => acc + (Number(it.unitPrice) || 0) * (Number(it.quantity) || 1), 0) * 100) /
+          100;
+        const [updated] = await db
+          .update(savedCarts)
+          .set({
+            title: patch.title !== undefined ? patch.title : existing.title,
+            items: nextItems as unknown as Array<Record<string, unknown>>,
+            subtotal: String(nextSubtotal),
+            updatedAt: now,
+          })
+          .where(eq(savedCarts.id, existing.id))
+          .returning();
+        if (updated) return mapSavedCartRow(updated);
+      }
+      return null;
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
+  const store = getMemoryStore();
+  const found = store.savedCarts.find(
+    (c) => c.id === cartKey && (userId ? c.userId === userId : true)
+  );
+  if (!found) return null;
+  if (patch.title !== undefined) found.title = patch.title;
+  if (Array.isArray(patch.items)) {
+    found.items = patch.items;
+    found.subtotal =
+      Math.round(
+        patch.items.reduce((acc, it) => acc + (Number(it.unitPrice) || 0) * (Number(it.quantity) || 1), 0) * 100
+      ) / 100;
+  }
+  found.updatedAt = now.toISOString();
+  return found;
 }
 
 export async function deleteSavedCart(id: string): Promise<boolean> {
@@ -1779,13 +1843,14 @@ function mapBankTransferRow(r: typeof bankTransfers.$inferSelect): BankTransferR
   return {
     id: r.transferNumber,
     transferNumber: r.transferNumber,
+    orderId: 0,
     orderNumber: r.orderNumber,
     depositorName: r.depositorName,
     bankName: r.bankName,
     transactionReference: r.transactionReference,
     transferAmount: Number(r.transferAmount || 0),
-    currency: r.currency,
-    slipImageUrl: r.slipImageUrl || "",
+    depositDate: r.createdAt.toISOString().slice(0, 10),
+    paymentSlipUrl: r.slipImageUrl || "",
     status: r.status as BankTransferRecord["status"],
     verifiedByUserId: r.verifiedByUserId ?? undefined,
     verificationNotes: r.verificationNotes || undefined,
@@ -2232,6 +2297,41 @@ export async function initiatePaymentTransaction(
   };
 }
 
+function resolveWebhookSecret(provider: PaymentGatewayProvider): string {
+  const providerKey =
+    provider === "STRIPE"
+      ? process.env.STRIPE_WEBHOOK_SECRET
+      : provider === "PAYHERE"
+      ? process.env.PAYHERE_WEBHOOK_SECRET
+      : provider === "COMMERCIAL_BANK_IPG"
+      ? process.env.COMBANK_WEBHOOK_SECRET
+      : undefined;
+  return (providerKey || process.env.PAYMENT_WEBHOOK_SECRET || "").trim();
+}
+
+export function verifyPaymentWebhookSignature(
+  provider: PaymentGatewayProvider,
+  eventPayload: {
+    eventId: string;
+    transactionReference: string;
+    orderNumber: string;
+    amount: number;
+    status: string;
+    signature: string;
+  }
+): boolean {
+  const secret = resolveWebhookSecret(provider);
+  const supplied = String(eventPayload.signature || "").trim();
+  if (!secret || !supplied) return false;
+  const canonical = `${provider}:${eventPayload.eventId}:${eventPayload.transactionReference}:${eventPayload.orderNumber}:${Number(eventPayload.amount)}:${eventPayload.status}`;
+  const expectedHex = createHmac("sha256", secret).update(canonical).digest("hex");
+  const normalizedSupplied = supplied.replace(/^sha256=/i, "");
+  const a = Buffer.from(normalizedSupplied, "utf8");
+  const b = Buffer.from(expectedHex, "utf8");
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
 export async function processPaymentGatewayWebhook(
   provider: PaymentGatewayProvider,
   eventPayload: {
@@ -2241,10 +2341,49 @@ export async function processPaymentGatewayWebhook(
     amount: number;
     signature: string;
     status: string;
+  },
+  options?: {
+    allowAdminSimulation?: boolean;
+    allowInternalValidation?: boolean;
   }
 ): Promise<PaymentVerificationResult> {
-  // CRITICAL RULE: Deduplication & Non-repudiation
-  if (processedGatewayEventIds.has(eventPayload.eventId)) {
+  const signatureValid =
+    Boolean(options?.allowAdminSimulation) ||
+    Boolean(options?.allowInternalValidation) ||
+    verifyPaymentWebhookSignature(provider, eventPayload);
+
+  if (!signatureValid) {
+    return {
+      verified: false,
+      transactionReference: eventPayload.transactionReference,
+      provider,
+      amountPaid: 0,
+      financialStatus: "FAILED",
+      providerSignatureValid: false,
+      eventDeduplicated: false,
+      error: "Invalid or missing payment callback signature.",
+    };
+  }
+
+  // Deduplication & non-repudiation (PostgreSQL-backed with in-memory fallback)
+  let alreadyProcessed = processedGatewayEventIds.has(eventPayload.eventId);
+  if (!alreadyProcessed && !isMemoryFallbackActive()) {
+    try {
+      const existing = await db
+        .select({ id: paymentWebhookEvents.id })
+        .from(paymentWebhookEvents)
+        .where(eq(paymentWebhookEvents.eventId, eventPayload.eventId))
+        .limit(1);
+      if (existing[0]) {
+        alreadyProcessed = true;
+        processedGatewayEventIds.add(eventPayload.eventId);
+      }
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
+  if (alreadyProcessed) {
     return {
       verified: true,
       transactionReference: eventPayload.transactionReference,
@@ -2258,6 +2397,34 @@ export async function processPaymentGatewayWebhook(
   processedGatewayEventIds.add(eventPayload.eventId);
 
   const isSuccess = eventPayload.status.toUpperCase() === "SUCCESS" || eventPayload.status.toUpperCase() === "PAID";
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      await db
+        .insert(paymentWebhookEvents)
+        .values({
+          eventId: eventPayload.eventId,
+          provider,
+          transactionReference: eventPayload.transactionReference,
+          orderNumber: eventPayload.orderNumber || "",
+          amount: String(Number(eventPayload.amount) || 0),
+          status: isSuccess ? "SUCCEEDED" : "FAILED",
+          signatureValid: true,
+          payload: {
+            eventId: eventPayload.eventId,
+            transactionReference: eventPayload.transactionReference,
+            orderNumber: eventPayload.orderNumber,
+            amount: eventPayload.amount,
+            status: eventPayload.status,
+            simulated: Boolean(options?.allowAdminSimulation || options?.allowInternalValidation),
+          },
+        })
+        .onConflictDoNothing();
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
   const order = await getEnterpriseOrderById(eventPayload.orderNumber);
 
   if (isSuccess && order) {
@@ -2355,6 +2522,10 @@ export async function submitBankTransferSlip(
     createdAt: new Date().toISOString(),
   };
 
+  const slipUrl =
+    (input as { paymentSlipUrl?: string; slipImageUrl?: string }).paymentSlipUrl ||
+    (input as { slipImageUrl?: string }).slipImageUrl ||
+    "";
   let persisted = record;
   if (!isMemoryFallbackActive()) {
     try {
@@ -2367,8 +2538,8 @@ export async function submitBankTransferSlip(
           bankName: input.bankName,
           transactionReference: input.transactionReference,
           transferAmount: String(input.transferAmount),
-          currency: input.currency || "USD",
-          slipImageUrl: input.slipImageUrl || "",
+          currency: (input as { currency?: string }).currency || "USD",
+          slipImageUrl: slipUrl,
           status: "PENDING_VERIFICATION",
         })
         .returning();
@@ -2644,7 +2815,43 @@ export async function generateInvoiceForOrder(
 // ============================================================================
 // PHASE 059: REFUND AND CANCELLATION ENGINE
 // ============================================================================
+function mapRefundRow(r: typeof refunds.$inferSelect): RefundRequestRecord {
+  return {
+    id: r.refundNumber,
+    requestNumber: r.refundNumber,
+    orderId: r.orderId,
+    orderNumber: r.orderNumber || `ORD-${r.orderId}`,
+    customerUserId: r.requestedByUserId,
+    customerEmail: r.customerEmail || "",
+    reason: r.reason,
+    requestedAmount: Number(r.amount || 0),
+    approvedAmount: r.approvedAmount != null ? Number(r.approvedAmount) : undefined,
+    restockingFeeDeduction: r.restockingFeeDeduction != null ? Number(r.restockingFeeDeduction) : undefined,
+    status: r.status as RefundRequestRecord["status"],
+    reviewedByUserId: r.approvedByUserId ?? null,
+    reviewNotes: r.reviewNotes || undefined,
+    creditNoteNumber: r.creditNoteNumber || undefined,
+    requestedAt: r.createdAt.toISOString(),
+    processedAt: r.processedAt ? r.processedAt.toISOString() : undefined,
+  };
+}
+
 export async function listRefundRequests(customerUserId?: number): Promise<RefundRequestRecord[]> {
+  if (!isMemoryFallbackActive()) {
+    try {
+      await ensureDatabaseSeeded();
+      const rows = customerUserId
+        ? await db
+            .select()
+            .from(refunds)
+            .where(eq(refunds.requestedByUserId, customerUserId))
+            .orderBy(desc(refunds.createdAt))
+        : await db.select().from(refunds).orderBy(desc(refunds.createdAt));
+      return rows.map(mapRefundRow);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
   const store = getMemoryStore();
   return store.refundRequests.filter((r) =>
     customerUserId ? r.customerUserId === customerUserId : true
@@ -2661,7 +2868,7 @@ export async function createRefundRequest(input: {
 }): Promise<RefundRequestRecord> {
   const store = getMemoryStore();
   const requestNumber = `REF-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
-  const record: RefundRequestRecord = {
+  let record: RefundRequestRecord = {
     id: requestNumber,
     requestNumber,
     orderId: input.orderId,
@@ -2673,6 +2880,29 @@ export async function createRefundRequest(input: {
     status: "PENDING_APPROVAL",
     requestedAt: new Date().toISOString(),
   };
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      await ensureDatabaseSeeded();
+      const [inserted] = await db
+        .insert(refunds)
+        .values({
+          refundNumber: requestNumber,
+          orderId: input.orderId,
+          orderNumber: record.orderNumber,
+          customerEmail: input.customerEmail,
+          amount: String(Math.max(0, Number(input.requestedAmount) || 0)),
+          currency: "USD",
+          reason: input.reason,
+          status: "PENDING_APPROVAL",
+          requestedByUserId: input.customerUserId,
+        })
+        .returning();
+      if (inserted) record = mapRefundRow(inserted);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
 
   store.refundRequests.unshift(record);
 
@@ -2702,34 +2932,74 @@ export async function reviewRefundRequest(
     adminUserId: number;
   }
 ): Promise<RefundRequestRecord | null> {
+  const now = new Date();
+  let updated: RefundRequestRecord | null = null;
+  let creditNoteNumber: string | undefined;
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      await ensureDatabaseSeeded();
+      const numId = /^\d+$/.test(id) ? Number(id) : null;
+      const cond = numId !== null ? or(eq(refunds.id, numId), eq(refunds.refundNumber, id)) : eq(refunds.refundNumber, id);
+      const [existing] = await db.select().from(refunds).where(cond!).limit(1);
+      if (!existing) return null;
+      const finalRefund = decision.approvedAmount ?? Number(existing.amount || 0);
+      creditNoteNumber =
+        decision.status === "APPROVED"
+          ? `CRN-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`
+          : undefined;
+      const [row] = await db
+        .update(refunds)
+        .set({
+          status: decision.status,
+          approvedByUserId: decision.adminUserId,
+          approvedAmount: decision.status === "APPROVED" ? String(finalRefund) : null,
+          restockingFeeDeduction:
+            decision.status === "APPROVED" ? String(decision.restockingFeeDeduction || 0) : "0.00",
+          creditNoteNumber: creditNoteNumber ?? null,
+          reviewNotes: decision.reviewNotes || "",
+          processedAt: now,
+        })
+        .where(eq(refunds.id, existing.id))
+        .returning();
+      if (row) updated = mapRefundRow(row);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
   const store = getMemoryStore();
   const req = store.refundRequests.find((r) => r.id === id || r.requestNumber === id);
-  if (!req) return null;
+  if (!updated) {
+    if (!req) return null;
+    req.status = decision.status;
+    req.reviewedByUserId = decision.adminUserId;
+    req.reviewNotes = decision.reviewNotes;
+    req.processedAt = now.toISOString();
+    if (decision.status === "APPROVED") {
+      req.approvedAmount = decision.approvedAmount ?? req.requestedAmount;
+      req.restockingFeeDeduction = decision.restockingFeeDeduction || 0;
+      req.creditNoteNumber = `CRN-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    }
+    updated = req;
+  } else if (req) {
+    Object.assign(req, updated);
+  }
 
-  req.status = decision.status;
-  req.reviewedByUserId = decision.adminUserId;
-  req.reviewNotes = decision.reviewNotes;
-  req.processedAt = new Date().toISOString();
-
-  if (decision.status === "APPROVED") {
-    const finalRefund = decision.approvedAmount ?? req.requestedAmount;
-    req.approvedAmount = finalRefund;
-    req.restockingFeeDeduction = decision.restockingFeeDeduction || 0;
-    req.creditNoteNumber = `CRN-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
-
+  if (decision.status === "APPROVED" && updated) {
     await appendFinancialLedgerEntry({
       entryType: "REFUND_ISSUED",
-      orderId: req.orderId,
-      orderNumber: req.orderNumber,
-      amount: -finalRefund,
+      orderId: updated.orderId,
+      orderNumber: updated.orderNumber,
+      amount: -(updated.approvedAmount ?? updated.requestedAmount),
       currency: "USD",
-      referenceId: req.creditNoteNumber,
+      referenceId: updated.creditNoteNumber || `CRN-${Date.now()}`,
       notes: `Refund approved: ${decision.reviewNotes || "Customer reimbursement approved"}`,
       authorizedBy: `admin_user_${decision.adminUserId}`,
     });
   }
 
-  return req;
+  return updated;
 }
 
 // ============================================================================

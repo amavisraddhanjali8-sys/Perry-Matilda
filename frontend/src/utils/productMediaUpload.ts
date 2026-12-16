@@ -98,3 +98,54 @@ export async function uploadProductMediaFile(
     }
   });
 }
+
+export const MAX_CATEGORY_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB (matches backend /api/upload cap)
+const ALLOWED_IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|avif)$/i;
+
+/**
+ * Uploads a category cover/hover/slide image to /api/upload and returns a persistent URL.
+ * Rejects oversized/non-image files with a clear message and avoids transient blob: URLs.
+ */
+export async function uploadCategoryImageFile(file: File): Promise<string> {
+  const isImage =
+    file.type.startsWith("image/") || ALLOWED_IMAGE_EXT_RE.test(file.name || "");
+  if (!isImage) {
+    throw new Error("Please select an image file (JPG, PNG, WEBP, GIF, or AVIF).");
+  }
+  if (file.size > MAX_CATEGORY_IMAGE_BYTES) {
+    const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+    throw new Error(
+      `Image (${sizeMb} MB) exceeds the 5 MB upload limit. Please choose a smaller image.`
+    );
+  }
+
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("title", file.name);
+  formData.append("entityScope", "category");
+
+  try {
+    const res = await AxiosConfig.post<{ secure_url?: string; url?: string }>(
+      "/api/upload",
+      formData
+    );
+    const uploadedUrl = res.data?.secure_url || res.data?.url;
+    if (uploadedUrl) {
+      return uploadedUrl;
+    }
+    throw new Error("Server did not return an uploaded image URL.");
+  } catch (err: unknown) {
+    const axiosErr = err as {
+      response?: { status?: number; data?: { error?: string; message?: string } };
+      message?: string;
+    };
+    if (axiosErr.response) {
+      throw new Error(
+        axiosErr.response.data?.error ||
+          axiosErr.response.data?.message ||
+          `Image upload failed (status ${axiosErr.response.status}).`
+      );
+    }
+    throw new Error(axiosErr.message || "Network error while uploading image.");
+  }
+}
