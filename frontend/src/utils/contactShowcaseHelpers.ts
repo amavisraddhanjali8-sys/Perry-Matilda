@@ -282,6 +282,20 @@ export const PERRY_MATILDA_RIG_ASSETS = {
   blinkEyes: "/assets/perry-matilda/blink-eyes.png",
 } as const;
 
+export const PERRY_MATILDA_TRANSPARENT_RIG_ASSETS = {
+  laptop: "/assets/perry-matilda/laptop-base.png",
+  waveBase: "/assets/perry-matilda/wave-base.png",
+  waveHand: "/assets/perry-matilda/wave-hand.png",
+  waveCuff: "/assets/perry-matilda/wave-cuff.png",
+  handshakeBase: "/assets/perry-matilda/handshake-base.png",
+  handshakeHand: "/assets/perry-matilda/handshake-hand.png",
+  guideBase: "/assets/perry-matilda/guide-base.png",
+  guideHand: "/assets/perry-matilda/guide-hand.png",
+  guideCuff: "/assets/perry-matilda/guide-cuff.png",
+  callBase: "/assets/perry-matilda/call-base.png",
+  blinkEyes: "/assets/perry-matilda/blink-eyes.png",
+} as const;
+
 export type PerryMood =
   | "hi"
   | "handshake"

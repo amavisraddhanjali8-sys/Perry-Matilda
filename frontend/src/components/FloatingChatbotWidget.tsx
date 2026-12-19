@@ -2339,27 +2339,19 @@ export default function FloatingChatbotWidget() {
             {isOpen ? (
               <FiX className="text-xl relative z-10" />
             ) : (
-              <>
-                <span
-                  aria-hidden="true"
-                  className={`pointer-events-none absolute -inset-2.5 rounded-[34px] blur-lg transition-all duration-300 bg-[radial-gradient(circle,rgba(230,25,46,0.42)_0%,rgba(244,63,94,0.22)_54%,transparent_76%)] ${
-                    launcherHovered ? "opacity-100 scale-110" : "opacity-80 scale-100"
-                  }`}
-                />
-                <Chatbot3DReceptionistAvatar
-                  variant="launcher"
-                  frame="portrait"
-                  isHovered={launcherHovered}
-                  mood={
-                    farewellVisible
-                      ? "bye"
-                      : launcherPreviewMood !== "idle"
-                        ? launcherPreviewMood
-                        : avatarMood
-                  }
-                  callState={launcherPreviewMood === "call" ? "ringing" : callState}
-                />
-              </>
+              <Chatbot3DReceptionistAvatar
+                variant="launcher"
+                frame="portrait"
+                isHovered={launcherHovered}
+                mood={
+                  farewellVisible
+                    ? "bye"
+                    : launcherPreviewMood !== "idle"
+                      ? launcherPreviewMood
+                      : avatarMood
+                }
+                callState={launcherPreviewMood === "call" ? "ringing" : callState}
+              />
             )}
           </motion.button>
         </div>

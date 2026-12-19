@@ -149,19 +149,13 @@ export default function Chatbot3DReceptionistAvatar({
       data-testid={`chatbot-avatar-${variant}`}
       data-avatar-pose={rigPose}
       className={`relative w-full h-full ${
-        isPortrait ? "rounded-[28px]" : "rounded-full"
-      } overflow-hidden bg-white select-none ${
         isLauncher
-          ? "ring-[3px] ring-white shadow-[0_16px_38px_-6px_rgba(217,27,44,0.42),0_4px_14px_rgba(15,23,42,0.16)]"
-          : "ring-2 ring-white/95 shadow-[0_4px_14px_rgba(127,16,32,0.28)]"
-      } ${className}`}
+          ? "bg-transparent overflow-visible"
+          : `${
+              isPortrait ? "rounded-[28px]" : "rounded-full"
+            } overflow-hidden bg-white/15 ring-1 ring-white/45 shadow-[0_4px_14px_rgba(127,16,32,0.28)]`
+      } select-none ${className}`}
     >
-      {/* Subtle warm rose tint behind the blended character */}
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,#ffffff_36%,#ffe4e8_100%)]"
-      />
-
       {imgFailed ? (
         <span className="relative z-10 w-full h-full flex items-center justify-center font-black tracking-tight text-[#d91b2c] text-lg">
           PM
@@ -174,14 +168,18 @@ export default function Chatbot3DReceptionistAvatar({
               : { x: look.x, y: look.y, rotate: look.rotate }
           }
           transition={{ type: "spring", stiffness: 220, damping: 24 }}
-          className="relative z-10 w-full h-full mix-blend-multiply"
+          className={`relative z-10 w-full h-full ${
+            isLauncher
+              ? "drop-shadow-[0_12px_22px_rgba(15,23,42,0.34)]"
+              : ""
+          }`}
         >
           <div
             className={`absolute left-1/2 -translate-x-1/2 ${
-              isPortrait
-                ? "w-[132%] -top-[6%]"
-                : isLauncher
-                  ? "w-[116%] -top-[5%]"
+              isLauncher
+                ? "w-[106%] -top-[2%]"
+                : isPortrait
+                  ? "w-[132%] -top-[6%]"
                   : "w-[126%] -top-[9%]"
             }`}
           >
@@ -194,6 +192,7 @@ export default function Chatbot3DReceptionistAvatar({
               isTyping={isSpeaking}
               showMotionArcs={isPortrait}
               enableBlink={true}
+              transparentBg={true}
               onError={() => setImgFailed(true)}
               className="w-full"
             />

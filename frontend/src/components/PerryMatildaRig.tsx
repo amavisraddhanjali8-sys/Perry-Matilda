@@ -7,6 +7,7 @@ import {
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   PERRY_MATILDA_RIG_ASSETS,
+  PERRY_MATILDA_TRANSPARENT_RIG_ASSETS,
   type PerryContactField,
 } from "../utils/contactShowcaseHelpers";
 
@@ -37,14 +38,28 @@ export interface PerryMatildaRigProps {
   onHandPointerCancel?: (e: ReactPointerEvent<HTMLButtonElement>) => void;
   onCallPhoneClick?: (e: ReactMouseEvent<HTMLButtonElement>) => void;
   onError?: () => void;
+  transparentBg?: boolean;
   className?: string;
 }
 
 const PRELOAD_URLS = Object.values(PERRY_MATILDA_RIG_ASSETS);
+const TRANSPARENT_PRELOAD_URLS = Object.values(PERRY_MATILDA_TRANSPARENT_RIG_ASSETS);
 let preloadedOnce = false;
+let transparentPreloadedOnce = false;
 
-function preloadRigAssets() {
-  if (preloadedOnce || typeof window === "undefined") return;
+function preloadRigAssets(transparentBg = false) {
+  if (typeof window === "undefined") return;
+  if (transparentBg) {
+    if (transparentPreloadedOnce) return;
+    transparentPreloadedOnce = true;
+    for (const url of TRANSPARENT_PRELOAD_URLS) {
+      const img = new window.Image();
+      img.referrerPolicy = "no-referrer";
+      img.src = url;
+    }
+    return;
+  }
+  if (preloadedOnce) return;
   preloadedOnce = true;
   for (const url of PRELOAD_URLS) {
     const img = new window.Image();
@@ -92,14 +107,16 @@ export default function PerryMatildaRig({
   onHandPointerCancel,
   onCallPhoneClick,
   onError,
+  transparentBg = false,
   className = "",
 }: PerryMatildaRigProps) {
   const prefersReducedMotion = useReducedMotion();
   const [autoBlinking, setAutoBlinking] = useState(false);
+  const assets = transparentBg ? PERRY_MATILDA_TRANSPARENT_RIG_ASSETS : PERRY_MATILDA_RIG_ASSETS;
 
   useEffect(() => {
-    preloadRigAssets();
-  }, []);
+    preloadRigAssets(transparentBg);
+  }, [transparentBg]);
 
   // Natural randomized human eye-blink rhythm (with occasional realistic double-blink)
   useEffect(() => {
@@ -255,7 +272,9 @@ export default function PerryMatildaRig({
                 ? { duration: 0.72, repeat: Infinity, ease: "easeInOut" }
                 : { duration: 3.8, repeat: Infinity, ease: "easeInOut" }
       }
-      className={`relative aspect-[3/4] overflow-hidden bg-white origin-bottom select-none ${className}`}
+      className={`relative aspect-[3/4] overflow-hidden ${
+        transparentBg ? "bg-transparent" : "bg-white"
+      } origin-bottom select-none ${className}`}
     >
       {/* Pose 1: Original uploaded character holding open silver laptop */}
       <div
@@ -265,7 +284,7 @@ export default function PerryMatildaRig({
         }`}
       >
         <img
-          src={PERRY_MATILDA_RIG_ASSETS.laptop}
+          src={assets.laptop}
           alt="Perry Matilda holding her laptop"
           referrerPolicy="no-referrer"
           draggable={false}
@@ -282,7 +301,7 @@ export default function PerryMatildaRig({
         }`}
       >
         <img
-          src={PERRY_MATILDA_RIG_ASSETS.waveBase}
+          src={assets.waveBase}
           alt="Perry Matilda waving"
           referrerPolicy="no-referrer"
           draggable={false}
@@ -290,7 +309,7 @@ export default function PerryMatildaRig({
         />
         <motion.img
           key={`wave-hand-${waveStyle}-${actionTick}`}
-          src={PERRY_MATILDA_RIG_ASSETS.waveHand}
+          src={assets.waveHand}
           alt=""
           referrerPolicy="no-referrer"
           draggable={false}
@@ -309,7 +328,7 @@ export default function PerryMatildaRig({
         />
         {/* Red knitted sleeve cuff cap keeps rotating wrist neatly tucked inside the sweater */}
         <img
-          src={PERRY_MATILDA_RIG_ASSETS.waveCuff}
+          src={assets.waveCuff}
           alt=""
           referrerPolicy="no-referrer"
           draggable={false}
@@ -359,7 +378,7 @@ export default function PerryMatildaRig({
         }`}
       >
         <img
-          src={PERRY_MATILDA_RIG_ASSETS.handshakeBase}
+          src={assets.handshakeBase}
           alt="Perry Matilda offering a handshake"
           referrerPolicy="no-referrer"
           draggable={false}
@@ -393,7 +412,7 @@ export default function PerryMatildaRig({
 
         <motion.img
           key={isDraggingHand ? "hs-hand-drag" : `hs-hand-${isShaking ? "shake" : "idle"}-${actionTick}`}
-          src={PERRY_MATILDA_RIG_ASSETS.handshakeHand}
+          src={assets.handshakeHand}
           alt=""
           referrerPolicy="no-referrer"
           draggable={false}
@@ -455,7 +474,7 @@ export default function PerryMatildaRig({
         }`}
       >
         <img
-          src={PERRY_MATILDA_RIG_ASSETS.guideBase}
+          src={assets.guideBase}
           alt="Perry Matilda guiding you to the form"
           referrerPolicy="no-referrer"
           draggable={false}
@@ -463,7 +482,7 @@ export default function PerryMatildaRig({
         />
         <motion.img
           key={`guide-hand-${guideTarget}-${actionTick}`}
-          src={PERRY_MATILDA_RIG_ASSETS.guideHand}
+          src={assets.guideHand}
           alt=""
           referrerPolicy="no-referrer"
           draggable={false}
@@ -481,7 +500,7 @@ export default function PerryMatildaRig({
           className={`${IMG_BASE_CLASS} origin-[75.9%_46.7%] z-10 will-change-transform`}
         />
         <img
-          src={PERRY_MATILDA_RIG_ASSETS.guideCuff}
+          src={assets.guideCuff}
           alt=""
           referrerPolicy="no-referrer"
           draggable={false}
@@ -497,7 +516,7 @@ export default function PerryMatildaRig({
         }`}
       >
         <img
-          src={PERRY_MATILDA_RIG_ASSETS.callBase}
+          src={assets.callBase}
           alt="Perry Matilda on a phone call"
           referrerPolicy="no-referrer"
           draggable={false}
@@ -573,7 +592,7 @@ export default function PerryMatildaRig({
 
       {/* Natural human closed-eyelid blink overlay aligned inside both glasses lenses */}
       <img
-        src={PERRY_MATILDA_RIG_ASSETS.blinkEyes}
+        src={assets.blinkEyes}
         alt=""
         aria-hidden="true"
         referrerPolicy="no-referrer"
