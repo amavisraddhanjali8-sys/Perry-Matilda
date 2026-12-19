@@ -351,6 +351,38 @@ export default function Shop() {
         </div>
       </section>
 
+      {/* COUPON PARAM BANNER (EM-104 / EM-118 — F17) */}
+      {searchParams.get("coupon") && (
+        <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 pt-3">
+          <div className="bg-teal-50 border border-teal-200 rounded-md px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs sm:text-sm text-teal-900">
+              <FiTag className="text-teal-700 shrink-0" />
+              <span>
+                Promo code{" "}
+                <strong className="font-mono bg-white px-2 py-0.5 rounded border border-teal-200 text-teal-900">
+                  {searchParams.get("coupon")?.trim().toUpperCase()}
+                </strong>{" "}
+                is ready to apply at checkout.
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Link
+                to={`/checkout?coupon=${encodeURIComponent(searchParams.get("coupon")?.trim().toUpperCase() || "")}`}
+                className="px-3 py-1.5 rounded-md bg-[#0e4b5d] text-white text-xs font-bold no-underline hover:bg-[#0b3c4b] transition-colors"
+              >
+                Apply at Checkout
+              </Link>
+              <Link
+                to="/deals"
+                className="px-3 py-1.5 rounded-md bg-white text-teal-900 border border-teal-200 text-xs font-bold no-underline hover:bg-teal-100 transition-colors"
+              >
+                View Deals
+              </Link>
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* TOP SEARCH & ENHANCED FILTER BAR */}
       <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 pt-4 pb-2">
         <div className="bg-white rounded-md border border-slate-200/90 p-3 sm:p-4 space-y-3 shadow-xs">

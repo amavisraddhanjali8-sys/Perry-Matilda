@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { App as AntdApp } from "antd";
 import {
   FiTag,
@@ -39,23 +39,42 @@ import {
 export default function Deals() {
   const { message } = AntdApp.useApp();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const campaignParam = searchParams.get("campaign")?.trim().toLowerCase() || "";
   const { user, isLoggedIn } = useAuth();
   const [cardColorModalOpen, setCardColorModalOpen] = useState(false);
   const [promoEditorOpen, setPromoEditorOpen] = useState(false);
   const [editingPromoCard, setEditingPromoCard] = useState<PromoOfferItem | null>(null);
-  const { products, setIsCartOpen, promoCards, refreshPromoCards } = useFurniture();
+  const { products, campaigns, setIsCartOpen, promoCards, refreshPromoCards } = useFurniture();
   const [claimedCodes, setClaimedCodes] = useState<string[]>(() =>
     isLoggedIn ? readClaimedCouponCodes(user) : []
   );
   const [activeCategory, setActiveCategory] = useState<string>("all");
 
-  // Live Countdown Clock (Hours : Mins : Secs)
-  const [timeLeft, setTimeLeft] = useState({
-    hours: 8,
-    minutes: 42,
-    seconds: 19,
-  });
+  const activeCampaign = useMemo(() => {
+    if (!campaignParam) return null;
+    return (
+      campaigns.find(
+        (c) =>
+          c.id?.toLowerCase() === campaignParam ||
+          c.slug?.toLowerCase() === campaignParam ||
+          c.name?.toLowerCase() === campaignParam
+      ) || null
+    );
+  }, [campaignParam, campaigns]);
 
+  const targetEndMs = useMemo(() => {
+    if (activeCampaign?.endDate) {
+      const parsed = Date.parse(activeCampaign.endDate);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+    const futureOfferEnds = promoCards
+      .map((o) => (o.validUntil ? Date.parse(o.validUntil) : NaN))
+      .filter((ms) => Number.isFinite(ms));
+    return futureOfferEnds.length > 0 ? Math.min(...futureOfferEnds) : null;
+  }, [activeCampaign, promoCards]);
+
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [recentClaimedBanner, setRecentClaimedBanner] = useState<string | null>(null);
 
   useEffect(() => {
@@ -87,20 +106,24 @@ export default function Deals() {
   }, [isLoggedIn, user, message]);
 
   useEffect(() => {
+    if (!targetEndMs) return;
     const timer = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev.seconds > 0) {
-          return { ...prev, seconds: prev.seconds - 1 };
-        } else if (prev.minutes > 0) {
-          return { ...prev, minutes: 59, seconds: 59 };
-        } else if (prev.hours > 0) {
-          return { hours: prev.hours - 1, minutes: 59, seconds: 59 };
-        }
-        return { hours: 23, minutes: 59, seconds: 59 };
-      });
+      setNowMs(Date.now());
     }, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [targetEndMs]);
+
+  const remainingMs = targetEndMs ? Math.max(0, targetEndMs - nowMs) : null;
+  const offerExpired = targetEndMs !== null && remainingMs === 0;
+  const timeLeft = useMemo(() => {
+    if (remainingMs === null) return null;
+    const totalSec = Math.floor(remainingMs / 1000);
+    return {
+      hours: Math.floor(totalSec / 3600),
+      minutes: Math.floor((totalSec % 3600) / 60),
+      seconds: totalSec % 60,
+    };
+  }, [remainingMs]);
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -169,16 +192,28 @@ export default function Deals() {
   }, [products]);
 
   const filteredDeals = useMemo(() => {
-    if (activeCategory === "all") return dealProducts;
-    return dealProducts.filter((p) => p.room === activeCategory || p.category === activeCategory);
-  }, [dealProducts, activeCategory]);
+    let base = dealProducts;
+    if (
+      activeCampaign &&
+      Array.isArray(activeCampaign.promotionalProductIds) &&
+      activeCampaign.promotionalProductIds.length > 0
+    ) {
+      const idSet = new Set(activeCampaign.promotionalProductIds.map((id) => String(id).toLowerCase()));
+      base = base.filter((p) => idSet.has(p.id.toLowerCase()));
+    }
+    if (offerExpired) {
+      return [];
+    }
+    if (activeCategory === "all") return base;
+    return base.filter((p) => p.room === activeCategory || p.category === activeCategory);
+  }, [dealProducts, activeCategory, activeCampaign, offerExpired]);
 
   return (
     <div className="w-full min-h-screen bg-[#fafbfc] text-slate-900 pb-20">
       <PageMetadata
-        title="Flash Deals & Promotional Voucher Center – Innovista & Furnish"
-        description="Save up to 50% on luxury modern furniture, architectural glazing, and claim instant discount vouchers."
-        canonicalPath="/deals"
+        title="Flash Deals & Promotional Vouchers – Perry Matilda"
+        description="Explore active promotional vouchers and campaign offers from Perry Matilda."
+        canonicalPath={campaignParam ? `/deals?campaign=${encodeURIComponent(campaignParam)}` : "/deals"}
       />
 
       {/* Hero Header with Live Countdown */}
@@ -201,24 +236,41 @@ export default function Deals() {
               Unlock instant promotional vouchers, clearance pieces up to 50% off, and complimentary white-glove room setup.
             </p>
 
-            {/* Countdown Box (Matching Image 1 & 5 & 6) */}
-            <div className="pt-2 flex items-center gap-3">
-              <span className="text-xs font-bold text-white/80 uppercase tracking-wider">
-                Offers End In:
-              </span>
-              <div className="flex items-center gap-1.5 font-mono text-sm sm:text-base font-extrabold text-white">
-                <div className="bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-xl border border-white/15">
-                  {String(timeLeft.hours).padStart(2, "0")}h
-                </div>
-                <span>:</span>
-                <div className="bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-xl border border-white/15">
-                  {String(timeLeft.minutes).padStart(2, "0")}m
-                </div>
-                <span>:</span>
-                <div className="bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-xl border border-white/15 text-amber-300">
-                  {String(timeLeft.seconds).padStart(2, "0")}s
-                </div>
-              </div>
+            {/* Countdown Box (uses real campaign end date; never restarts when expired) */}
+            <div className="pt-2 flex items-center gap-3 flex-wrap">
+              {activeCampaign && (
+                <span className="text-xs font-bold bg-teal-500/20 text-teal-200 px-3 py-1 rounded-full border border-teal-400/30">
+                  Campaign: {activeCampaign.name}
+                </span>
+              )}
+              {offerExpired ? (
+                <span className="text-xs font-bold text-rose-200 bg-rose-950/60 px-3 py-1.5 rounded-xl border border-rose-400/30">
+                  This offer has ended
+                </span>
+              ) : timeLeft ? (
+                <>
+                  <span className="text-xs font-bold text-white/80 uppercase tracking-wider">
+                    Offers End In:
+                  </span>
+                  <div className="flex items-center gap-1.5 font-mono text-sm sm:text-base font-extrabold text-white">
+                    <div className="bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-xl border border-white/15">
+                      {String(timeLeft.hours).padStart(2, "0")}h
+                    </div>
+                    <span>:</span>
+                    <div className="bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-xl border border-white/15">
+                      {String(timeLeft.minutes).padStart(2, "0")}m
+                    </div>
+                    <span>:</span>
+                    <div className="bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-xl border border-white/15 text-amber-300">
+                      {String(timeLeft.seconds).padStart(2, "0")}s
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <span className="text-xs font-bold text-teal-200">
+                  Showing currently active promotions
+                </span>
+              )}
             </div>
           </div>
 

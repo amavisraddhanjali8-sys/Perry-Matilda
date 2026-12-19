@@ -152,17 +152,35 @@ import { DEFAULT_SEASONAL_EFFECTS_CONFIG } from "../../shared/seasonalEffectsHel
 
 let seedPromise: Promise<void> | null = null;
 
-async function runSeed(): Promise<void> {
-  const isProduction = process.env.NODE_ENV === "production";
-  const seedAdminUid = (process.env.ADMIN_SEED_UID || "EMP-001").trim();
-  const seedAdminPassword = process.env.ADMIN_SEED_PASSWORD || (isProduction ? "" : "admin29");
+export interface SeedOptions {
+  /** Explicitly opt in to seeding sample fixtures & dev operator accounts. Never enabled automatically in production. */
+  includeDemoData?: boolean;
+  /** Explicitly acknowledge running database seed from a setup script or isolated test harness. */
+  explicit?: boolean;
+}
 
-  const seedPmUid = (process.env.PM_SEED_UID || "PM-001").trim();
-  const seedPmPassword = process.env.PM_SEED_PASSWORD || (isProduction ? "" : "pm2026pass");
-  const seedCmUid = (process.env.CM_SEED_UID || "CM-001").trim();
-  const seedCmPassword = process.env.CM_SEED_PASSWORD || (isProduction ? "" : "cm2026pass");
-  const seedAdUid = (process.env.AD_SEED_UID || "ADV-001").trim();
-  const seedAdPassword = process.env.AD_SEED_PASSWORD || (isProduction ? "" : "ads2026pass");
+export function shouldAllowDemoSeed(options?: SeedOptions): boolean {
+  if (typeof options?.includeDemoData === "boolean") {
+    return options.includeDemoData;
+  }
+  const envFlag = String(process.env.ALLOW_DEMO_SEED || "").trim().toLowerCase();
+  if (envFlag === "true" || envFlag === "1") return true;
+  if (envFlag === "false" || envFlag === "0") return false;
+  return process.env.NODE_ENV !== "production";
+}
+
+async function runSeed(options: SeedOptions = {}): Promise<void> {
+  const isProduction = process.env.NODE_ENV === "production";
+  const allowDemo = shouldAllowDemoSeed(options);
+  const seedAdminUid = (process.env.ADMIN_SEED_UID || (allowDemo ? "EMP-001" : "")).trim();
+  const seedAdminPassword = process.env.ADMIN_SEED_PASSWORD || (allowDemo && !isProduction ? "admin29" : "");
+
+  const seedPmUid = (process.env.PM_SEED_UID || (allowDemo ? "PM-001" : "")).trim();
+  const seedPmPassword = process.env.PM_SEED_PASSWORD || (allowDemo && !isProduction ? "pm2026pass" : "");
+  const seedCmUid = (process.env.CM_SEED_UID || (allowDemo ? "CM-001" : "")).trim();
+  const seedCmPassword = process.env.CM_SEED_PASSWORD || (allowDemo && !isProduction ? "cm2026pass" : "");
+  const seedAdUid = (process.env.AD_SEED_UID || (allowDemo ? "ADV-001" : "")).trim();
+  const seedAdPassword = process.env.AD_SEED_PASSWORD || (allowDemo && !isProduction ? "ads2026pass" : "");
 
   const candidateOperators = [
     {
@@ -256,35 +274,7 @@ async function runSeed(): Promise<void> {
     return inserted.id;
   }
 
-  // 2. Seed default Categories (prune legacy architectural defaults only; preserve admin-created categories)
-  const existingCats = await db.select().from(categories);
-  const legacyPrunedKeys = new Set([
-    "doors",
-    "windows",
-    "partitions",
-    "shopfront",
-    "shop-front",
-    "louvers",
-    "bathroom",
-    "roof-skylight",
-    "wardrobe-pantry",
-    "curtain-wall",
-    "balustrades",
-    "cat-doors",
-    "cat-windows",
-    "cat-partitions",
-    "cat-shopfront",
-    "cat-louvers",
-    "cat-bathroom",
-    "cat-roof-skylight",
-    "cat-wardrobe-pantry",
-  ]);
-  for (const catRow of existingCats) {
-    if (legacyPrunedKeys.has(catRow.categoryKey) || legacyPrunedKeys.has(catRow.slug)) {
-      await db.delete(categories).where(eq(categories.id, catRow.id));
-    }
-  }
-
+  // 2. Seed default reference Categories additively (D01: NEVER delete existing categories)
   for (let i = 0; i < DEFAULT_PRODUCT_CATEGORIES.length; i++) {
     const cat = normalizeProductCategory(DEFAULT_PRODUCT_CATEGORIES[i], i);
     const coverAssetId = await ensurePresetAsset(cat.coverImage, cat.name, "category");
@@ -317,16 +307,9 @@ async function runSeed(): Promise<void> {
     categoryBySlugOrName.set(c.categoryKey.toLowerCase(), c.id);
   }
 
-  // 3. Remove legacy non-chair/sofa architectural products from products table
-  const existingProductRows = await db.select().from(products);
-  for (const row of existingProductRows) {
-    const nameLower = String(row.name || "").toLowerCase();
-    if (!nameLower.includes("chair") && !nameLower.includes("sofa")) {
-      await db.delete(products).where(eq(products.id, row.id));
-    }
-  }
+  // 3. Seed demo products only when catalog is empty AND demo seeding is explicitly enabled (D01: NEVER delete existing products by name/slug)
   const [{ value: existingProductsCount }] = await db.select({ value: count() }).from(products);
-  if (Number(existingProductsCount) === 0 && DEFAULT_DESIGNS_CATALOG.length > 0) {
+  if (allowDemo && Number(existingProductsCount) === 0 && DEFAULT_DESIGNS_CATALOG.length > 0) {
     for (const rawItem of DEFAULT_DESIGNS_CATALOG) {
       const item = normalizeDesignItem(rawItem);
       const firstImage = item.Design_Image[0] || "/assets/products/door.jpg";
@@ -789,36 +772,7 @@ async function runSeed(): Promise<void> {
       .onConflictDoNothing();
   }
 
-  // Upgrade untouched legacy home_slideshow doc (no furnish slides & no hotspots) once
-  try {
-    const existingHomeRows = await db
-      .select()
-      .from(cmsDocuments)
-      .where(eq(cmsDocuments.key, "home_slideshow"))
-      .limit(1);
-    const existingPayload = existingHomeRows[0]?.payload as
-      | { slides?: Array<{ mediaUrl?: string; hotspots?: unknown[] }> }
-      | undefined;
-    const slidesArr = Array.isArray(existingPayload?.slides) ? existingPayload.slides : [];
-    const hasFurnishOrHotspots = slidesArr.some(
-      (s) =>
-        (typeof s.mediaUrl === "string" && s.mediaUrl.includes("/assets/furnish/")) ||
-        (Array.isArray(s.hotspots) && s.hotspots.length > 0)
-    );
-    if (slidesArr.length > 0 && !hasFurnishOrHotspots) {
-      await db
-        .update(cmsDocuments)
-        .set({
-          payload: normalizeHomeSlideshowCms(
-            DEFAULT_HOME_SLIDESHOW_CMS
-          ) as unknown as Record<string, unknown>,
-          updatedAt: new Date(),
-        })
-        .where(eq(cmsDocuments.key, "home_slideshow"));
-    }
-  } catch {
-    // Ignore non-fatal legacy upgrade error
-  }
+  // D01: Do NOT overwrite existing CMS documents (including home_slideshow) during initialization.
 
   // 11. Seed Lifecycle & CRM Defaults (Phases 078-095)
   const [{ value: existingRulesCount }] = await db.select({ value: count() }).from(warrantyRules);
@@ -1481,8 +1435,8 @@ async function runSeed(): Promise<void> {
         dailyEndTime: rule.dailyEndTime || "",
         priority: rule.priority ?? 10,
         motionConfig: ((rule.motion || {}) as unknown) as Record<string, unknown>,
-        headerRibbon: (rule.headerRibbon || {}) as Record<string, unknown>,
-        footerRibbon: (rule.footerRibbon || {}) as Record<string, unknown>,
+        headerRibbon: (rule.headerRibbon || {}) as unknown as Record<string, unknown>,
+        footerRibbon: (rule.footerRibbon || {}) as unknown as Record<string, unknown>,
       })
       .onConflictDoNothing();
   }
@@ -1509,12 +1463,30 @@ async function runSeed(): Promise<void> {
   }
 }
 
-export async function ensureDatabaseSeeded(): Promise<void> {
+/**
+ * Explicit, idempotent, non-destructive database setup.
+ * Never deletes categories or products and never overwrites existing CMS documents.
+ * Run from a setup CLI command or isolated test harness — NOT from normal read paths.
+ */
+export async function runExplicitSeed(options: SeedOptions = {}): Promise<void> {
   if (!seedPromise) {
-    seedPromise = runSeed().catch((err) => {
+    seedPromise = runSeed({ ...options, explicit: true }).catch((err) => {
       seedPromise = null;
       throw err;
     });
   }
   return seedPromise;
+}
+
+/**
+ * D01: Legacy read-path hook intentionally neutralized so catalog/API reads
+ * never mutate, seed, or delete database rows. Set EXPLICIT_SEED_ON_BOOT=true
+ * only in an isolated disposable dev/test environment if legacy behavior is required.
+ */
+export async function ensureDatabaseSeeded(): Promise<void> {
+  const optIn = String(process.env.EXPLICIT_SEED_ON_BOOT || "").trim().toLowerCase();
+  if (optIn !== "true" && optIn !== "1") {
+    return;
+  }
+  return runExplicitSeed();
 }

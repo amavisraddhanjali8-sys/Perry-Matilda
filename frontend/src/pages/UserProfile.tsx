@@ -784,15 +784,22 @@ export default function UserProfile() {
                               <div className="flex items-center gap-2 shrink-0">
                                 <Button
                                   size="small"
-                                  onClick={() => navigate("/milestones")}
+                                  onClick={() => navigate(`/track-order/${encodeURIComponent(order.OrderID)}`)}
                                   className="rounded-lg text-xs"
                                 >
-                                  Milestones
+                                  Track Order
                                 </Button>
                                 <Button
                                   type="primary"
                                   size="small"
-                                  onClick={() => navigate("/products")}
+                                  onClick={() => {
+                                    const designId = (firstDesign as { DesignID?: string | number } | undefined)?.DesignID;
+                                    navigate(
+                                      designId
+                                        ? `/products/${encodeURIComponent(String(designId))}`
+                                        : "/categories"
+                                    );
+                                  }}
                                   className="bg-[#22577a] rounded-lg text-xs"
                                 >
                                   Specs

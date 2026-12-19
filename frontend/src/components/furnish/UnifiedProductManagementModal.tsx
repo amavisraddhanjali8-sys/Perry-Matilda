@@ -1453,7 +1453,7 @@ export default function UnifiedProductManagementModal({
                                 className="w-2.5 h-2.5 rounded-full"
                                 style={{ backgroundColor: preset.hex }}
                               />
-                              <span>{preset.name}</span>
+                              <span>{preset.label}</span>
                             </button>
                           ))}
                         </div>

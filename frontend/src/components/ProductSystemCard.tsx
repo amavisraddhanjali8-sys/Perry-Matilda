@@ -57,13 +57,13 @@ export default function ProductSystemCard({
   const isCompared = compareIds.includes(String(design.DesignID));
 
   const unified = getUnifiedProductById(String(design.DesignID), products, designProducts);
-  const basePrice = Number(design.price) || unified.price || 850;
+  const basePrice = Number(design.price) || unified?.price || 850;
   const pricing = resolveProductPricing({
     basePriceUsd: basePrice,
     baseComparePriceUsd: Math.round(basePrice * 1.2),
-    defaultShippingUsd: unified.shippingCostUsd ?? 18,
-    defaultDays: unified.deliveryDays || 10,
-    locationRules: unified.locationPrices,
+    defaultShippingUsd: unified?.shippingCostUsd ?? 18,
+    defaultDays: unified?.deliveryDays || 10,
+    locationRules: unified?.locationPrices,
   });
 
   const discountPercent = pricing.discountPercent || 20;
@@ -74,7 +74,7 @@ export default function ProductSystemCard({
     Boolean(design.Design_Name.toLowerCase().includes("premium") || design.Design_Name.toLowerCase().includes("signature"));
 
   const arrivalLabel = buildDeliveryArrivalLabel(pricing.estimatedDays);
-  const hasVoucher = Boolean(unified.vouchers && unified.vouchers.length > 0);
+  const hasVoucher = Boolean(unified?.vouchers && unified.vouchers.length > 0);
 
   const handleRequestQuoteClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -177,9 +177,9 @@ export default function ProductSystemCard({
             </h3>
 
             <div className="flex items-center gap-1 text-[11px] text-slate-600">
-              <span className="font-bold text-slate-800">{(unified.rating || 4.8).toFixed(1)}</span>
+              <span className="font-bold text-slate-800">{(unified?.rating || 4.8).toFixed(1)}</span>
               <FiStar className="fill-current text-amber-500 text-[11px]" />
-              <span className="text-[#0e4b5d] font-medium">({unified.reviewsCount || 38})</span>
+              <span className="text-[#0e4b5d] font-medium">({unified?.reviewsCount || 38})</span>
             </div>
 
             {isDealItem && (
@@ -222,10 +222,10 @@ export default function ProductSystemCard({
               )}
             </div>
 
-            {hasVoucher && (
+            {hasVoucher && unified?.vouchers?.[0] && (
               <div className="pt-0.5">
                 <VoucherShimmerChip
-                  label={unified.vouchers![0].title || "Save with voucher"}
+                  label={unified.vouchers[0].title || "Save with voucher"}
                   onClick={handleViewComplete}
                 />
               </div>

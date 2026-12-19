@@ -58,7 +58,7 @@ export default function FurnishCartDrawer() {
     () =>
       cart.filter((item) => {
         const unified = getUnifiedProductById(item.product.id, products, designProducts);
-        return !canProductDirectCheckout(unified);
+        return !unified || !canProductDirectCheckout(unified);
       }),
     [cart, products, designProducts]
   );
@@ -276,14 +276,17 @@ export default function FurnishCartDrawer() {
     }
     setSubmitting(true);
     try {
+      const idempotencyKey = `pm-bag-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
       const payloadItems = cart.map((item) => ({
         productId: item.product.id,
         productName: item.product.name,
-        image: item.product.image,
-        selectedColor: item.selectedColor,
         quantity: item.quantity,
-        basePrice: Math.round(item.product.price * LKR_RATE_PER_USD),
-        customization: item.customization,
+        unitPrice: Math.round(
+          (item.product.price + (item.customization?.totalCustomizationDelta || 0)) *
+            LKR_RATE_PER_USD
+        ),
+        selectedColor: item.selectedColor,
+        itemType: "READY_STOCK",
       }));
 
       const promoSummaryParts = [
@@ -300,37 +303,56 @@ export default function FurnishCartDrawer() {
       ];
 
       const res = await AxiosConfig.post<{
-        order?: { OrderID: string; depositAmount?: number; totalAmount?: number };
-      }>("/api/commerce/checkout", {
-        clientName: clientName.trim(),
-        clientEmail: clientEmail.trim(),
-        clientPhone: clientPhone.trim(),
-        items: payloadItems,
-        currency: "LKR",
-        subtotalLkr: promoResult.subtotalLkr,
-        discountAmountLkr: promoResult.totalPromoDiscountLkr,
-        deliveryFeeLkr: shippingFeeLkr,
-        totalAmountLkr: estimatedTotalLkr,
-        paymentPlan,
-        paymentMethod,
-        whiteGloveInstallation: whiteGlove,
-        shippingAddress: {
-          street: shippingStreet.trim() || "Showroom Delivery Address",
-          city: shippingCity.trim() || "Colombo",
+        success?: boolean;
+        orderNumber?: string;
+        data?: { orderNumber?: string };
+        order?: { orderNumber?: string; OrderID?: string };
+        message?: string;
+      }>(
+        "/api/v1/commerce/orders",
+        {
+          idempotencyKey,
+          customerName: clientName.trim(),
+          customerEmail: clientEmail.trim(),
+          customerPhone: clientPhone.trim(),
+          shippingAddress: [shippingStreet.trim(), shippingCity.trim()].filter(Boolean).join(", "),
+          items: payloadItems,
+          currency: "LKR",
+          subtotal: promoResult.subtotalLkr,
+          discountAmount: promoResult.totalPromoDiscountLkr,
+          deliveryFee: shippingFeeLkr,
+          totalAmount: estimatedTotalLkr,
+          paymentPlan,
+          paymentMethod,
+          whiteGloveInstallation: whiteGlove,
+          appliedCouponCode: promoResult.activeClaimedPromo?.offer.code,
+          notes:
+            promoSummaryParts.length > 0
+              ? `Promotions Applied (LKR): ${promoSummaryParts.join(" + ")}`
+              : "Ordered via Perry Matilda Shopping Bag (LKR)",
         },
-        appliedPromotions: promoSummaryParts,
-        notes:
-          promoSummaryParts.length > 0
-            ? `Promotions Applied (LKR): ${promoSummaryParts.join(" + ")}`
-            : "Ordered via Furnish Shopping Bag (LKR)",
-      });
+        { headers: { "x-idempotency-key": idempotencyKey } }
+      );
+
+      const serverOrderId =
+        res.data?.orderNumber ||
+        res.data?.data?.orderNumber ||
+        res.data?.order?.orderNumber ||
+        res.data?.order?.OrderID;
+
+      if (!res.data?.success || !serverOrderId) {
+        setCheckoutError(
+          res.data?.message || "Order could not be confirmed by the server. Your bag was preserved."
+        );
+        return;
+      }
 
       if (promoResult.activeClaimedPromo) {
         await AxiosConfig.post(
-          `/api/v1/commerce/coupons/${promoResult.activeClaimedPromo.offer.code}/redeem`,
+          `/api/v1/commerce/coupons/${encodeURIComponent(promoResult.activeClaimedPromo.offer.code)}/redeem`,
           {
-            userId: user?.id || 1,
-            orderNumber: res.data?.order?.OrderID,
+            userId: user?.id,
+            orderNumber: serverOrderId,
             discountAmount: promoResult.claimedDiscountLkr,
           }
         ).catch(() => null);
@@ -338,7 +360,7 @@ export default function FurnishCartDrawer() {
 
       const depositRatio = paymentPlan === "ADVANCE_30" ? 0.3 : paymentPlan === "ADVANCE_50" ? 0.5 : 1;
       setConfirmedOrder({
-        orderId: res.data?.order?.OrderID || `ORD-${Date.now().toString().slice(-6)}`,
+        orderId: serverOrderId,
         totalLkr: estimatedTotalLkr,
         depositDueLkr: Math.round(estimatedTotalLkr * depositRatio),
       });
@@ -349,7 +371,7 @@ export default function FurnishCartDrawer() {
     } catch (err: unknown) {
       const msg =
         (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
-        "Checkout failed. Please check your details and try again.";
+        "Order service is unavailable. Your bag was NOT cleared — please retry.";
       setCheckoutError(msg);
     } finally {
       setSubmitting(false);
@@ -454,13 +476,14 @@ export default function FurnishCartDrawer() {
               <button
                 type="button"
                 onClick={() => {
+                  const id = confirmedOrder.orderId;
                   setStep("bag");
                   setIsCartOpen(false);
-                  navigate(isLoggedIn ? "/profile" : "/shop");
+                  navigate(`/track-order/${encodeURIComponent(id)}`);
                 }}
                 className="w-full py-3 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs font-bold cursor-pointer"
               >
-                {isLoggedIn ? "Track in My Orders" : "Continue Shopping"}
+                Track Order {confirmedOrder.orderId}
               </button>
             </div>
           ) : step === "checkout" ? (

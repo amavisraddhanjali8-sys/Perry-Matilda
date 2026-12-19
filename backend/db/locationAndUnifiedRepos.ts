@@ -9,7 +9,7 @@ import {
   type DetectedLocation,
   type LocationZone,
 } from "../../shared/locationPricingHelpers.ts";
-import { isChairOrSofaProduct, type UnifiedProduct } from "../../shared/unifiedProductTypes.ts";
+import { type UnifiedProduct } from "../../shared/unifiedProductTypes.ts";
 
 const LOCATION_ZONES_DOC_KEY = "location_pricing_zones_v1";
 const UNIFIED_PRODUCTS_DOC_KEY = "unified_products_store_v1";
@@ -373,13 +373,7 @@ export async function listUnifiedProductsStore(): Promise<{
         for (const r of rows) {
           if (r.isDeleted) {
             deletedIds.push(r.productKey);
-          } else if (
-            isChairOrSofaProduct({
-              id: r.productKey,
-              category: r.category || undefined,
-              title: r.title,
-            })
-          ) {
+          } else {
             items[r.productKey] = {
               ...(r.payload as Partial<UnifiedProduct>),
               id: r.productKey,
@@ -400,12 +394,12 @@ export async function listUnifiedProductsStore(): Promise<{
                 ? r.frequentlyBoughtTogetherIds
                 : undefined,
               locationPrices: Array.isArray(r.locationPrices)
-                ? (r.locationPrices as UnifiedProduct["locationPrices"])
+                ? (r.locationPrices as unknown as UnifiedProduct["locationPrices"])
                 : undefined,
-              giftOffer: (r.giftOffer as UnifiedProduct["giftOffer"]) || undefined,
-              bundleOffer: (r.bundleOffer as UnifiedProduct["bundleOffer"]) || undefined,
+              giftOffer: (r.giftOffer as unknown as UnifiedProduct["giftOffer"]) || undefined,
+              bundleOffer: (r.bundleOffer as unknown as UnifiedProduct["bundleOffer"]) || undefined,
               vouchers: Array.isArray(r.vouchers)
-                ? (r.vouchers as UnifiedProduct["vouchers"])
+                ? (r.vouchers as unknown as UnifiedProduct["vouchers"])
                 : undefined,
               videos: Array.isArray(r.videos)
                 ? (r.videos as UnifiedProduct["videos"])
@@ -421,9 +415,10 @@ export async function listUnifiedProductsStore(): Promise<{
     }
   }
   const doc = await readUnifiedDoc();
+  const deletedSet = new Set(doc.deletedIds.map((d) => d.toLowerCase()));
   const filteredItems: Record<string, Partial<UnifiedProduct> & { id: string }> = {};
   for (const [k, v] of Object.entries(doc.items)) {
-    if (isChairOrSofaProduct({ id: k, category: v?.category, title: v?.title })) {
+    if (!deletedSet.has(k.toLowerCase())) {
       filteredItems[k] = v;
     }
   }

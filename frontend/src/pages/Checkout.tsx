@@ -1,5 +1,5 @@
-import { useState, useMemo, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useState, useMemo, useEffect, useRef } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { App as AntdApp } from "antd";
 import {
   FiCheckCircle,
@@ -15,6 +15,7 @@ import {
   FiMapPin,
   FiUser,
   FiMail,
+  FiAlertCircle,
 } from "react-icons/fi";
 import { useFurniture } from "../Context/useFurniture";
 import { useAuth } from "../Context/AuthContext";
@@ -45,6 +46,7 @@ type PaymentMethod = "card" | "paypal" | "applepay" | "bank" | "cod";
 export default function Checkout() {
   const { message } = AntdApp.useApp();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { user, isLoggedIn } = useAuth();
   const {
     cart,
@@ -61,7 +63,7 @@ export default function Checkout() {
     () =>
       cart.filter((item) => {
         const unified = getUnifiedProductById(item.product.id, products, designProducts);
-        return !canProductDirectCheckout(unified);
+        return !unified || !canProductDirectCheckout(unified);
       }),
     [cart, products, designProducts]
   );
@@ -78,32 +80,28 @@ export default function Checkout() {
   };
 
   const [step, setStep] = useState<Step>("shipping");
+  const retryOrderRef = searchParams.get("order")?.trim() || "";
+  const queryCouponParam = searchParams.get("coupon")?.trim() || "";
 
-  // Shipping Form State
+  // Shipping Form State (populated only from signed-in user or manual input)
   const [shippingData, setShippingData] = useState({
-    fullName: user?.name || "Sarah Ahmed",
-    email: user?.email || "sarah.ahmed@example.com",
-    phone: user?.phone || "+94 77 123 4567",
-    address: "12 Rue des Fleurs, Cinnamon Gardens",
-    city: "Colombo",
-    state: "Western Province",
-    postalCode: "00700",
+    fullName: user?.name || "",
+    email: user?.email || "",
+    phone: user?.phone || "",
+    address: "",
+    city: "",
+    state: "",
+    postalCode: "",
     deliverySpeed: "standard" as "standard" | "whiteglove" | "express",
     notes: "",
   });
 
-  // Payment Form State
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("card");
-  const [cardData, setCardData] = useState({
-    cardNumber: "4532 •••• •••• 8842",
-    cardHolder: user?.name || "SARAH AHMED",
-    expiry: "09/28",
-    cvv: "842",
-  });
+  // Payment Form State (never store or transmit raw card numbers / CVV)
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cod");
   const [bankRef, setBankRef] = useState("");
 
   // Coupon & Promo Wallet state (auto + claimed; claimable gated by auth)
-  const [couponCode, setCouponCode] = useState("");
+  const [couponCode, setCouponCode] = useState(queryCouponParam ? normalizePromoCode(queryCouponParam) : "");
   const [preferredClaimedCode, setPreferredClaimedCode] = useState<string | null>(() => {
     if (!isLoggedIn) return null;
     try {
@@ -116,18 +114,46 @@ export default function Checkout() {
     isLoggedIn ? readClaimedCouponCodes(user) : []
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [shippingError, setShippingError] = useState<string | null>(null);
+  const idempotencyKeyRef = useRef<string>("");
+
+  const getOrCreateIdempotencyKey = () => {
+    if (!idempotencyKeyRef.current) {
+      const rand =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      idempotencyKeyRef.current = `pm-chk-${rand}`;
+    }
+    return idempotencyKeyRef.current;
+  };
 
   useEffect(() => {
-    if (user?.name && (!shippingData.fullName || shippingData.fullName === "Sarah Ahmed")) {
+    if (user?.name || user?.email || user?.phone) {
       setShippingData((prev) => ({
         ...prev,
-        fullName: user.name,
-        email: user.email || prev.email,
-        phone: user.phone || prev.phone,
+        fullName: prev.fullName || user.name || "",
+        email: prev.email || user.email || "",
+        phone: prev.phone || user.phone || "",
       }));
-      setCardData((prev) => ({ ...prev, cardHolder: user.name.toUpperCase() }));
     }
-  }, [user, shippingData.fullName]);
+  }, [user]);
+
+  // Honor ?coupon= query parameter (e.g. EM-019 email link)
+  useEffect(() => {
+    if (!queryCouponParam) return;
+    const normalized = normalizePromoCode(queryCouponParam);
+    setCouponCode(normalized);
+    if (isLoggedIn && user) {
+      const matched = findPromoOfferByCode(normalized, promoCards);
+      if (matched && matched.claimMode !== "AUTOMATIC") {
+        const next = persistClaimedCouponCode(matched.code, user);
+        setClaimedCodes(next);
+        setPreferredClaimedCode(matched.code);
+      }
+    }
+  }, [queryCouponParam, isLoggedIn, user, promoCards]);
 
   useEffect(() => {
     const syncWallet = () => {
@@ -248,61 +274,119 @@ export default function Checkout() {
     }
   };
 
+  const validateShipping = (): boolean => {
+    if (!shippingData.fullName.trim() || !shippingData.email.trim() || !shippingData.phone.trim() || !shippingData.address.trim() || !shippingData.city.trim()) {
+      setShippingError("Please complete recipient name, email, phone, street address, and city before continuing.");
+      return false;
+    }
+    setShippingError(null);
+    return true;
+  };
+
   const handlePlaceOrder = async () => {
+    if (cart.length === 0) {
+      setSubmitError("Your shopping bag is empty. Add at least one item before placing an order.");
+      return;
+    }
     if (restrictedCartItems.length > 0) {
       message.warning(
         "Some items in your bag are quotation-only. Move them to Request for Quotation before checking out."
       );
       return;
     }
+    if (!validateShipping()) {
+      setStep("shipping");
+      return;
+    }
+
     setIsSubmitting(true);
-    const orderId = `TN-${Math.floor(100000 + Math.random() * 900000)}`;
+    setSubmitError(null);
+    const idempotencyKey = getOrCreateIdempotencyKey();
 
     try {
-      await AxiosConfig.post("/api/v1/commerce/orders", {
-        orderNumber: orderId,
-        customerName: shippingData.fullName,
-        customerEmail: shippingData.email,
-        customerPhone: shippingData.phone,
-        shippingAddress: `${shippingData.address}, ${shippingData.city}, ${shippingData.state} ${shippingData.postalCode}`,
-        paymentMethod: paymentMethod.toUpperCase(),
-        currency: "LKR",
-        subtotal: subtotalLkr,
-        discountAmount: discountAmountLkr,
-        deliveryFee: deliveryFeeLkr,
-        totalAmount: totalAmountLkr,
-        items: cart.map((item) => ({
-          productId: item.product.id,
-          productName: item.product.name,
-          quantity: item.quantity,
-          unitPrice: Math.round(
-            (item.product.price + (item.customization?.totalCustomizationDelta || 0)) *
-              LKR_RATE_PER_USD
-          ),
-          itemType: "READY_STOCK",
-        })),
-        appliedCouponCode: promoResult.activeClaimedPromo?.offer.code,
-      }).catch(() => {
-        // Fallback smooth confirmation if network constraints
-      });
+      const response = await AxiosConfig.post<{
+        success?: boolean;
+        orderNumber?: string;
+        data?: { orderNumber?: string };
+        order?: { orderNumber?: string };
+        message?: string;
+      }>(
+        "/api/v1/commerce/orders",
+        {
+          idempotencyKey,
+          customerName: shippingData.fullName.trim(),
+          customerEmail: shippingData.email.trim(),
+          customerPhone: shippingData.phone.trim(),
+          shippingAddress: [
+            shippingData.address.trim(),
+            shippingData.city.trim(),
+            shippingData.state.trim(),
+            shippingData.postalCode.trim(),
+          ]
+            .filter(Boolean)
+            .join(", "),
+          deliverySpeed: shippingData.deliverySpeed,
+          paymentMethod: paymentMethod.toUpperCase(),
+          paymentReference: paymentMethod === "bank" ? bankRef.trim() || undefined : undefined,
+          currency: "LKR",
+          subtotal: subtotalLkr,
+          discountAmount: discountAmountLkr,
+          deliveryFee: deliveryFeeLkr,
+          totalAmount: totalAmountLkr,
+          items: cart.map((item) => ({
+            productId: item.product.id,
+            productName: item.product.name,
+            quantity: item.quantity,
+            unitPrice: Math.round(
+              (item.product.price + (item.customization?.totalCustomizationDelta || 0)) *
+                LKR_RATE_PER_USD
+            ),
+            itemType: "READY_STOCK",
+          })),
+          appliedCouponCode: promoResult.activeClaimedPromo?.offer.code,
+          notes: shippingData.notes.trim() || undefined,
+        },
+        {
+          headers: {
+            "x-idempotency-key": idempotencyKey,
+          },
+        }
+      );
+
+      const serverOrderNumber =
+        response.data?.orderNumber ||
+        response.data?.data?.orderNumber ||
+        response.data?.order?.orderNumber;
+
+      if (!response.data?.success || !serverOrderNumber) {
+        setSubmitError(
+          response.data?.message ||
+            "Your order could not be confirmed by the server. Your bag has been preserved — please retry."
+        );
+        return;
+      }
 
       if (promoResult.activeClaimedPromo) {
         await AxiosConfig.post(
-          `/api/v1/commerce/coupons/${promoResult.activeClaimedPromo.offer.code}/redeem`,
+          `/api/v1/commerce/coupons/${encodeURIComponent(promoResult.activeClaimedPromo.offer.code)}/redeem`,
           {
-            userId: user?.id || 1,
-            orderNumber: orderId,
+            userId: user?.id,
+            orderNumber: serverOrderNumber,
             discountAmount: promoResult.claimedDiscountLkr,
           }
         ).catch(() => null);
       }
 
+      idempotencyKeyRef.current = "";
       clearCart();
-      message.success("Order placed successfully!");
-      navigate(`/order-success/${orderId}`);
-    } catch {
-      clearCart();
-      navigate(`/order-success/${orderId}`);
+      message.success(`Order ${serverOrderNumber} saved successfully.`);
+      navigate(`/order-success/${encodeURIComponent(serverOrderNumber)}`);
+    } catch (err: unknown) {
+      const apiMessage =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        "Order service is currently unavailable. Your bag and entered details were NOT cleared — please retry.";
+      setSubmitError(apiMessage);
+      message.error(apiMessage);
     } finally {
       setIsSubmitting(false);
     }
@@ -311,8 +395,8 @@ export default function Checkout() {
   return (
     <div className="w-full min-h-screen bg-[#fafbfc] text-slate-900 pb-20">
       <PageMetadata
-        title="Secure Checkout – Innovista & Furnish Store"
-        description="Complete your order securely with encrypted payment gateways, custom delivery preferences, and order tracking."
+        title="Secure Checkout – Perry Matilda"
+        description="Complete your order securely with clear payment status, custom delivery preferences, and order tracking."
         canonicalPath="/checkout"
         noIndex
       />
@@ -401,6 +485,22 @@ export default function Checkout() {
       </div>
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {retryOrderRef && (
+          <div className="mb-6 rounded-2xl border border-sky-200 bg-sky-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-sky-950">
+            <div>
+              <strong className="block text-sm">Referenced Order: {retryOrderRef}</strong>
+              <span>
+                Online payment settlement is pending verification. Review the saved order status or continue with a new order below.
+              </span>
+            </div>
+            <Link
+              to={`/track-order/${encodeURIComponent(retryOrderRef)}`}
+              className="px-4 py-2 rounded-xl bg-[#0e4b5d] text-white font-bold no-underline shrink-0"
+            >
+              View Order Status
+            </Link>
+          </div>
+        )}
         {restrictedCartItems.length > 0 && (
           <div className="mb-6 rounded-2xl border border-amber-300 bg-amber-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="text-xs text-amber-950 space-y-1">
@@ -620,10 +720,19 @@ export default function Checkout() {
                   </div>
                 </div>
 
+                {shippingError && (
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
+                    <FiAlertCircle className="shrink-0" />
+                    <span>{shippingError}</span>
+                  </div>
+                )}
+
                 <div className="pt-2 flex justify-end">
                   <button
                     type="button"
-                    onClick={() => setStep("payment")}
+                    onClick={() => {
+                      if (validateShipping()) setStep("payment");
+                    }}
                     className="px-8 py-3 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white font-bold text-sm flex items-center gap-2 cursor-pointer transition-colors shadow-sm"
                   >
                     <span>Continue to Payment</span>
@@ -672,94 +781,25 @@ export default function Checkout() {
                   })}
                 </div>
 
-                {/* Card Input Details */}
+                {/* Card / Wallet notice (never collect raw card numbers without a hosted provider) */}
                 {paymentMethod === "card" && (
-                  <div className="space-y-4 pt-2">
-                    {/* Simulated Credit Card Graphic (Matching TechNova / Enterprise style) */}
-                    <div className="w-full max-w-sm mx-auto bg-gradient-to-tr from-slate-900 via-[#0e4b5d] to-[#00A88F] text-white p-5 rounded-2xl shadow-lg relative overflow-hidden">
-                      <div className="flex justify-between items-start mb-8">
-                        <span className="font-mono text-xs uppercase tracking-widest text-teal-200">
-                          PREMIER PLATINUM
-                        </span>
-                        <span className="font-bold text-sm tracking-widest">VISA</span>
-                      </div>
-                      <div className="font-mono text-lg tracking-widest mb-4">
-                        {cardData.cardNumber}
-                      </div>
-                      <div className="flex justify-between items-end text-xs">
-                        <div>
-                          <div className="text-[10px] text-teal-200/80 uppercase">Cardholder</div>
-                          <div className="font-semibold tracking-wider">{cardData.cardHolder}</div>
-                        </div>
-                        <div>
-                          <div className="text-[10px] text-teal-200/80 uppercase">Expires</div>
-                          <div className="font-semibold">{cardData.expiry}</div>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="space-y-3">
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                          Card Number
-                        </label>
-                        <input
-                          type="text"
-                          value={cardData.cardNumber}
-                          onChange={(e) =>
-                            setCardData({ ...cardData, cardNumber: e.target.value })
-                          }
-                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-mono focus:ring-2 focus:ring-[#0e4b5d]/30 focus:outline-none"
-                          placeholder="1234 5678 9012 3456"
-                        />
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-4">
-                        <div>
-                          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                            Expiry Date
-                          </label>
-                          <input
-                            type="text"
-                            value={cardData.expiry}
-                            onChange={(e) =>
-                              setCardData({ ...cardData, expiry: e.target.value })
-                            }
-                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-mono focus:ring-2 focus:ring-[#0e4b5d]/30 focus:outline-none"
-                            placeholder="MM/YY"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                            CVV / CVC
-                          </label>
-                          <input
-                            type="password"
-                            maxLength={4}
-                            value={cardData.cvv}
-                            onChange={(e) =>
-                              setCardData({ ...cardData, cvv: e.target.value })
-                            }
-                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-mono focus:ring-2 focus:ring-[#0e4b5d]/30 focus:outline-none"
-                            placeholder="123"
-                          />
-                        </div>
-                      </div>
-                    </div>
+                  <div className="p-4 rounded-2xl bg-sky-50 border border-sky-200 text-xs text-sky-950 space-y-1.5">
+                    <p className="font-bold m-0">Card Payment (Pending Hosted Verification)</p>
+                    <p className="m-0 text-sky-900">
+                      For your security, Perry Matilda does not collect or store card numbers or CVV codes directly on this form. Your order will be placed as <strong>Unpaid / Awaiting Payment Verification</strong> until confirmed via our payment gateway or finance desk.
+                    </p>
                   </div>
                 )}
 
                 {paymentMethod === "bank" && (
                   <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-2">
-                    <p className="font-bold text-slate-900">Commercial Bank of Ceylon PLC</p>
-                    <p>Account Name: Innovista Fabriconix (Pvt) Ltd</p>
-                    <p>Account Number: 1000 8472 9901 · Swift: CCEYLKLX</p>
-                    <p className="text-slate-500 text-[11px]">
-                      Enter your bank transfer transaction slip reference below for instantaneous verification.
+                    <p className="font-bold text-slate-900 m-0">Bank Transfer (Remains Unpaid Until Verified)</p>
+                    <p className="m-0 text-slate-500 text-[11px]">
+                      Enter your bank transfer reference below if you have already remitted payment. Our finance team will verify funds before marking the order paid.
                     </p>
                     <input
                       type="text"
-                      placeholder="e.g. CBC-TXN-884920"
+                      placeholder="Optional bank transfer reference"
                       value={bankRef}
                       onChange={(e) => setBankRef(e.target.value)}
                       className="w-full px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs"
@@ -768,20 +808,19 @@ export default function Checkout() {
                 )}
 
                 {paymentMethod === "applepay" && (
-                  <div className="p-6 text-center rounded-2xl bg-black text-white space-y-2">
-                    <FiShield className="text-2xl mx-auto text-teal-400" />
-                    <p className="text-sm font-bold">Touch ID / Face ID Authentication Ready</p>
-                    <p className="text-xs text-slate-300">
-                      Payment will be authenticated on your device when you confirm the order.
+                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-800 space-y-1">
+                    <p className="font-bold m-0">Digital Wallet (Awaiting Provider Verification)</p>
+                    <p className="text-slate-600 m-0">
+                      Your order will remain unpaid until wallet authorization is verified by the payment provider.
                     </p>
                   </div>
                 )}
 
                 {paymentMethod === "cod" && (
                   <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
-                    <p className="font-bold">Pay Upon Delivery &amp; Inspection</p>
-                    <p>
-                      Our delivery crew accepts credit card or cash upon room placement. A dispatch verification code will be sent to {shippingData.phone}.
+                    <p className="font-bold m-0">Pay Upon Delivery &amp; Inspection</p>
+                    <p className="m-0">
+                      Your order will be recorded as <strong>Unpaid (Pay on Delivery)</strong>. Payment is collected when your order arrives{shippingData.phone ? ` (contact: ${shippingData.phone})` : ""}.
                     </p>
                   </div>
                 )}
@@ -838,22 +877,32 @@ export default function Checkout() {
                     </span>
                     <p className="font-bold text-slate-900 text-sm m-0 uppercase">
                       {paymentMethod === "card"
-                        ? "Credit Card ending 8842"
+                        ? "Card (Awaiting Verification)"
                         : paymentMethod === "applepay"
-                        ? "Apple / G-Pay Wallet"
+                        ? "Digital Wallet (Awaiting Verification)"
                         : paymentMethod === "bank"
-                        ? "Direct Wire Transfer"
-                        : "Cash on Delivery"}
+                        ? "Bank Transfer (Pending Verification)"
+                        : "Pay on Delivery (Unpaid)"}
                     </p>
                     <p className="text-slate-600 m-0 capitalize">
                       Speed: {shippingData.deliverySpeed} Delivery
                     </p>
-                    <div className="pt-2 flex items-center gap-1.5 text-emerald-700 font-semibold text-[11px]">
+                    <div className="pt-2 flex items-center gap-1.5 text-amber-700 font-semibold text-[11px]">
                       <FiCheckCircle />
-                      <span>Security &amp; Buyer Protection Active</span>
+                      <span>Payment status remains Unpaid until verified</span>
                     </div>
                   </div>
                 </div>
+
+                {submitError && (
+                  <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 text-xs flex items-start gap-2">
+                    <FiAlertCircle className="text-base shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="block">Order not confirmed</strong>
+                      <span>{submitError}</span>
+                    </div>
+                  </div>
+                )}
 
                 <div className="pt-4 flex items-center justify-between border-t border-slate-100">
                   <button
@@ -870,7 +919,13 @@ export default function Checkout() {
                     className="px-8 py-3.5 rounded-xl bg-gradient-to-r from-[#0e4b5d] to-[#00A88F] hover:opacity-95 text-white font-extrabold text-sm flex items-center gap-2 cursor-pointer transition-all shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <FiLock />
-                    <span>{isSubmitting ? "Processing..." : `Confirm & Pay ${formatLkr(totalAmountLkr)}`}</span>
+                    <span>
+                      {isSubmitting
+                        ? "Saving Order..."
+                        : paymentMethod === "cod"
+                        ? `Confirm Order (${formatLkr(totalAmountLkr)})`
+                        : `Place Order (${formatLkr(totalAmountLkr)} Due)`}
+                    </span>
                   </button>
                 </div>
               </div>

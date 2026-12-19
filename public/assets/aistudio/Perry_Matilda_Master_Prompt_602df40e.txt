@@ -1,0 +1,310 @@
+PERRY MATILDA | FURNITURE STORE, DATABASE AND WEBSITE IMPROVEMENTS
+
+Act as the lead engineer responsible for this existing e-commerce application. Work in amavisraddhanjali8-sys/Perry-Matilda at https://github.com/amavisraddhanjali8-sys/Perry-Matilda. Implement the repairs, migrations, UI changes and tests in the connected project. Continue through validation and handover. Start with an isolation check, then edit the code and run the verification suite.
+
+The goal is a furniture store where a customer can discover the correct product, configure it, buy it or request a quotation, receive the right document and follow up after delivery. Staff must be able to manage that same product, order, payment, supplier and service record from their own screens. Keep one configurable product page for every product type, controlled by authorised administrators and product managers.
+
+The audited revision is 20739b010768feb0e53136881511d70485477bb7. Work from the current checkout. Record its branch and commit, inspect applicable project instructions and compare relevant changes since the audit. Never reset the checkout to the audited commit. Verify existing fixes before changing them. The baseline includes 58 route declarations, 165 feature groups, 29 findings, 16 missing connections, 245 default email buttons and 52 files to review. This prompt stands on its own. If the audit is attached, use its source links and test cases as additional evidence.
+
+WORKING AGREEMENT
+
+- Implement in a working branch or equivalent isolated workspace. Keep existing user changes. Use the project's React 19, TypeScript, Vite, Express, Drizzle and PostgreSQL structure, shared modules and UI components. Inspect actual Firebase usage before changing any integration. Respect the existing lockfile and package manager. Avoid a rewrite.
+- Use local or disposable staging data, test email transports and provider sandboxes. Do not alter a production database, run a live seed, send external messages, charge money, publish content, push, merge or deploy under this instruction. Keep credentials and customer details out of code, tests, screenshots and logs.
+- Address the data-loss risk first, then complete the minimum catalogue changes and all seven release blockers F01–F07 before visual polish. Refer to the numbered sections for the remaining work. After each phase, run the affected tests, keep a concise record of evidence and proceed. If something requires unavailable access, isolate that dependency, continue the remaining work and identify exactly what remains unverified. Never claim production readiness from mocked responses.
+- Maintain a checklist keyed to F01 through F29 and the additional data-protection issue D01. Record the failing behaviour, owning code, fix, test and result for each. Track newly discovered defects separately. Preserve all working features and the Perry Matilda identity. Avoid adding unrelated products, integrations or marketing claims.
+
+1. PROTECT THE CURRENT DATABASE BEFORE RUNNING THE APP
+
+D01 — Prevent silent product loss. Inspect backend/db/seed.ts around lines 259–325 and backend/db/repositories.ts around listProducts. The reviewed seed deletes specific category keys and removes products whose names contain neither “chair” nor “sofa”. A normal read can call ensureDatabaseSeeded(). Inspect other callers before starting the app or running tests with database access.
+
+- First verify that all development processes and background workers target isolated resources. Use read-only inspection for any authorised existing data source. Do not boot the old app against valuable data. Capture an approved backup or sanitised snapshot before migration tests and verify restoration on a separate database.
+- Remove name-based and slug-based deletion from initialisation. Separate schema migrations, required reference data and optional demo fixtures. Make reads free of seeding and writes. Use explicit, idempotent setup commands. Disable demo data, sample staff accounts and destructive cleanup outside isolated development and tests.
+- Add a regression test that creates a chair, a sofa, a dining table, a wardrobe, an item with a numeric legacy ID, a previously pruned category, a custom category and an archived item with order history. Run the safe setup twice, read the catalogue, restart and read it again. Verify IDs, category links, prices, pictures, publication state and historical references remain intact. Archived products must stay archived.
+- If earlier deletions are suspected, compare available snapshots, backups and history. Produce a reconciliation list and a separate recovery procedure. Never invent missing records or silently restore discontinued goods to public sale.
+
+2. CONNECT THE EXISTING FURNITURE DATA
+
+Trace the complete read and write paths in these files before selecting the canonical records.
+
+- frontend/src/data/furnitureCatalog.ts and frontend/src/data/platformTaxonomy.ts
+- frontend/src/Context/FurnitureContext.tsx and frontend/src/pages/ProductDetails.tsx
+- shared/unifiedProductTypes.ts, shared/productCatalogHelpers.ts, shared/productDesignAndBundleHelpers.ts and shared/currencyHelpers.ts
+- backend/db/schema.ts, backend/db/drizzle.config.ts, backend/db/index.ts, backend/db/repositories.ts, backend/db/locationAndUnifiedRepos.ts, backend/db/storefrontAndGovernanceRepos.ts and backend/db/advancedCommerceRepositories.ts
+- backend/server.ts, backend/routes/v1MasterApiRoutes.ts and backend/routes/v1CommerceRoutes.ts
+
+Inventory all sources. Include relational products and categories, unified_products, CMS document unified_products_store_v1, design approvals, media, category links, location pricing, published layouts, archived IDs, browser preferences, overrides and in-memory fallbacks. Map which features actually use Firestore, PostgreSQL, CMS documents or local storage. Do not assume the checked-in fixtures describe the live database.
+
+The nine bundled furniture keys are irul-chair, malik-chair, white-fabric-sofa, deep-blue-sofa-set, comfort-chair, gray-fabric-sofa, adirondack-chair, seto-chair and super-sale-sofa. Preserve these identifiers and every additional authorised database item. Reconcile the Irul demo, original furniture entry and any staff edits into one identity. Keep the original fixture behaviour for tests. Irul can be purchased or quoted, while deep-blue-sofa-set is quote-only. Approved changes in actual business records take precedence over examples.
+
+F06 — Use one product resolver across list, search, cards, detail, admin preview, category, recommendations, cart, checkout, comparison, API, sitemap and email. Resolve stable product keys, current slugs, earlier slugs, numeric IDs, legacyDesignId and existing furn- or arch- aliases through explicit mappings. Namespace ambiguous identifiers and report conflicts. Never resolve an unknown ID by choosing Irul or the first item. Distinguish a loading request, a missing item, an archived item and an unavailable service. Handle a missing result in every caller, including saved bags and related items.
+
+F13 — Use category IDs or slugs for breadcrumbs, filters and links. Pass brands and collections separately. The Irul breadcrumb should return a collection containing Irul. Fix the empty result from using “Furniture & Living” as a category. Do not substitute Chairs for an unknown category. Support old chair/chairs and sofa/sofas links without duplicate collections.
+
+F14 — Remove seating-only restrictions from the shared resolver, taxonomy, FurnitureContext, database and CMS reads, cart restore, search, recommendations, SEO audit and sitemap. Find isChairOrSofaProduct, REMOVED_NON_SEATING_IDS, ignored designCatalog parameters, listAllUnifiedProducts, listMergedUnifiedProducts and literal checks in backend/server.ts. Replace them with approved category membership, active status, publication dates and visibility rules. Respect deliberate removals. Explicitly preserve zero prices, zero stock, false flags and empty collections.
+
+Keep Chairs and Sofas usable. Let staff add tables, beds, wardrobes, cabinets, office furniture, outdoor furniture, lighting, décor, hardware and accessories with data-driven fields. Support later bathware and interiors through the same schema. Do not publish empty departments, old glazing demonstrations, invented listings or unapproved stock. Preserve legitimate historic records and images.
+
+DATABASE IMPLEMENTATION
+
+1. Compare the Drizzle schema, migrations and a permitted database snapshot. Produce a mapping from each old field and ID to its destination. Choose a durable product identity and one authoritative write path. Reuse products, unified_products, categories, product_categories, product_images and media_assets where suitable. Relate existing extensions by stable keys. Avoid two independently editable copies of a product. Reconcile conflicts by documented owner and version, with manual review of ambiguous matches. Never merge by name alone.
+2. Add versioned, additive migrations using the existing Drizzle configuration. Use an expand, backfill, verify and switch sequence. Backfill in resumable batches with a dry run, counts and exception report. Map legacy IDs and URLs. Preserve deletion markers, approvals, revisions, historical prices and links. Verify any proposed non-null or unique constraint before enabling it. Keep old reads compatible until cutover. Supply rollback steps that preserve new writes. Avoid reset, force-push schema changes, truncation and dropping legacy columns.
+3. Model missing relationships with appropriate types, foreign keys and constraints. Cover category parents and ordering, brands, collections, rooms, product types, variants, SKU, materials, colours, upholstery, finishes, measurements and units, weight, capacity, care, assembly, specifications, documents, ordered photos, video, 360° media and 3D models. Support product-specific attributes without creating a separate table or page for every furniture type.
+4. Support configurable sizes and tolerances, valid option combinations, add-ons, bundles, related items, location prices, wholesale tiers, lead times, minimum orders, direct purchase, custom order and request-for-quotation rules. Separate product identity from variant identity. Give sellable variants unique SKUs within the correct scope. Keep draft validation distinct from publication validation. Let staff flag missing information for supplier confirmation. Store media references and metadata with ordering and accessible descriptions.
+5. Connect offers from multiple suppliers to variants. Keep supplier SKU, purchase cost, quoted currency, minimum quantity, available quantity, lead time, delivery area, quote expiry and last confirmation private to staff. Distinguish owned stock, supplier-confirmed availability, on-request supply and made-to-order products. Separate on-hand, reserved, available, incoming and returned quantities. Prevent overselling, duplicate movements and stale stock promises.
+6. Reconcile users, roles, enquiries, RFQs, saved carts, wishlists, orders, order_items, enterprise_orders, payments, invoices, ledger, refunds, delivery, assets, warranties, bookings, CRM, promotions, email and audit history. Reuse existing tables and link missing records. Preserve snapshot details on submitted orders even when a product changes. Give mutable staff records versions or equivalent conflict detection.
+7. Use transactions for dependent writes, appropriate checks, unique business keys and indexes for real queries. Profile category, slug, variant, stock, order-number, customer, status and date queries. Paginate large results, avoid repeated per-row requests and invalidate related caches after publication. Keep financial and audit history append-only where corrections need a trace.
+8. For business writes, a failed database operation must return a recoverable failure. Prevent production fallback to process memory, CMS copies or browser-only success. Reconcile existing CMS-only overrides explicitly. A browser cache may store draft preferences, never authoritative price, stock, permissions or publication state. Separate approved published revisions from pending edits.
+9. Compare before and after row counts by source and state, old-to-new ID mappings, duplicate SKUs and slugs, orphaned media and order references, stock totals, historic monetary totals by currency and rejected rows. Run the migration twice against a representative copy, test restart and rehearse rollback. Explain every difference. If only fixtures are available, label these results as fixture tests.
+
+3. MAKE CHECKOUT, PAYMENTS AND FINANCE AGREE
+
+Inspect Checkout.tsx, OrderCart.tsx, FurnishCartDrawer.tsx, FurnishWishlistDrawer.tsx, OrderSuccess.tsx, TrackOrder.tsx, UserProfile.tsx, AdminFinancialControls.tsx and the actual server handlers. Reproduce each issue before closing it.
+
+F01 — Confirm only a durably saved order. Remove catch blocks that clear the basket, claim success, redeem a coupon or redirect after failure. On validation failure, rejection, HTTP 503 or lost connectivity, retain all valid details and show a useful recovery action. When the response is lost after the server committed, reconcile using the same idempotency key before retrying. Repeating a request must never create a second order, reservation, voucher redemption or notification.
+
+F02 — Use explicit currency and amount units throughout the application. The local test used LKR 31,416 less LKR 4,712 with zero delivery fee. Checkout sent LKR 26,704. The service retained 26,704 and Finance displayed LKR 8,224,832 because it multiplied an LKR amount by 308. Add this exact regression test. The unpaid order must show LKR 26,704 as total and outstanding balance. A verified full payment must reduce the balance to zero. A full refund cannot exceed what was collected.
+
+Preserve genuine USD source fields such as base_price_usd. Use currency-tagged decimal amounts or integer minor units with consistent precision. Convert only when source and target currencies differ. Record the agreed rate, time, rounding rule and transaction currency in the order snapshot. Treat 308 as a historical test value. Never guess the unit of old records or bulk-divide amounts. Keep LKR as the default display currency for Sri Lanka. Flag ambiguous records for reconciliation. Test USD, LKR, mixed legacy data, zero values, discounts, fees, deposits, partial payments, instalments, returns and refunds. Ensure dashboard totals never fall back to examples when zero.
+
+F03 — Generate one unique order reference on the server, enforce uniqueness in storage and return it in a consistent response. Use it in the receipt, tracking, customer account, operator queue, voucher redemption, notifications, invoice, payment, refund and ledger. Remove independent TN-, PM- and ORD- number generation for the same purchase. Keep verified mappings for older numbers. A display reference must never grant access by itself.
+
+F04 — Remove example delivery states, fixed addresses and invented emails. A receipt must load the correct saved order for its owner or a verified guest. An empty tracking form asks for a reference. A missing order, a service outage and a real in-transit order have distinct states. Use actual fulfilment events, timestamps and quantities. Never show a shipment or another customer's personal details after a failed lookup. The rejected-order test must produce no receipt, paid flag or “Out for Delivery” event.
+
+F05 — Separate order, payment and fulfilment states. Choosing a card or clicking Confirm cannot mark an order paid. Use supported hosted or tokenised provider flows. Verify the provider result against the order, amount and currency on the server. Deduplicate events, handle delayed and repeated callbacks and reconcile cancelled, failed, pending, partial, successful and refunded payments. Do not persist or log raw card fields. Keep cash on delivery unpaid until collection and a transfer pending until staff verification. Hide unconfigured methods behind explicit settings.
+
+F07 — Remove public demo presets, Add New Product and Edit Product controls. Route staff edits to the authorised management interface. Check permissions on the server and in the UI for each operation. Test guests, customers, product managers, staff with limited duties and administrators. Verify ownership for documents, RFQs, orders, service requests and attachments. The original finding concerns visible controls and did not establish permission to edit.
+
+F08 — A new session starts with an empty basket and wishlist. Recover valid saved selections and merge signed-in and anonymous baskets predictably. Keep separate lines for distinct variants, sizes and customisations. Recheck stock, eligibility and price on restore and before purchase. Show unavailable lines with a recovery option. Clearing one user's session must not expose or erase another user's saved items.
+
+F16 — Consolidate the cart drawer, full cart, wishlist, quote acceptance and express checkout into one server order service. Trace /api/commerce/checkout, /api/v1/commerce/orders, /api/v1/orders and /order/createOrder. Maintain compatible callers during migration. Reconcile orders and enterprise_orders with a permanent cross-reference. Preserve older history without duplicating sales.
+
+Recalculate totals from saved product, variant, quantity, negotiated quote, applicable zone, delivery, discounts and configured tax rules. Reject stale or invalid combinations and offer a revised summary before confirmation. Do not trust browser totals or invent rates. Validate available stock and redeem eligible coupons atomically with order creation. Queue notifications after commit. Keep provider calls outside long database transactions. Test two customers attempting to reserve the final unit, duplicate submissions, network interruption and rollback.
+
+4. CONNECT EVERY PAGE AND PRESERVE OLD LINKS
+
+Build a typed route map shared by menus, breadcrumbs, cards, account links, admin previews, campaigns, QR links, sitemap and email templates. Inventory every current route, tab, modal and relevant CMS link. For each, record owner, intended users, entry point, URL parameters, data source, primary action, next step, empty/error behaviour and an automated check. Include new routes and any added since the audit.
+
+F09 — Reconcile HashRouter in frontend/src/Context/PageRoute.tsx with the Express server and sitemap. Prefer normal public paths when the deployed host supports history fallback. Handle old /#/... links on the client before routing. If the hosting environment requires hash routing, provide server-visible public landing URLs or a tested equivalent. Keep API, upload and asset routes separate from HTML fallbacks. Explicitly protect /products/categories and /products/cms from a generic /products/:designId match. Avoid redirect loops and duplicate analytics. Test direct paste, refresh, open in a new tab, browser history and mobile entry.
+
+F29 — Give the five previously unlinked routes useful entry points. Preserve existing URLs through redirects or equivalent views. Keep staff links inside the authorised dashboard.
+
+- /admin-register → /admin-home?tab=register. Link from Team and the dashboard’s Register action. Preserve the staff guard.
+- /ManageAllAdmins → /admin-home?tab=team. Link from the dashboard's Admins action and from successful staff registration.
+- /Notification → open the existing alerts panel from the staff header bell and an accessible View notifications action. Let old links open the panel inside the staff layout. If a full inbox is needed, reuse the same data and read state. Eliminate the screen containing only a bell.
+- /product-details?id=... → resolve the exact saved product and go to /products/:designId. Product cards, previews, saved items and order lines should open the canonical detail. A missing ID may open /shop. An invalid supplied ID must show unavailable.
+- /DesignViwe?category=...&sub=... → /categories/:slug with the valid subcategory retained. With no category use /categories. Give each published category a working tile and breadcrumb. Unknown supplied slugs get a recovery state.
+
+Normalise three more linked aliases. Send /products to /categories, /products/category/:slug to /categories/:slug and /product/:designId to /products/:designId. Preserve valid search terms, filters, selected variant, view and campaign information. Keep old mixed-case inbound URLs working. New links should use the preferred URL directly.
+
+Preserve /CustomerVerify and its valid email verification parameters. Preserve sign-in, order confirmation, password recovery, role-restricted pages and the unmatched-route fallback in their intended workflows. Keep authentication return targets same-origin and valid for the signed-in role. After sign-in, restore the requested tab, product, quote or service exactly once. Provide a useful 404 with search, Shop and Help.
+
+F10 — Replace the silent /blogs and /news redirects to Home with working readers for approved content.
+
+F11 — Provide /blogs/:slug and /guides/:slug. Resolve /Blogs/:slug and /blogs?post=... to the same published article. Use a filtered news listing or a distinct news section when content exists. Support authorised draft preview. Hide empty public promotions and exclude drafts, inactive items, account pages, private files and unresolved paths from the sitemap. Test the editor, public view, direct URL, search and unpublish sequence.
+
+F12 — Link footer Order Tracking to /track-order. From a receipt or order row, open /track-order/:orderId with the saved number. Route Milestones on an order to that order’s timeline. Keep /milestones for company history through About. Link Specs to the exact purchased product and its specification section or historic document.
+
+F17 — Review all 245 bundled call-to-action buttons in shared/ecommerceEmailMasterRegister.ts, active overrides, header and footer links. The audit found 94 generic profile targets, 17 tracking links without a reference and five ignored query parameters. Use specific account tabs and authorised record links where appropriate. EM-019 must apply a validated checkout voucher. EM-047 and EM-053 must open the correct unpaid order for retry or settlement. EM-104 and EM-118 must retain the shop voucher through sign-in and checkout. Preserve approved custom content and keep a versioned rollback. Test with a local mail preview and no outbound delivery. Opening an email URL must never submit an order or initiate a charge.
+
+F23 — Honour view=3d when a usable asset exists and show the gallery with an explanation otherwise.
+
+F24 — Read the campaign query on Deals, apply valid campaign products and use the actual scheduled end time. Never restart an expired countdown. Show an expired or unavailable state and offer relevant alternatives. Use consistent time zones, including Asia/Colombo for local scheduling.
+
+5. COMPLETE CUSTOMER AND STAFF WORKFLOWS
+
+Use an existing screen or tab whenever it fully supports the task. Add a dedicated view only for a real missing workflow. New URL names below are suggestions. Keep the final mapping consistent across all clients.
+
+F15 — Combine the quick quote, detailed RFQ, quotation cart and assistant handoff into a consistent request-for-quotation workflow. A request is an enquiry until the customer accepts the offer and the order service records the purchase. Retain product, configuration, quantities, images, location, budget and measurements. Use /api/rfq and link the customer’s RFQs tab to the same records as the staff queue. Give each request a reference, owner, next action, dates, quote revisions, expiry, approval history and conversion link. Repeated acceptance must produce one order.
+
+Connect contact forms, newsletter enquiries, callbacks and chat leads to the authorised CRM inbox using /api/contact-inquiries and existing services. Keep communications consent separate from sales enquiries. Include source, customer history, attachments, status, assignee, due date, notes and follow-up. A staff member must be able to find and act on every submitted request.
+
+F18 — Add a public Services entry to desktop and mobile navigation, Home, footer and applicable product pages. Display actual service descriptions, area coverage, availability and quotation requirements. Preserve the selected service, product and location through login. Open /profile?tab=services and connect the booking to /AdminLifecycle.
+
+Include the 14 configured service categories where available. They are Interior Design, Furniture Fabrication, Measurements, Assembly, Installation, Repairs, Polishing, Upholstery, Cleaning, Refinishing, Furniture Relocation, Replacement Parts, Interior Renovation and Qualified Equipment Servicing. Let staff enable, order, edit and price the services they can actually supply.
+
+Support the journey from request to estimate, staff review, confirmed quotation, customer acceptance, advance payment when configured, appointment, technician or partner assignment, completion evidence, balance, receipt, feedback and aftercare. Show when pricing requires confirmation. Provide reschedule and cancellation states. Send status updates only through configured channels and approved preferences.
+
+- Link order lines to owned products, proof of ownership, warranty registration, claims, maintenance, repairs, spares and service history. Keep one asset record per owned item where applicable.
+- Add a clear Help and Support destination for complaints, communication preferences and case tracking. Connect eligible order items to return or exchange requests, inspection, replacement or refund progress. Use configured business policies and preserve the decision trail.
+- Connect delivery slot selection to actual capacity, reservation expiry and the confirmed order. For site visits, link the customer appointment and the existing staff calendar in /ChatbotAdmin. Add a Visits shortcut. Prevent double bookings and distinguish a request from a confirmed slot.
+- Display a loyalty balance, earning history and redemption only if backed by an implemented programme. Disable misleading rewards emails when that programme is inactive.
+
+F19 — Replace the Suppliers shortcut that opens marketing with an authorised Purchasing view. Connect /api/suppliers and /api/procurement/orders to the relevant master API endpoints. Reuse existing supplier records. Include contacts, supply areas, product or SKU mapping, supplier offers, quotations, lead times, stock confirmation, purchase orders, approval, partial receipts, returns, discrepancies and fulfilment status. Keep customer corporate purchase orders separate from supplier procurement.
+
+Fix /api/v1/admin/inventory/movements and /api/v1/admin/production-jobs. The reviewed handlers return purchase orders and RFQs respectively. Use actual inventory movements and actual jobs. Link receipts to stock and confirmed sales to reservations. Only create jobs for applicable custom work. Support supplier fulfilment without assuming Perry Matilda owns a factory. A staff user must be able to follow an order through supplier, receipt or direct dispatch, shipment and customer delivery.
+
+F20 — Reconnect /api/home-services and /api/home-featured-products to visible, ordered Home sections. Reuse suitable existing components. Resolve products by their real IDs. Verify that a saved, approved edit appears in a different browser session and that removal or unpublishing clears the old content. No silent local-only save.
+
+F21 — Map all seven advertising keys to the correct placements. They are home, products, category, product-details, projects, blogs and news. Share a placement registry between editor, preview and public renderer. Keep the products placement on its intended directory when aliases change. Apply approval, schedule, priority, device rules and valid links. Test a distinct banner for each placement. Expose disabled placements clearly in admin without offering false publishing success.
+
+F22 — Use configurable Perry Matilda branding throughout the store, titles, metadata, social cards, icons, receipts, invoices, assistant messages, emails and downloads. Review old Furnish and Innovista content individually. Preserve valid supplier names, historic documents and existing integration keys. Use only verified contact details, policies, customer feedback, certificates and product claims.
+
+F25 — Keep actual approvals, metrics and logs available. Move fixed inspection text, pilot plans and development roadmaps into clearly marked internal documentation or a restricted planning area. Use live checks with timestamps and evidence for operational status. A missing data source must show unavailable.
+
+F26 — Validate each of the five default downloads and uploaded assets. Serve real, authorised PDF, CAD, care, manual, warranty or invoice files with correct filenames, content types and access checks. Label text summaries accurately. Test the pro forma invoice path, file absence and expired access. Remove broken buttons and preserve source records.
+
+F27 — Link privacy requests to a customer form and status history in Settings with a matching /AdminPrivacy queue. Link communication preferences to /profile?tab=support. Implement working opt-out and suppression handling for the relevant channels. Check actual preference changes in a test delivery queue. Retain the audit trail.
+
+F28 — Connect comparison controls to compatible real products, variants, dimensions, material, price, delivery and warranty. Provide remove, clear and return-to-product actions. For active auctions, complete the buyer listing, eligibility, bid validation, timing, result and winner order. Keep inactive auctions and unsupported promotions out of the buying path. Retain their configuration and explain any dependency to staff.
+
+6. ENHANCE EVERY PAGE
+
+Apply these requirements to public, account and operator screens, including each tab, form, modal and drawer. Use the complete coverage list below. Give each page an explicit improvement or document and test why its current behaviour already meets the requirements. Changing global colours alone does not complete a page.
+
+- Use the existing visual identity and shared design system. Provide clear headings, compact spacing, consistent navigation, visible primary actions, breadcrumbs where useful, predictable back behaviour and working footer links. Align desktop and mobile access. Make menus, drawers and dialogs usable with a keyboard and touch. Preserve focus, readable contrast, accessible names, labelled fields and reduced motion.
+- Build a coherent furniture storefront. Home should show approved collections, room inspiration, featured products, services and current offers. Shop, search and category screens should provide useful suggestions, filters, applicable counts, sorting, persistent URL state, clear-all, honest empty results and product cards showing the correct price, purchase mode and availability.
+- Keep ONE reusable ProductDetails layout. Include responsive media, zoom, variant photos, optional video or 3D, materials, dimensions, colours, finishes, care, compatible add-ons, custom sizing, bundles, location price, delivery and assembly, discounts, warranty, reviews, Q&A, related items, saved lists, comparison and a mobile purchase or quotation action. Hide empty sections. Update price, image, stock, SKU and lead time together when a variant changes.
+- Let authorised staff manage that layout and its data through a single product workflow. Connect the existing design, catalogue, category and product management tools. Provide draft, preview, review, publish, schedule, unpublish, archive, restore and change history. Validate required images, relationships, pricing and options. Support safe bulk changes and CSV or spreadsheet imports with column mapping, preview, duplicate detection, per-row errors and a repeatable import key. Never silently overwrite another editor’s work.
+- Keep account pages task-oriented. Show the precise record, real status, history, documents, next action and help. In operator pages, provide role-specific links, search, filters, pagination, sort, detail views, usable narrow-screen tables, validated edits, safe confirmations, export controls and links to related records. Keep tools discoverable within the correct role.
+- Every data view needs loading, empty, permission-denied, stale, error, retry and success states where applicable. Prevent duplicate submission, retain non-sensitive form inputs and explain validation beside the field. A failed save must never display success. Replace example balances, ratings, stock, timers and testimonials with actual values or an honest empty state.
+- Optimise image sizing, lazy-load heavy media and nonessential admin modules, cancel stale searches and avoid layout jumps. Use accurate page titles, canonical URLs, index rules, image descriptions and product structured data generated from the same published catalogue. Measure performance before and after. Do not add fake scarcity or placeholder actions.
+
+7. COVERAGE CHECKLIST FOR EVERY PAGE AND FEATURE
+
+Start from frontend/src/main.tsx and frontend/src/Context/PageRoute.tsx. These 58 declarations comprised 55 screen paths, two redirects and the missing-page fallback. Treat aliases and intentional entry-only screens according to section 4. Recalculate coverage on your current revision.
+
+Discovery, editorial content and help
+  /   /about   /shop   /deals   /categories   /categories/:slug   /products   /products/category/:slug
+  /products/:designId   /product/:designId   /blogs   /news   /resources   /contact   /projects
+  /product-details   /DesignViwe   /milestones
+
+Buying, tracking, account access and fallback
+  /checkout   /order-success/:orderId   /track-order   /track-order/:orderId   /profile-login
+  /profile   /CustomerVerify   /OrderCart   /request-quote   *
+
+Staff login, dashboard and content management
+  /admin-login   /admin-home   /admin-register   /ManageAllAdmins   /Notification   /DesignAdded
+  /ViewAllDesigns   /ProductCategoriesAdmin   /PageAdsAdmin   /PortalsAdmin   /AdminFeedback
+  /AddProjects   /EditVisionMission   /BlogsAdmin   /AdminSeasonalEffects
+
+Staff sales, services, governance and communications
+  /CustomerManager   /OrdermanageAdmin   /ChatbotAdmin   /AdminApprovals   /AdminGovernance
+  /AdminVault   /AdminPrivacy   /AdminInspection   /AdminCommerce   /AdminFinance   /AdminLifecycle
+  /AdminCrmComms   /AdminSecurity   /AdminEnterpriseOps   /AdminEmails
+
+Customer tabs under /profile?tab=
+  orders, rfqs, site-visits, payments, assets, warranties, maintenance, services, saved, support,
+  corporate, settings, security
+
+Dashboard modes under /admin-home?tab=
+  team, register, slideshow, services, top-picks, brands, colors, contact
+
+Retain the seven page files embedded in other views. Check the host screen and associated actions when refactoring.
+  /admin-home?tab=register  →  AdminRegisterForm.tsx
+  /CustomerManager  →  CreateCustomer.tsx, PreviewCustomer.tsx
+  /admin-home?tab=team  →  ManageAllAdmins.tsx
+  /OrdermanageAdmin  →  ViewAllorder.tsx, XlfileGenerate.tsx
+  /AddProjects  →  ViewallProjects.tsx
+
+The old frontend/src/pages/DesignViwe.tsx file and the live /DesignViwe route have different roles. The URL uses CategoryLanding. Review the detached page for unique behaviour before archiving it. Rebuild the runtime import graph from main.tsx. The historical review identified one page, 44 components and seven supporting files. Check dynamic imports, tests, type-only references, styles, CMS configuration and saved links. Group each candidate as keep, reconnect, consolidate or propose for archival. Never bulk-delete this list. Reuse useful controls in the current screens.
+
+Files to recheck by filename under frontend/src
+  DesignViwe.tsx, AccessoryCardShuffleDeck.tsx, AnimatedSocialIcons.tsx, CallDesk3DButton.tsx,
+  CertificationBadgeCard.tsx, ClientsSection.tsx, ColorVariantManagerModal.tsx,
+  ConfigurationDiagramSvg.tsx, ContactButton.tsx, ContactModal.tsx, CustomerFeedback.tsx,
+  Footer3DContactIcon.tsx, HomeSearchBar.tsx, ImageSlider.tsx, InteractiveContactShuffleCards.tsx,
+  PartnersGallery.tsx, PartnersSection.tsx, Product3DAndMediaViewer.tsx,
+  ProductAccessoriesShowcase.tsx, ProductCatalogBrowser.tsx, ProductPageDesignerModal.tsx,
+  ProductSystemCard.tsx, SilentRingingPhone.tsx, ValuesSection.tsx, VintagePhone3DIcon.tsx,
+  BlogCard.tsx, BlogSection.tsx, FurnishFeatures.tsx, FurnishInspirations.tsx, FurnishTestimonials.tsx,
+  FeaturedProducts.tsx, HomeAccessoriesRibbon.tsx, ProductCard.tsx, ServiceCarousel.tsx,
+  ServiceComponent.tsx, Footer.tsx, LogoutButton.tsx, Navbar.tsx, SidebarOFADmin.tsx, CountUpComp.tsx,
+  FooterBuildingConstructionBg.tsx, ScrollStack.tsx, SimpleScrollStack.tsx, SiteVisitBookingCard.tsx,
+  TactileActionButton.tsx, BlogsMetaData.ts, footerBuildingHelpers.ts, homeSearchHelpers.ts,
+  mobileNavHelpers.ts, services.tsx, googleWorkspaceService.ts, utils.ts
+
+Check all 165 feature groups below. For each group, record its route or host view, data source, authorised roles, working entry and exit, test coverage and remaining action. A control on screen alone cannot prove the workflow succeeds.
+
+Storefront and discovery (24)
+  Store navigation  |  Search and suggestions  |  Location selection  |  Account, bag and favourites  |
+  Promotion ribbon  |  Hero slides and hotspots  |  Vouchers and daily deals  |  Room inspiration  |
+  Product shelves  |  Shop by category  |  Contact and newsletter  |  Shop filters  |
+  Product result controls  |  Product customization  |  Category directory  |  Why choose us  |
+  Category landing page  |  Deals and coupon wallet  |  Offer countdown  |  About the company  |
+  Project gallery  |  Company history  |  Technical library  |  Partner portal tiles
+
+Products and transactions (29)
+  Shared product detail page  |  Image gallery  |  3D product view  |  Product specifications  |
+  Options and custom sizes  |  Location-based pricing  |  Delivery estimate  |  Purchase eligibility  |
+  Bundles and suggestions  |  Reviews and Q&A  |  Mobile actions  |  Comparison tool  |
+  Store manager actions  |  Shopping bag drawer  |  Express order in drawer  |  Full cart  |
+  Saved baskets  |  Make an offer  |  Quotation cart checkout  |  Furniture cart checkout  |  Wishlist  |
+  Wishlist checkout  |  Shipping and billing  |  Payment selection  |  Coupon application  |
+  Review and place order  |  Receipt and next steps  |  Shipment lookup  |  Delivery detail
+
+Accounts and service (25)
+  Contact page  |  Contact and callback forms  |  Detailed quote form  |  Short quotation dialog  |
+  Registration and sign-in  |  Login verification  |  Verify email  |  My orders  |  My quotations  |
+  My site visits  |  Balances and customization  |  Owned products  |  Warranties and claims  |
+  Maintenance  |  Services and spare parts  |  Saved items and alerts  |  Support and preferences  |
+  Trade accounts  |  Profile settings  |  Account security  |  Assistant and messaging  |
+  Live help and callbacks  |  Site visit booking  |  Seasonal presentation  |  Missing page
+
+Administration and publishing (30)
+  Operator sign-in  |  Overview and navigation  |  Notification centre  |  Team management  |
+  Create operator accounts  |  Homepage slides  |  Homepage services  |  Homepage top picks  |
+  Brand display  |  Store colours  |  Contact settings  |  Design creation  |  Design catalogue  |
+  Specification tables  |  Product identity and layout  |  Media and variants  |
+  Selling and price settings  |  Fulfilment and trust  |  Merchandising and publication  |
+  Category management  |  Advertising editor  |  Ribbons and promotional tiles  |  Partner links  |
+  Customer records  |  Operational orders  |  Feedback management  |  Project management  |
+  About page content  |  Blog and Blogger management  |  Seasonal effects
+
+Commerce and finance (19)
+  Promotions  |  Checkout product controls  |  Coupon administration  |  Negotiated offers  |
+  Bidding auctions  |  Ads and popups  |  Campaigns and colours  |  Style and buying guides  |
+  Saved-cart overview  |  Enterprise orders  |  Payment events  |  Bank transfers  |  Advance terms  |
+  Instalments  |  Invoices and versions  |  Refunds and cancellations  |  Ledger and reconciliation  |
+  Suppliers and procurement orders  |  Stock and fulfilment tools
+
+Customer operations and communication (23)
+  Calendar management  |  Knowledge base  |  Conversation workflows  |  Live support and leads  |
+  Unanswered requests  |  Assistant analytics  |  Assistant settings  |  Asset verification  |
+  Warranty administration  |  Maintenance  |  Service dispatch  |  Partner network  |
+  Parts and complaints  |  Customer CRM  |  Staff enquiry inbox  |  Communication centre  |
+  Marketing workflows  |  Business reporting  |  Template library  |  Sender signatures  |
+  Automation rules  |  Delivery operations  |  Email destinations
+
+Governance and enterprise operations (15)
+  Approval decisions  |  Advertising and design approvals  |  Test action panel  |  Business modes  |
+  Permissions and configuration history  |  Document records  |  Privacy workflow  |
+  Inspection report  |  Operator account settings  |  Audit log  |  Corporate sales  |
+  Validation panel  |  Release records and workers  |  Pilot and roadmap  |  Admin shortcuts
+
+8. FIND OTHER DEFECTS AND PREVENT REGRESSIONS
+
+Use the following loop for each batch. Reproduce the symptom, write a failing regression test, fix its underlying cause across all callers, rerun the test and check adjacent workflows. Record evidence against the relevant ID. Close related defects you discover without waiting for a new instruction. Preserve unrelated user work. Do not disable checks, delete valid tests or suppress errors to produce a passing result.
+
+A. Build and correctness
+Inspect package.json and the installed runtime. Run the project equivalents of npm run lint, npm run build and npm test. The prior audit passed 253 tests in the package selection. Use this count as a baseline. Verify real order behaviour separately. If the tsx wrapper cannot start its local socket, the equivalent test selection is
+node --import tsx --test --test-concurrency=3 backend/**/*.test.ts shared/*.test.ts frontend/src/utils/*.test.ts
+
+Also run the separate root suite with node --import tsx --test firestore.rules.test.ts. Check the frontend and shared TypeScript projects and include a separate backend check. The reviewed tsconfig.node.json covers Vite configuration only. Add or use an isolated TypeScript configuration for server code. In shared/unifiedProductTypes.test.ts replace obsolete expectations for seating-only results and the Irul fallback with explicit positive and negative cases. Retain valid variant, campaign and quote-only tests. Update tests that require an incorrect behaviour with a documented reason.
+
+B. Database tests
+Run against temporary PostgreSQL with the real migrations as well as isolated fixtures. Cover clean installation, existing populated schema, interrupted migration, repeat runs, restart, data rollback, foreign keys, conflicts, archived records, concurrent edits, lost database access and recovery. Verify persistent results with a new process. A working in-memory test alone cannot satisfy this step.
+
+C. Journey tests
+Use Playwright or the existing browser framework. Exercise actual clicks and final records, including authorised and denied cases. Test guest, signed-in customer, different customer, product manager and operator roles. Use local fixtures for failures and real local API/database integration for successful flows. Include narrow mobile, tablet and desktop layouts.
+
+- Create an authorised non-seating product with an image and two variants. Save a draft, publish it, open it from another browser, search, filter, compare, change a variant, add it to a bag and complete an order. Edit and archive the product. Confirm the original invoice and order details survive.
+- Put Irul through checkout in a controlled LKR fixture. Verify the exact discount calculation, returned reference, amount, status, stock and linked records across the account, staff queue and Finance. Repeat via the drawer, cart and wishlist. Test the same flow with a rejected request, duplicate click, lost response and retry.
+- Submit the quote-only sofa from the listing, detail page and quotation form. Direct checkout must be unavailable. Revise and accept the quotation, test the applicable advance, then follow the resulting single order through fulfilment and aftercare.
+- Run a repair request from the public Services entry through login, staff quote, appointment and closure. Exercise a warranty claim, complaint, privacy request, email opt-out, delivery reservation, supplier purchase with partial receipt and a cancellation or refund.
+- Test an operator publishing Home content, a banner, a guide and an offer. Verify the intended locations, schedule, links and expiry from a customer session. Test invalid, unpublished and archived IDs, invalid coupon, out-of-stock item, empty catalogue, failed uploads and missing media. Verify drafts and private documents stay private.
+
+D. Automated navigation checks
+Generate the route graph from the actual router, menus, CMS links, email templates and representative records. Check every route, all 13 account tabs and eight dashboard modes, the 25 existing staff menu destinations, redirects, query parameters, hash bookmarks, direct clean paths, buttons, assets, downloads, verification links and sitemap entries. Include the six previously failing plain paths /shop, /product/irul-chair, /categories, /deals, /Blogs/test and /guides/test. The last two must resolve to the correct article when present or a genuine missing-content state. They must never silently open Home.
+
+Test target identity, user permissions and next action even when a page returns HTTP 200. Fail the check for a dead CTA, redirect cycle, invalid ID substitution, broken document, missing link to an active screen, unexpected blank state or unauthorised exposure. Maintain a small documented list of deliberate workflow-only routes. Incorporate reproducible tests into continuous integration using disposable services.
+
+E. Ongoing reliability
+Validate public and admin forms at both ends. Keep role checks and record ownership consistent. Avoid exposing secrets, private supplier terms or personal details through logs or exports. Handle network delays, duplicate background jobs, failed uploads, invalid references and retries safely. Add useful health checks and structured error reporting for catalogue refresh, rejected orders, payment reconciliation, stock conflicts, email jobs and backups. Keep sample data visibly separate. Track new issues by impact on customers and staff. Do not promise that no future issue can occur.
+
+9. HANDOVER AND DEFINITION OF DONE
+
+Return the actual code changes and tests in the working project. Include migration files, a dry-run procedure, reconciliation results, rollback instructions, configuration variable names without values and a short guide for adding a new category, product, supplier offer and service through admin. Include a route map with each previous URL, final URL, entry point, access level and verified result.
+
+Provide a concise completion report with changed files, commands and results, before/after evidence for the seven critical findings and D01, a status for every F01–F29 item and every additional issue, and clear remaining dependencies. Mark each item verified, implemented but unverified, intentionally disabled with its reason, or blocked with its exact dependency. Keep the page and feature checklist with the work so another developer can resume without repeating completed steps.
+
+Success requires a preserved catalogue, a single correct identity and price per transaction, no invented successes, reachable pages for the right users, recoverable failures, verifiable persistence and complete test evidence for changed workflows. A partially tested or externally blocked workflow remains open. If the session ends before completion, leave the project in a buildable state and record the next unfinished task and command. Start now with D01 and the isolated baseline checks.

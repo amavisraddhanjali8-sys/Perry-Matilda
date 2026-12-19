@@ -417,7 +417,7 @@ v1Router.post("/auth/verify", async (req: Request, res: Response) => {
     let user = await findUserByVerificationTokenHash(tokenHash);
     if (!user && req.body?.email) {
       const candidate = await findUserByEmail(sanitizeEmailAddress(req.body.email));
-      if (candidate?.emailVerificationCodeHash === sha256Hex(`${candidate.id}:${rawToken}`)) {
+      if (candidate && candidate.emailVerificationCodeHash === sha256Hex(`${candidate.id}:${rawToken}`)) {
         user = candidate;
       }
     }

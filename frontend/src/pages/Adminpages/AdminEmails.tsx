@@ -167,7 +167,7 @@ export default function AdminEmails() {
   const [newTplBody, setNewTplBody] = useState<string>("<p>Hello {{customer_name}},</p><p>Enjoy our latest curated Chairs &amp; Sofas offer.</p>");
   const [newTplCtaText, setNewTplCtaText] = useState<string>("Explore Collection");
   const [newTplCtaUrl, setNewTplCtaUrl] = useState<string>("/deals");
-  const [newTplDepartment, setNewTplDepartment] = useState<DepartmentKey>("promotions");
+  const [newTplDepartment, setNewTplDepartment] = useState<DepartmentKey>("marketing");
 
   // Load Templates
   const loadTemplates = useCallback(async () => {

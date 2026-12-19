@@ -115,11 +115,70 @@ export function formatPrice(
   return `LKR ${formattedNum}`;
 }
 
+export interface MoneyAmount {
+  amount: number;
+  currency: CurrencyCode;
+}
+
+/**
+ * Safely converts an amount ONLY when sourceCurrency !== targetCurrency.
+ * Prevents double-conversion bugs (e.g. multiplying an LKR amount by 308).
+ */
+export function convertCurrencyAmount(
+  amount: number,
+  sourceCurrency: CurrencyCode | string | null | undefined,
+  targetCurrency: CurrencyCode | string | null | undefined
+): number {
+  const num = Number(amount);
+  if (!Number.isFinite(num)) return 0;
+  const src = normalizeCurrency(sourceCurrency);
+  const dst = normalizeCurrency(targetCurrency);
+  if (src === dst) {
+    const decimals = (CURRENCY_CONFIGS[dst] || CURRENCY_CONFIGS.LKR).decimals;
+    return decimals === 0 ? Math.round(num) : Number(num.toFixed(decimals));
+  }
+  if (num === 0) return 0;
+  const sign = num < 0 ? -1 : 1;
+  return sign * convertPrice(Math.abs(num), dst, src);
+}
+
+/**
+ * Formats an explicit currency-tagged amount directly in targetCurrency (default LKR)
+ * without assuming USD when the record is already tagged in LKR.
+ */
+export function formatCurrencyAmount(
+  amount: number | string | null | undefined,
+  sourceCurrency: CurrencyCode | string | null | undefined = "LKR",
+  targetCurrency: CurrencyCode | string | null | undefined = DEFAULT_CURRENCY
+): string {
+  const num = Number(amount ?? 0);
+  const safeNum = Number.isFinite(num) ? num : 0;
+  const dst = normalizeCurrency(targetCurrency);
+  const src = normalizeCurrency(sourceCurrency);
+  const converted = convertCurrencyAmount(safeNum, src, dst);
+  const cfg = CURRENCY_CONFIGS[dst] || CURRENCY_CONFIGS.LKR;
+  const absFormatted =
+    cfg.decimals === 0
+      ? Math.round(Math.abs(converted)).toLocaleString("en-US")
+      : Math.abs(converted).toLocaleString("en-US", {
+          minimumFractionDigits: cfg.decimals,
+          maximumFractionDigits: cfg.decimals,
+        });
+  const prefix = converted < 0 ? "-" : "";
+  if (dst === "USD") return `${prefix}$${absFormatted}`;
+  if (dst === "EUR") return `${prefix}€${absFormatted}`;
+  if (dst === "GBP") return `${prefix}£${absFormatted}`;
+  if (dst === "AUD") return `${prefix}A$${absFormatted}`;
+  if (dst === "AED") return `${prefix}AED ${absFormatted}`;
+  return `${prefix}LKR ${absFormatted}`;
+}
+
 export function formatLkr(amountInLkr: number): string {
-  if (typeof amountInLkr !== "number" || isNaN(amountInLkr) || amountInLkr <= 0) {
+  if (typeof amountInLkr !== "number" || isNaN(amountInLkr) || amountInLkr === 0) {
     return "LKR 0";
   }
-  return `LKR ${Math.round(amountInLkr).toLocaleString("en-US")}`;
+  const sign = amountInLkr < 0 ? "-" : "";
+  return `${sign}LKR ${Math.round(Math.abs(amountInLkr)).toLocaleString("en-US")}`;
 }
 
 export function calculateDiscountPercent(price: number, originalPrice?: number): number {

@@ -68,15 +68,15 @@ export default function ShowroomProductCard({
   const [hoverIdx, setHoverIdx] = useState(0);
 
   const unified = getUnifiedProductById(product.id, products, designProducts);
-  const canCheckout = canProductDirectCheckout(unified);
-  const promoHighlight = resolveProductPromoHighlight(product.id, unified, campaigns);
+  const canCheckout = unified ? canProductDirectCheckout(unified) : false;
+  const promoHighlight = unified ? resolveProductPromoHighlight(product.id, unified, campaigns) : null;
 
   const pricing = resolveProductPricing({
-    basePriceUsd: unified.price || product.price,
-    baseComparePriceUsd: unified.comparePrice ?? product.originalPrice,
-    defaultShippingUsd: unified.shippingCostUsd ?? 12,
-    defaultDays: unified.deliveryDays || product.deliveryDays || 3,
-    locationRules: unified.locationPrices,
+    basePriceUsd: unified?.price || product.price,
+    baseComparePriceUsd: unified?.comparePrice ?? product.originalPrice,
+    defaultShippingUsd: unified?.shippingCostUsd ?? 12,
+    defaultDays: unified?.deliveryDays || product.deliveryDays || 3,
+    locationRules: unified?.locationPrices,
   });
 
   const isWish = isInWishlist(product.id);
@@ -87,18 +87,18 @@ export default function ShowroomProductCard({
     isDeal ||
     isSpecial ||
     Boolean(product.isSuperSale) ||
-    Boolean(unified.flashSale) ||
+    Boolean(unified?.flashSale) ||
     discountPercent >= 20 ||
     Boolean(product.tag?.toLowerCase().includes("deal") || product.tag?.toLowerCase().includes("clearance"));
 
-  const hasBundle = Boolean(unified.bundleOffer?.enabled ?? product.bundleOffer?.enabled ?? product.bundleOffer);
+  const hasBundle = Boolean(unified?.bundleOffer?.enabled ?? product.bundleOffer?.enabled ?? product.bundleOffer);
   const hasGift = Boolean(
-    unified.giftOffer?.enabled ||
+    unified?.giftOffer?.enabled ||
       product.tag?.toLowerCase().includes("gift") ||
       product.isBestSeller ||
       pricing.priceUsd >= 120
   );
-  const hasVoucher = Boolean(unified.vouchers && unified.vouchers.length > 0);
+  const hasVoucher = Boolean(unified?.vouchers && unified.vouchers.length > 0);
 
   const previewImages = Array.from(
     new Set([
@@ -108,10 +108,10 @@ export default function ShowroomProductCard({
   ) as string[];
 
   const activeImage = previewImages[hoverIdx % previewImages.length] || product.image;
-  const detailPath = `/product/${product.id}`;
+  const detailPath = `/products/${encodeURIComponent(product.id)}`;
   const arrivalLabel = buildDeliveryArrivalLabel(pricing.estimatedDays);
   const boughtCountText =
-    unified.boughtCountLabel ||
+    unified?.boughtCountLabel ||
     (product.reviewsCount >= 80 ? "100+ bought in past month" : product.reviewsCount >= 30 ? "50+ bought in past month" : "");
 
   const handleQuickAdd = (e: React.MouseEvent) => {
@@ -258,7 +258,7 @@ export default function ShowroomProductCard({
               <GreenParcelBoxBadge
                 color={theme.parcelColor}
                 onClick={handleViewComplete}
-                title={`Bundle deal: ${unified.bundleOffer?.title || product.bundleOffer?.title || "Save more together"}`}
+                title={`Bundle deal: ${unified?.bundleOffer?.title || product.bundleOffer?.title || "Save more together"}`}
               />
             )}
 
@@ -266,7 +266,7 @@ export default function ShowroomProductCard({
               <BlueGiftBoxBadge
                 color={theme.giftColor}
                 onClick={handleViewComplete}
-                title={unified.giftOffer?.giftItemName || "Free gift included with order"}
+                title={unified?.giftOffer?.giftItemName || "Free gift included with order"}
               />
             )}
           </div>
@@ -352,10 +352,10 @@ export default function ShowroomProductCard({
             </div>
 
             {/* Animated Voucher / Gift chip */}
-            {hasVoucher && (
+            {hasVoucher && unified?.vouchers?.[0] && (
               <div className="pt-0.5">
                 <VoucherShimmerChip
-                  label={unified.vouchers![0].title || `Code ${unified.vouchers![0].code}`}
+                  label={unified.vouchers[0].title || `Code ${unified.vouchers[0].code}`}
                   onClick={handleViewComplete}
                 />
               </div>

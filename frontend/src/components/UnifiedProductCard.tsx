@@ -74,40 +74,40 @@ export default function UnifiedProductCard({
 
   const lookupId = String(item.rawFurniture?.id || item.id.replace(/^furn-/, ""));
   const unified = getUnifiedProductById(lookupId, products, designProducts);
-  const canCheckout = canProductDirectCheckout(unified);
-  const promoHighlight = resolveProductPromoHighlight(lookupId, unified, campaigns);
+  const canCheckout = unified ? canProductDirectCheckout(unified) : false;
+  const promoHighlight = unified ? resolveProductPromoHighlight(lookupId, unified, campaigns) : null;
 
   const pricing = resolveProductPricing({
-    basePriceUsd: item.price || unified.price,
-    baseComparePriceUsd: item.originalPrice ?? unified.comparePrice,
-    defaultShippingUsd: unified.shippingCostUsd ?? 12,
-    defaultDays: unified.deliveryDays || 3,
-    locationRules: unified.locationPrices,
+    basePriceUsd: item.price || unified?.price || 0,
+    baseComparePriceUsd: item.originalPrice ?? unified?.comparePrice,
+    defaultShippingUsd: unified?.shippingCostUsd ?? 12,
+    defaultDays: unified?.deliveryDays || 3,
+    locationRules: unified?.locationPrices,
   });
 
-  const detailPath = `/product/${item.rawFurniture?.id || encodeURIComponent(lookupId)}`;
+  const detailPath = `/products/${encodeURIComponent(item.rawFurniture?.id || lookupId)}`;
   const discountPercent = pricing.discountPercent || (item.isOnSale ? 15 : 0);
 
   const isDealItem =
     isDeal ||
     isSpecial ||
     discountPercent >= 20 ||
-    Boolean(unified.flashSale) ||
+    Boolean(unified?.flashSale) ||
     Boolean(item.rawFurniture?.isSuperSale) ||
     Boolean(item.rawFurniture?.tag?.toLowerCase().includes("deal"));
 
   const hasBundle = Boolean(
-    unified.bundleOffer?.enabled ??
+    unified?.bundleOffer?.enabled ??
       item.rawFurniture?.bundleOffer?.enabled ??
       item.rawFurniture?.bundleOffer
   );
   const hasGift = Boolean(
-    unified.giftOffer?.enabled ||
+    unified?.giftOffer?.enabled ||
       item.rawFurniture?.tag?.toLowerCase().includes("gift") ||
       item.isBestSeller ||
       pricing.priceUsd >= 120
   );
-  const hasVoucher = Boolean(unified.vouchers && unified.vouchers.length > 0);
+  const hasVoucher = Boolean(unified?.vouchers && unified.vouchers.length > 0);
 
   const previewImages = Array.from(
     new Set([item.image, ...(item.images || [])].filter(Boolean))
@@ -115,7 +115,7 @@ export default function UnifiedProductCard({
   const displayImage = previewImages[hoverIdx % previewImages.length] || item.image;
   const arrivalLabel = buildDeliveryArrivalLabel(pricing.estimatedDays);
   const boughtCountText =
-    unified.boughtCountLabel ||
+    unified?.boughtCountLabel ||
     ((item.reviewsCount || 0) >= 50 ? "100+ bought in past month" : "");
 
   const handleOpenQuote = (e: React.MouseEvent) => {
@@ -243,7 +243,7 @@ export default function UnifiedProductCard({
               </h3>
 
               <p className="text-xs text-slate-600 line-clamp-2 m-0 max-w-2xl">
-                {unified.shortDescription}
+                {unified?.shortDescription || ""}
               </p>
 
               <div className="flex items-center gap-2 text-xs text-slate-600">
@@ -286,10 +286,10 @@ export default function UnifiedProductCard({
                 </div>
               )}
 
-              {hasVoucher && (
+              {hasVoucher && unified?.vouchers?.[0] && (
                 <div className="pt-0.5">
                   <VoucherShimmerChip
-                    label={unified.vouchers![0].title || `Save with ${unified.vouchers![0].code}`}
+                    label={unified.vouchers[0].title || `Save with ${unified.vouchers[0].code}`}
                     onClick={handleViewComplete}
                   />
                 </div>
@@ -537,10 +537,10 @@ export default function UnifiedProductCard({
               )}
             </div>
 
-            {hasVoucher && (
+            {hasVoucher && unified?.vouchers?.[0] && (
               <div className="pt-0.5">
                 <VoucherShimmerChip
-                  label={unified.vouchers![0].title || `Code ${unified.vouchers![0].code}`}
+                  label={unified.vouchers[0].title || `Code ${unified.vouchers[0].code}`}
                   onClick={handleViewComplete}
                 />
               </div>

@@ -63,7 +63,6 @@ import {
   canProductDirectCheckout,
   getUnifiedProductById,
   hydrateServerUnifiedOverrides,
-  isChairOrSofaProduct,
   type UnifiedProduct,
 } from "../../../shared/unifiedProductTypes";
 
@@ -388,43 +387,31 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (saved) {
         const parsed = JSON.parse(saved) as CartItem[];
         if (Array.isArray(parsed)) {
-          return parsed.filter(
-            (item) =>
-              item?.product &&
-              isChairOrSofaProduct(item.product) &&
-              canProductDirectCheckout(
-                getUnifiedProductById(item.product.id, FURNITURE_CATALOG, [])
-              )
-          );
+          return parsed.filter((item) => {
+            if (!item?.product?.id) return false;
+            const unified = getUnifiedProductById(item.product.id, FURNITURE_CATALOG, []);
+            return !unified || canProductDirectCheckout(unified);
+          });
         }
       }
-      return [
-        {
-          product: FURNITURE_CATALOG[0],
-          quantity: 1,
-          selectedColor: FURNITURE_CATALOG[0].colors[0].name,
-        },
-      ];
+      return [];
     } catch {
       return [];
     }
   });
 
   const [wishlist, setWishlist] = useState<string[]>(() => {
-    const validIds = new Set(FURNITURE_CATALOG.map((p) => p.id.toLowerCase()));
     try {
       const saved = localStorage.getItem(STORAGE_KEY_WISHLIST);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          return parsed
-            .map(String)
-            .filter((id) => validIds.has(id.toLowerCase()));
+          return parsed.map(String).filter(Boolean);
         }
       }
-      return ["irul-chair", "white-fabric-sofa"];
+      return [];
     } catch {
-      return ["irul-chair"];
+      return [];
     }
   });
 
@@ -534,16 +521,10 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       ]);
 
       if (prodRes.status === "fulfilled" && Array.isArray(prodRes.value.data?.data)) {
-        const seatingDesigns = prodRes.value.data.data
+        const normalizedDesigns = prodRes.value.data.data
           .map((raw, idx) => normalizeDesignItem(raw, idx))
-          .filter((item) =>
-            isChairOrSofaProduct({
-              id: String(item.DesignID),
-              category: item.Categories?.[0],
-              title: item.Design_Name,
-            })
-          );
-        setDesignProducts(seatingDesigns);
+          .filter((item) => Boolean(item.DesignID));
+        setDesignProducts(normalizedDesigns);
       }
       if (
         catRes.status === "fulfilled" &&
@@ -796,7 +777,7 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     customization?: ProductCustomizationPayload
   ): boolean => {
     const unified = getUnifiedProductById(product.id, products, designProducts);
-    if (!canProductDirectCheckout(unified)) {
+    if (unified && !canProductDirectCheckout(unified)) {
       return false;
     }
     const chosenColor = color || product.colors[0]?.name || "Default";
@@ -831,7 +812,7 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const addBundleToCart = (product: FurnitureProduct, bundle: ProductBundleOffer): boolean => {
     const unified = getUnifiedProductById(product.id, products, designProducts);
-    if (!canProductDirectCheckout(unified)) {
+    if (unified && !canProductDirectCheckout(unified)) {
       return false;
     }
     const chosenColor = product.colors[0]?.name || "Default";
@@ -925,9 +906,11 @@ export const FurnitureProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const moveAllWishlistToCart = () => {
     const wishProds = products.filter(
-      (p) =>
-        wishlist.includes(p.id) &&
-        canProductDirectCheckout(getUnifiedProductById(p.id, products, designProducts))
+      (p) => {
+        if (!wishlist.includes(p.id)) return false;
+        const unified = getUnifiedProductById(p.id, products, designProducts);
+        return !unified || canProductDirectCheckout(unified);
+      }
     );
     if (wishProds.length === 0) return;
 

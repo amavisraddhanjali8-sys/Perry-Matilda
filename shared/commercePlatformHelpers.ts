@@ -709,11 +709,15 @@ export interface CheckoutCalculationInput {
 }
 
 export interface CheckoutCalculationResult {
+  currency?: string;
+  exchangeRateAtOrder?: number;
+  amountPaid?: number;
   subtotal: number;
   customizationAdjustmentsTotal: number;
   tradeDiscountPercent: number;
   tradeDiscountAmount: number;
   installationFee: number;
+  deliveryFee?: number;
   taxAmount: number;
   totalOrderAmount: number;
   depositPercent: number;
@@ -951,6 +955,7 @@ export interface PromotionRecord {
   eligibleCategoryIds?: string[];
   eligibleProductIds?: string[];
   eligibleBusinessTiers?: BusinessTier[];
+  eligibleTiers?: BusinessTier[];
   targetUserIds?: number[];
   bundleProductIds?: string[];
   priority: number; // Higher numbers apply first
@@ -2073,6 +2078,7 @@ export interface OrderEventRecord {
 export interface EnterpriseOrderRecord {
   id: number;
   orderNumber: string;
+  idempotencyKey?: string;
   orderType: OrderType;
   customerUserId: number | null;
   customerName: string;
@@ -2088,6 +2094,14 @@ export interface EnterpriseOrderRecord {
   documents: OrderDocumentRecord[];
   notes: OrderNoteRecord[];
   events: OrderEventRecord[];
+  milestones?: Array<{
+    id?: string;
+    milestoneName: string;
+    status: "PENDING" | "IN_PROGRESS" | "COMPLETED";
+    completedAt?: string | null;
+    targetDate?: string | null;
+    percentageTrigger?: number;
+  }>;
   createdAt: string;
   updatedAt: string;
 }
@@ -2147,6 +2161,7 @@ export interface BankTransferRecord {
   branchName?: string;
   transactionReference: string;
   transferAmount: number;
+  currency?: string;
   depositDate: string;
   paymentSlipUrl: string;
   status: "PENDING_VERIFICATION" | "VERIFIED_APPROVED" | "REJECTED";
@@ -2393,6 +2408,7 @@ export interface RefundRequestRecord {
   reason: string;
   requestedAmount: number;
   approvedAmount?: number;
+  currency?: string;
   restockingFeeDeduction?: number;
   status: "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "PROCESSED_BY_GATEWAY";
   gatewayRefundReference?: string;
@@ -2519,7 +2535,7 @@ export interface FinancialReconciliationSummary {
 
 export function computeFinancialReconciliation(
   entries: FinancialLedgerEntry[],
-  outstandingOrdersTotal = 18450.0
+  outstandingOrdersTotal = 0
 ): FinancialReconciliationSummary {
   let totalCollected = 0;
   let totalDeposits = 0;

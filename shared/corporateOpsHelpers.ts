@@ -634,7 +634,7 @@ export const ADMIN_CONTROL_AREAS = [
   { area: "Marketing", capability: "Manage ad placements, popups, campaigns and automation triggers", adminPath: "/AdminCommerce", featureFlagKey: "FEATURE_CLIENT_PORTAL" },
   { area: "Communication", capability: "Manage Email/WhatsApp/SMS templates, retries and suppression rules", adminPath: "/AdminCrmComms", featureFlagKey: "FEATURE_CLIENT_PORTAL" },
   { area: "CRM", capability: "View unified 360 customer profiles, complaints and follow-up tasks", adminPath: "/AdminCrmComms", featureFlagKey: "FEATURE_CLIENT_PORTAL" },
-  { area: "Suppliers", capability: "Manage suppliers, raw material purchase orders and inventory sync", adminPath: "/AdminCommerce", featureFlagKey: "FEATURE_TRADE_CHECKOUT" },
+  { area: "Suppliers", capability: "Corporate accounts, purchase orders and procurement queue (supplier directory pending dedicated view)", adminPath: "/AdminEnterpriseOps", featureFlagKey: "FEATURE_TRADE_CHECKOUT" },
   { area: "Security", capability: "Manage roles, audit logs, WAF policies, approvals and backups", adminPath: "/AdminSecurity", featureFlagKey: "FEATURE_WAF_STRICT_MODE" },
   { area: "Reporting", capability: "Monitor revenue, margins, pilot 20 readiness and service SLAs", adminPath: "/AdminEnterpriseOps", featureFlagKey: "FEATURE_SECONDARY_APPROVALS" },
   { area: "Features", capability: "Enable, disable and version-snapshot platform capabilities", adminPath: "/AdminGovernance", featureFlagKey: "FEATURE_SECONDARY_APPROVALS" },

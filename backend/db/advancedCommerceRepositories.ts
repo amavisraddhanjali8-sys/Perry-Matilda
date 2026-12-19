@@ -1976,18 +1976,66 @@ export async function createEnterpriseOrder(input: {
   paymentMethod: string;
   shippingAddress: Record<string, string>;
   notes?: string;
+  currency?: string;
+  idempotencyKey?: string;
 }): Promise<EnterpriseOrderRecord> {
   const store = getMemoryStore();
-  const nextId = store.enterpriseOrders.length + 101;
-  const now = new Date();
-  const orderNumber = `ORD-${now.getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+  const idempotencyKey = input.idempotencyKey?.trim() || undefined;
 
+  // F01: Deduplicate repeated submissions using idempotency key
+  if (idempotencyKey) {
+    const existingMem = store.enterpriseOrders.find((o) => o.idempotencyKey === idempotencyKey);
+    if (existingMem) {
+      return existingMem;
+    }
+  }
+
+  const now = new Date();
+  const existingNumbers = new Set(store.enterpriseOrders.map((o) => o.orderNumber.toUpperCase()));
+  let orderNumber = "";
+  for (let attempt = 0; attempt < 25; attempt++) {
+    const rand = Math.floor(100000 + Math.random() * 900000);
+    const candidate = `ORD-${now.getFullYear()}-${rand}`;
+    if (!existingNumbers.has(candidate)) {
+      orderNumber = candidate;
+      break;
+    }
+  }
+  if (!orderNumber) {
+    orderNumber = `ORD-${now.getFullYear()}-${Date.now().toString(36).toUpperCase()}`;
+  }
+
+  const orderCurrency = String(input.currency || input.financials.currency || "LKR").trim().toUpperCase();
   const isDepositPlan = input.financials.depositPercent < 100 && input.financials.depositPercent > 0;
-  const initialStatus: OrderStatus = input.paymentMethod === "TRADE_CREDIT" ? "ADVANCE_PAID" : "PENDING_PAYMENT";
+  const normalizedMethod = String(input.paymentMethod || "BANK_TRANSFER").trim().toUpperCase();
+  // F05: Never mark CARD, COD, or BANK_TRANSFER as paid during order creation.
+  const initialPaymentStatus: EnterpriseOrderRecord["paymentStatus"] =
+    normalizedMethod === "TRADE_CREDIT" ? "PARTIALLY_PAID" : "UNPAID";
+  const initialStatus: OrderStatus =
+    normalizedMethod === "TRADE_CREDIT" ? "ADVANCE_PAID" : "PENDING_PAYMENT";
+
+  const amountPaid = initialPaymentStatus === "UNPAID" ? 0 : Number(input.financials.amountPaid || 0);
+  const totalAmount = Number(input.financials.totalOrderAmount || 0);
+  // F02: For an unpaid order, outstanding balance equals the full order total.
+  const balanceRemaining =
+    initialPaymentStatus === "UNPAID"
+      ? totalAmount
+      : Math.max(0, totalAmount - amountPaid);
+
+  const normalizedFinancials: EnterpriseOrderRecord["financials"] = {
+    ...input.financials,
+    currency: orderCurrency,
+    amountPaid,
+    balanceRemaining,
+  };
+
+  const nextId =
+    store.enterpriseOrders.reduce((max, o) => Math.max(max, Number(o.id) || 0), 100) + 1;
 
   const orderRecord: EnterpriseOrderRecord = {
     id: nextId,
     orderNumber,
+    idempotencyKey,
     orderType: input.orderType || "READY_STOCK",
     customerUserId: input.customerUserId,
     customerName: input.customerName,
@@ -2005,17 +2053,17 @@ export async function createEnterpriseOrder(input: {
       customization: it.customization,
       productionStatus: "NOT_STARTED",
     })),
-    financials: input.financials,
+    financials: normalizedFinancials,
     orderStatus: initialStatus,
-    paymentStatus: input.paymentMethod === "TRADE_CREDIT" ? "PARTIALLY_PAID" : "UNPAID",
-    paymentMethod: input.paymentMethod,
+    paymentStatus: initialPaymentStatus,
+    paymentMethod: normalizedMethod,
     shippingAddress: input.shippingAddress,
     documents: [
       {
         docId: `doc-${Date.now()}-1`,
         docType: "PROFORMA",
         docNumber: `PRO-${orderNumber}`,
-        fileUrl: `/invoices/proforma/${orderNumber}.pdf`,
+        fileUrl: `/api/v1/commerce/invoices/proforma/${encodeURIComponent(orderNumber)}`,
         issuedAt: now.toISOString(),
         version: 1,
       },
@@ -2036,7 +2084,7 @@ export async function createEnterpriseOrder(input: {
       {
         eventId: `evt-${Date.now()}-1`,
         status: initialStatus,
-        description: `Order ${orderNumber} placed via ${input.paymentMethod}. Total: $${input.financials.totalOrderAmount}`,
+        description: `Order ${orderNumber} placed via ${normalizedMethod}. Total: ${orderCurrency} ${totalAmount.toLocaleString("en-US")}`,
         actor: input.customerName,
         timestamp: now.toISOString(),
       },
@@ -2045,7 +2093,7 @@ export async function createEnterpriseOrder(input: {
             {
               eventId: `evt-${Date.now()}-deposit`,
               status: initialStatus,
-              description: `Advance Deposit Schedule: ${input.financials.depositPercent}% ($${input.financials.depositRequired}) upfront, balance $${input.financials.balanceRemaining} due upon delivery readiness.`,
+              description: `Advance Deposit Schedule: ${normalizedFinancials.depositPercent}% (${orderCurrency} ${normalizedFinancials.depositRequired.toLocaleString("en-US")}) upfront, balance due upon delivery readiness.`,
               actor: "billing_engine",
               timestamp: now.toISOString(),
             },
@@ -2081,23 +2129,26 @@ export async function createEnterpriseOrder(input: {
         })
         .returning();
       if (inserted) {
-        persisted = mapEnterpriseOrderRow(inserted);
+        persisted = { ...mapEnterpriseOrderRow(inserted), idempotencyKey };
       }
     } catch (err) {
       markDatabaseOffline(err);
+      if (process.env.NODE_ENV === "production") {
+        throw new Error("Order could not be persisted to the database. Please try again.");
+      }
     }
   }
 
   store.enterpriseOrders.unshift(persisted);
 
   // Auto-record initial ledger if trade credit
-  if (input.paymentMethod === "TRADE_CREDIT") {
+  if (normalizedMethod === "TRADE_CREDIT") {
     await appendFinancialLedgerEntry({
       entryType: "CREDIT_ISSUED",
       orderId: persisted.id,
       orderNumber: persisted.orderNumber,
-      amount: input.financials.totalOrderAmount,
-      currency: "USD",
+      amount: totalAmount,
+      currency: orderCurrency,
       referenceId: persisted.orderNumber,
       notes: "Authorized Net-30 Trade Credit financing issued for verified trade partner.",
       authorizedBy: "trade_credit_governance",
@@ -2734,18 +2785,18 @@ export async function generateInvoiceForOrder(
     version: nextVersion,
     issueDate: now.toISOString(),
     dueDate: new Date(now.getTime() + 14 * 24 * 3600_000).toISOString(),
-    currency: "USD",
+    currency: String(order?.financials?.currency || "LKR").toUpperCase(),
     customerDetails: {
       name: order?.customerName || "Bespoke Client",
-      email: order?.customerEmail || "client@architectural.lk",
-      phone: order?.customerPhone || "+94 77 000 0000",
-      address: order?.shippingAddress?.street || "Colombo, Sri Lanka",
+      email: order?.customerEmail || "client@perrymatilda.lk",
+      phone: order?.customerPhone || "",
+      address: order?.shippingAddress?.street || order?.shippingAddress?.address || "Colombo, Sri Lanka",
     },
     companyDetails: {
-      name: "Innovista Fabriconix (Pvt) Ltd",
-      address: "No. 42, Nawala Road, Colombo 05, Sri Lanka",
-      taxId: "VAT-9920192-LK",
-      bankDetails: "Commercial Bank of Ceylon, Kollupitiya Br, Acc: 1000928381",
+      name: "Perry Matilda",
+      address: "Colombo, Sri Lanka",
+      taxId: "",
+      bankDetails: "",
     },
     lineItems: order
       ? order.items.map((it) => ({
@@ -2787,10 +2838,20 @@ export async function generateInvoiceForOrder(
           invoiceType,
           version: nextVersion,
           issueDate: record.issueDate,
-          dueDate: record.dueDate,
-          currency: record.currency,
-          customerDetails: record.customerDetails,
-          companyDetails: record.companyDetails,
+          dueDate: record.dueDate || new Date(Date.now() + 14 * 24 * 3600_000).toISOString(),
+          currency: record.currency || "LKR",
+          customerDetails: {
+            name: String(record.customerDetails.name || ""),
+            email: String(record.customerDetails.email || ""),
+            phone: String(record.customerDetails.phone || ""),
+            address: String(record.customerDetails.address || ""),
+          },
+          companyDetails: {
+            name: String(record.companyDetails.name || ""),
+            address: String(record.companyDetails.address || ""),
+            taxId: String(record.companyDetails.taxId || ""),
+            bankDetails: String(record.companyDetails.bankDetails || ""),
+          },
           lineItems: record.lineItems as unknown as Array<Record<string, unknown>>,
           subtotal: String(record.subtotal),
           taxAmount: String(record.taxAmount),
@@ -3048,7 +3109,7 @@ export async function appendFinancialLedgerEntry(
   };
 
   let persisted = record;
-  if (!isMemoryFallbackActive()) {
+  if (!isMemoryFallbackActive() && typeof entry.orderId === "number" && entry.orderId > 0) {
     try {
       const [row] = await db
         .insert(financialLedger)
@@ -3056,12 +3117,12 @@ export async function appendFinancialLedgerEntry(
           entryNumber,
           entryType: entry.entryType,
           orderId: entry.orderId,
-          orderNumber: entry.orderNumber,
+          orderNumber: entry.orderNumber || `ORD-${entry.orderId}`,
           amount: String(entry.amount),
-          currency: entry.currency || "USD",
-          referenceId: entry.referenceId,
+          currency: entry.currency || "LKR",
+          referenceId: entry.referenceId || "",
           notes: entry.notes || "",
-          authorizedBy: entry.authorizedBy,
+          authorizedBy: entry.authorizedBy || "system",
         })
         .returning();
       if (row) persisted = mapFinancialLedgerRow(row);

@@ -4116,11 +4116,11 @@ app.post("/order/createOrder", publicSubmissionRateLimiter, optionalAuth, async 
       emailAutomationStore.triggerAutomatedEvent("Order received", {
         customer_first_name: String(Client_Name).split(" ")[0] || "Valued Client",
         customer_email: String(Client_Email),
-        order_number: String(created.OrderID || created.id || "ORD"),
+        order_number: String(created.OrderID || "ORD"),
         order_date: new Date().toLocaleDateString(),
         payment_method: String(req.body.Payment_Method || "Bank Transfer / Card"),
         currency: "LKR",
-        order_total: String(req.body.Total_Amount || "145,000.00"),
+        order_total: String(req.body.Total_Amount || "0.00"),
         delivery_address: String(req.body.Delivery_Address || "Site delivery address confirmed"),
         estimated_delivery: "Within 3-5 business days",
       }, String(Client_Email));
@@ -4129,9 +4129,9 @@ app.post("/order/createOrder", publicSubmissionRateLimiter, optionalAuth, async 
         customer_full_name: String(Client_Name),
         customer_email: String(Client_Email),
         customer_phone: String(Client_Number || ""),
-        order_number: String(created.OrderID || created.id || "ORD"),
+        order_number: String(created.OrderID || "ORD"),
         currency: "LKR",
-        order_total: String(req.body.Total_Amount || "145,000.00"),
+        order_total: String(req.body.Total_Amount || "0.00"),
       });
     } catch {
       // Non-blocking email automation dispatch
@@ -4261,7 +4261,7 @@ app.post("/api/commerce/checkout", publicSubmissionRateLimiter, optionalAuth, as
       const resolvedBase = Number(it.basePrice ?? it.unitPrice ?? 0) || 0;
       const resolvedQty = Math.max(1, Math.floor(Number(it.quantity ?? 1) || 1));
       return {
-        productId: it.productId ? String(it.productId) : undefined,
+        productId: it.productId ? String(it.productId) : "custom-item",
         productName: String(it.productName || it.name || "Architectural Furniture Piece"),
         image: typeof it.image === "string" ? it.image : "/assets/furnish/furnish_irul_chair_1796498690100.jpg",
         selectedColor: typeof it.selectedColor === "string" ? it.selectedColor : "Default",
@@ -4332,12 +4332,8 @@ app.post("/api/commerce/checkout", publicSubmissionRateLimiter, optionalAuth, as
       };
     }
 
-    const isCard = normalizedPaymentMethod === "CARD_ONLINE";
-    const paymentStatus = isCard
-      ? calc.depositPercent === 100
-        ? "PAID_IN_FULL"
-        : "DEPOSIT_PAID"
-      : "PENDING";
+    // F05: Keep all newly placed checkout orders PENDING until payment provider verification succeeds.
+    const paymentStatus = "PENDING";
 
     const orderDesigns = normalizedItems.map((it) => ({
       Design_Name: it.productName,
@@ -4350,7 +4346,7 @@ app.post("/api/commerce/checkout", publicSubmissionRateLimiter, optionalAuth, as
     }));
 
     const createdOrder = await createOrderRecord({
-      Order_Status: paymentStatus === "PAID_IN_FULL" ? "VIEWORDER" : "PENDING",
+      Order_Status: "PENDING",
       Client_Name: resolvedClientName,
       Client_Email: resolvedClientEmail,
       Client_Number: resolvedClientPhone,
@@ -4368,7 +4364,7 @@ app.post("/api/commerce/checkout", publicSubmissionRateLimiter, optionalAuth, as
           : "FULL",
       depositPercent: calc.depositPercent,
       depositAmount: calc.depositRequired,
-      balanceDue: isCard ? calc.balanceRemaining : calc.totalOrderAmount,
+      balanceDue: calc.totalOrderAmount,
       paymentStatus,
       paymentMethod: normalizedPaymentMethod,
       tradeDiscountPercent: calc.tradeDiscountPercent,
@@ -4381,7 +4377,7 @@ app.post("/api/commerce/checkout", publicSubmissionRateLimiter, optionalAuth, as
     // Create payment transaction record
     const txn = await createPaymentTransaction({
       orderId: Number(createdOrder.OrderID.replace(/\D/g, "") || Date.now() % 100000),
-      amount: isCard ? calc.depositRequired : 0,
+      amount: 0,
       currency,
       paymentType: calc.depositPercent < 100 ? "ADVANCE_DEPOSIT" : "FULL_PAYMENT",
       paymentMethod: normalizedPaymentMethod,
@@ -4393,7 +4389,7 @@ app.post("/api/commerce/checkout", publicSubmissionRateLimiter, optionalAuth, as
         balanceRemaining: calc.balanceRemaining,
         shippingAddress,
       },
-      verifiedByAdminId: isCard ? 1 : null,
+      verifiedByAdminId: null,
     });
 
     // Register active warranty certificates for ordered items
@@ -5782,6 +5778,9 @@ app.post("/ads/cms/:pageKey/ads", requireAdminOrStaff, async (req: AuthRequest, 
   const current = await getCmsDoc<PageAdsCmsPayload>("page_ads_cms", DEFAULT_PAGE_ADS_CMS);
   const pageConfig = current.pages[pageKey];
   const slide = normalizePageAdSlide(req.body || {}, pageConfig.ads.length);
+  if (!slide) {
+    return res.status(400).json({ message: "Valid advertisement image/slide data is required." });
+  }
   const nextPageConfig = { ...pageConfig, ads: [...pageConfig.ads, slide] };
   if (!isAdminPublisherRole(req.user?.role)) {
     const submission = await queueAdApprovalSubmission({
@@ -5835,6 +5834,9 @@ app.put("/ads/cms/:pageKey/ads/:adId", requireAdminOrStaff, async (req: AuthRequ
     { ...pageConfig.ads[idx], ...(req.body || {}), id: pageConfig.ads[idx].id },
     idx
   );
+  if (!updatedSlide) {
+    return res.status(400).json({ message: "Valid advertisement slide data is required." });
+  }
   const nextAds = pageConfig.ads.map((a, i) => (i === idx ? updatedSlide : a));
   const nextPageConfig = { ...pageConfig, ads: nextAds };
   if (!isAdminPublisherRole(req.user?.role)) {
@@ -5892,7 +5894,7 @@ app.delete("/ads/cms/:pageKey/ads/:adId", requireAdminOrStaff, async (req: AuthR
     const submission = await queueAdApprovalSubmission({
       type: "PAGE_ADS_UPDATE",
       targetKey: pageKey,
-      targetId: adId,
+      targetId: String(adId),
       title: `Remove Banner on ${pageConfig.label}: ${target?.title || adId}`,
       summary: `Request removal of banner "${target?.title || adId}" from ${pageConfig.label}`,
       payload: nextPageConfig as unknown as Record<string, unknown>,
@@ -6118,7 +6120,7 @@ app.delete("/api/top-ribbon/items/:itemId", requireAdminOrStaff, async (req: Aut
     if (!isAdminPublisherRole(req.user?.role)) {
       const submission = await queueAdApprovalSubmission({
         type: "TOP_RIBBON_UPDATE",
-        targetId: itemId,
+        targetId: String(itemId),
         title: `Remove Ribbon Item: ${removed?.badge || itemId}`,
         summary: `Request removal of "${removed?.message || itemId}" from top navbar ribbon`,
         payload: next as unknown as Record<string, unknown>,
@@ -8524,14 +8526,14 @@ app.get("/api/v1/search", async (req: Request, res: Response) => {
     const matchedCampaigns = campaigns
       .filter((c) => {
         if (!q) return true;
-        return `${c.name} ${c.slug} ${c.bannerSubheadline || ""}`.toLowerCase().includes(q);
+        return `${c.name} ${c.slug} ${c.tagline || c.description || ""}`.toLowerCase().includes(q);
       })
       .slice(0, 6);
 
     const matchedGuides = guides
       .filter((g) => {
         if (!q) return true;
-        return `${g.title} ${g.slug} ${g.summary || ""}`.toLowerCase().includes(q);
+        return `${g.title} ${g.slug} ${g.subtitle || g.metaDescription || ""}`.toLowerCase().includes(q);
       })
       .slice(0, 6);
 
@@ -8701,9 +8703,9 @@ app.get("/sitemap.xml", async (req: Request, res: Response) => {
       });
     }
     for (const b of blogs) {
-      if (b.slug || b.id) {
+      if (b.id) {
         urls.push({
-          loc: `${origin}/Blogs/${encodeURIComponent(String(b.slug || b.id))}`,
+          loc: `${origin}/blogs/${encodeURIComponent(String(b.id))}`,
           changefreq: "monthly",
           priority: "0.7",
           lastmod: todayIso,

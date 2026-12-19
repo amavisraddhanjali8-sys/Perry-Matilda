@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   FiX,
@@ -15,12 +15,13 @@ import {
   FiPackage,
   FiArrowLeft,
   FiPrinter,
+  FiAlertCircle,
 } from "react-icons/fi";
 import AxiosConfig from "../../Context/AxiosConfig";
 import { useFurniture } from "../../Context/useFurniture";
 import { useAuth } from "../../Context/AuthContext";
 import { sanitizeDesignImages } from "../../../../shared/productCatalogHelpers";
-import { SUPPORTED_CURRENCY_CODES } from "../../../../shared/currencyHelpers";
+import { SUPPORTED_CURRENCY_CODES, LKR_RATE_PER_USD } from "../../../../shared/currencyHelpers";
 
 type CheckoutStep = "wishlist" | "delivery" | "payment" | "confirmed";
 
@@ -47,23 +48,20 @@ export default function FurnishWishlistDrawer() {
   const [currentStep, setCurrentStep] = useState<CheckoutStep>("wishlist");
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
   const [confirmedOrderId, setConfirmedOrderId] = useState<string>("");
+  const [orderError, setOrderError] = useState<string | null>(null);
+  const idempotencyKeyRef = useRef<string>("");
 
-  // Checkout Form State
+  // Checkout Form State (never prefill fake addresses or raw card data)
   const [fullName, setFullName] = useState(user?.name || "");
-  const [phone, setPhone] = useState(user?.phone || "+94 77 123 4567");
+  const [phone, setPhone] = useState(user?.phone || "");
   const [email, setEmail] = useState(user?.email || "");
-  const [address, setAddress] = useState("No. 42 Alfred House Gardens");
-  const [city, setCity] = useState("Colombo 03");
-  const [postalCode, setPostalCode] = useState("00300");
-  const [deliveryNotes, setDeliveryNotes] = useState(
-    "Please call 30 mins before arrival. White-glove assembly required."
-  );
+  const [address, setAddress] = useState("");
+  const [city, setCity] = useState("");
+  const [postalCode, setPostalCode] = useState("");
+  const [deliveryNotes, setDeliveryNotes] = useState("");
 
   // Payment Selection
-  const [paymentMethod, setPaymentMethod] = useState<"CARD" | "BANK_TRANSFER" | "INSTALLMENTS" | "COD">("CARD");
-  const [cardNumber, setCardNumber] = useState("•••• •••• •••• 4242");
-  const [cardExpiry, setCardExpiry] = useState("12/28");
-  const [cardCvv, setCardCvv] = useState("888");
+  const [paymentMethod, setPaymentMethod] = useState<"CARD" | "BANK_TRANSFER" | "INSTALLMENTS" | "COD">("COD");
 
   const wishlistFurnish = useMemo(
     () => products.filter((p) => wishlist.includes(p.id)),
@@ -143,55 +141,88 @@ export default function FurnishWishlistDrawer() {
   };
 
   const handlePlaceOrder = async () => {
+    if (!fullName.trim() || !phone.trim() || !email.trim() || !address.trim() || !city.trim()) {
+      setOrderError("Please fill in your name, phone, email, street address, and city first.");
+      setCurrentStep("delivery");
+      return;
+    }
+
     setIsSubmittingOrder(true);
-    const generatedOrderRef = `PM-${new Date().getFullYear()}-${Math.floor(10000 + Math.random() * 90000)}`;
+    setOrderError(null);
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current = `pm-wish-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    }
+    const idempotencyKey = idempotencyKeyRef.current;
 
     try {
+      const toLkr = (usd: number) => Math.round((Number(usd) || 0) * LKR_RATE_PER_USD);
       const items = [
         ...wishlistFurnish.map((p) => ({
           productId: p.id,
           productName: p.name,
           quantity: 1,
-          unitPrice: p.price,
-          totalPrice: p.price,
+          unitPrice: toLkr(p.price),
+          totalPrice: toLkr(p.price),
           selectedColor: p.colors[0]?.name || "Default",
         })),
         ...wishlistDesigns.map((d) => ({
           productId: String(d.DesignID),
           productName: d.Design_Name,
           quantity: 1,
-          unitPrice: Number(d.price || 0),
-          totalPrice: Number(d.price || 0),
+          unitPrice: toLkr(Number(d.price || 0)),
+          totalPrice: toLkr(Number(d.price || 0)),
         })),
       ];
 
-      await AxiosConfig.post("/api/v1/commerce/orders", {
-        customerName: fullName || "Valued Patron",
-        customerEmail: email || user?.email || "customer@innovistafabriconix.lk",
-        customerPhone: phone,
-        items,
-        financials: {
-          subtotal: cumulativeSubtotal,
-          shipping: estimatedShippingUsd,
-          tax: estimatedVatUsd,
-          grandTotal: cumulativeTotal,
-          currency,
-        },
-        paymentMethod,
-        shippingAddress: {
-          address,
-          city,
-          postalCode,
-          deliveryNotes,
-        },
-      });
+      const subtotalLkr = toLkr(cumulativeSubtotal);
+      const shippingLkr = toLkr(estimatedShippingUsd);
+      const taxLkr = toLkr(estimatedVatUsd);
+      const totalLkr = subtotalLkr + shippingLkr + taxLkr;
 
-      setConfirmedOrderId(generatedOrderRef);
+      const res = await AxiosConfig.post<{
+        success?: boolean;
+        orderNumber?: string;
+        data?: { orderNumber?: string };
+        order?: { orderNumber?: string };
+        message?: string;
+      }>(
+        "/api/v1/commerce/orders",
+        {
+          idempotencyKey,
+          customerName: fullName.trim(),
+          customerEmail: email.trim(),
+          customerPhone: phone.trim(),
+          items,
+          currency: "LKR",
+          subtotal: subtotalLkr,
+          deliveryFee: shippingLkr,
+          taxAmount: taxLkr,
+          totalAmount: totalLkr,
+          paymentMethod,
+          shippingAddress: [address.trim(), city.trim(), postalCode.trim()].filter(Boolean).join(", "),
+          notes: deliveryNotes.trim() || undefined,
+        },
+        { headers: { "x-idempotency-key": idempotencyKey } }
+      );
+
+      const serverOrderNumber =
+        res.data?.orderNumber || res.data?.data?.orderNumber || res.data?.order?.orderNumber;
+
+      if (!res.data?.success || !serverOrderNumber) {
+        setOrderError(
+          res.data?.message || "Order could not be confirmed. Your favorites were kept — please retry."
+        );
+        return;
+      }
+
+      idempotencyKeyRef.current = "";
+      setConfirmedOrderId(serverOrderNumber);
       setCurrentStep("confirmed");
-    } catch {
-      // Graceful offline order fallback
-      setConfirmedOrderId(generatedOrderRef);
-      setCurrentStep("confirmed");
+    } catch (err: unknown) {
+      const apiMsg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        "Order service is currently unavailable. Your favorites have been kept — please retry.";
+      setOrderError(apiMsg);
     } finally {
       setIsSubmittingOrder(false);
     }
@@ -708,58 +739,32 @@ export default function FurnishWishlistDrawer() {
               ))}
             </div>
 
-            {/* Card details preview if CARD selected */}
+            {/* Card notice — never collect raw card numbers without a hosted provider */}
             {paymentMethod === "CARD" && (
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
-                <div>
-                  <label className="font-semibold text-slate-600 block mb-1">Card Number</label>
-                  <input
-                    type="text"
-                    value={cardNumber}
-                    onChange={(e) => setCardNumber(e.target.value)}
-                    placeholder="4111 2222 3333 4444"
-                    className="w-full h-9 px-3 rounded-xl bg-white border border-slate-200 text-slate-800"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="font-semibold text-slate-600 block mb-1">Expiry</label>
-                    <input
-                      type="text"
-                      value={cardExpiry}
-                      onChange={(e) => setCardExpiry(e.target.value)}
-                      placeholder="MM/YY"
-                      className="w-full h-9 px-3 rounded-xl bg-white border border-slate-200 text-slate-800"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-semibold text-slate-600 block mb-1">CVC / CVV</label>
-                    <input
-                      type="text"
-                      value={cardCvv}
-                      onChange={(e) => setCardCvv(e.target.value)}
-                      placeholder="123"
-                      className="w-full h-9 px-3 rounded-xl bg-white border border-slate-200 text-slate-800"
-                    />
-                  </div>
-                </div>
+              <div className="p-4 rounded-2xl bg-sky-50 border border-sky-200 text-xs text-sky-950">
+                Your order will be saved as <strong>Unpaid (Awaiting Payment Verification)</strong>. Card details are never collected or stored on this form.
               </div>
             )}
 
-            {/* Bank details if BANK_TRANSFER */}
+            {/* Bank details notice if BANK_TRANSFER */}
             {paymentMethod === "BANK_TRANSFER" && (
               <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1">
-                <span className="font-bold text-slate-900 block">Bank Account Details:</span>
-                <div>Bank: <strong>Commercial Bank of Ceylon</strong> (Colombo Main)</div>
-                <div>Account: <strong>1000 4829 1192</strong></div>
-                <div>Beneficiary: <strong>Innovista Fabriconix / Perry Matilda Ltd</strong></div>
+                <span className="font-bold text-slate-900 block">Bank Transfer (Perry Matilda):</span>
+                <div>Transfer instructions will be confirmed after order registration. Order remains <strong>Unpaid</strong> until funds are verified.</div>
+              </div>
+            )}
+
+            {orderError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs flex items-start gap-2">
+                <FiAlertCircle className="shrink-0 mt-0.5" />
+                <span>{orderError}</span>
               </div>
             )}
 
             <div className="p-3 rounded-xl bg-slate-100/70 border border-slate-200 flex items-center justify-between text-xs">
               <span className="text-slate-600 flex items-center gap-1.5">
                 <FiShield className="text-emerald-700 text-sm" />
-                <span>256-Bit SSL Encrypted Checkout</span>
+                <span>Server-confirmed order reference</span>
               </span>
               <span className="font-black text-slate-900 tabular-nums">
                 Total: {formatPrice(cumulativeTotal)}
@@ -773,11 +778,11 @@ export default function FurnishWishlistDrawer() {
               className="w-full py-3.5 px-4 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow-lg disabled:opacity-60 transition-all"
             >
               {isSubmittingOrder ? (
-                <span>Confirming Order...</span>
+                <span>Saving Order...</span>
               ) : (
                 <>
                   <FiCheck className="text-base" />
-                  <span>Place Order &amp; Confirm ({formatPrice(cumulativeTotal)})</span>
+                  <span>Place Order ({formatPrice(cumulativeTotal)} Due)</span>
                 </>
               )}
             </button>
@@ -829,11 +834,16 @@ export default function FurnishWishlistDrawer() {
             <div className="flex flex-col sm:flex-row gap-2.5 w-full pt-2">
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={() => {
+                  const ref = confirmedOrderId;
+                  setIsWishlistOpen(false);
+                  setCurrentStep("wishlist");
+                  navigate(`/track-order/${encodeURIComponent(ref)}`);
+                }}
                 className="flex-1 py-2.5 px-4 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <FiPrinter />
-                <span>Print Receipt</span>
+                <span>Track Order</span>
               </button>
 
               <button

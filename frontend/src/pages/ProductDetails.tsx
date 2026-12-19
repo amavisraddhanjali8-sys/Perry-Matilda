@@ -13,6 +13,7 @@ import {
   FiSliders,
   FiStar,
   FiTag,
+  FiAlertCircle,
 } from "react-icons/fi";
 import { MdOutlineStraighten } from "react-icons/md";
 import { useAuth } from "../Context/AuthContext";
@@ -39,7 +40,7 @@ import UnifiedMobileActionBar from "../components/product/UnifiedMobileActionBar
 import UnifiedProductManagementModal from "../components/furnish/UnifiedProductManagementModal";
 import { VoucherShimmerChip } from "../components/ProductCardBadges";
 import {
-  getUnifiedProductById,
+  resolveUnifiedProductById,
   listAllUnifiedProducts,
   DEMO_1_FURNITURE_3D,
   canProductDirectCheckout,
@@ -65,7 +66,9 @@ export default function ProductDetails() {
   const {
     products: furnitureProducts,
     designProducts,
+    categories,
     campaigns,
+    catalogLoading,
     unifiedVersion,
     addToCart: addFurnitureToCart,
     addBundleToCart,
@@ -94,26 +97,59 @@ export default function ProductDetails() {
   const [liveFeedbackSummary, setLiveFeedbackSummary] =
     useState<FeedbackSummary | null>(null);
 
+  const isAdminOrStaff = isOperatorRole(user?.role);
+
+  const searchParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
+  const requestedView = searchParams.get("view")?.toLowerCase() || "";
+  const [view3dNotice, setView3dNotice] = useState<string | null>(null);
+
   const resolvedId = useMemo(() => {
     if (designId) return designId;
-    const params = new URLSearchParams(location.search);
-    return params.get("id") || "irul-chair";
-  }, [designId, location.search]);
+    return searchParams.get("id")?.trim() || "";
+  }, [designId, searchParams]);
 
   const allUnifiedProducts = useMemo(() => {
     void unifiedVersion;
-    return listAllUnifiedProducts(furnitureProducts, designProducts);
-  }, [furnitureProducts, designProducts, unifiedVersion]);
+    return listAllUnifiedProducts(furnitureProducts, designProducts, {
+      includeDrafts: isAdminOrStaff,
+      includeArchived: isAdminOrStaff,
+    });
+  }, [furnitureProducts, designProducts, unifiedVersion, isAdminOrStaff]);
 
-  const [product, setProduct] = useState<UnifiedProduct>(() =>
-    getUnifiedProductById(resolvedId, furnitureProducts, designProducts)
-  );
+  const resolution = useMemo(() => {
+    void unifiedVersion;
+    return resolveUnifiedProductById(resolvedId, furnitureProducts, designProducts, {
+      includeDrafts: isAdminOrStaff,
+      includeArchived: isAdminOrStaff,
+    });
+  }, [resolvedId, furnitureProducts, designProducts, unifiedVersion, isAdminOrStaff]);
+
+  const [product, setProduct] = useState<UnifiedProduct | null>(() => resolution.product);
 
   useEffect(() => {
-    setProduct(getUnifiedProductById(resolvedId, furnitureProducts, designProducts));
+    setProduct(resolution.product);
     setAboutExpanded(false);
     setLiveFeedbackSummary(null);
-  }, [resolvedId, furnitureProducts, designProducts, unifiedVersion]);
+  }, [resolution.product, resolvedId, unifiedVersion]);
+
+  // Honor ?view=3d when a 3D model exists; otherwise stay on photo gallery and explain why (F23)
+  useEffect(() => {
+    if (!product) {
+      setView3dNotice(null);
+      return;
+    }
+    if (requestedView === "3d") {
+      if (product.model3dUrl) {
+        setActiveMediaMode("3d");
+        setView3dNotice(null);
+      } else {
+        setActiveMediaMode("photo");
+        setView3dNotice("A 3D interactive model is not available for this item. Showing photo gallery instead.");
+      }
+    } else {
+      setView3dNotice(null);
+    }
+  }, [requestedView, product]);
 
   const handleFeedbackSummaryChange = useCallback((summary: FeedbackSummary) => {
     setLiveFeedbackSummary((prev) =>
@@ -128,26 +164,33 @@ export default function ProductDetails() {
   useEffect(() => {
     const handleOverrideUpdate = (e: Event) => {
       const customEvent = e as CustomEvent<{ productId: string }>;
-      if (customEvent.detail?.productId === product.id || customEvent.detail?.productId === "*") {
-        setProduct(getUnifiedProductById(resolvedId, furnitureProducts, designProducts));
+      if (!product || customEvent.detail?.productId === product.id || customEvent.detail?.productId === "*") {
+        const next = resolveUnifiedProductById(resolvedId, furnitureProducts, designProducts, {
+          includeDrafts: isAdminOrStaff,
+          includeArchived: isAdminOrStaff,
+        });
+        setProduct(next.product);
       }
     };
     window.addEventListener("unified-product-updated", handleOverrideUpdate);
     return () => window.removeEventListener("unified-product-updated", handleOverrideUpdate);
-  }, [product.id, resolvedId, furnitureProducts, designProducts]);
+  }, [product, resolvedId, furnitureProducts, designProducts, isAdminOrStaff]);
+
+  const fallbackVariant: UnifiedProductVariant = {
+    id: "var-default",
+    sku: product?.sku || "N/A",
+    name: "Standard",
+    price: product?.price || 0,
+    stock: product?.stock || 0,
+    leadTimeDays: product?.deliveryDays || 5,
+  };
 
   const [selectedVariant, setSelectedVariant] = useState<UnifiedProductVariant>(
-    product.variants[0] || {
-      id: "var-default",
-      sku: product.sku,
-      name: "Standard",
-      price: product.price,
-      stock: product.stock,
-      leadTimeDays: product.deliveryDays,
-    }
+    product?.variants[0] || fallbackVariant
   );
 
   useEffect(() => {
+    if (!product) return;
     setSelectedVariant(
       product.variants[0] || {
         id: "var-default",
@@ -160,22 +203,34 @@ export default function ProductDetails() {
     );
   }, [product]);
 
-  const isAdminOrStaff = isOperatorRole(user?.role) || true;
+  const categoryBreadcrumbSlug = useMemo(() => {
+    if (!product) return "";
+    const catLower = String(product.category || "").trim().toLowerCase();
+    const matched = categories.find(
+      (c) =>
+        c.slug?.toLowerCase() === catLower ||
+        c.name?.toLowerCase() === catLower
+    );
+    if (matched?.slug) return matched.slug;
+    return catLower
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+  }, [product, categories]);
 
   const heroPricing = resolveProductPricing({
     basePriceUsd: selectedVariant.price,
     baseComparePriceUsd: selectedVariant.comparePrice,
-    defaultShippingUsd: product.shippingCostUsd ?? 12,
-    defaultDays: selectedVariant.leadTimeDays || product.deliveryDays,
-    locationRules: product.locationPrices,
+    defaultShippingUsd: product?.shippingCostUsd ?? 12,
+    defaultDays: selectedVariant.leadTimeDays || product?.deliveryDays || 5,
+    locationRules: product?.locationPrices,
   });
 
   const promoHighlight = useMemo(
-    () => resolveProductPromoHighlight(product.id, product, campaigns),
+    () => (product ? resolveProductPromoHighlight(product.id, product, campaigns) : null),
     [product, campaigns]
   );
 
-  const directCheckoutAllowed = canProductDirectCheckout(product);
+  const directCheckoutAllowed = product ? canProductDirectCheckout(product) : false;
 
   const demoPresets = [
     {
@@ -234,6 +289,7 @@ export default function ProductDetails() {
   };
 
   const openQuoteForCurrentProduct = () => {
+    if (!product) return;
     addDesignToQuoteCart(product.id);
     setQuoteModalOpen(true);
   };
@@ -257,6 +313,7 @@ export default function ProductDetails() {
       estimatedPrice: number;
     };
   }) => {
+    if (!product) return;
     if (
       !canProductDirectCheckout(product) ||
       product.primaryAction === "REQUEST_QUOTE" ||
@@ -310,6 +367,7 @@ export default function ProductDetails() {
     selectedAddOns: UnifiedProductAddOn[];
     giftNote?: string;
   }) => {
+    if (!product) return;
     if (!canProductDirectCheckout(product)) {
       addDesignToQuoteCart(product.id);
       message.info(`${product.title} requires a quotation request rather than direct checkout.`);
@@ -321,7 +379,7 @@ export default function ProductDetails() {
   };
 
   const handleAddBundleToBag = (bundle: UnifiedProduct["bundleOffer"]) => {
-    if (!bundle) return;
+    if (!bundle || !product) return;
     if (!canProductDirectCheckout(product)) {
       addDesignToQuoteCart(product.id);
       message.info(`${product.title} is quotation-only and has been added to your quotation list.`);
@@ -408,6 +466,7 @@ export default function ProductDetails() {
   };
 
   const aboutBullets = useMemo(() => {
+    if (!product) return [];
     const bullets = [
       product.shortDescription,
       ...product.materials.map((m) => `Built with ${m}`),
@@ -425,6 +484,60 @@ export default function ProductDetails() {
     { key: "reviews", label: "Customer Feedback", target: "reviews-section" },
   ];
 
+  // Explicit loading, missing, and archived states (never silently substitute irul-chair!)
+  if (!product) {
+    if (catalogLoading) {
+      return (
+        <div className="w-full min-h-[60vh] flex items-center justify-center bg-white text-slate-600">
+          <p className="text-sm font-medium m-0">Loading product details...</p>
+        </div>
+      );
+    }
+
+    const isArchived = resolution.status === "archived";
+    return (
+      <div className="w-full min-h-[65vh] bg-[#fafbfc] flex items-center justify-center px-4 py-16">
+        <PageMetadata
+          title={isArchived ? "Product Archived — Perry Matilda" : "Product Not Found — Perry Matilda"}
+          description="The requested product could not be found or is no longer available."
+          canonicalPath={resolvedId ? `/products/${resolvedId}` : "/shop"}
+          noIndex
+        />
+        <div className="max-w-lg w-full bg-white rounded-3xl border border-slate-200 p-8 sm:p-10 text-center shadow-sm space-y-5">
+          <div className="w-14 h-14 rounded-full bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center mx-auto">
+            <FiAlertCircle className="text-2xl" />
+          </div>
+          <div className="space-y-2">
+            <h1 className="text-2xl font-extrabold text-slate-900 m-0">
+              {isArchived ? "Product Unavailable" : "Product Not Found"}
+            </h1>
+            <p className="text-sm text-slate-600 m-0">
+              {isArchived
+                ? `The item "${resolvedId}" has been archived or removed from the public catalogue.`
+                : resolvedId
+                ? `We could not find a catalogue item matching "${resolvedId}".`
+                : "No product identifier was provided."}
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
+            <Link
+              to="/shop"
+              className="px-6 py-3 rounded-xl bg-[#0e4b5d] text-white font-bold text-sm no-underline"
+            >
+              Browse Shop
+            </Link>
+            <Link
+              to="/categories"
+              className="px-6 py-3 rounded-xl border border-slate-200 text-slate-800 font-bold text-sm no-underline"
+            >
+              View Categories
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="w-full min-h-screen bg-white text-slate-900">
       <PageMetadata
@@ -435,32 +548,32 @@ export default function ProductDetails() {
         ogImage={product.coverImage}
       />
 
-      {/* 1. COMPACT CATALOG DEMO & ADMIN BAR */}
-      <section className="w-full bg-slate-900 text-white border-b border-slate-800 py-2 px-4 sm:px-6">
-        <div className="max-w-[1680px] mx-auto flex items-center justify-between gap-2 flex-wrap text-xs">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-slate-400 font-bold uppercase text-[10px]">Sample Items:</span>
-            {demoPresets.map((demo) => {
-              const isActive = product.id === demo.id;
-              return (
-                <button
-                  key={demo.id}
-                  type="button"
-                  onClick={() => navigate(`/products/${demo.id}`)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer border-0 ${
-                    isActive
-                      ? "bg-[#00C4A7] text-slate-950"
-                      : "bg-slate-800 text-slate-300 hover:bg-slate-700"
-                  }`}
-                >
-                  {demo.icon}
-                  <span>{demo.tag}</span>
-                </button>
-              );
-            })}
-          </div>
+      {/* 1. STAFF-ONLY CATALOG & EDIT BAR (strictly hidden from guests & customers) */}
+      {isAdminOrStaff && (
+        <section className="w-full bg-slate-900 text-white border-b border-slate-800 py-2 px-4 sm:px-6">
+          <div className="max-w-[1680px] mx-auto flex items-center justify-between gap-2 flex-wrap text-xs">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-slate-400 font-bold uppercase text-[10px]">Staff Quick Jump:</span>
+              {demoPresets.map((demo) => {
+                const isActive = product.id === demo.id;
+                return (
+                  <button
+                    key={demo.id}
+                    type="button"
+                    onClick={() => navigate(`/products/${demo.id}`)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer border-0 ${
+                      isActive
+                        ? "bg-[#00C4A7] text-slate-950"
+                        : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                    }`}
+                  >
+                    {demo.icon}
+                    <span>{demo.tag}</span>
+                  </button>
+                );
+              })}
+            </div>
 
-          {isAdminOrStaff && (
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -479,9 +592,9 @@ export default function ProductDetails() {
                 <span>Edit Product</span>
               </button>
             </div>
-          )}
-        </div>
-      </section>
+          </div>
+        </section>
+      )}
 
       {/* 2. JUMP SUB-NAV WITH MINI PRODUCT SNIPPET */}
       <nav className="relative z-30 w-full bg-white/95 backdrop-blur-sm border-b border-slate-200 px-4 sm:px-6">
@@ -535,7 +648,7 @@ export default function ProductDetails() {
           </Link>
           <span>/</span>
           <Link
-            to={`/shop?category=${encodeURIComponent(product.category)}`}
+            to={categoryBreadcrumbSlug ? `/categories/${encodeURIComponent(categoryBreadcrumbSlug)}` : "/categories"}
             className="text-slate-600 hover:text-[#0e4b5d] no-underline"
           >
             {product.category}
@@ -554,6 +667,14 @@ export default function ProductDetails() {
             : `Regional price for ${heroPricing.locationLabel}`}
         </button>
       </div>
+
+      {view3dNotice && (
+        <div className="max-w-[1680px] mx-auto px-4 sm:px-6 pt-2">
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-900">
+            {view3dNotice}
+          </div>
+        </div>
+      )}
 
       {/* 4. MAIN 3-COLUMN PRODUCT HERO */}
       <main className="max-w-[1680px] mx-auto px-4 sm:px-6 py-4 space-y-6">

@@ -6,8 +6,6 @@ import {
   listInteriorShowcases,
   listNotifications,
   listProducts,
-  listPurchaseOrders,
-  listRfqRecords,
   listSuppliers,
   createRfqRecord,
   createContactInquiryRecord,
@@ -391,13 +389,19 @@ v1MasterApiRouter.post("/admin/purchase-orders", requireAdminOrStaff, async (req
 });
 
 v1MasterApiRouter.get("/admin/inventory/movements", requireAdminOrStaff, async (_req: AuthRequest, res: Response) => {
-  const pos = await listPurchaseOrders();
-  return res.json({ data: pos });
+  return res.json({
+    data: [],
+    available: false,
+    message: "Dedicated stock movement ledger is not yet connected. Use Suppliers & Purchase Orders for inbound stock.",
+  });
 });
 
 v1MasterApiRouter.get("/admin/production-jobs", requireAdminOrStaff, async (_req: AuthRequest, res: Response) => {
-  const rfqs = await listRfqRecords();
-  return res.json({ data: rfqs });
+  return res.json({
+    data: [],
+    available: false,
+    message: "Dedicated custom-work job tracker is not yet connected. Use Quotation Requests (RFQs) for custom enquiries.",
+  });
 });
 
 v1MasterApiRouter.post("/delivery/slots", requireAuth, async (req: AuthRequest, res: Response) => {

@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, type ReactNode } from "react";
-import { HashRouter as Router, Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { HashRouter as Router, Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
 import { App as AntdApp, ConfigProvider, Spin } from "antd";
 import { MotionConfig, motion } from "framer-motion";
 import ScrollToTop from "../components/ScrollToTop";
@@ -69,6 +69,7 @@ const Checkout = lazy(() => import("../pages/Checkout"));
 const OrderSuccess = lazy(() => import("../pages/OrderSuccess"));
 const TrackOrder = lazy(() => import("../pages/TrackOrder"));
 const Deals = lazy(() => import("../pages/Deals"));
+const BlogsReader = lazy(() => import("../pages/BlogsReader"));
 const NotFound = lazy(() => import("../pages/NotFound"));
 
 function RouteFallback() {
@@ -93,10 +94,61 @@ function RequireAdminRoute({ children }: { children: ReactNode }) {
 
 function RequireAuthRoute({ children }: { children: ReactNode }) {
   const { user } = useAuth();
+  const location = useLocation();
   if (!user) {
-    return <Navigate to="/profile-login" replace />;
+    const returnTo = `${location.pathname}${location.search}`;
+    return (
+      <Navigate
+        to={`/profile-login?redirect=${encodeURIComponent(returnTo)}`}
+        replace
+      />
+    );
   }
   return <>{children}</>;
+}
+
+function PreserveSearchRedirect({ to }: { to: string }) {
+  const location = useLocation();
+  return <Navigate to={`${to}${location.search}`} replace />;
+}
+
+function CategorySlugRedirect() {
+  const { slug } = useParams<{ slug?: string }>();
+  const location = useLocation();
+  const target = slug ? `/categories/${encodeURIComponent(slug)}` : "/categories";
+  return <Navigate to={`${target}${location.search}`} replace />;
+}
+
+function ProductSlugRedirect() {
+  const { designId } = useParams<{ designId?: string }>();
+  const location = useLocation();
+  const target = designId ? `/products/${encodeURIComponent(designId)}` : "/shop";
+  return <Navigate to={`${target}${location.search}`} replace />;
+}
+
+function LegacyProductDetailsRedirect() {
+  const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  const id = params.get("id")?.trim();
+  if (id) {
+    params.delete("id");
+    const rest = params.toString();
+    return <Navigate to={`/products/${encodeURIComponent(id)}${rest ? `?${rest}` : ""}`} replace />;
+  }
+  return <Navigate to="/shop" replace />;
+}
+
+function LegacyDesignViweRedirect() {
+  const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  const cat = params.get("category")?.trim();
+  if (cat) {
+    params.delete("category");
+    const slug = cat.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+    const rest = params.toString();
+    return <Navigate to={`/categories/${encodeURIComponent(slug)}${rest ? `?${rest}` : ""}`} replace />;
+  }
+  return <Navigate to={`/categories${location.search}`} replace />;
 }
 
 function MainContent() {
@@ -130,12 +182,19 @@ function MainContent() {
                 <Route path="/track-order/:orderId" element={<TrackOrder />} />
                 <Route path="/categories" element={<Products />} />
                 <Route path="/categories/:slug" element={<CategoryLanding />} />
-                <Route path="/products" element={<Products />} />
-                <Route path="/products/category/:slug" element={<CategoryLanding />} />
+                <Route path="/products" element={<PreserveSearchRedirect to="/categories" />} />
+                <Route path="/products/categories" element={<PreserveSearchRedirect to="/categories" />} />
+                <Route path="/products/cms" element={<RequireAdminRoute><ViewAllDesigns /></RequireAdminRoute>} />
+                <Route path="/products/category/:slug" element={<CategorySlugRedirect />} />
                 <Route path="/products/:designId" element={<ProductDetails />} />
-                <Route path="/product/:designId" element={<ProductDetails />} />
-                <Route path="/blogs" element={<Navigate to="/" replace />} />
-                <Route path="/news" element={<Navigate to="/" replace />} />
+                <Route path="/product/:designId" element={<ProductSlugRedirect />} />
+                <Route path="/blogs" element={<BlogsReader mode="blogs" />} />
+                <Route path="/blogs/:slug" element={<BlogsReader mode="blogs" />} />
+                <Route path="/Blogs/:slug" element={<BlogsReader mode="blogs" />} />
+                <Route path="/guides" element={<BlogsReader mode="guides" />} />
+                <Route path="/guides/:slug" element={<BlogsReader mode="guides" />} />
+                <Route path="/news" element={<BlogsReader mode="news" />} />
+                <Route path="/news/:slug" element={<BlogsReader mode="news" />} />
                 <Route path="/resources" element={<Resources />} />
                 <Route path="/contact" element={<Contact />} />
                 <Route path="/projects" element={<Projects />} />
@@ -143,8 +202,8 @@ function MainContent() {
                 <Route path="/profile" element={<RequireAuthRoute><UserProfile /></RequireAuthRoute>} />
                 <Route path="/admin-login" element={<AdminLogin />} />
                 <Route path="/admin-home" element={<RequireAdminRoute><AdminHome /></RequireAdminRoute>} />
-                <Route path="/admin-register" element={<RequireAdminRoute><AdminHome defaultMode="register" /></RequireAdminRoute>} />
-                <Route path="/ManageAllAdmins" element={<RequireAdminRoute><AdminHome defaultMode="team" /></RequireAdminRoute>} />
+                <Route path="/admin-register" element={<Navigate to="/admin-home?tab=register" replace />} />
+                <Route path="/ManageAllAdmins" element={<Navigate to="/admin-home?tab=team" replace />} />
                 <Route path="/DesignAdded" element={<RequireAdminRoute><DesignAdded /></RequireAdminRoute>} />
                 <Route path="/ViewAllDesigns" element={<RequireAdminRoute><ViewAllDesigns /></RequireAdminRoute>} />
                 <Route path="/ProductCategoriesAdmin" element={<RequireAdminRoute><ProductCategoriesAdmin /></RequireAdminRoute>} />
@@ -155,9 +214,9 @@ function MainContent() {
                 <Route path="/OrdermanageAdmin" element={<RequireAdminRoute><OrdermanageAdmin /></RequireAdminRoute>} />
                 <Route path="/AdminFeedback" element={<RequireAdminRoute><AdminFeedback /></RequireAdminRoute>} />
                 <Route path="/Notification" element={<RequireAdminRoute><Notification /></RequireAdminRoute>} />
-                <Route path="/product-details" element={<ProductDetails />} />
+                <Route path="/product-details" element={<LegacyProductDetailsRedirect />} />
                 <Route path="/AddProjects" element={<RequireAdminRoute><AddProjects /></RequireAdminRoute>} />
-                <Route path="/DesignViwe" element={<CategoryLanding />} />
+                <Route path="/DesignViwe" element={<LegacyDesignViweRedirect />} />
                 <Route path="/OrderCart" element={<OrderCart />} />
                 <Route path="/milestones" element={<Milestones />} />
                 <Route path="/request-quote" element={<RequestQuotePage />} />

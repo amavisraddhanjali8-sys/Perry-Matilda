@@ -66,7 +66,6 @@ import {
   getFinancialReconciliationReport,
 } from "../db/advancedCommerceRepositories.ts";
 import { optionalAuth, requireAuth, requireAdminOrStaff, type AuthRequest } from "../middleware/auth.ts";
-import { listProducts } from "../db/repositories.ts";
 import { isAdminPublisherRole, isOperatorRole } from "../../shared/roleHelpers.ts";
 import {
   createLocationZone,
@@ -215,7 +214,7 @@ v1CommerceRouter.post("/promotions", requireAdminOrStaff, async (req: AuthReques
     if (!rawTitle) {
       return res.status(400).json({ message: "Promotion title is required." });
     }
-    const payload = { ...body, title: rawTitle };
+    const payload: Record<string, unknown> & { title: string } = { ...body, title: rawTitle };
 
     if (!isAdminPublisherRole(req.user?.role)) {
       const submission = await queueAdApprovalSubmission({
@@ -1342,21 +1341,21 @@ v1CommerceRouter.get("/sitemap", async (req: Request, res: Response) => {
       "/shop",
       "/categories",
       "/deals",
-      "/Products",
-      "/About",
-      "/Blogs",
-      "/Contact",
+      "/about",
+      "/blogs",
+      "/resources",
+      "/contact",
+      "/projects",
     ];
 
-    const chairSofaProducts = unifiedProducts.filter((p) => {
-      const cat = String(p.category || "").toLowerCase();
-      return cat === "chair" || cat === "sofa";
-    });
+    const publishedProducts = unifiedProducts.filter(
+      (p) => String(p.status || "published").toLowerCase() === "published"
+    );
 
     const urls = [
       ...staticRoutes.map((r) => ({ loc: `${baseUrl}${r}`, priority: r === "/" ? 1.0 : 0.9, changefreq: "daily" })),
-      ...chairSofaProducts.map((p) => ({
-        loc: `${baseUrl}/product/${encodeURIComponent(String(p.id))}`,
+      ...publishedProducts.map((p) => ({
+        loc: `${baseUrl}/products/${encodeURIComponent(String(p.id))}`,
         priority: 0.85,
         changefreq: "weekly",
       })),
@@ -1414,6 +1413,24 @@ v1CommerceRouter.get("/orders/track/:orderNumber", optionalAuth, async (req: Aut
             country: rawAddr.country ? String(rawAddr.country) : "Sri Lanka",
           };
 
+      const realMilestones =
+        Array.isArray(order.milestones) && order.milestones.length > 0
+          ? order.milestones
+          : Array.isArray(order.events) && order.events.length > 0
+            ? order.events.map((evt, idx) => ({
+                id: evt.eventId || `evt-${idx + 1}`,
+                milestoneName: evt.description || evt.status.replace(/_/g, " "),
+                status:
+                  order.orderStatus === "DELIVERED" || idx < order.events.length - 1
+                    ? ("COMPLETED" as const)
+                    : ("IN_PROGRESS" as const),
+                completedAt: evt.timestamp,
+                percentageTrigger: Math.min(100, Math.round(((idx + 1) / order.events.length) * 100)),
+              }))
+            : [];
+
+      const orderCurrency = String(order.financials?.currency || "LKR").toUpperCase();
+
       return res.json({
         success: true,
         data: {
@@ -1422,14 +1439,14 @@ v1CommerceRouter.get("/orders/track/:orderNumber", optionalAuth, async (req: Aut
           orderStatus: order.orderStatus,
           paymentStatus: order.paymentStatus,
           orderType: order.orderType,
+          currency: orderCurrency,
           customerName: canViewFullDetails ? order.customerName : maskRecipientName(order.customerName),
           ...(canViewFullDetails ? { customerEmail: order.customerEmail } : {}),
           createdAt: order.createdAt,
           estimatedDeliveryDate:
-            order.milestones?.[order.milestones.length - 1]?.targetDate ||
-            new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10),
+            order.milestones?.[order.milestones.length - 1]?.targetDate || null,
           shippingAddress: safeShippingAddress,
-          itemsCount: order.items?.length || 1,
+          itemsCount: order.items?.length || 0,
           items: (order.items || []).map((it) => ({
             productId: it.productId,
             productName: it.productName,
@@ -1437,152 +1454,20 @@ v1CommerceRouter.get("/orders/track/:orderNumber", optionalAuth, async (req: Aut
             unitPrice: it.unitPrice,
             subtotal: it.subtotal,
           })),
-          totalAmount: order.financials?.totalOrderAmount || 0,
-          milestones: (order.milestones && order.milestones.length > 0)
-            ? order.milestones
-            : [
-                {
-                  id: "m-1",
-                  milestoneName: "Order Placed & Confirmed",
-                  status: "COMPLETED",
-                  targetDate: order.createdAt,
-                  completedAt: order.createdAt,
-                  percentageTrigger: 20,
-                },
-                {
-                  id: "m-2",
-                  milestoneName: "Workshop Quality Inspection",
-                  status: "COMPLETED",
-                  targetDate: new Date(Date.now() - 24 * 3600000).toISOString(),
-                  completedAt: new Date(Date.now() - 20 * 3600000).toISOString(),
-                  percentageTrigger: 50,
-                },
-                {
-                  id: "m-3",
-                  milestoneName: "Dispatched to Regional Hub",
-                  status: order.orderStatus === "SHIPPED" || order.orderStatus === "DELIVERED" ? "COMPLETED" : "IN_PROGRESS",
-                  targetDate: new Date(Date.now() - 6 * 3600000).toISOString(),
-                  percentageTrigger: 75,
-                },
-                {
-                  id: "m-4",
-                  milestoneName: "Out for Courier Delivery",
-                  status: order.orderStatus === "DELIVERED" ? "COMPLETED" : order.orderStatus === "SHIPPED" ? "IN_PROGRESS" : "PENDING",
-                  targetDate: new Date().toISOString(),
-                  percentageTrigger: 90,
-                },
-                {
-                  id: "m-5",
-                  milestoneName: "Delivered to Project Site",
-                  status: order.orderStatus === "DELIVERED" ? "COMPLETED" : "PENDING",
-                  targetDate: new Date(Date.now() + 24 * 3600000).toISOString(),
-                  percentageTrigger: 100,
-                },
-              ],
-          carrier: {
-            name: "Innovista Logistics Express",
-            driver: "Dinesh Perera",
-            vehicle: "Isuzu Forward (WP CB-8924)",
-            phone: "+94 77 342 8190",
-            locationLabel: "Approaching Colombo 07 Sector",
-            lat: 6.9128,
-            lng: 79.8654,
-          },
+          totalAmount: order.financials?.totalOrderAmount ?? 0,
+          balanceRemaining: order.financials?.balanceRemaining ?? 0,
+          milestones: realMilestones,
+          carrier: null,
         },
       });
     }
 
-    // If order was simulated or standard demo code, provide realistic tracking response
-    const isKnownDemo = /^TN-|^ORD-|^FRN-/i.test(rawNumber) || rawNumber.length >= 4;
-    if (isKnownDemo) {
-      const demoOrder = {
-        id: 9999,
-        orderNumber: rawNumber.toUpperCase(),
-        orderStatus: "SHIPPED",
-        paymentStatus: "FULLY_PAID",
-        orderType: "READY_STOCK",
-        customerName: "Valued Client",
-        customerEmail: "client@example.com",
-        createdAt: new Date(Date.now() - 2 * 86400000).toISOString(),
-        estimatedDeliveryDate: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
-        shippingAddress: {
-          address: "12 Rue des Fleurs, Colombo 07, Western Province",
-          city: "Colombo",
-          postalCode: "00700",
-        },
-        itemsCount: 2,
-        items: [
-          {
-            productId: "furnish-lounge-teal",
-            productName: "Bespoke Modern Teal Lounge Chair",
-            quantity: 1,
-            unitPrice: 299,
-            subtotal: 299,
-          },
-          {
-            productId: "furnish-bondi-table",
-            productName: "Bondi Handcrafted Pedestal Table",
-            quantity: 1,
-            unitPrice: 189,
-            subtotal: 189,
-          },
-        ],
-        totalAmount: 488,
-        milestones: [
-          {
-            id: "m-1",
-            milestoneName: "Order Placed & Payment Verified",
-            status: "COMPLETED",
-            targetDate: new Date(Date.now() - 2 * 86400000).toISOString(),
-            completedAt: new Date(Date.now() - 2 * 86400000).toISOString(),
-            percentageTrigger: 20,
-          },
-          {
-            id: "m-2",
-            milestoneName: "Processing & Quality Check",
-            status: "COMPLETED",
-            targetDate: new Date(Date.now() - 36 * 3600000).toISOString(),
-            completedAt: new Date(Date.now() - 30 * 3600000).toISOString(),
-            percentageTrigger: 50,
-          },
-          {
-            id: "m-3",
-            milestoneName: "Shipped & Dispatched to Hub",
-            status: "COMPLETED",
-            targetDate: new Date(Date.now() - 12 * 3600000).toISOString(),
-            completedAt: new Date(Date.now() - 8 * 3600000).toISOString(),
-            percentageTrigger: 75,
-          },
-          {
-            id: "m-4",
-            milestoneName: "Out for Delivery",
-            status: "IN_PROGRESS",
-            targetDate: new Date().toISOString(),
-            percentageTrigger: 90,
-          },
-          {
-            id: "m-5",
-            milestoneName: "Delivered",
-            status: "PENDING",
-            targetDate: new Date(Date.now() + 18 * 3600000).toISOString(),
-            percentageTrigger: 100,
-          },
-        ],
-        carrier: {
-          name: "Innovista Logistics Express",
-          driver: "Dinesh Perera",
-          vehicle: "Isuzu Forward (WP CB-8924)",
-          phone: "+94 77 342 8190",
-          locationLabel: "Approaching Colombo 07 Sector",
-          lat: 6.9128,
-          lng: 79.8654,
-        },
-      };
-
-      return res.json({ success: true, data: demoOrder });
-    }
-
-    return res.status(404).json({ message: "No active shipment found with reference " + rawNumber });
+    // F04: Never fabricate a paid/shipped demo order for an unknown reference.
+    return res.status(404).json({
+      success: false,
+      code: "ORDER_NOT_FOUND",
+      message: `No order found with reference ${rawNumber}. Please verify your order number and try again.`,
+    });
   } catch (err) {
     return res.status(500).json({ message: safeCommerceErr(err) });
   }
@@ -1604,58 +1489,79 @@ v1CommerceRouter.get("/orders/:id", requireAuth, async (req: AuthRequest, res: R
 v1CommerceRouter.post("/orders", optionalAuth, async (req: AuthRequest, res: Response) => {
   try {
     const payload = { ...(req.body || {}) };
-    // Enforce server-side catalog pricing where catalog item matches
-    let normalizedItems = [];
-    if (Array.isArray(payload.items)) {
-      const catalog = await listProducts().catch(() => []);
-      normalizedItems = payload.items.map((item: { productId?: string; productName?: string; unitPrice?: number; quantity?: number; itemType?: string }) => {
-        const match = catalog.find(
-          (c) =>
-            String(c.DesignID) === String(item.productId) ||
-            c.Design_Name.toLowerCase() === String(item.productName || "").toLowerCase()
-        );
+    if (!Array.isArray(payload.items) || payload.items.length === 0) {
+      return res.status(400).json({ success: false, message: "Order must include at least one item." });
+    }
+
+    const orderCurrency = String(payload.currency || payload.financials?.currency || "LKR").trim().toUpperCase();
+    const idempotencyKey =
+      (req.headers["x-idempotency-key"] ? String(req.headers["x-idempotency-key"]) : "") ||
+      (payload.idempotencyKey ? String(payload.idempotencyKey) : "") ||
+      undefined;
+
+    const normalizedItems = payload.items.map(
+      (item: {
+        productId?: string;
+        productName?: string;
+        unitPrice?: number;
+        quantity?: number;
+        itemType?: string;
+        selectedColor?: string;
+      }) => {
         const rawType = String(item.itemType || "REGULAR").toUpperCase();
         const itemType = (
           ["REGULAR", "CUSTOMIZED", "ROOM_PACKAGE", "SERVICE", "PREORDER"].includes(rawType)
             ? rawType
             : "REGULAR"
         ) as "REGULAR" | "CUSTOMIZED" | "ROOM_PACKAGE" | "SERVICE" | "PREORDER";
+        const quantity = Math.max(1, Math.round(Number(item.quantity) || 1));
+        const unitPrice = Math.max(0, Number(item.unitPrice) || 0);
         return {
           ...item,
           id: String(item.productId || `item-${Date.now()}`),
           productId: String(item.productId || ""),
-          productName: String(item.productName || "Architectural Piece"),
+          productName: String(item.productName || "Perry Matilda Product"),
           itemType,
-          unitPrice: match && Number(match.price) > 0 ? Number(match.price) : Math.max(0, Number(item.unitPrice) || 0),
-          quantity: Math.max(1, Math.round(Number(item.quantity) || 1)),
+          unitPrice,
+          quantity,
           addedAt: new Date().toISOString(),
         };
-      });
-    }
+      }
+    );
+
     const itemsSubtotal = normalizedItems.reduce(
       (sum: number, it: { unitPrice: number; quantity: number }) => sum + it.unitPrice * it.quantity,
       0
     );
-    const totalOrderAmount = Number(payload.financials?.totalOrderAmount ?? payload.totalAmount ?? itemsSubtotal);
-    const depositRequired = Number(payload.financials?.depositRequired ?? payload.depositRequired ?? 0);
+    const discountAmount = Math.max(0, Number(payload.financials?.tradeDiscountAmount ?? payload.discountAmount ?? 0));
+    const deliveryFee = Math.max(0, Number(payload.financials?.installationFee ?? payload.financials?.shipping ?? payload.deliveryFee ?? 0));
+    const taxAmount = Math.max(0, Number(payload.financials?.taxAmount ?? payload.financials?.tax ?? 0));
+    const computedTotal = Math.max(0, itemsSubtotal - discountAmount + deliveryFee + taxAmount);
+    const totalOrderAmount = Number(
+      payload.financials?.totalOrderAmount ?? payload.financials?.grandTotal ?? payload.totalAmount ?? computedTotal
+    );
+    const depositRequired = Math.max(0, Number(payload.financials?.depositRequired ?? payload.depositRequired ?? 0));
     const depositPercent = Number(
       payload.financials?.depositPercent ??
         (totalOrderAmount > 0 && depositRequired > 0
           ? Math.round((depositRequired / totalOrderAmount) * 100)
           : 100)
     );
-    const financials = payload.financials || {
-      subtotal: Number(payload.subtotal ?? itemsSubtotal),
-      customizationAdjustmentsTotal: 0,
-      tradeDiscountPercent: 0,
-      tradeDiscountAmount: Number(payload.discountAmount ?? 0),
-      installationFee: Number(payload.deliveryFee ?? 0),
-      taxAmount: 0,
+    const financials = {
+      currency: orderCurrency,
+      subtotal: Number(payload.financials?.subtotal ?? payload.subtotal ?? itemsSubtotal),
+      customizationAdjustmentsTotal: Number(payload.financials?.customizationAdjustmentsTotal ?? 0),
+      tradeDiscountPercent: Number(payload.financials?.tradeDiscountPercent ?? 0),
+      tradeDiscountAmount: discountAmount,
+      installationFee: deliveryFee,
+      taxAmount,
       totalOrderAmount,
       depositPercent,
       depositRequired,
-      balanceRemaining: Math.max(0, totalOrderAmount - depositRequired),
-      estimatedLeadTimeDays: 14,
+      // Unpaid orders retain full balance remaining (reconciled inside createEnterpriseOrder)
+      balanceRemaining: totalOrderAmount,
+      amountPaid: 0,
+      estimatedLeadTimeDays: Number(payload.financials?.estimatedLeadTimeDays ?? 14),
     };
     const rawOrderType = String(payload.orderType || "READY_STOCK").toUpperCase();
     const orderType = (
@@ -1681,8 +1587,62 @@ v1CommerceRouter.post("/orders", optionalAuth, async (req: AuthRequest, res: Res
       paymentMethod: String(payload.paymentMethod || "BANK_TRANSFER").toUpperCase(),
       shippingAddress,
       notes: payload.notes ? String(payload.notes) : undefined,
+      currency: orderCurrency,
+      idempotencyKey,
     });
-    return res.status(201).json({ success: true, message: "Enterprise Order Placed", data: order, order });
+    return res.status(201).json({
+      success: true,
+      message: "Order saved",
+      orderNumber: order.orderNumber,
+      data: order,
+      order,
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: safeCommerceErr(err) });
+  }
+});
+
+// F26: Honest pro forma summary download endpoint (plain-text summary clearly labelled)
+v1CommerceRouter.get("/invoices/proforma/:orderNumber", optionalAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    const orderNum = String(req.params.orderNumber || "").trim();
+    const order = await getEnterpriseOrderById(orderNum);
+    if (!order) {
+      return res.status(404).json({ success: false, message: `Pro forma summary not found for ${orderNum}` });
+    }
+    const authEmail = sanitizeEmailAddress(req.user?.email);
+    const orderEmail = sanitizeEmailAddress(order.customerEmail);
+    const isOwner =
+      isAdminUser(req) ||
+      (Boolean(req.user?.userId) && order.customerUserId === req.user?.userId) ||
+      (Boolean(orderEmail) && Boolean(authEmail) && orderEmail === authEmail);
+    if (!isOwner) {
+      return res.status(403).json({ success: false, message: "Sign in as the order owner or staff to download this summary." });
+    }
+    const cur = String(order.financials?.currency || "LKR").toUpperCase();
+    const lines = [
+      "PERRY MATILDA — PRO FORMA ORDER SUMMARY (TEXT)",
+      `Order Number: ${order.orderNumber}`,
+      `Order Status: ${order.orderStatus}`,
+      `Payment Status: ${order.paymentStatus}`,
+      `Payment Method: ${order.paymentMethod}`,
+      `Currency: ${cur}`,
+      `Created At: ${order.createdAt}`,
+      "",
+      "ITEMS:",
+      ...order.items.map(
+        (it) => `- ${it.productName} x${it.quantity} @ ${cur} ${it.unitPrice} = ${cur} ${it.subtotal}`
+      ),
+      "",
+      `Total Amount: ${cur} ${order.financials.totalOrderAmount}`,
+      `Balance Remaining: ${cur} ${order.financials.balanceRemaining}`,
+    ];
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="PROFORMA-${order.orderNumber.replace(/[^A-Za-z0-9_-]/g, "")}.txt"`
+    );
+    return res.send(lines.join("\n"));
   } catch (err) {
     return res.status(500).json({ message: safeCommerceErr(err) });
   }

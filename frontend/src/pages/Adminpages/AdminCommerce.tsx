@@ -1637,12 +1637,12 @@ export default function AdminCommerce() {
                                         promoHighlightColor: preset.hex,
                                         promoHighlightLabel: labelValue.trim() || "Featured Deal",
                                       },
-                                      `${p.title} set to ${preset.name}`
+                                      `${p.title} set to ${preset.label}`
                                     )
                                   }
                                   className="w-4 h-4 rounded-full border border-white shadow-xs cursor-pointer"
                                   style={{ backgroundColor: preset.hex }}
-                                  title={preset.name}
+                                  title={preset.label}
                                 />
                               ))}
                             </div>
@@ -3005,7 +3005,7 @@ export default function AdminCommerce() {
                     className="w-3 h-3 rounded-full border border-white/70"
                     style={{ backgroundColor: preset.hex }}
                   />
-                  <span>{preset.name}</span>
+                  <span>{preset.label}</span>
                 </button>
               ))}
             </div>

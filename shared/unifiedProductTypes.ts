@@ -1653,31 +1653,35 @@ export function clearProductOverride(productId: string): void {
   }
 }
 
-const REMOVED_NON_SEATING_IDS = new Set([
-  "halo-pedestal-table",
-  "nordic-pendant-light",
-  "brass-pendant-lamp",
-  "a50-folding-door",
-  "luna-dining-table",
-  "pedestal-table",
-  "slim-slide-door-45",
-]);
-
+/**
+ * F14: All active, non-deleted products across every approved category (chairs, sofas,
+ * tables, beds, wardrobes, cabinets, office, outdoor, lighting, decor, hardware, etc.)
+ * are permitted. Kept exported for backwards compatibility with existing imports.
+ */
 export function isChairOrSofaProduct(
-  p: Partial<Pick<UnifiedProduct, "id" | "category" | "title">> | { id?: string; category?: string; name?: string }
+  p: Partial<Pick<UnifiedProduct, "id" | "category" | "title">> | { id?: string; category?: string; name?: string; status?: string }
 ): boolean {
-  const id = String(p.id || "").trim().toLowerCase();
-  if (!id || REMOVED_NON_SEATING_IDS.has(id)) return false;
-  if (/^\d+$/.test(id)) return false; // Legacy numeric architectural design IDs
-  const cat = String(p.category || "").trim().toLowerCase();
-  const label = String(("title" in p ? p.title : "name" in p ? p.name : "") || "").trim().toLowerCase();
-  if (cat.includes("chair") || cat.includes("sofa") || cat.includes("couch") || cat.includes("seating")) {
-    return true;
-  }
-  if (label.includes("chair") || label.includes("sofa") || label.includes("couch")) {
-    return true;
-  }
-  return false;
+  const id = String(p.id || "").trim();
+  if (!id) return false;
+  if ("status" in p && (p.status === "archived" || p.status === "deleted")) return false;
+  return true;
+}
+
+export type ProductResolutionStatus = "found" | "missing" | "archived";
+
+export interface ProductResolutionResult {
+  status: ProductResolutionStatus;
+  product: UnifiedProduct | null;
+  matchedBy?: "id" | "slug" | "alias" | "legacyDesignId" | "override";
+  reason?: string;
+}
+
+function slugifyProductKey(value: string): string {
+  return String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
 }
 
 /**
@@ -1702,14 +1706,26 @@ export function canProductRequestQuote(
   return true;
 }
 
+export interface ListUnifiedProductsOptions {
+  includeDrafts?: boolean;
+  includeArchived?: boolean;
+}
+
 export function listAllUnifiedProducts(
   furnitureCatalog: FurnitureProduct[] = [],
-  designCatalog: DesignItem[] = []
+  designCatalog: DesignItem[] = [],
+  options: ListUnifiedProductsOptions = {}
 ): UnifiedProduct[] {
-  void designCatalog;
   const overrides = loadStoredProductOverrides();
   const deletedSet = new Set(loadDeletedUnifiedProductIds().map((d) => d.toLowerCase()));
   const map = new Map<string, UnifiedProduct>();
+
+  const isVisible = (p: UnifiedProduct): boolean => {
+    const status = String(p.status || "published").toLowerCase();
+    if (!options.includeDrafts && status === "draft") return false;
+    if (!options.includeArchived && (status === "archived" || status === "deleted")) return false;
+    return true;
+  };
 
   if (!deletedSet.has(DEMO_1_FURNITURE_3D.id.toLowerCase())) {
     map.set(DEMO_1_FURNITURE_3D.id.toLowerCase(), {
@@ -1719,29 +1735,45 @@ export function listAllUnifiedProducts(
   }
 
   for (const f of furnitureCatalog) {
-    if (deletedSet.has(f.id.toLowerCase())) continue;
-    if (!isChairOrSofaProduct(f)) continue;
+    if (!f?.id) continue;
+    const lower = f.id.toLowerCase();
+    if (deletedSet.has(lower)) continue;
     const u = convertFurnitureToUnified(f);
-    map.set(u.id.toLowerCase(), { ...u, ...(overrides[u.id] || {}) } as UnifiedProduct);
+    map.set(lower, { ...u, ...(overrides[u.id] || {}) } as UnifiedProduct);
   }
 
-  // Also include any custom chair/sofa products created purely in unified overrides/DB
+  for (const d of designCatalog) {
+    if (!d) continue;
+    const idKey = String(d.DesignID ?? "").trim();
+    if (!idKey) continue;
+    const lower = idKey.toLowerCase();
+    if (deletedSet.has(lower) || deletedSet.has(`arch-${lower}`)) continue;
+    const u = convertDesignItemToUnified(d);
+    const ov = overrides[u.id] || overrides[`arch-${u.id}`] || {};
+    if (!map.has(u.id.toLowerCase())) {
+      map.set(u.id.toLowerCase(), { ...u, ...ov } as UnifiedProduct);
+    }
+  }
+
+  // Include any custom products created in unified overrides / DB across ALL categories
   for (const [key, val] of Object.entries(overrides)) {
     const lower = key.toLowerCase();
     if (deletedSet.has(lower)) continue;
-    if (!map.has(lower) && val && val.title && isChairOrSofaProduct({ id: key, category: val.category, title: val.title })) {
+    if (!map.has(lower) && val && val.title) {
       map.set(lower, {
         ...DEMO_1_FURNITURE_3D,
         id: key,
-        slug: val.slug || key,
+        slug: val.slug || slugifyProductKey(key),
         sku: val.sku || `SKU-${key.toUpperCase()}`,
+        category: val.category || "Furniture",
         relatedProductIds: [],
+        variants: Array.isArray(val.variants) ? val.variants : [],
         ...val,
       } as UnifiedProduct);
     }
   }
 
-  return Array.from(map.values()).filter((p) => p.status !== "draft" && isChairOrSofaProduct(p));
+  return Array.from(map.values()).filter(isVisible);
 }
 
 export function resolveRelatedUnifiedProducts(
@@ -1775,7 +1807,6 @@ export function resolveRelatedUnifiedProducts(
     return manualResolved.slice(0, limit);
   }
 
-  // Keyword + category + mode scoring for dynamic recommendations
   const targetTokens = new Set(
     [
       ...(target.keywords || []),
@@ -1833,53 +1864,170 @@ export function resolveRelatedUnifiedProducts(
   return combined.slice(0, limit);
 }
 
-export function getUnifiedProductById(
-  idOrSlug: string | number,
+/**
+ * F06: Single canonical product resolver across all pages, cards, APIs, and carts.
+ * Resolves exact ID, slug, legacyDesignId, and explicit furn-/arch- aliases.
+ * NEVER substitutes an unknown ID with the Irul chair or first catalog item.
+ */
+export function resolveUnifiedProductById(
+  idOrSlug: string | number | null | undefined,
   furnitureCatalog: FurnitureProduct[] = [],
-  designCatalog: DesignItem[] = []
-): UnifiedProduct {
-  void designCatalog;
-  const cleanKey = String(idOrSlug).trim().toLowerCase();
-  const overrides = loadStoredProductOverrides();
-
-  // 1. Check flagship chair matching
-  if (cleanKey === "irul-chair" || cleanKey === "demo-1" || cleanKey === "irul-sculptural-lounge-chair") {
-    const base = { ...DEMO_1_FURNITURE_3D };
-    return { ...base, ...(overrides[base.id] || {}) } as UnifiedProduct;
+  designCatalog: DesignItem[] = [],
+  options: { includeDrafts?: boolean; includeArchived?: boolean } = {}
+): ProductResolutionResult {
+  const raw = String(idOrSlug ?? "").trim();
+  if (!raw) {
+    return { status: "missing", product: null, reason: "No product identifier provided." };
   }
 
-  // 2. Check custom/server override match by key or slug (chairs & sofas only)
+  const cleanKey = raw.toLowerCase();
+  const strippedFurn = cleanKey.startsWith("furn-") ? cleanKey.slice(5) : cleanKey;
+  const strippedArch = cleanKey.startsWith("arch-") ? cleanKey.slice(5) : cleanKey;
+  const overrides = loadStoredProductOverrides();
+  const deletedSet = new Set(loadDeletedUnifiedProductIds().map((d) => d.toLowerCase()));
+
+  if (
+    deletedSet.has(cleanKey) ||
+    deletedSet.has(strippedFurn) ||
+    deletedSet.has(strippedArch)
+  ) {
+    return {
+      status: "archived",
+      product: null,
+      reason: `Product "${raw}" has been removed or archived.`,
+    };
+  }
+
+  const checkStatus = (product: UnifiedProduct, matchedBy: ProductResolutionResult["matchedBy"]): ProductResolutionResult => {
+    const st = String(product.status || "published").toLowerCase();
+    if (st === "archived" || st === "deleted") {
+      if (!options.includeArchived) {
+        return { status: "archived", product, matchedBy, reason: `Product "${raw}" is archived.` };
+      }
+    }
+    if (st === "draft" && !options.includeDrafts) {
+      return { status: "missing", product: null, matchedBy, reason: `Product "${raw}" is not published.` };
+    }
+    return { status: "found", product, matchedBy };
+  };
+
+  // 1. Flagship Irul chair explicit aliases
+  if (
+    cleanKey === "irul-chair" ||
+    strippedFurn === "irul-chair" ||
+    cleanKey === "demo-1" ||
+    cleanKey === "irul-sculptural-lounge-chair"
+  ) {
+    const fSeed = furnitureCatalog.find((f) => f.id.toLowerCase() === "irul-chair");
+    const base: UnifiedProduct = fSeed
+      ? ({ ...DEMO_1_FURNITURE_3D, ...convertFurnitureToUnified(fSeed), id: DEMO_1_FURNITURE_3D.id } as UnifiedProduct)
+      : ({ ...DEMO_1_FURNITURE_3D } as UnifiedProduct);
+    // Preserve flagship media, variants, warranty & direct-checkout contract
+    const merged: UnifiedProduct = {
+      ...base,
+      ...DEMO_1_FURNITURE_3D,
+      ...(overrides[DEMO_1_FURNITURE_3D.id] || {}),
+    } as UnifiedProduct;
+    return checkStatus(merged, cleanKey === "irul-chair" ? "id" : "alias");
+  }
+
+  // 2. Unified overrides / DB records across ALL categories
   for (const [ovKey, ovVal] of Object.entries(overrides)) {
+    const ovLower = ovKey.toLowerCase();
+    const ovSlug = ovVal.slug ? ovVal.slug.toLowerCase() : "";
     if (
-      ovKey.toLowerCase() === cleanKey ||
-      (ovVal.slug && ovVal.slug.toLowerCase() === cleanKey)
+      ovLower === cleanKey ||
+      ovLower === strippedFurn ||
+      ovLower === strippedArch ||
+      (ovSlug && (ovSlug === cleanKey || ovSlug === strippedFurn))
     ) {
-      const fSeed = furnitureCatalog.find((f) => f.id.toLowerCase() === ovKey.toLowerCase() && isChairOrSofaProduct(f));
-      if (fSeed) return { ...convertFurnitureToUnified(fSeed), ...ovVal } as UnifiedProduct;
-      if (ovVal.title && isChairOrSofaProduct({ id: ovKey, category: ovVal.category, title: ovVal.title })) {
-        return {
-          ...DEMO_1_FURNITURE_3D,
-          id: ovKey,
-          slug: ovVal.slug || ovKey,
-          relatedProductIds: [],
-          ...ovVal,
-        } as UnifiedProduct;
+      const fSeed = furnitureCatalog.find((f) => f.id.toLowerCase() === ovLower);
+      if (fSeed) {
+        return checkStatus({ ...convertFurnitureToUnified(fSeed), ...ovVal } as UnifiedProduct, "override");
+      }
+      const dSeed = designCatalog.find(
+        (d) =>
+          String(d.DesignID).toLowerCase() === ovLower ||
+          String(d.DesignID).toLowerCase() === strippedArch
+      );
+      if (dSeed) {
+        return checkStatus({ ...convertDesignItemToUnified(dSeed), ...ovVal } as UnifiedProduct, "override");
+      }
+      if (ovVal.title) {
+        return checkStatus(
+          {
+            ...DEMO_1_FURNITURE_3D,
+            id: ovKey,
+            slug: ovVal.slug || slugifyProductKey(ovKey),
+            sku: ovVal.sku || `SKU-${ovKey.toUpperCase()}`,
+            category: ovVal.category || "Furniture",
+            relatedProductIds: [],
+            variants: Array.isArray(ovVal.variants) ? ovVal.variants : [],
+            ...ovVal,
+          } as UnifiedProduct,
+          "override"
+        );
       }
     }
   }
 
-  // 3. Check furniture catalog (chairs & sofas only)
-  const fMatch = furnitureCatalog.find(
-    (f) =>
-      isChairOrSofaProduct(f) &&
-      (f.id.toLowerCase() === cleanKey ||
-        f.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") === cleanKey)
-  );
+  // 3. Furniture catalog exact ID, furn- alias, or slug match
+  const fMatch = furnitureCatalog.find((f) => {
+    const fId = f.id.toLowerCase();
+    const fSlug = slugifyProductKey(f.name);
+    return (
+      fId === cleanKey ||
+      fId === strippedFurn ||
+      fSlug === cleanKey ||
+      fSlug === strippedFurn
+    );
+  });
   if (fMatch) {
     const unified = convertFurnitureToUnified(fMatch);
-    return { ...unified, ...(overrides[unified.id] || {}) } as UnifiedProduct;
+    const matchedBy = fMatch.id.toLowerCase() === cleanKey ? "id" : fMatch.id.toLowerCase() === strippedFurn ? "alias" : "slug";
+    return checkStatus({ ...unified, ...(overrides[unified.id] || {}) } as UnifiedProduct, matchedBy);
   }
 
-  // Fallback to flagship chair
-  return { ...DEMO_1_FURNITURE_3D, ...(overrides[DEMO_1_FURNITURE_3D.id] || {}) } as UnifiedProduct;
+  // 4. Design catalog numeric ID, arch- alias, or slug match
+  const dMatch = designCatalog.find((d) => {
+    const dId = String(d.DesignID ?? "").trim().toLowerCase();
+    const dSlug = slugifyProductKey(d.Design_Name);
+    const dSlugWithId = `${dSlug}-${dId}`;
+    return (
+      dId === cleanKey ||
+      dId === strippedArch ||
+      dSlug === cleanKey ||
+      dSlugWithId === cleanKey
+    );
+  });
+  if (dMatch) {
+    const unified = convertDesignItemToUnified(dMatch);
+    const ov = overrides[unified.id] || overrides[`arch-${unified.id}`] || {};
+    const matchedBy =
+      String(dMatch.DesignID).toLowerCase() === cleanKey
+        ? "legacyDesignId"
+        : String(dMatch.DesignID).toLowerCase() === strippedArch
+        ? "alias"
+        : "slug";
+    return checkStatus({ ...unified, ...ov } as UnifiedProduct, matchedBy);
+  }
+
+  return {
+    status: "missing",
+    product: null,
+    reason: `No product matched identifier "${raw}".`,
+  };
+}
+
+/**
+ * Returns the resolved UnifiedProduct or null if missing/archived.
+ * NEVER falls back to Irul chair for unknown IDs (F06).
+ */
+export function getUnifiedProductById(
+  idOrSlug: string | number | null | undefined,
+  furnitureCatalog: FurnitureProduct[] = [],
+  designCatalog: DesignItem[] = []
+): UnifiedProduct | null {
+  const res = resolveUnifiedProductById(idOrSlug, furnitureCatalog, designCatalog);
+  return res.status === "found" ? res.product : null;
 }

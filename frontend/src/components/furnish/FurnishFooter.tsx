@@ -184,7 +184,7 @@ export default function FurnishFooter() {
         {/* Bottom Credits & Copyright */}
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
           <div>
-            © {new Date().getFullYear()} Furnish &amp; Innovista. Architectural and residential showroom.
+            © {new Date().getFullYear()} Perry Matilda. Architectural and residential showroom.
           </div>
           <div className="flex flex-wrap items-center gap-4 sm:gap-6">
             <NavLink to="/about" className="hover:text-slate-300 text-slate-500 no-underline">
@@ -196,13 +196,22 @@ export default function FurnishFooter() {
             <NavLink to="/categories" className="hover:text-slate-300 text-slate-500 no-underline">
               Categories
             </NavLink>
+            <NavLink to="/profile?tab=services" className="hover:text-slate-300 text-slate-500 no-underline">
+              Services &amp; Parts
+            </NavLink>
+            <NavLink to="/profile?tab=support" className="hover:text-slate-300 text-slate-500 no-underline">
+              Help &amp; Support
+            </NavLink>
             <NavLink to="/resources" className="hover:text-slate-300 text-slate-500 no-underline">
-              Technical Resources
+              Resources
+            </NavLink>
+            <NavLink to="/blogs" className="hover:text-slate-300 text-slate-500 no-underline">
+              Journal
             </NavLink>
             <NavLink to="/request-quote" className="hover:text-slate-300 text-slate-500 no-underline">
               Trade RFQ
             </NavLink>
-            <NavLink to="/profile" className="hover:text-slate-300 text-slate-500 no-underline">
+            <NavLink to="/track-order" className="hover:text-slate-300 text-slate-500 no-underline">
               Order Tracking
             </NavLink>
           </div>

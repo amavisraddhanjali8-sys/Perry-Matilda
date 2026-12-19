@@ -15,7 +15,7 @@ import {
 import AdminPortalShell from "../../components/AdminPortalShell";
 import { authFetch } from "../../utils/adminPortalHelpers";
 import { Badge, Button, Card, DataTable, Modal } from "../../components/designSystem";
-import { formatLkr, LKR_RATE_PER_USD } from "../../../../shared/currencyHelpers";
+import { formatCurrencyAmount, LKR_RATE_PER_USD } from "../../../../shared/currencyHelpers";
 import {
   type EnterpriseOrderRecord,
   type BankTransferRecord,
@@ -24,14 +24,10 @@ import {
   type FinancialLedgerEntry,
   type FinancialReconciliationSummary,
   computeInstallmentPlans,
-  DEFAULT_BANK_TRANSFERS,
-  DEFAULT_INVOICES,
-  DEFAULT_REFUNDS,
-  DEFAULT_FINANCIAL_LEDGER,
 } from "../../../../shared/commercePlatformHelpers";
 
-const fmtLkr = (usd: number | string | undefined) =>
-  formatLkr(Math.round((Number(usd) || 0) * LKR_RATE_PER_USD));
+const fmtMoney = (amount: number | string | undefined, sourceCurrency = "LKR") =>
+  formatCurrencyAmount(Number(amount) || 0, sourceCurrency, "LKR");
 
 export default function AdminFinancialControls() {
   const { message } = AntdApp.useApp();
@@ -40,12 +36,12 @@ export default function AdminFinancialControls() {
   >("orders");
   const [loading, setLoading] = useState(false);
 
-  // Data states
+  // Data states (default empty — never fabricate financial rows when backend returns empty)
   const [orders, setOrders] = useState<EnterpriseOrderRecord[]>([]);
-  const [transfers, setTransfers] = useState<BankTransferRecord[]>(DEFAULT_BANK_TRANSFERS);
-  const [invoices, setInvoices] = useState<InvoiceRecord[]>(DEFAULT_INVOICES);
-  const [refunds, setRefunds] = useState<RefundRequestRecord[]>(DEFAULT_REFUNDS);
-  const [ledger, setLedger] = useState<FinancialLedgerEntry[]>(DEFAULT_FINANCIAL_LEDGER);
+  const [transfers, setTransfers] = useState<BankTransferRecord[]>([]);
+  const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
+  const [refunds, setRefunds] = useState<RefundRequestRecord[]>([]);
+  const [ledger, setLedger] = useState<FinancialLedgerEntry[]>([]);
   const [reconciliation, setReconciliation] = useState<FinancialReconciliationSummary | null>(null);
 
   // Gateway Callback Simulator State
@@ -84,10 +80,10 @@ export default function AdminFinancialControls() {
       ]);
 
       if (ordRes.ok) setOrders((await ordRes.json()).data || []);
-      if (btRes.ok) setTransfers((await btRes.json()).data || DEFAULT_BANK_TRANSFERS);
-      if (invRes.ok) setInvoices((await invRes.json()).data || DEFAULT_INVOICES);
-      if (refRes.ok) setRefunds((await refRes.json()).data || DEFAULT_REFUNDS);
-      if (ledRes.ok) setLedger((await ledRes.json()).data || DEFAULT_FINANCIAL_LEDGER);
+      if (btRes.ok) setTransfers((await btRes.json()).data || []);
+      if (invRes.ok) setInvoices((await invRes.json()).data || []);
+      if (refRes.ok) setRefunds((await refRes.json()).data || []);
+      if (ledRes.ok) setLedger((await ledRes.json()).data || []);
       if (recRes.ok) setReconciliation((await recRes.json()).data || null);
     } catch {
       message.error("Failed to load financial controls data");
@@ -204,10 +200,7 @@ export default function AdminFinancialControls() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           status,
-          approvedAmount:
-            status === "APPROVED"
-              ? Number((Number(refundApprovedAmount) / LKR_RATE_PER_USD).toFixed(2))
-              : 0,
+          approvedAmount: status === "APPROVED" ? Number(refundApprovedAmount) || 0 : 0,
           reviewNotes: refundNotes,
         }),
       });
@@ -239,13 +232,13 @@ export default function AdminFinancialControls() {
       ]}
     >
       <div className="flex flex-col gap-6">
-        {/* KPI Financial Overview Cards */}
+        {/* KPI Financial Overview Cards (real values only, zero when empty) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <Card className="border-teal-200 bg-teal-50/20">
             <div>
               <p className="text-xs font-medium text-slate-500 uppercase">Total Collected</p>
               <p className="text-2xl font-extrabold text-teal-800 mt-1">
-                {fmtLkr(reconciliation?.totalCollected || 12850.0)}
+                {fmtMoney(reconciliation?.totalCollected ?? 0, "LKR")}
               </p>
               <p className="text-[11px] text-slate-500 mt-0.5">Authoritative ledger inflows</p>
             </div>
@@ -255,7 +248,7 @@ export default function AdminFinancialControls() {
             <div>
               <p className="text-xs font-medium text-slate-500 uppercase">Advance Deposits</p>
               <p className="text-2xl font-extrabold text-sky-800 mt-1">
-                {fmtLkr(reconciliation?.totalDeposits || 4250.0)}
+                {fmtMoney(reconciliation?.totalDeposits ?? 0, "LKR")}
               </p>
               <p className="text-[11px] text-slate-500 mt-0.5">Preorders & custom fabrication</p>
             </div>
@@ -265,7 +258,7 @@ export default function AdminFinancialControls() {
             <div>
               <p className="text-xs font-medium text-slate-500 uppercase">Outstanding Receivables</p>
               <p className="text-2xl font-extrabold text-amber-800 mt-1">
-                {fmtLkr(reconciliation?.totalOutstandingBalances || 18450.0)}
+                {fmtMoney(reconciliation?.totalOutstandingBalances ?? 0, "LKR")}
               </p>
               <p className="text-[11px] text-slate-500 mt-0.5">Balance due on milestones</p>
             </div>
@@ -275,7 +268,7 @@ export default function AdminFinancialControls() {
             <div>
               <p className="text-xs font-medium text-slate-500 uppercase">Net Reconciliation</p>
               <p className="text-2xl font-extrabold text-emerald-800 mt-1">
-                {fmtLkr(reconciliation?.netCashFlow || 5420.0)}
+                {fmtMoney(reconciliation?.netCashFlow ?? 0, "LKR")}
               </p>
               <p className="text-[11px] text-slate-500 mt-0.5">Append-only verified ledger</p>
             </div>
@@ -347,13 +340,22 @@ export default function AdminFinancialControls() {
                 {
                   key: "financials",
                   header: "Financials",
-                  render: (o) => (
-                    <div className="text-xs">
-                      <div className="font-bold text-slate-900">Total: {fmtLkr(o.financials.totalOrderAmount)}</div>
-                      <div className="text-teal-700">Dep: {fmtLkr(o.financials.depositRequired)}</div>
-                      <div className="text-slate-400">Bal: {fmtLkr(o.financials.balanceRemaining)}</div>
-                    </div>
-                  ),
+                  render: (o) => {
+                    const cur = o.financials?.currency || "LKR";
+                    return (
+                      <div className="text-xs">
+                        <div className="font-bold text-slate-900">
+                          Total: {fmtMoney(o.financials.totalOrderAmount, cur)}
+                        </div>
+                        <div className="text-teal-700">
+                          Dep: {fmtMoney(o.financials.depositRequired, cur)}
+                        </div>
+                        <div className="text-slate-400">
+                          Bal: {fmtMoney(o.financials.balanceRemaining, cur)}
+                        </div>
+                      </div>
+                    );
+                  },
                 },
                 {
                   key: "orderStatus",
@@ -512,7 +514,11 @@ export default function AdminFinancialControls() {
                 {
                   key: "amount",
                   header: "Amount",
-                  render: (t) => <span className="font-bold text-slate-900">{fmtLkr(t.transferAmount)}</span>,
+                  render: (t) => (
+                    <span className="font-bold text-slate-900">
+                      {fmtMoney(t.transferAmount, t.currency || "LKR")}
+                    </span>
+                  ),
                 },
                 {
                   key: "status",
@@ -580,15 +586,15 @@ export default function AdminFinancialControls() {
           >
             <div className="mb-4">
               <p className="text-xs font-semibold text-slate-700 uppercase mb-2">
-                Approved Banking Partners &amp; Terms (Example: {fmtLkr(1250)} Order)
+                Illustrative Plan Schedule (Reference Template: {fmtMoney(1250, "USD")} Sample)
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 {computeInstallmentPlans(1250).map((plan, i) => (
                   <div key={i} className="p-3.5 rounded-xl border border-slate-200 bg-white text-xs">
                     <p className="font-bold text-slate-900">{plan.provider}</p>
-                    <p className="text-sm font-extrabold text-teal-800 mt-1">{fmtLkr(plan.monthlyAmount)} / mo</p>
+                    <p className="text-sm font-extrabold text-teal-800 mt-1">{fmtMoney(plan.monthlyAmount, "USD")} / mo</p>
                     <p className="text-slate-500 mt-0.5">{plan.tenureMonths} monthly payments</p>
-                    <p className="text-[11px] text-slate-400 mt-1">Processing fee: {fmtLkr(plan.processingFee)}</p>
+                    <p className="text-[11px] text-slate-400 mt-1">Processing fee: {fmtMoney(plan.processingFee, "USD")}</p>
                   </div>
                 ))}
               </div>
@@ -659,13 +665,16 @@ export default function AdminFinancialControls() {
                 {
                   key: "financials",
                   header: "Financial Totals",
-                  render: (i) => (
-                    <div className="text-xs">
-                      <div className="font-bold text-slate-900">{fmtLkr(i.totalAmount)}</div>
-                      <div className="text-teal-700">Paid: {fmtLkr(i.paidAmount)}</div>
-                      <div className="text-slate-400">Balance: {fmtLkr(i.balanceDue)}</div>
-                    </div>
-                  ),
+                  render: (i) => {
+                    const cur = i.currency || "LKR";
+                    return (
+                      <div className="text-xs">
+                        <div className="font-bold text-slate-900">{fmtMoney(i.totalAmount, cur)}</div>
+                        <div className="text-teal-700">Paid: {fmtMoney(i.paidAmount, cur)}</div>
+                        <div className="text-slate-400">Balance: {fmtMoney(i.balanceDue, cur)}</div>
+                      </div>
+                    );
+                  },
                 },
                 {
                   key: "status",
@@ -714,9 +723,9 @@ export default function AdminFinancialControls() {
                   header: "Requested / Approved",
                   render: (r) => (
                     <div className="text-xs">
-                      <div className="font-semibold text-slate-900">Req: {fmtLkr(r.requestedAmount)}</div>
+                      <div className="font-semibold text-slate-900">Req: {fmtMoney(r.requestedAmount, r.currency || "LKR")}</div>
                       {r.approvedAmount !== undefined && (
-                        <div className="font-bold text-emerald-700">Appr: {fmtLkr(r.approvedAmount)}</div>
+                        <div className="font-bold text-emerald-700">Appr: {fmtMoney(r.approvedAmount, r.currency || "LKR")}</div>
                       )}
                     </div>
                   ),
@@ -749,7 +758,7 @@ export default function AdminFinancialControls() {
                       variant="outline"
                       onClick={() => {
                         setSelectedRefund(r);
-                        setRefundApprovedAmount(Math.round((r.requestedAmount || 0) * LKR_RATE_PER_USD));
+                        setRefundApprovedAmount(Number(r.requestedAmount) || 0);
                         setRefundNotes(r.reviewNotes || "");
                       }}
                     >
@@ -808,7 +817,9 @@ export default function AdminFinancialControls() {
                         l.amount > 0 ? "text-emerald-700" : "text-rose-700"
                       }`}
                     >
-                      {l.amount > 0 ? `+${fmtLkr(l.amount)}` : `-${fmtLkr(Math.abs(l.amount))}`}
+                      {l.amount > 0
+                        ? `+${fmtMoney(l.amount, l.currency || "LKR")}`
+                        : `-${fmtMoney(Math.abs(l.amount), l.currency || "LKR")}`}
                     </span>
                   ),
                 },
@@ -835,7 +846,7 @@ export default function AdminFinancialControls() {
         open={Boolean(selectedTransfer)}
         onClose={() => setSelectedTransfer(null)}
         title={`Audit Bank Transfer: ${selectedTransfer?.transferNumber}`}
-        subtitle={`Order: ${selectedTransfer?.orderNumber} · Amount: ${fmtLkr(selectedTransfer?.transferAmount)}`}
+        subtitle={`Order: ${selectedTransfer?.orderNumber} · Amount: ${fmtMoney(selectedTransfer?.transferAmount, selectedTransfer?.currency || "LKR")}`}
         footer={
           <div className="flex items-center justify-between w-full">
             <Button
@@ -919,7 +930,7 @@ export default function AdminFinancialControls() {
           <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
             <div className="flex justify-between py-1">
               <span className="text-slate-500">Requested Amount:</span>
-              <span className="font-bold text-slate-800">{fmtLkr(selectedRefund?.requestedAmount)}</span>
+              <span className="font-bold text-slate-800">{fmtMoney(selectedRefund?.requestedAmount, selectedRefund?.currency || "LKR")}</span>
             </div>
             <div className="py-1">
               <span className="text-slate-500">Reason:</span>
