@@ -119,7 +119,9 @@ export default function FurnishNavbar() {
     { label: "Home", to: "/" },
     { label: "Shop", to: "/shop" },
     { label: "Categories", to: "/categories" },
-    { label: "Services", to: "/profile?tab=services" },
+    { label: "Services", to: "/services" },
+    { label: "Advice", to: "/advice" },
+    { label: "Trade", to: "/sourcing" },
     { label: "Journal", to: "/blogs" },
     { label: "Deals", to: "/deals", badge: "HOT" },
   ];

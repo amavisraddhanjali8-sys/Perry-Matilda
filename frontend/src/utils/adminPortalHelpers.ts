@@ -151,6 +151,30 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     matchPaths: ["/AdminEmails"],
   },
   {
+    key: "service-centre",
+    label: "Service Centre",
+    path: "/AdminServiceCentre",
+    matchPaths: ["/AdminServiceCentre"],
+  },
+  {
+    key: "advice-sourcing",
+    label: "Advice & Sourcing",
+    path: "/AdminAdviceSourcing",
+    matchPaths: ["/AdminAdviceSourcing"],
+  },
+  {
+    key: "care-projects",
+    label: "Care & Projects",
+    path: "/AdminCareProjects",
+    matchPaths: ["/AdminCareProjects"],
+  },
+  {
+    key: "operations-hub",
+    label: "Ops & Partners",
+    path: "/AdminOperations",
+    matchPaths: ["/AdminOperations"],
+  },
+  {
     key: "seasonal-effects",
     label: "Seasonal Effects",
     path: "/AdminSeasonalEffects",
@@ -348,6 +372,20 @@ export function getAdminBreadcrumb(pathname: string): AdminBreadcrumbMeta {
         current: "Master Email Studio",
         title: "Master E-Commerce Email Studio & Automation",
         subtitle: "Centralized template register (EM-001 - EM-247), responsive HTML layout & automated dispatch rules",
+      };
+    case "/adminservicecentre":
+      return {
+        parent: "Service Centre",
+        current: "Requests, Estimates & Receipts",
+        title: "Service Centre Operations",
+        subtitle: "Manage service requests, versioned estimates, payment receipt checks, claims, and company accounts",
+      };
+    case "/adminadvicesourcing":
+      return {
+        parent: "Advice & Sourcing",
+        current: "Quotes, Substitutes & Commercial Review",
+        title: "Product Advice, Sourcing & Commercial Review",
+        subtitle: "Issue versioned quotes, propose SKU substitutions, log supplier milestones, and review commercial offers before publishing",
       };
     case "/adminseasonaleffects":
       return {

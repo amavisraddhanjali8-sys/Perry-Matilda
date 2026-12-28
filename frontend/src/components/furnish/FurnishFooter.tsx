@@ -196,8 +196,8 @@ export default function FurnishFooter() {
             <NavLink to="/categories" className="hover:text-slate-300 text-slate-500 no-underline">
               Categories
             </NavLink>
-            <NavLink to="/profile?tab=services" className="hover:text-slate-300 text-slate-500 no-underline">
-              Services &amp; Parts
+            <NavLink to="/services" className="hover:text-slate-300 text-slate-500 no-underline">
+              Service Centre
             </NavLink>
             <NavLink to="/profile?tab=support" className="hover:text-slate-300 text-slate-500 no-underline">
               Help &amp; Support

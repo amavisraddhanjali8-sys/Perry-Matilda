@@ -64,6 +64,7 @@ export default defineConfig({
       'clsx',
       'firebase/app',
       'firebase/auth',
+      'firebase/firestore',
     ],
   },
   build: {
@@ -79,7 +80,7 @@ export default defineConfig({
           'vendor-motion': ['framer-motion', 'motion'],
           'vendor-gsap': ['gsap', '@gsap/react'],
           'vendor-swiper': ['swiper'],
-          'vendor-firebase': ['firebase/app', 'firebase/auth'],
+          'vendor-firebase': ['firebase/app', 'firebase/auth', 'firebase/firestore'],
           'vendor-xlsx': ['xlsx', 'file-saver'],
         },
       },

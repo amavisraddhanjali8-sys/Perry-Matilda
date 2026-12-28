@@ -126,6 +126,10 @@ const NAV_ICONS: Record<string, React.ReactNode> = {
   security: <FiShield className="text-[13px]" />,
   "enterprise-ops": <FiCpu className="text-[13px]" />,
   emails: <FiMail className="text-[13px]" />,
+  "service-centre": <FiSliders className="text-[13px]" />,
+  "advice-sourcing": <FiBriefcase className="text-[13px]" />,
+  "care-projects": <FiShield className="text-[13px]" />,
+  "operations-hub": <FiGrid className="text-[13px]" />,
   "seasonal-effects": <FiSun className="text-[13px]" />,
 };
 

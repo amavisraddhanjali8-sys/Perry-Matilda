@@ -364,6 +364,10 @@ import { v1LifecycleCrmRouter } from "./routes/v1LifecycleCrmRoutes.ts";
 import { v1CorporateOpsRouter } from "./routes/v1CorporateOpsRoutes.ts";
 import { v1MasterApiRouter } from "./routes/v1MasterApiRoutes.ts";
 import { v1EmailAutomationRouter } from "./routes/v1EmailAutomationRoutes.ts";
+import { v1ServiceCentreRouter } from "./routes/v1ServiceCentreRoutes.ts";
+import { v1AdviceSourcingRouter } from "./routes/v1AdviceSourcingRoutes.ts";
+import { v1CustomerCareProjectsRouter } from "./routes/v1CustomerCareProjectsRoutes.ts";
+import { v1PartnerOperationsRouter } from "./routes/v1PartnerOperationsRoutes.ts";
 import { emailAutomationStore } from "./db/emailAutomationStore.ts";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -404,7 +408,7 @@ app.use(cors({
   origin: true,
   credentials: true,
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "X-Step-Token", "X-Operator-Name"],
+  allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "X-Step-Token", "X-Operator-Name", "X-Resume-Token", "X-Request-Id", "Idempotency-Key"],
 }));
 app.use(express.json({ limit: "8mb" }));
 app.use(express.urlencoded({ extended: true, limit: "8mb" }));
@@ -412,6 +416,14 @@ app.use(wafAndDdosProtection);
 
 // Mount Enterprise Foundation v1 Routes (Phases 001-010 & 3.5/3.6)
 app.use("/api/v1", v1Router);
+// Mount Service Centre v1 Routes before v1MasterApiRouter so GET /api/v1/services returns ServiceDefinition records with { data, error, requestId }
+app.use("/api/v1", v1ServiceCentreRouter);
+// Mount Product Advice, Discovery, Sourcing & Trade v1 Routes
+app.use("/api/v1", v1AdviceSourcingRouter);
+// Mount Customer Self-Service, Callbacks, Consolidated Account & Project Tracking v1 Routes
+app.use("/api/v1", v1CustomerCareProjectsRouter);
+// Mount Partner Operations, Commercial Review, Ops Dashboard, Safe Export & Non-Secret Settings v1 Routes
+app.use("/api/v1", v1PartnerOperationsRouter);
 // Mount Master API canonical v1 Routes (Part 06)
 app.use("/api/v1", v1MasterApiRouter);
 // Mount Advanced Commerce & Marketing and Stage F Financial Routes (Phases 041-060)

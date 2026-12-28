@@ -70,6 +70,19 @@ const OrderSuccess = lazy(() => import("../pages/OrderSuccess"));
 const TrackOrder = lazy(() => import("../pages/TrackOrder"));
 const Deals = lazy(() => import("../pages/Deals"));
 const BlogsReader = lazy(() => import("../pages/BlogsReader"));
+const ServicesCentre = lazy(() => import("../pages/ServicesCentre"));
+const ServiceRequestFlow = lazy(() => import("../pages/ServiceRequestFlow"));
+const ServiceRequestStatus = lazy(() => import("../pages/ServiceRequestStatus"));
+const ServiceRequestsAccount = lazy(() => import("../pages/ServiceRequestsAccount"));
+const AdminServiceCentre = lazy(() => import("../pages/AdminServiceCentre"));
+const ProductAdviceHub = lazy(() => import("../pages/ProductAdviceHub"));
+const SourcingTradeHub = lazy(() => import("../pages/SourcingTradeHub"));
+const AdminAdviceSourcing = lazy(() => import("../pages/AdminAdviceSourcing"));
+const SelfServiceHub = lazy(() => import("../pages/SelfServiceHub"));
+const CustomerProjectsHub = lazy(() => import("../pages/CustomerProjectsHub"));
+const AdminCareProjects = lazy(() => import("../pages/AdminCareProjects"));
+const PartnerPortalHub = lazy(() => import("../pages/PartnerPortalHub"));
+const AdminOperationsHub = lazy(() => import("../pages/AdminOperationsHub"));
 const NotFound = lazy(() => import("../pages/NotFound"));
 
 function RouteFallback() {
@@ -182,6 +195,22 @@ function MainContent() {
                 <Route path="/track-order/:orderId" element={<TrackOrder />} />
                 <Route path="/categories" element={<Products />} />
                 <Route path="/categories/:slug" element={<CategoryLanding />} />
+                <Route path="/services" element={<ServicesCentre />} />
+                <Route path="/services/my-requests" element={<RequireAuthRoute><ServiceRequestsAccount /></RequireAuthRoute>} />
+                <Route path="/services/status" element={<ServiceRequestStatus />} />
+                <Route path="/services/status/:id" element={<ServiceRequestStatus />} />
+                <Route path="/services/requests/:id/edit" element={<ServiceRequestFlow />} />
+                <Route path="/services/:slug" element={<ServiceRequestFlow />} />
+                <Route path="/advice" element={<ProductAdviceHub />} />
+                <Route path="/advice/:tab" element={<ProductAdviceHub />} />
+                <Route path="/sourcing" element={<SourcingTradeHub />} />
+                <Route path="/sourcing/:tab" element={<SourcingTradeHub />} />
+                <Route path="/support" element={<SelfServiceHub />} />
+                <Route path="/self-service" element={<SelfServiceHub />} />
+                <Route path="/my-projects" element={<RequireAuthRoute><CustomerProjectsHub /></RequireAuthRoute>} />
+                <Route path="/my-projects/:id" element={<RequireAuthRoute><CustomerProjectsHub /></RequireAuthRoute>} />
+                <Route path="/partners" element={<PartnerPortalHub />} />
+                <Route path="/partner-portal" element={<PartnerPortalHub />} />
                 <Route path="/products" element={<PreserveSearchRedirect to="/categories" />} />
                 <Route path="/products/categories" element={<PreserveSearchRedirect to="/categories" />} />
                 <Route path="/products/cms" element={<RequireAdminRoute><ViewAllDesigns /></RequireAdminRoute>} />
@@ -235,6 +264,10 @@ function MainContent() {
                 <Route path="/AdminSecurity" element={<RequireAdminRoute><AdminSecurityAudit /></RequireAdminRoute>} />
                 <Route path="/AdminEnterpriseOps" element={<RequireAdminRoute><AdminEnterpriseOps /></RequireAdminRoute>} />
                 <Route path="/AdminEmails" element={<RequireAdminRoute><AdminEmails /></RequireAdminRoute>} />
+                <Route path="/AdminServiceCentre" element={<RequireAdminRoute><AdminServiceCentre /></RequireAdminRoute>} />
+                <Route path="/AdminAdviceSourcing" element={<RequireAdminRoute><AdminAdviceSourcing /></RequireAdminRoute>} />
+                <Route path="/AdminCareProjects" element={<RequireAdminRoute><AdminCareProjects /></RequireAdminRoute>} />
+                <Route path="/AdminOperations" element={<RequireAdminRoute><AdminOperationsHub /></RequireAdminRoute>} />
                 <Route path="/AdminSeasonalEffects" element={<RequireAdminRoute><AdminSeasonalEffects /></RequireAdminRoute>} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
