@@ -25,6 +25,7 @@ dist-ssr
 
 # Persisted runtime CMS state
 .data/
+.private-uploads/
 
 # Environment variables (never commit secrets)
 .env

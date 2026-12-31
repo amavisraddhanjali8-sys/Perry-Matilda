@@ -29,12 +29,15 @@ import {
   createServiceBooking,
   createServiceClaim,
   createServicePaymentIntent,
+  fetchRequestMessages,
   fetchServiceAvailability,
   fetchServiceRequestDetail,
   findResumeTokenForRef,
+  postRequestMessage,
   rescheduleServiceBooking,
   updateRequestContactsConsent,
 } from "../lib/serviceCentreApi";
+import type { ServiceRequestMessageRecord } from "../../../shared/formEngine/builderSchema";
 import {
   CLAIM_TYPES,
   TIME_WINDOWS,
@@ -88,6 +91,10 @@ export default function ServiceRequestStatus() {
   const [claimSubject, setClaimSubject] = useState("");
   const [claimDescription, setClaimDescription] = useState("");
 
+  // Customer-visible message thread state (internal staff notes are strictly excluded server-side)
+  const [threadMessages, setThreadMessages] = useState<ServiceRequestMessageRecord[]>([]);
+  const [replyText, setReplyText] = useState("");
+
   // Separate on-site contact & consent editor
   const [onSiteName, setOnSiteName] = useState("");
   const [onSitePhone, setOnSitePhone] = useState("");
@@ -109,6 +116,9 @@ export default function ServiceRequestStatus() {
         const token = tokenOverride ?? (resumeTokenInput || findResumeTokenForRef(targetId));
         const res = await fetchServiceRequestDetail(targetId.trim(), token || undefined);
         setDetail(res);
+        fetchRequestMessages(targetId.trim(), token || undefined)
+          .then((msgs) => setThreadMessages(msgs || []))
+          .catch(() => {});
         if (res?.location) setBookingAddress((prev) => prev || res.location);
         if (res?.workOrder) {
           setOnSiteName(res.workOrder.onSiteContactName || "");
@@ -1194,6 +1204,70 @@ export default function ServiceRequestStatus() {
                     ))}
                   </div>
                 )}
+              </section>
+
+              <section className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+                <h2 className="text-base font-bold text-slate-900 m-0">Messages</h2>
+                {threadMessages.length === 0 ? (
+                  <p className="text-xs text-slate-500 m-0">No messages yet. Ask a question or send extra details below.</p>
+                ) : (
+                  <div className="space-y-2.5 max-h-64 overflow-y-auto">
+                    {threadMessages.map((msg) => (
+                      <div
+                        key={msg.id}
+                        className={`p-3 rounded-xl border text-xs space-y-1 ${
+                          msg.senderRole === "CUSTOMER"
+                            ? "border-slate-200 bg-slate-50"
+                            : "border-sky-200 bg-sky-50/50"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                          <span className="font-semibold text-slate-800">{msg.senderName}</span>
+                          <span className="tabular-nums">{new Date(msg.createdAt).toLocaleString()}</span>
+                        </div>
+                        <p className="text-slate-800 whitespace-pre-wrap m-0">{msg.body}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!detail || !replyText.trim()) return;
+                    setBusyAction("reply");
+                    try {
+                      const token = resumeTokenInput || findResumeTokenForRef(detail.referenceCode);
+                      const created = await postRequestMessage(
+                        detail.referenceCode,
+                        { body: replyText.trim(), visibility: "CUSTOMER" },
+                        token || undefined
+                      );
+                      setThreadMessages((prev) => [...prev, created]);
+                      setReplyText("");
+                      message.success("Reply sent.");
+                    } catch (err) {
+                      message.error(err instanceof Error ? err.message : "Could not send reply.");
+                    } finally {
+                      setBusyAction("");
+                    }
+                  }}
+                  className="space-y-2"
+                >
+                  <textarea
+                    rows={2}
+                    value={replyText}
+                    onChange={(e) => setReplyText(e.target.value)}
+                    placeholder="Write a message to our service team..."
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs resize-y"
+                  />
+                  <button
+                    type="submit"
+                    disabled={busyAction === "reply" || !replyText.trim()}
+                    className="px-4 py-2 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs font-bold border-0 cursor-pointer disabled:opacity-50"
+                  >
+                    {busyAction === "reply" ? "Sending..." : "Send reply"}
+                  </button>
+                </form>
               </section>
 
               <section className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">

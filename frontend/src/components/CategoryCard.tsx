@@ -356,13 +356,6 @@ export default function CategoryCard({
             </div>
           </div>
 
-          {/* Concise Tagline */}
-          {category.tagline && (
-            <p className="m-0 text-xs sm:text-[13px] text-neutral-600 leading-relaxed line-clamp-1">
-              {category.tagline}
-            </p>
-          )}
-
           {/* Direct Subcategory Links */}
           {subcategories.length > 0 && (
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-0.5 text-xs">

@@ -5003,4 +5003,68 @@ export type PartnerSampleRequestRow = typeof partnerSampleRequests.$inferSelect;
 export type CommercialReviewItemRow = typeof commercialReviewItems.$inferSelect;
 export type PortalNonSecretSettingsRow = typeof portalNonSecretSettings.$inferSelect;
 
+export const serviceCardConfigs = pgTable("service_card_configs", {
+  id: serial("id").primaryKey(),
+  slug: text("slug").notNull().unique(),
+  line1: text("line1").notNull(),
+  line2: text("line2").notNull().default(""),
+  ctaLabel: text("cta_label").notNull().default("LEARN MORE"),
+  tagline: text("tagline").notNull().default(""),
+  backgroundMode: text("background_mode").notNull().default("gradient"),
+  bgColor: text("bg_color").notNull().default("#ffffff"),
+  gradientFrom: text("gradient_from").notNull().default("#0c3c4b"),
+  gradientTo: text("gradient_to").notNull().default("#00a88f"),
+  gradientAngle: integer("gradient_angle").notNull().default(130),
+  textColor: text("text_color").notNull().default("#0f172a"),
+  line2Color: text("line2_color").notNull().default("#64748b"),
+  buttonBgColor: text("button_bg_color").notNull().default("#0f172a"),
+  buttonIconColor: text("button_icon_color").notNull().default("#ffffff"),
+  buttonTextColor: text("button_text_color").notNull().default("#0f172a"),
+  imageUrl: text("image_url").notNull().default(""),
+  overlayColor: text("overlay_color").notNull().default("#0f172a"),
+  overlayOpacity: numeric("overlay_opacity", { precision: 4, scale: 2 }).notNull().default("0.45"),
+  effect: text("effect").notNull().default("none"),
+  iconKey: text("icon_key").notNull().default("compass"),
+  updatedByEmail: text("updated_by_email").notNull().default(""),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
+export type ServiceCardConfigRow = typeof serviceCardConfigs.$inferSelect;
+
+export const departments = pgTable("departments", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  name: text("name").notNull(),
+  routingEmailEnvKey: text("routing_email_env_key").notNull().default("COMPANY_NOTIFICATION_EMAIL"),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const formDefinitions = pgTable("form_definitions", {
+  id: serial("id").primaryKey(),
+  serviceSlug: text("service_slug").notNull().unique(),
+  name: text("name").notNull(),
+  divisionCode: text("division_code").notNull().default("R"),
+  isActive: boolean("is_active").notNull().default(true),
+  createdByEmail: text("created_by_email").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const formVersions = pgTable("form_versions", {
+  id: serial("id").primaryKey(),
+  formDefinitionId: integer("form_definition_id")
+    .notNull()
+    .references(() => formDefinitions.id, { onDelete: "cascade" }),
+  versionNo: integer("version_no").notNull().default(1),
+  status: text("status").notNull().default("PUBLISHED"),
+  stagesJson: jsonb("stages_json").$type<unknown[]>().notNull().default([]),
+  schemaJson: jsonb("schema_json").$type<Record<string, unknown>>().notNull().default({}),
+  publishedByEmail: text("published_by_email").notNull().default(""),
+  publishedAt: timestamp("published_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type DepartmentRow = typeof departments.$inferSelect;
+export type FormDefinitionRow = typeof formDefinitions.$inferSelect;
+export type FormVersionRow = typeof formVersions.$inferSelect;

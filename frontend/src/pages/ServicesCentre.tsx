@@ -11,11 +11,11 @@ import {
   type SavedServiceDraftRef,
 } from "../lib/serviceCentreApi";
 import {
-  SERVICE_CATEGORY_CODES,
-  SERVICE_CATEGORY_META,
-  type ServiceCategoryCode,
-  type ServiceDefinitionRecord,
-} from "../../../shared/serviceCentreHelpers";
+  SERVICE_DIVISIONS,
+  SERVICE_DIVISION_CODES,
+  type ServiceDivisionCode,
+} from "../../../shared/formEngine/types";
+import type { ServiceDefinitionRecord } from "../../../shared/serviceCentreHelpers";
 
 export default function ServicesCentre() {
   const { isLoggedIn } = useAuth();
@@ -37,7 +37,7 @@ export default function ServicesCentre() {
     let alive = true;
     setLoading(true);
     setErrorMsg("");
-    fetchServiceCatalog({ q: query, category: activeCategory })
+    fetchServiceCatalog({ q: query })
       .then((list) => {
         if (alive) setServices(list);
       })
@@ -77,16 +77,27 @@ export default function ServicesCentre() {
     navigate(`/services/status/${encodeURIComponent(code)}`);
   };
 
-  const categoryTabs = useMemo(
+  const divisionTabs = useMemo(
     () => [
-      { code: "ALL", label: "All services" },
-      ...SERVICE_CATEGORY_CODES.map((code: ServiceCategoryCode) => ({
+      { code: "ALL", label: "All", hubRoute: undefined as string | undefined },
+      ...SERVICE_DIVISION_CODES.map((code: ServiceDivisionCode) => ({
         code,
-        label: SERVICE_CATEGORY_META[code].label,
+        label: SERVICE_DIVISIONS[code].shortLabel,
+        hubRoute: SERVICE_DIVISIONS[code].hubRoute,
       })),
     ],
     []
   );
+
+  const visibleServices = useMemo(() => {
+    if (activeCategory === "ALL") return services;
+    return services.filter((svc) => (svc.divisionCode || "").toUpperCase() === activeCategory);
+  }, [services, activeCategory]);
+
+  const activeDivisionMeta =
+    activeCategory !== "ALL" && activeCategory in SERVICE_DIVISIONS
+      ? SERVICE_DIVISIONS[activeCategory as ServiceDivisionCode]
+      : null;
 
   return (
     <div className="min-h-screen bg-[#f8fafc] text-slate-900">
@@ -99,17 +110,13 @@ export default function ServicesCentre() {
       <section className="bg-[#0c3c4b] text-white border-b border-[#092e3a]">
         <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-10 sm:py-14">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8">
-            <div className="max-w-2xl space-y-3">
+            <div className="max-w-2xl space-y-2">
               <p className="text-xs font-bold uppercase tracking-widest text-cyan-200 m-0">
-                Perry Matilda Service Centre
+                Service Centre
               </p>
               <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight m-0 text-white">
-                Measuring, custom craft, setup, and repair support
+                How can we help?
               </h1>
-              <p className="text-sm sm:text-base text-slate-200 leading-relaxed m-0">
-                Pick a service, answer a few short questions, save your draft anytime, and track
-                estimates, visits, and receipts from one page.
-              </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-3 shrink-0">
@@ -191,42 +198,23 @@ export default function ServicesCentre() {
       </section>
 
       <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-8 sm:py-10 space-y-8">
-        {/* Product Advice & Sourcing Hubs */}
-        <section aria-label="Product advice and sourcing hubs" className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <Link
-            to="/advice"
-            className="bg-white rounded-2xl border border-slate-200 hover:border-[#0e4b5d]/50 p-5 flex items-center justify-between gap-4 no-underline transition-colors"
-          >
-            <div className="space-y-1">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[#00A88F]">
-                Product Advice & Discovery
-              </div>
-              <h2 className="text-base font-bold text-slate-900 m-0">
-                Consultations, 3D plans, samples & compatibility
-              </h2>
-              <p className="text-xs text-slate-500 m-0">
-                Compare finishes, reserve samples, run tap/basin/trap checks, request CAD/BIM, and book studio visits.
-              </p>
-            </div>
-            <ArrowRight className="w-5 h-5 text-[#0e4b5d] shrink-0" aria-hidden="true" />
-          </Link>
-          <Link
-            to="/sourcing"
-            className="bg-white rounded-2xl border border-slate-200 hover:border-[#0e4b5d]/50 p-5 flex items-center justify-between gap-4 no-underline transition-colors"
-          >
-            <div className="space-y-1">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[#0e4b5d]">
-                Sourcing & Trade Desk
-              </div>
-              <h2 className="text-base font-bold text-slate-900 m-0">
-                BOQ RFQs, stock holds, SKU approvals & milestones
-              </h2>
-              <p className="text-xs text-slate-500 m-0">
-                Submit itemized BOQs, review versioned quotes, approve substitutes, and view commercially reviewed offers.
-              </p>
-            </div>
-            <ArrowRight className="w-5 h-5 text-[#0e4b5d] shrink-0" aria-hidden="true" />
-          </Link>
+        {/* Connected Hubs */}
+        <section aria-label="Service hubs" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {[
+            { to: "/advice", title: "Advice & Samples" },
+            { to: "/sourcing", title: "Trade & RFQ" },
+            { to: "/support", title: "Claims & Support" },
+            { to: "/my-projects", title: "My Projects" },
+          ].map((hub) => (
+            <Link
+              key={hub.to}
+              to={hub.to}
+              className="bg-white rounded-2xl border border-slate-200 hover:border-[#0e4b5d]/60 px-4 py-3.5 flex items-center justify-between gap-2 no-underline transition-colors"
+            >
+              <span className="text-sm font-bold text-slate-900">{hub.title}</span>
+              <ArrowRight className="w-4 h-4 text-[#0e4b5d] shrink-0" aria-hidden="true" />
+            </Link>
+          ))}
         </section>
 
         {/* Saved Drafts on This Device */}
@@ -270,30 +258,41 @@ export default function ServicesCentre() {
           </section>
         )}
 
-        {/* Category Filters */}
-        <div
-          className="flex flex-wrap items-center gap-2"
-          role="group"
-          aria-label="Filter services by category"
-        >
-          {categoryTabs.map((tab) => {
-            const active = activeCategory === tab.code;
-            return (
-              <button
-                key={tab.code}
-                type="button"
-                aria-pressed={active}
-                onClick={() => handleCategoryChange(tab.code)}
-                className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0e4b5d] ${
-                  active
-                    ? "bg-[#0e4b5d] text-white border-[#0e4b5d]"
-                    : "bg-white text-slate-700 border-slate-200 hover:border-[#0e4b5d]/40 hover:bg-slate-50"
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
+        {/* 7-Division Filters */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div
+            className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
+            role="group"
+            aria-label="Filter services by division"
+          >
+            {divisionTabs.map((tab) => {
+              const active = activeCategory === tab.code;
+              return (
+                <button
+                  key={tab.code}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => handleCategoryChange(tab.code)}
+                  className={`shrink-0 whitespace-nowrap px-4 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0e4b5d] ${
+                    active
+                      ? "bg-[#0e4b5d] text-white border-[#0e4b5d]"
+                      : "bg-white text-slate-700 border-slate-200 hover:border-[#0e4b5d]/40 hover:bg-slate-50"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+          {activeDivisionMeta?.hubRoute && (
+            <Link
+              to={activeDivisionMeta.hubRoute}
+              className="shrink-0 inline-flex items-center gap-1.5 text-xs font-bold text-[#0e4b5d] hover:underline no-underline"
+            >
+              <span>{activeDivisionMeta.hubLabel || activeDivisionMeta.label}</span>
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </Link>
+          )}
         </div>
 
         {/* Service Cards Grid */}
@@ -307,68 +306,47 @@ export default function ServicesCentre() {
         )}
 
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-            {Array.from({ length: 4 }).map((_, i) => (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+            {Array.from({ length: 6 }).map((_, i) => (
               <div
                 key={i}
-                className="h-56 rounded-2xl bg-white border border-slate-200 animate-pulse p-5"
+                className="h-[218px] rounded-[22px] bg-white border border-slate-200 animate-pulse p-6"
               />
             ))}
           </div>
-        ) : services.length === 0 ? (
+        ) : visibleServices.length === 0 ? (
           <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-3">
-            <h2 className="text-base font-bold text-slate-900 m-0">No matching services found</h2>
-            <p className="text-sm text-slate-500 m-0">
-              Try a simpler keyword or view all service categories.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setQuery("");
-                handleCategoryChange("ALL");
-              }}
-              className="mt-2 px-4 py-2 rounded-xl bg-[#0e4b5d] text-white text-xs font-bold cursor-pointer"
-            >
-              Show all services
-            </button>
+            <h2 className="text-base font-bold text-slate-900 m-0">
+              {activeDivisionMeta?.hubLabel || "No matching services"}
+            </h2>
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              {activeDivisionMeta?.hubRoute && (
+                <Link
+                  to={activeDivisionMeta.hubRoute}
+                  className="px-4 py-2 rounded-xl bg-[#0e4b5d] text-white text-xs font-bold no-underline"
+                >
+                  {activeDivisionMeta.hubLabel}
+                </Link>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery("");
+                  handleCategoryChange("ALL");
+                }}
+                className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                Show all
+              </button>
+            </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-            {services.map((service) => (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+            {visibleServices.map((service) => (
               <ServiceCard key={service.slug} service={service} />
             ))}
           </div>
         )}
-
-        {/* How it works summary */}
-        <section className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8">
-          <h2 className="text-lg font-bold text-slate-900 m-0">How requests work</h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-5">
-            {[
-              {
-                num: "01",
-                title: "Share what you need",
-                text: "Each form asks only for the details needed for your chosen service. Save a draft anytime with a private resume link.",
-              },
-              {
-                num: "02",
-                title: "Review estimate & pick a slot",
-                text: "Accept versioned estimates clearly before work begins. Booking confirmation is tracked separately from payment receipts.",
-              },
-              {
-                num: "03",
-                title: "Track updates anytime",
-                text: "Use your reference code or signed-in account to check status, reschedule visits, or raise a follow-up claim.",
-              },
-            ].map((item) => (
-              <div key={item.num} className="space-y-1.5">
-                <div className="text-xs font-mono font-bold text-[#00A88F]">{item.num}</div>
-                <h3 className="text-sm font-bold text-slate-900 m-0">{item.title}</h3>
-                <p className="text-sm text-slate-600 leading-relaxed m-0">{item.text}</p>
-              </div>
-            ))}
-          </div>
-        </section>
       </div>
     </div>
   );

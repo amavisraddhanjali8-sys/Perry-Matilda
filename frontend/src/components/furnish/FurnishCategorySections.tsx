@@ -73,7 +73,7 @@ function CategoryShowcaseRow({
   onEditCategory,
   onNavigateCategory,
 }: CategoryShowcaseRowProps) {
-  const { category, items, startingPriceLabel } = section;
+  const { category, items } = section;
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [activeSub, setActiveSub] = useState<string>("all");
   const [canScrollLeft, setCanScrollLeft] = useState(false);
@@ -190,7 +190,6 @@ function CategoryShowcaseRow({
 
   const isAltSurface = index % 2 === 1;
   const isHidden = category.isActive === false;
-  const sectionNumber = String(index + 1).padStart(2, "0");
   const showScrollArrows = canScrollLeft || canScrollRight;
   const headingId = `home-category-heading-${category.CategoryID}`;
   const displayInitial = (category.name || "C").trim().slice(0, 2).toUpperCase();
@@ -211,41 +210,13 @@ function CategoryShowcaseRow({
       <div className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 py-10 sm:py-12 lg:py-14">
         {/* Category Section Header */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5">
-          <div className="min-w-0 max-w-2xl space-y-1.5">
-            {/* Quiet Unboxed Editorial Metadata */}
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-neutral-600 tabular-nums">
-              <span className="font-semibold text-neutral-900">{sectionNumber}.</span>
-              <span className="font-semibold text-neutral-900">
-                {items.length} {items.length === 1 ? "Product" : "Products"}
+          <div className="min-w-0 max-w-2xl space-y-1">
+            {isHidden && (
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700">
+                <FiEyeOff className="text-xs" aria-hidden="true" />
+                <span>Hidden</span>
               </span>
-              {startingPriceLabel && (
-                <>
-                  <span aria-hidden="true" className="text-neutral-300">
-                    ·
-                  </span>
-                  <span>From {startingPriceLabel}</span>
-                </>
-              )}
-              {category.badgeText && (
-                <>
-                  <span aria-hidden="true" className="text-neutral-300">
-                    ·
-                  </span>
-                  <span className="font-medium text-[#0e4b5d]">{category.badgeText}</span>
-                </>
-              )}
-              {isHidden && (
-                <>
-                  <span aria-hidden="true" className="text-neutral-300">
-                    ·
-                  </span>
-                  <span className="inline-flex items-center gap-1 font-semibold text-amber-700">
-                    <FiEyeOff className="text-xs" aria-hidden="true" />
-                    <span>Hidden from shoppers</span>
-                  </span>
-                </>
-              )}
-            </div>
+            )}
 
             <h2
               id={headingId}
@@ -265,12 +236,6 @@ function CategoryShowcaseRow({
                 {category.name}
               </Link>
             </h2>
-
-            {category.tagline && (
-              <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed line-clamp-1 m-0">
-                {category.tagline}
-              </p>
-            )}
           </div>
 
           {/* Right Controls: Row Scroll Arrows, Shop All Link & Operator Actions */}
@@ -448,20 +413,9 @@ function CategoryShowcaseRow({
               />
 
               <div className="relative z-10 mt-auto w-full p-5 flex flex-col gap-3 text-white">
-                <div className="space-y-1">
-                  <div className="text-xs text-white/80 tabular-nums">
-                    {items.length} {items.length === 1 ? "piece" : "pieces"}
-                    {startingPriceLabel ? ` · From ${startingPriceLabel}` : ""}
-                  </div>
-                  <h3 className="text-2xl font-normal uppercase tracking-[0.06em] leading-none text-white m-0 text-balance">
-                    {category.name}
-                  </h3>
-                  {category.specHighlights?.[0] && (
-                    <p className="text-xs text-white/80 leading-snug pt-1 line-clamp-2 m-0">
-                      {category.specHighlights[0]}
-                    </p>
-                  )}
-                </div>
+                <h3 className="text-2xl font-normal uppercase tracking-[0.06em] leading-none text-white m-0 text-balance">
+                  {category.name}
+                </h3>
 
                 <span className="inline-flex items-center justify-between w-full min-h-[40px] px-4 rounded-none bg-white text-neutral-950 group-hover:bg-neutral-950 group-hover:text-white border border-white text-[11px] font-extrabold uppercase tracking-[0.14em] transition-colors duration-200 whitespace-nowrap">
                   <span>{category.ctaLabel?.trim() || "SHOP NOW"}</span>

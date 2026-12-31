@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ServiceCardConfig } from "./serviceCardConfig.ts";
 
 // ============================================================================
 // SERVICE CENTRE — SHARED CONSTANTS, TYPES & VALIDATION SCHEMAS
@@ -54,6 +55,7 @@ export interface ServiceFieldDefinition {
   options?: Array<{ value: string; label: string }>;
   min?: number;
   max?: number;
+  colSpan?: "half" | "full";
 }
 
 export interface ServiceStepDefinition {
@@ -78,6 +80,9 @@ export interface ServiceDefinitionRecord {
   fields: ServiceFieldDefinition[];
   steps: ServiceStepDefinition[];
   isActive: boolean;
+  cardConfig?: ServiceCardConfig;
+  divisionCode?: "C" | "R" | "M" | "DQ" | "PL" | "A" | "E";
+  hasDynamicForm?: boolean;
 }
 
 export const SERVICE_REQUEST_STATUSES = [
@@ -698,6 +703,243 @@ export const DEFAULT_SERVICE_DEFINITIONS: ServiceDefinitionRecord[] = [
     steps: STANDARD_SERVICE_STEPS,
     isActive: true,
   },
+  {
+    id: 12,
+    slug: "pantry-solutions",
+    category: "CRAFT_AND_UPHOLSTERY",
+    divisionCode: "E",
+    title: "Pantry solutions",
+    summary: "Custom kitchen pantries, cabinets, countertops, and appliance integration.",
+    description: "Custom kitchen cabinetry, countertop selection, plumbing/electrical planning, and installation.",
+    estimatedDurationLabel: "Estimate in 48 hrs",
+    startingPrice: 0,
+    currency: "LKR",
+    requiresSiteVisit: true,
+    requiresEstimate: true,
+    hasDynamicForm: true,
+    fields: [
+      {
+        name: "kitchenLayout",
+        label: "Kitchen layout",
+        type: "select",
+        required: true,
+        options: [
+          { value: "straight", label: "Straight" },
+          { value: "l_shape", label: "L-Shape" },
+          { value: "u_shape", label: "U-Shape" },
+          { value: "island", label: "With Island" },
+        ],
+      },
+    ],
+    steps: STANDARD_SERVICE_STEPS,
+    isActive: true,
+  },
+  {
+    id: 13,
+    slug: "wardrobes",
+    category: "CRAFT_AND_UPHOLSTERY",
+    divisionCode: "E",
+    title: "Wardrobes & closets",
+    summary: "Custom hinged, sliding, and walk-in wardrobes built to your wall dimensions.",
+    description: "Tailored wardrobe design, internal organizers, core materials, and on-site installation.",
+    estimatedDurationLabel: "Estimate in 48 hrs",
+    startingPrice: 0,
+    currency: "LKR",
+    requiresSiteVisit: true,
+    requiresEstimate: true,
+    hasDynamicForm: true,
+    fields: [
+      {
+        name: "wardrobeStyle",
+        label: "Wardrobe style",
+        type: "select",
+        required: true,
+        options: [
+          { value: "hinged", label: "Hinged door" },
+          { value: "sliding", label: "Sliding door" },
+          { value: "walk_in", label: "Walk-in closet" },
+        ],
+      },
+    ],
+    steps: STANDARD_SERVICE_STEPS,
+    isActive: true,
+  },
+  {
+    id: 14,
+    slug: "kitchen-cabinets",
+    category: "CRAFT_AND_UPHOLSTERY",
+    divisionCode: "E",
+    title: "Kitchen cabinets",
+    summary: "Modular base, wall, and tall kitchen cabinetry with soft-close hardware.",
+    description: "New builds, door refacing, or cabinet extensions with approved material and hardware specs.",
+    estimatedDurationLabel: "Estimate in 48 hrs",
+    startingPrice: 0,
+    currency: "LKR",
+    requiresSiteVisit: true,
+    requiresEstimate: true,
+    hasDynamicForm: true,
+    fields: [
+      {
+        name: "projectScope",
+        label: "Project scope",
+        type: "select",
+        required: true,
+        options: [
+          { value: "new_build", label: "New modular build" },
+          { value: "reface", label: "Replace shutters / doors" },
+          { value: "extension", label: "Add extra cabinets" },
+        ],
+      },
+    ],
+    steps: STANDARD_SERVICE_STEPS,
+    isActive: true,
+  },
+  {
+    id: 15,
+    slug: "office-furniture",
+    category: "DESIGN_AND_SPACE",
+    divisionCode: "PL",
+    title: "Office furniture",
+    summary: "Workstations, boardrooms, seating, and turnkey commercial floor fit-outs.",
+    description: "Zone-by-zone workspace planning with seating counts, power management, and corporate PO support.",
+    estimatedDurationLabel: "Proposal in 2–4 days",
+    startingPrice: 0,
+    currency: "LKR",
+    requiresSiteVisit: true,
+    requiresEstimate: true,
+    hasDynamicForm: true,
+    fields: [
+      {
+        name: "workspaceType",
+        label: "Workspace type",
+        type: "select",
+        required: true,
+        options: [
+          { value: "corporate_hq", label: "Corporate office" },
+          { value: "studio", label: "Design studio" },
+          { value: "coworking", label: "Co-working floor" },
+        ],
+      },
+    ],
+    steps: STANDARD_SERVICE_STEPS,
+    isActive: true,
+  },
+  {
+    id: 16,
+    slug: "interior-packages",
+    category: "DESIGN_AND_SPACE",
+    divisionCode: "PL",
+    title: "Interior packages",
+    summary: "Coordinated loose furniture, built-ins, and turnkey room-by-room packages.",
+    description: "Full-home, villa, hospitality, or retail furnishing packages tailored to your drawings and budget.",
+    estimatedDurationLabel: "Discovery in 3 days",
+    startingPrice: 0,
+    currency: "LKR",
+    requiresSiteVisit: true,
+    requiresEstimate: true,
+    hasDynamicForm: true,
+    fields: [
+      {
+        name: "propertyType",
+        label: "Property type",
+        type: "select",
+        required: true,
+        options: [
+          { value: "apartment", label: "Apartment" },
+          { value: "house", label: "House / Villa" },
+          { value: "boutique_hotel", label: "Hospitality" },
+        ],
+      },
+    ],
+    steps: STANDARD_SERVICE_STEPS,
+    isActive: true,
+  },
+  {
+    id: 17,
+    slug: "damaged-delivery",
+    category: "DELIVERY_AND_INSTALL",
+    divisionCode: "C",
+    title: "Damaged delivery",
+    summary: "Report transit damage, missing items, or wrong deliveries with photo evidence.",
+    description: "Structured claim intake for policy-based review before any replacement, repair, or refund approval.",
+    estimatedDurationLabel: "Priority review",
+    startingPrice: 0,
+    currency: "LKR",
+    requiresSiteVisit: false,
+    requiresEstimate: false,
+    hasDynamicForm: true,
+    fields: [
+      {
+        name: "orderReference",
+        label: "Order reference",
+        type: "text",
+        required: true,
+        placeholder: "e.g. PM-2026-1042",
+      },
+    ],
+    steps: STANDARD_SERVICE_STEPS,
+    isActive: true,
+  },
+  {
+    id: 18,
+    slug: "fault-diagnosis",
+    category: "REPAIR_AND_CARE",
+    divisionCode: "R",
+    title: "Fault diagnosis",
+    summary: "Technical inspection for electrical, motorized, structural, or finish faults.",
+    description: "Share symptoms and close-up photos for remote triage or an on-site diagnostic inspection.",
+    estimatedDurationLabel: "45–90 min",
+    startingPrice: 0,
+    currency: "LKR",
+    requiresSiteVisit: true,
+    requiresEstimate: true,
+    hasDynamicForm: true,
+    fields: [
+      {
+        name: "symptomType",
+        label: "Primary symptom",
+        type: "select",
+        required: true,
+        options: [
+          { value: "electrical", label: "Electrical / motor / LED" },
+          { value: "noise_wobble", label: "Noise or wobble" },
+          { value: "mechanism_jam", label: "Jammed mechanism" },
+        ],
+      },
+    ],
+    steps: STANDARD_SERVICE_STEPS,
+    isActive: true,
+  },
+  {
+    id: 19,
+    slug: "maintenance-agreements",
+    category: "REPAIR_AND_CARE",
+    divisionCode: "M",
+    title: "Maintenance agreements",
+    summary: "Scheduled residential, corporate, and hospitality furniture care contracts.",
+    description: "Recurring cleaning, conditioning, hardware tune-ups, and optional SLA call-out coverage.",
+    estimatedDurationLabel: "Plan quote in 48 hrs",
+    startingPrice: 0,
+    currency: "LKR",
+    requiresSiteVisit: true,
+    requiresEstimate: true,
+    hasDynamicForm: true,
+    fields: [
+      {
+        name: "planCategory",
+        label: "Agreement type",
+        type: "select",
+        required: true,
+        options: [
+          { value: "residential", label: "Home care plan" },
+          { value: "office", label: "Corporate office SLA" },
+          { value: "hospitality", label: "Hotel / Villa SLA" },
+        ],
+      },
+    ],
+    steps: STANDARD_SERVICE_STEPS,
+    isActive: true,
+  },
 ];
 
 // ============================================================================
@@ -970,7 +1212,7 @@ export interface NotificationPreferenceSummary {
 export const createServiceRequestSchema = z.object({
   serviceSlug: z.string().trim().min(1, "Please choose a service.").max(120),
   status: z.enum(["DRAFT", "SUBMITTED"]).optional().default("DRAFT"),
-  currentStep: z.number().int().min(1).max(5).optional().default(1),
+  currentStep: z.number().int().min(1).max(7).optional().default(1),
   companyId: z.number().int().positive().nullable().optional(),
   contactName: z.string().trim().min(1, "Please enter your name.").max(160).optional().default(""),
   contactEmail: z
@@ -990,7 +1232,7 @@ export const createServiceRequestSchema = z.object({
 
 export const updateServiceRequestSchema = z.object({
   status: z.enum(["DRAFT", "SUBMITTED", "CANCELLED"]).optional(),
-  currentStep: z.number().int().min(1).max(5).optional(),
+  currentStep: z.number().int().min(1).max(7).optional(),
   contactName: z.string().trim().max(160).optional(),
   contactEmail: z
     .string()

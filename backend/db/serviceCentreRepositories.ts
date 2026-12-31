@@ -6,6 +6,7 @@ import {
   corporateMembers,
   serviceAppointmentSlots,
   serviceAuditEvents,
+  serviceCardConfigs,
   serviceCentreBookings,
   serviceClaims,
   serviceDefinitions,
@@ -19,6 +20,7 @@ import {
   serviceWorkOrders,
 } from "./schema.ts";
 import { sha256Hex } from "../utils/securityHelpers.ts";
+import { getPublishedFormDefinition } from "../../shared/formEngine/definitions.ts";
 import {
   DEFAULT_SERVICE_DEFINITIONS,
   filterServiceDefinitions,
@@ -56,6 +58,15 @@ import {
   type ServiceStepDefinition,
   type ServiceWorkOrderRecord,
 } from "../../shared/serviceCentreHelpers.ts";
+import {
+  getDefaultCardConfig,
+  getUniqueFieldsForService,
+  type ServiceCardBgMode,
+  type ServiceCardConfig,
+  type ServiceCardEffect,
+  type ServiceCardIconKey,
+  type UpdateServiceCardConfigInput,
+} from "../../shared/serviceCardConfig.ts";
 import { getMemoryStore } from "./memoryStore.ts";
 
 // ============================================================================
@@ -124,6 +135,7 @@ interface ServiceCentreMemoryState {
   workOrders: ServiceWorkOrderRecord[];
   deliveryEvents: ServiceDeliveryEventRecord[];
   idempotencyKeys: StoredIdempotencyEntry[];
+  cardConfigs: Record<string, ServiceCardConfig>;
 }
 
 declare global {
@@ -160,6 +172,7 @@ function getMem(): ServiceCentreMemoryState {
       workOrders: [],
       deliveryEvents: [],
       idempotencyKeys: [],
+      cardConfigs: {},
     };
   }
   const mem = global._perryServiceCentreMem;
@@ -167,6 +180,18 @@ function getMem(): ServiceCentreMemoryState {
   if (!Array.isArray(mem.workOrders)) mem.workOrders = [];
   if (!Array.isArray(mem.deliveryEvents)) mem.deliveryEvents = [];
   if (!Array.isArray(mem.idempotencyKeys)) mem.idempotencyKeys = [];
+  if (!mem.cardConfigs || typeof mem.cardConfigs !== "object") mem.cardConfigs = {};
+  if (Array.isArray(mem.definitions)) {
+    for (const def of DEFAULT_SERVICE_DEFINITIONS) {
+      if (!mem.definitions.some((existing) => existing.slug === def.slug)) {
+        mem.definitions.push({
+          ...def,
+          fields: def.fields.map((f) => ({ ...f })),
+          steps: def.steps.map((s) => ({ ...s })),
+        });
+      }
+    }
+  }
   if (typeof mem.nextSlotId !== "number") mem.nextSlotId = 1;
   if (typeof mem.nextWorkOrderId !== "number") mem.nextWorkOrderId = 1;
   if (typeof mem.nextDeliveryEventId !== "number") mem.nextDeliveryEventId = 1;
@@ -535,7 +560,174 @@ async function ensureServiceDefinitionsSeededDb(): Promise<void> {
   }
 }
 
+function mapCardConfigRow(r: typeof serviceCardConfigs.$inferSelect): ServiceCardConfig {
+  return {
+    slug: r.slug,
+    line1: r.line1,
+    line2: r.line2,
+    ctaLabel: r.ctaLabel,
+    tagline: r.tagline,
+    backgroundMode: (r.backgroundMode === "image" || r.backgroundMode === "color"
+      ? r.backgroundMode
+      : "gradient") as ServiceCardBgMode,
+    bgColor: r.bgColor,
+    gradientFrom: r.gradientFrom,
+    gradientTo: r.gradientTo,
+    gradientAngle: Number(r.gradientAngle) || 130,
+    textColor: r.textColor,
+    line2Color: r.line2Color,
+    buttonBgColor: r.buttonBgColor,
+    buttonIconColor: r.buttonIconColor,
+    buttonTextColor: r.buttonTextColor,
+    imageUrl: r.imageUrl || "",
+    overlayColor: r.overlayColor,
+    overlayOpacity: Math.min(Math.max(toNum(r.overlayOpacity, 0.45), 0), 0.92),
+    effect: r.effect as ServiceCardEffect,
+    iconKey: r.iconKey as ServiceCardIconKey,
+    updatedAt: r.updatedAt instanceof Date ? r.updatedAt.toISOString() : String(r.updatedAt),
+  };
+}
+
+export async function listServiceCardConfigsMap(): Promise<Record<string, ServiceCardConfig>> {
+  const out: Record<string, ServiceCardConfig> = {};
+  for (const def of DEFAULT_SERVICE_DEFINITIONS) {
+    out[def.slug] = getDefaultCardConfig(def.slug, def.title);
+  }
+  if (!isMemoryFallbackActive()) {
+    try {
+      const rows = await db.select().from(serviceCardConfigs);
+      for (const row of rows) {
+        out[row.slug] = mapCardConfigRow(row);
+      }
+      return out;
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+  const memConfigs = getMem().cardConfigs;
+  for (const [slug, cfg] of Object.entries(memConfigs)) {
+    out[slug] = { ...cfg };
+  }
+  return out;
+}
+
+export async function upsertServiceCardConfig(
+  slug: string,
+  input: UpdateServiceCardConfigInput,
+  actorEmail = ""
+): Promise<ServiceCardConfig> {
+  const cleanSlug = slug.trim().toLowerCase();
+  const now = new Date();
+  const record: ServiceCardConfig = { slug: cleanSlug, ...input, updatedAt: now.toISOString() };
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [row] = await db
+        .insert(serviceCardConfigs)
+        .values({
+          slug: cleanSlug,
+          line1: input.line1,
+          line2: input.line2,
+          ctaLabel: input.ctaLabel,
+          tagline: input.tagline,
+          backgroundMode: input.backgroundMode,
+          bgColor: input.bgColor,
+          gradientFrom: input.gradientFrom,
+          gradientTo: input.gradientTo,
+          gradientAngle: Math.round(input.gradientAngle),
+          textColor: input.textColor,
+          line2Color: input.line2Color,
+          buttonBgColor: input.buttonBgColor,
+          buttonIconColor: input.buttonIconColor,
+          buttonTextColor: input.buttonTextColor,
+          imageUrl: input.imageUrl,
+          overlayColor: input.overlayColor,
+          overlayOpacity: input.overlayOpacity.toFixed(2),
+          effect: input.effect,
+          iconKey: input.iconKey,
+          updatedByEmail: actorEmail,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: serviceCardConfigs.slug,
+          set: {
+            line1: input.line1,
+            line2: input.line2,
+            ctaLabel: input.ctaLabel,
+            tagline: input.tagline,
+            backgroundMode: input.backgroundMode,
+            bgColor: input.bgColor,
+            gradientFrom: input.gradientFrom,
+            gradientTo: input.gradientTo,
+            gradientAngle: Math.round(input.gradientAngle),
+            textColor: input.textColor,
+            line2Color: input.line2Color,
+            buttonBgColor: input.buttonBgColor,
+            buttonIconColor: input.buttonIconColor,
+            buttonTextColor: input.buttonTextColor,
+            imageUrl: input.imageUrl,
+            overlayColor: input.overlayColor,
+            overlayOpacity: input.overlayOpacity.toFixed(2),
+            effect: input.effect,
+            iconKey: input.iconKey,
+            updatedByEmail: actorEmail,
+            updatedAt: now,
+          },
+        })
+        .returning();
+      if (row) return mapCardConfigRow(row);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
+  getMem().cardConfigs[cleanSlug] = record;
+  return record;
+}
+
+export async function resetServiceCardConfig(slug: string): Promise<ServiceCardConfig> {
+  const cleanSlug = slug.trim().toLowerCase();
+  const def = DEFAULT_SERVICE_DEFINITIONS.find((d) => d.slug === cleanSlug);
+  const reset = getDefaultCardConfig(cleanSlug, def?.title);
+  if (!isMemoryFallbackActive()) {
+    try {
+      await db.delete(serviceCardConfigs).where(eq(serviceCardConfigs.slug, cleanSlug));
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+  delete getMem().cardConfigs[cleanSlug];
+  return reset;
+}
+
+function enrichServiceDefinition(
+  def: ServiceDefinitionRecord,
+  configMap: Record<string, ServiceCardConfig>
+): ServiceDefinitionRecord {
+  const dynamicForm = getPublishedFormDefinition(def.slug);
+  const derivedDivision =
+    def.divisionCode ||
+    dynamicForm?.divisionCode ||
+    (def.slug === "site-measurement" || def.slug === "repair-and-parts" || def.slug === "delivery-and-assembly" || def.slug === "furniture-relocation" || def.slug === "removal-and-disposal"
+      ? "R"
+      : def.slug === "deep-cleaning-and-polish"
+      ? "M"
+      : def.slug === "space-layout-consultation"
+      ? "DQ"
+      : def.slug === "delivery-coordination" || def.slug === "restoration-and-refinishing" || def.slug === "re-upholstery"
+      ? "PL"
+      : "E");
+  return {
+    ...def,
+    divisionCode: derivedDivision,
+    hasDynamicForm: Boolean(dynamicForm),
+    fields: getUniqueFieldsForService(def.slug, def.fields),
+    cardConfig: configMap[def.slug] || getDefaultCardConfig(def.slug, def.title),
+  };
+}
+
 export async function listServiceDefinitions(options: { q?: string; category?: string } = {}): Promise<ServiceDefinitionRecord[]> {
+  const configMap = await listServiceCardConfigsMap();
   if (!isMemoryFallbackActive()) {
     try {
       await ensureServiceDefinitionsSeededDb();
@@ -544,17 +736,20 @@ export async function listServiceDefinitions(options: { q?: string; category?: s
         .from(serviceDefinitions)
         .where(eq(serviceDefinitions.isActive, true))
         .orderBy(asc(serviceDefinitions.id));
-      return filterServiceDefinitions(rows.map(mapDefRow), options);
+      const enriched = rows.map(mapDefRow).map((d) => enrichServiceDefinition(d, configMap));
+      return filterServiceDefinitions(enriched, options);
     } catch (err) {
       markDatabaseOffline(err);
     }
   }
-  return filterServiceDefinitions(getMem().definitions, options);
+  const enrichedMem = getMem().definitions.map((d) => enrichServiceDefinition(d, configMap));
+  return filterServiceDefinitions(enrichedMem, options);
 }
 
 export async function getServiceDefinitionBySlug(slug: string): Promise<ServiceDefinitionRecord | null> {
   const clean = slug.trim().toLowerCase();
   if (!clean) return null;
+  const configMap = await listServiceCardConfigsMap();
   if (!isMemoryFallbackActive()) {
     try {
       await ensureServiceDefinitionsSeededDb();
@@ -563,24 +758,27 @@ export async function getServiceDefinitionBySlug(slug: string): Promise<ServiceD
         .from(serviceDefinitions)
         .where(eq(serviceDefinitions.slug, clean))
         .limit(1);
-      return row ? mapDefRow(row) : null;
+      return row ? enrichServiceDefinition(mapDefRow(row), configMap) : null;
     } catch (err) {
       markDatabaseOffline(err);
     }
   }
-  return getMem().definitions.find((d) => d.slug.toLowerCase() === clean) || null;
+  const found = getMem().definitions.find((d) => d.slug.toLowerCase() === clean) || null;
+  return found ? enrichServiceDefinition(found, configMap) : null;
 }
 
 export async function getServiceDefinitionById(id: number): Promise<ServiceDefinitionRecord | null> {
+  const configMap = await listServiceCardConfigsMap();
   if (!isMemoryFallbackActive()) {
     try {
       const [row] = await db.select().from(serviceDefinitions).where(eq(serviceDefinitions.id, id)).limit(1);
-      return row ? mapDefRow(row) : null;
+      return row ? enrichServiceDefinition(mapDefRow(row), configMap) : null;
     } catch (err) {
       markDatabaseOffline(err);
     }
   }
-  return getMem().definitions.find((d) => d.id === id) || null;
+  const found = getMem().definitions.find((d) => d.id === id) || null;
+  return found ? enrichServiceDefinition(found, configMap) : null;
 }
 
 // ============================================================================
@@ -1538,6 +1736,7 @@ export async function cancelCentreBookingRecord(
 // ============================================================================
 
 export async function createPrivateUploadMetadataRecord(input: {
+  uploadRef?: string;
   requestId?: number | null;
   claimId?: number | null;
   userId?: number | null;
@@ -1546,11 +1745,15 @@ export async function createPrivateUploadMetadataRecord(input: {
   mimeType: string;
   sizeBytes: number;
   storageScope: "PRIVATE_REQUEST" | "PRIVATE_RECEIPT" | "PRIVATE_CLAIM";
+  storageKey?: string;
+  checksumSha256?: string;
 }): Promise<ServicePrivateUploadRecord> {
-  const uploadRef = genRef("UPL");
+  const uploadRef = input.uploadRef || genRef("UPL");
   const safeName = input.fileName.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120) || "document";
-  const storageKey = `private/${input.storageScope.toLowerCase()}/${uploadRef}-${safeName}`;
-  const checksumSha256 = sha256Hex(`${uploadRef}:${safeName}:${input.sizeBytes}:${Date.now()}`);
+  const storageKey =
+    input.storageKey || `private/${input.storageScope.toLowerCase()}/${uploadRef}-${safeName}`;
+  const checksumSha256 =
+    input.checksumSha256 || sha256Hex(`${uploadRef}:${safeName}:${input.sizeBytes}:${Date.now()}`);
   const nowIso = new Date().toISOString();
 
   if (!isMemoryFallbackActive()) {
@@ -1595,6 +1798,50 @@ export async function createPrivateUploadMetadataRecord(input: {
   };
   mem.uploads.unshift(record);
   return record;
+}
+
+export async function getPrivateUploadByRef(
+  uploadRef: string
+): Promise<ServicePrivateUploadRecord | null> {
+  const clean = uploadRef.trim().toUpperCase();
+  if (!clean) return null;
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [row] = await db
+        .select()
+        .from(servicePrivateUploads)
+        .where(eq(servicePrivateUploads.uploadRef, clean))
+        .limit(1);
+      if (row) return mapUploadRow(row);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+  return getMem().uploads.find((u) => u.uploadRef.toUpperCase() === clean) || null;
+}
+
+export async function deletePrivateUploadRecord(uploadRef: string): Promise<boolean> {
+  const clean = uploadRef.trim().toUpperCase();
+  if (!clean) return false;
+  let removed = false;
+  if (!isMemoryFallbackActive()) {
+    try {
+      const rows = await db
+        .delete(servicePrivateUploads)
+        .where(eq(servicePrivateUploads.uploadRef, clean))
+        .returning();
+      if (rows.length > 0) removed = true;
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+  const mem = getMem();
+  const idx = mem.uploads.findIndex((u) => u.uploadRef.toUpperCase() === clean);
+  if (idx >= 0) {
+    mem.uploads.splice(idx, 1);
+    removed = true;
+  }
+  return removed;
 }
 
 // ============================================================================

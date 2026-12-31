@@ -22,7 +22,6 @@ import { useFurniture } from "../../Context/useFurniture";
 import { useAuth } from "../../Context/AuthContext";
 import BrandLogo from "../BrandLogo";
 import TopPromoRibbon from "./TopPromoRibbon";
-import { SeasonalRibbonBar } from "../SeasonalEffectsOverlay";
 import { SUPPORTED_CURRENCY_CODES } from "../../../../shared/currencyHelpers";
 import { buildDeliveryArrivalLabel } from "../../../../shared/locationPricingHelpers";
 
@@ -162,8 +161,6 @@ export default function FurnishNavbar() {
   return (
     <>
       <header className="relative z-40 bg-white border-b border-slate-100 shadow-xs transition-all">
-        {/* Scheduled Seasonal Header Ribbon */}
-        <SeasonalRibbonBar placement="header" />
         {/* Marquee Top Promotional Ribbon */}
         <TopPromoRibbon />
 

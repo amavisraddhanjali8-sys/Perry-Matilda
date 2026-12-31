@@ -1,5 +1,8 @@
 import express, { type Request, type Response } from "express";
+import fs from "node:fs";
+import path from "node:path";
 import { randomBytes } from "node:crypto";
+import multer from "multer";
 import {
   optionalAuth,
   requireAdminOrStaff,
@@ -18,11 +21,13 @@ import {
   createPrivateUploadMetadataRecord,
   createServiceClaimRecord,
   createServiceRequestRecord,
+  deletePrivateUploadRecord,
   getCentreBookingByIdOrRef,
   getEstimateVersionById,
   getIdempotencyRecord,
   getPaymentByIdOrRef,
   getPrivateStorageStatus,
+  getPrivateUploadByRef,
   getServiceDefinitionById,
   getServiceDefinitionBySlug,
   getServiceRequestDetailById,
@@ -33,9 +38,12 @@ import {
   listDeliveryEventsForRequest,
   listRequestsForAccount,
   listServiceAuditEvents,
+  listServiceCardConfigsMap,
   listServiceClaimsAdmin,
   listServiceDefinitions,
+  recordServiceAuditEvent,
   rescheduleCentreBookingRecord,
+  resetServiceCardConfig,
   resolveUserCompanyIds,
   saveIdempotencyRecord,
   updateAppointmentSlotRecord,
@@ -43,9 +51,62 @@ import {
   updateServiceClaimAdmin,
   updateServiceRequestRecord,
   updateWorkOrderRecord,
+  upsertServiceCardConfig,
   verifyPaymentReceiptAdmin,
   verifyResumeToken,
 } from "../db/serviceCentreRepositories.ts";
+import {
+  updateServiceCardConfigSchema,
+  getDefaultCardConfig,
+} from "../../shared/serviceCardConfig.ts";
+import { SERVICE_DIVISIONS, SERVICE_DIVISION_CODES } from "../../shared/formEngine/types.ts";
+import {
+  convertLegacyServiceToFormDefinition,
+} from "../../shared/formEngine/definitions.ts";
+import { validateFormAnswers } from "../../shared/formEngine/evaluator.ts";
+import {
+  postRequestMessageSchema,
+  saveFormDraftSchema,
+} from "../../shared/formEngine/builderSchema.ts";
+import {
+  createRequestMessageRecord,
+  getAdminFormDetail,
+  listAdminFormSummaries,
+  listMessageInboxThreads,
+  listRequestMessagesRecord,
+  publishFormVersionRecord,
+  resolveLivePublishedForm,
+  restoreFormVersionToDraft,
+  saveFormDraftRecord,
+} from "../db/formAndMessageRepositories.ts";
+import {
+  buildSamplePreviewRequest,
+  getServiceEmailSmtpStatus,
+  renderCompanyNotificationEmail,
+  renderRequesterConfirmationEmail,
+  sendServiceRequestSubmissionEmails,
+} from "../services/serviceRequestEmails.ts";
+import {
+  deletePrivateFile,
+  isInlineSafeImageMime,
+  MAX_PRIVATE_UPLOAD_BYTES,
+  readPrivateBuffer,
+  savePrivateBuffer,
+} from "../services/privateStorage.ts";
+import {
+  enqueueLifecycleEmail,
+  listEmailQueueSnapshot,
+  processEmailQueue,
+  retryEmailJob,
+  sendSmtpTestEmail,
+  startEmailQueueWorker,
+  verifySmtpConnection,
+} from "../services/emailWorker.ts";
+import {
+  LIFECYCLE_EMAIL_EVENTS,
+  LIFECYCLE_EMAIL_TEMPLATES,
+  renderLifecycleEmail,
+} from "../../shared/serviceEmailTemplates.ts";
 import {
   addCorporateMember,
   enrollCorporateAccount,
@@ -153,14 +214,44 @@ function firstZodError(issues: Array<{ message: string; path: PropertyKey[] }>):
 // ============================================================================
 // 1. PUBLIC SERVICE CATALOG (GET /api/v1/services)
 // ============================================================================
+v1ServiceCentreRouter.get("/divisions", (req: Request, res: Response) => {
+  return sendApi(
+    req,
+    res,
+    200,
+    SERVICE_DIVISION_CODES.map((code) => SERVICE_DIVISIONS[code])
+  );
+});
+
 v1ServiceCentreRouter.get("/services", async (req: Request, res: Response) => {
   try {
     const q = typeof req.query.q === "string" ? req.query.q : undefined;
     const category = typeof req.query.category === "string" ? req.query.category : undefined;
-    const services = await listServiceDefinitions({ q, category });
+    const division =
+      typeof req.query.division === "string" ? req.query.division.trim().toUpperCase() : "";
+    let services = await listServiceDefinitions({ q, category });
+    if (division && division !== "ALL") {
+      services = services.filter((svc) => (svc.divisionCode || "").toUpperCase() === division);
+    }
     return sendApi(req, res, 200, services);
   } catch {
     return sendApi(req, res, 500, null, "Unable to load services right now. Please try again.");
+  }
+});
+
+v1ServiceCentreRouter.get("/services/:slug/form", async (req: Request, res: Response) => {
+  try {
+    const slug = String(req.params.slug || "").trim().toLowerCase();
+    const service = await getServiceDefinitionBySlug(slug);
+    if (!service) {
+      return sendApi(req, res, 404, null, "Service form not found.");
+    }
+    const form =
+      (await resolveLivePublishedForm(slug, service)) ||
+      convertLegacyServiceToFormDefinition(service);
+    return sendApi(req, res, 200, { service, form });
+  } catch {
+    return sendApi(req, res, 500, null, "Unable to load form configuration.");
   }
 });
 
@@ -173,6 +264,26 @@ v1ServiceCentreRouter.post("/requests", optionalAuth, async (req: AuthRequest, r
     return sendApi(req, res, 400, null, firstZodError(parsed.error.issues));
   }
 
+  // Authoritative server-side validation for live published dynamic forms on submit
+  if (parsed.data.status === "SUBMITTED") {
+    const dynamicDef = await resolveLivePublishedForm(parsed.data.serviceSlug);
+    if (dynamicDef && req.body?.dynamicFormValidated === true) {
+      const formAnswers = {
+        ...(parsed.data.formData || {}),
+        contactName: parsed.data.contactName,
+        contactEmail: parsed.data.contactEmail,
+        contactPhone: parsed.data.contactPhone,
+        siteAddress: parsed.data.location,
+        consent: req.body?.consent ?? true,
+      };
+      const errors = validateFormAnswers(dynamicDef, formAnswers);
+      const firstErr = Object.entries(errors)[0];
+      if (firstErr) {
+        return sendApi(req, res, 400, null, `${firstErr[0]}: ${firstErr[1]}`);
+      }
+    }
+  }
+
   try {
     const service = await getServiceDefinitionBySlug(parsed.data.serviceSlug);
     if (!service || !service.isActive) {
@@ -180,7 +291,7 @@ v1ServiceCentreRouter.post("/requests", optionalAuth, async (req: AuthRequest, r
     }
 
     // Enforce company boundary server-side when linking request to a company
-    let resolvedCompanyId: number | null = parsed.data.companyId ?? null;
+    const resolvedCompanyId: number | null = parsed.data.companyId ?? null;
     if (resolvedCompanyId !== null) {
       if (!req.user) {
         return sendApi(req, res, 401, null, "Sign in to link this request to a company account.");
@@ -225,7 +336,57 @@ v1ServiceCentreRouter.post("/requests", optionalAuth, async (req: AuthRequest, r
       actorRole: req.user?.role || "guest",
     });
 
-    return sendApi(req, res, 201, created);
+    let emailNotification = null;
+    if (parsed.data.status === "SUBMITTED") {
+      // Queue durable lifecycle emails first (outbox pattern — request is already saved)
+      const companyRecipient = (
+        process.env.COMPANY_NOTIFICATION_EMAIL ||
+        process.env.SERVICE_CENTRE_EMAIL ||
+        process.env.CONTACT_RECEIVER_EMAIL ||
+        process.env.CONTACT_EMAIL ||
+        process.env.SMTP_USER ||
+        ""
+      ).trim();
+      await enqueueLifecycleEmail({
+        eventKey: "CUSTOMER_ACKNOWLEDGEMENT",
+        toEmail: created.contactEmail,
+        toName: created.contactName,
+        payload: {
+          referenceCode: created.referenceCode,
+          serviceTitle: service.title,
+          recipientName: created.contactName,
+          statusLabel: created.status,
+          actionUrl: `/services/status/${encodeURIComponent(created.referenceCode)}`,
+        },
+      }).catch(() => null);
+      if (companyRecipient) {
+        await enqueueLifecycleEmail({
+          eventKey: "ADMIN_NOTIFICATION",
+          toEmail: companyRecipient,
+          payload: {
+            referenceCode: created.referenceCode,
+            serviceTitle: service.title,
+            statusLabel: created.status,
+            actionUrl: `/AdminServiceCentre`,
+          },
+        }).catch(() => null);
+      }
+      emailNotification = await sendServiceRequestSubmissionEmails(service, created).catch(
+        (err) => {
+          console.error("[ServiceCentre] Email dispatch error on create:", err);
+          return {
+            requesterStatus: "FAILED" as const,
+            companyStatus: "FAILED" as const,
+            note: "Request saved safely. Email delivery queued for retry.",
+          };
+        }
+      );
+    }
+
+    return sendApi(req, res, 201, {
+      ...created,
+      ...(emailNotification ? { emailNotification } : {}),
+    });
   } catch {
     return sendApi(req, res, 500, null, "Unable to save your service request right now.");
   }
@@ -346,7 +507,60 @@ v1ServiceCentreRouter.patch("/requests/:id", optionalAuth, async (req: AuthReque
       }
     );
 
-    return sendApi(req, res, 200, updated);
+    const justSubmitted = parsed.data.status === "SUBMITTED" && internal.status === "DRAFT";
+    let emailNotification = null;
+    if (justSubmitted && service && updated) {
+      // Queue durable lifecycle emails first (outbox pattern — request is already saved)
+      const companyRecipient = (
+        process.env.COMPANY_NOTIFICATION_EMAIL ||
+        process.env.SERVICE_CENTRE_EMAIL ||
+        process.env.CONTACT_RECEIVER_EMAIL ||
+        process.env.CONTACT_EMAIL ||
+        process.env.SMTP_USER ||
+        ""
+      ).trim();
+      await enqueueLifecycleEmail({
+        eventKey: "CUSTOMER_ACKNOWLEDGEMENT",
+        toEmail: updated.contactEmail,
+        toName: updated.contactName,
+        payload: {
+          referenceCode: updated.referenceCode,
+          serviceTitle: service.title,
+          recipientName: updated.contactName,
+          statusLabel: updated.status,
+          actionUrl: `/services/status/${encodeURIComponent(updated.referenceCode)}`,
+        },
+      }).catch(() => null);
+      if (companyRecipient) {
+        await enqueueLifecycleEmail({
+          eventKey: "ADMIN_NOTIFICATION",
+          toEmail: companyRecipient,
+          payload: {
+            referenceCode: updated.referenceCode,
+            serviceTitle: service.title,
+            statusLabel: updated.status,
+            actionUrl: `/AdminServiceCentre`,
+          },
+        }).catch(() => null);
+      }
+      emailNotification = await sendServiceRequestSubmissionEmails(service, updated).catch(
+        (err) => {
+          console.error("[ServiceCentre] Email dispatch error on submit:", err);
+          return {
+            requesterStatus: "FAILED" as const,
+            companyStatus: "FAILED" as const,
+            note: "Request saved safely. Email delivery queued for retry.",
+          };
+        }
+      );
+    }
+
+    return sendApi(
+      req,
+      res,
+      200,
+      updated ? { ...updated, ...(emailNotification ? { emailNotification } : {}) } : updated
+    );
   } catch {
     return sendApi(req, res, 500, null, "Unable to update this service request.");
   }
@@ -1318,3 +1532,704 @@ v1ServiceCentreRouter.post(
     }
   }
 );
+
+// ============================================================================
+// SERVICE CARD DESIGNER & HTML EMAIL PREVIEW / STATUS ROUTES
+// ============================================================================
+
+const SERVICE_CARD_UPLOADS_DIR = path.resolve(process.cwd(), "public", "uploads", "service-cards");
+if (!fs.existsSync(SERVICE_CARD_UPLOADS_DIR)) {
+  fs.mkdirSync(SERVICE_CARD_UPLOADS_DIR, { recursive: true });
+}
+
+const ALLOWED_CARD_IMAGE_TYPES = new Map<string, string>([
+  ["image/png", ".png"],
+  ["image/jpeg", ".jpg"],
+  ["image/jpg", ".jpg"],
+  ["image/webp", ".webp"],
+]);
+
+function verifyCardImageMagicBytes(filePath: string, ext: string): boolean {
+  try {
+    const fd = fs.openSync(filePath, "r");
+    const header = Buffer.alloc(16);
+    const bytesRead = fs.readSync(fd, header, 0, 16, 0);
+    fs.closeSync(fd);
+    if (bytesRead < 4) return false;
+    if (ext === ".png") {
+      return (
+        bytesRead >= 8 &&
+        header[0] === 0x89 &&
+        header[1] === 0x50 &&
+        header[2] === 0x4e &&
+        header[3] === 0x47
+      );
+    }
+    if (ext === ".jpg") {
+      return header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff;
+    }
+    if (ext === ".webp") {
+      return (
+        bytesRead >= 12 &&
+        header.subarray(0, 4).toString("ascii") === "RIFF" &&
+        header.subarray(8, 12).toString("ascii") === "WEBP"
+      );
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+const cardImageStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => {
+    cb(null, SERVICE_CARD_UPLOADS_DIR);
+  },
+  filename: (_req, file, cb) => {
+    const ext = ALLOWED_CARD_IMAGE_TYPES.get((file.mimetype || "").toLowerCase()) || ".png";
+    cb(null, `card-${Date.now()}-${randomBytes(4).toString("hex")}${ext}`);
+  },
+});
+
+const cardImageUpload = multer({
+  storage: cardImageStorage,
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    const mime = (file.mimetype || "").toLowerCase();
+    if (!ALLOWED_CARD_IMAGE_TYPES.has(mime)) {
+      cb(new Error("Only PNG, JPEG, or WebP images are allowed for service cards."));
+      return;
+    }
+    cb(null, true);
+  },
+});
+
+v1ServiceCentreRouter.get("/services/card-configs", async (req: Request, res: Response) => {
+  try {
+    const configs = await listServiceCardConfigsMap();
+    return sendApi(req, res, 200, configs);
+  } catch {
+    return sendApi(req, res, 500, null, "Unable to load service card designs.");
+  }
+});
+
+v1ServiceCentreRouter.post(
+  "/admin/service-centre/card-configs/upload-image",
+  requireAdminOrStaff,
+  (req: AuthRequest, res: Response) => {
+    cardImageUpload.single("image")(req, res, (err: unknown) => {
+      if (err) {
+        return sendApi(req, res, 400, null, err instanceof Error ? err.message : "Image upload failed.");
+      }
+      if (!req.file) {
+        return sendApi(req, res, 400, null, "Please select a PNG, JPEG, or WebP image file.");
+      }
+      const ext = path.extname(req.file.filename).toLowerCase();
+      const fullPath = path.resolve(SERVICE_CARD_UPLOADS_DIR, req.file.filename);
+      if (!fullPath.startsWith(SERVICE_CARD_UPLOADS_DIR + path.sep) || !verifyCardImageMagicBytes(fullPath, ext)) {
+        try {
+          if (fs.existsSync(fullPath)) fs.unlinkSync(fullPath);
+        } catch {
+          // ignore
+        }
+        return sendApi(req, res, 400, null, "Uploaded file did not match a valid PNG, JPEG, or WebP image.");
+      }
+      return sendApi(req, res, 201, {
+        imageUrl: `/uploads/service-cards/${req.file.filename}`,
+        fileName: req.file.filename,
+        sizeBytes: req.file.size,
+      });
+    });
+  }
+);
+
+v1ServiceCentreRouter.patch(
+  "/admin/service-centre/card-configs/:slug",
+  requireAdminOrStaff,
+  async (req: AuthRequest, res: Response) => {
+    const slug = String(req.params.slug || "").trim().toLowerCase();
+    const service = await getServiceDefinitionBySlug(slug);
+    if (!service) return sendApi(req, res, 404, null, "Service not found.");
+    const parsed = updateServiceCardConfigSchema.safeParse(req.body || {});
+    if (!parsed.success) return sendApi(req, res, 400, null, firstZodError(parsed.error.issues));
+    try {
+      const saved = await upsertServiceCardConfig(slug, parsed.data, req.user?.email || "");
+      await recordServiceAuditEvent({
+        entityType: "SERVICE_CARD_CONFIG",
+        entityId: slug,
+        actorUserId: req.user?.userId ?? null,
+        actorEmail: req.user?.email || "",
+        actorRole: req.user?.role || "admin",
+        action: "CARD_DESIGN_UPDATED",
+        summary: `Updated card design for ${service.title} (${parsed.data.backgroundMode}, effect: ${parsed.data.effect}).`,
+      });
+      return sendApi(req, res, 200, saved);
+    } catch {
+      return sendApi(req, res, 500, null, "Unable to save card design.");
+    }
+  }
+);
+
+v1ServiceCentreRouter.post(
+  "/admin/service-centre/card-configs/:slug/reset",
+  requireAdminOrStaff,
+  async (req: AuthRequest, res: Response) => {
+    const slug = String(req.params.slug || "").trim().toLowerCase();
+    const service = await getServiceDefinitionBySlug(slug);
+    if (!service) return sendApi(req, res, 404, null, "Service not found.");
+    try {
+      const reset = await resetServiceCardConfig(slug);
+      await recordServiceAuditEvent({
+        entityType: "SERVICE_CARD_CONFIG",
+        entityId: slug,
+        actorUserId: req.user?.userId ?? null,
+        actorEmail: req.user?.email || "",
+        actorRole: req.user?.role || "admin",
+        action: "CARD_DESIGN_RESET",
+        summary: `Reset card design for ${service.title} to default preset.`,
+      });
+      return sendApi(req, res, 200, reset || getDefaultCardConfig(slug, service.title));
+    } catch {
+      return sendApi(req, res, 500, null, "Unable to reset card design.");
+    }
+  }
+);
+
+v1ServiceCentreRouter.get(
+  "/admin/service-centre/email-status",
+  requireAdminOrStaff,
+  (req: AuthRequest, res: Response) => {
+    return sendApi(req, res, 200, getServiceEmailSmtpStatus());
+  }
+);
+
+v1ServiceCentreRouter.get(
+  "/admin/service-centre/email-preview/:slug",
+  requireAdminOrStaff,
+  async (req: AuthRequest, res: Response) => {
+    const slug = String(req.params.slug || "").trim().toLowerCase();
+    const service = await getServiceDefinitionBySlug(slug);
+    if (!service) return sendApi(req, res, 404, null, "Service not found.");
+    const sampleRequest = buildSamplePreviewRequest(service);
+    const requester = renderRequesterConfirmationEmail(service, sampleRequest);
+    const company = renderCompanyNotificationEmail(service, sampleRequest);
+    return sendApi(req, res, 200, {
+      smtpStatus: getServiceEmailSmtpStatus(),
+      requester,
+      company,
+    });
+  }
+);
+
+// ============================================================================
+// TASK 2 — PRIVATE FILE UPLOAD, AUTHORIZED STREAMING & REMOVAL
+// ============================================================================
+
+const privateUploadMiddleware = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_PRIVATE_UPLOAD_BYTES, files: 1 },
+}).single("file");
+
+async function canAccessPrivateUpload(
+  req: AuthRequest,
+  upload: { userId: number | null; companyId: number | null; requestId: number | null }
+): Promise<boolean> {
+  if (req.user && isOperatorRole(req.user.role)) return true;
+  if (req.user && upload.userId && req.user.userId === upload.userId) return true;
+  if (req.user && upload.companyId) {
+    const companyIds = await resolveUserCompanyIds(req.user.userId, req.user.email);
+    if (companyIds.includes(upload.companyId)) return true;
+  }
+  const rawToken =
+    (typeof req.headers["x-resume-token"] === "string" ? req.headers["x-resume-token"] : "") ||
+    (typeof req.query.resumeToken === "string" ? req.query.resumeToken : "");
+  if (rawToken && upload.requestId) {
+    const internal = await getServiceRequestInternalByIdOrRef(upload.requestId);
+    if (internal && verifyResumeToken(rawToken, internal.resumeTokenHash)) return true;
+  }
+  return false;
+}
+
+v1ServiceCentreRouter.post(
+  "/uploads/private",
+  optionalAuth,
+  (req: AuthRequest, res: Response) => {
+    privateUploadMiddleware(req, res, async (err: unknown) => {
+      if (err) {
+        const msg = err instanceof Error ? err.message : "Upload failed.";
+        return sendApi(req, res, 400, null, msg);
+      }
+      if (!req.file || !req.file.buffer) {
+        return sendApi(req, res, 400, null, "Choose a file to upload.");
+      }
+
+      try {
+        const rawScope = String(req.body?.scope || "PRIVATE_REQUEST").toUpperCase();
+        const storageScope: "PRIVATE_REQUEST" | "PRIVATE_RECEIPT" | "PRIVATE_CLAIM" =
+          rawScope === "PRIVATE_RECEIPT"
+            ? "PRIVATE_RECEIPT"
+            : rawScope === "PRIVATE_CLAIM"
+            ? "PRIVATE_CLAIM"
+            : "PRIVATE_REQUEST";
+
+        const requestIdRaw = req.body?.requestId ? Number(req.body.requestId) : null;
+        let linkedRequestId: number | null = null;
+        let linkedCompanyId: number | null = null;
+        if (requestIdRaw && Number.isInteger(requestIdRaw) && requestIdRaw > 0) {
+          const internal = await getServiceRequestInternalByIdOrRef(requestIdRaw);
+          if (!internal) return sendApi(req, res, 404, null, "Linked request not found.");
+          const rawToken =
+            typeof req.headers["x-resume-token"] === "string" ? req.headers["x-resume-token"] : "";
+          const allowed =
+            (req.user && isOperatorRole(req.user.role)) ||
+            (req.user && internal.userId === req.user.userId) ||
+            verifyResumeToken(rawToken, internal.resumeTokenHash);
+          if (!allowed) return sendApi(req, res, 403, null, "Not authorized to attach files here.");
+          linkedRequestId = internal.id;
+          linkedCompanyId = internal.companyId ?? null;
+        }
+
+        const uploadRef = `UPL-${Date.now().toString(36).toUpperCase()}-${Math.random()
+          .toString(36)
+          .slice(2, 6)
+          .toUpperCase()}`;
+
+        const stored = await savePrivateBuffer({
+          scope: storageScope,
+          uploadRef,
+          originalName: req.file.originalname || "document",
+          buffer: req.file.buffer,
+        });
+
+        const record = await createPrivateUploadMetadataRecord({
+          uploadRef,
+          requestId: linkedRequestId,
+          userId: req.user?.userId ?? null,
+          companyId: linkedCompanyId,
+          fileName: stored.safeFileName,
+          mimeType: stored.mimeType,
+          sizeBytes: stored.sizeBytes,
+          storageScope,
+          storageKey: stored.storageKey,
+          checksumSha256: stored.checksumSha256,
+        });
+
+        return sendApi(req, res, 201, {
+          uploadRef: record.uploadRef,
+          fileName: record.fileName,
+          mimeType: record.mimeType,
+          sizeBytes: record.sizeBytes,
+          checksumSha256: record.checksumSha256,
+          downloadUrl: `/api/v1/uploads/private/${encodeURIComponent(record.uploadRef)}`,
+        });
+      } catch (uploadErr) {
+        const msg = uploadErr instanceof Error ? uploadErr.message : "File rejected.";
+        return sendApi(req, res, 400, null, msg);
+      }
+    });
+  }
+);
+
+v1ServiceCentreRouter.get(
+  "/uploads/private/:uploadRef",
+  optionalAuth,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const uploadRef = String(req.params.uploadRef || "").trim();
+      const record = await getPrivateUploadByRef(uploadRef);
+      if (!record) return sendApi(req, res, 404, null, "File not found.");
+
+      const allowed = await canAccessPrivateUpload(req, record);
+      if (!allowed) {
+        return sendApi(req, res, 403, null, "Sign in as the owner or staff to view this file.");
+      }
+
+      const buffer = await readPrivateBuffer(record.storageKey);
+      const inline = isInlineSafeImageMime(record.mimeType) && req.query.download !== "1";
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cache-Control", "private, no-store");
+      res.setHeader("Content-Type", record.mimeType);
+      res.setHeader(
+        "Content-Disposition",
+        `${inline ? "inline" : "attachment"}; filename="${record.fileName.replace(/[\r\n"\\]/g, "")}"`
+      );
+      return res.status(200).send(buffer);
+    } catch {
+      return sendApi(req, res, 404, null, "File unavailable.");
+    }
+  }
+);
+
+v1ServiceCentreRouter.delete(
+  "/uploads/private/:uploadRef",
+  optionalAuth,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const uploadRef = String(req.params.uploadRef || "").trim();
+      const record = await getPrivateUploadByRef(uploadRef);
+      if (!record) return sendApi(req, res, 404, null, "File not found.");
+
+      const allowed = await canAccessPrivateUpload(req, record);
+      if (!allowed) {
+        return sendApi(req, res, 403, null, "Not authorized to remove this file.");
+      }
+
+      await deletePrivateFile(record.storageKey);
+      await deletePrivateUploadRecord(record.uploadRef);
+      return sendApi(req, res, 200, { deleted: true, uploadRef: record.uploadRef });
+    } catch {
+      return sendApi(req, res, 500, null, "Could not remove file.");
+    }
+  }
+);
+
+// ============================================================================
+// TASK 3 — DURABLE SMTP QUEUE, 16 TEMPLATES, VERIFY & TEST ROUTES
+// ============================================================================
+
+startEmailQueueWorker();
+
+v1ServiceCentreRouter.get(
+  "/admin/service-centre/email-templates",
+  requireAdminOrStaff,
+  (req: AuthRequest, res: Response) => {
+    const list = LIFECYCLE_EMAIL_EVENTS.map((key) => {
+      const meta = LIFECYCLE_EMAIL_TEMPLATES[key];
+      const preview = renderLifecycleEmail(key, {
+        referenceCode: "SRQ-PREVIEW-01",
+        serviceTitle: "Pantry Solutions",
+        recipientName: "Customer",
+        statusLabel: "UNDER_REVIEW",
+        actionUrl: "/services/status/SRQ-PREVIEW-01",
+        details: [
+          { label: "Layout", value: "L-Shape" },
+          { label: "Countertop", value: "Quartz" },
+        ],
+      });
+      return { ...meta, previewSubject: preview.subject, previewHtml: preview.html };
+    });
+    return sendApi(req, res, 200, list);
+  }
+);
+
+v1ServiceCentreRouter.get(
+  "/admin/service-centre/email-queue",
+  requireAdminOrStaff,
+  async (req: AuthRequest, res: Response) => {
+    const snapshot = await listEmailQueueSnapshot();
+    return sendApi(req, res, 200, snapshot);
+  }
+);
+
+v1ServiceCentreRouter.post(
+  "/admin/service-centre/email-queue/process",
+  requireAdminOrStaff,
+  async (req: AuthRequest, res: Response) => {
+    const stats = await processEmailQueue(20);
+    return sendApi(req, res, 200, stats);
+  }
+);
+
+v1ServiceCentreRouter.post(
+  "/admin/service-centre/email-queue/:id/retry",
+  requireAdminOrStaff,
+  async (req: AuthRequest, res: Response) => {
+    const job = await retryEmailJob(String(req.params.id || ""));
+    if (!job) return sendApi(req, res, 404, null, "Email job not found.");
+    return sendApi(req, res, 200, job);
+  }
+);
+
+v1ServiceCentreRouter.post(
+  "/admin/service-centre/email-verify",
+  requireAdminOrStaff,
+  async (req: AuthRequest, res: Response) => {
+    const result = await verifySmtpConnection();
+    return sendApi(req, res, result.ok ? 200 : 400, result, result.ok ? null : result.message);
+  }
+);
+
+v1ServiceCentreRouter.post(
+  "/admin/service-centre/email-test",
+  requireAdminOrStaff,
+  async (req: AuthRequest, res: Response) => {
+    const to = typeof req.body?.to === "string" ? req.body.to : req.user?.email || "";
+    const result = await sendSmtpTestEmail(to);
+    return sendApi(req, res, result.ok ? 200 : 400, result, result.ok ? null : result.message);
+  }
+);
+
+// ============================================================================
+// TASK 4 — NO-CODE ADMIN FORM BUILDER & LIFECYCLE MESSAGING CONSOLE
+// ============================================================================
+
+v1ServiceCentreRouter.get(
+  "/admin/service-centre/forms",
+  requireAdminOrStaff,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const services = await listServiceDefinitions();
+      const summaries = await listAdminFormSummaries(services);
+      return sendApi(req, res, 200, summaries);
+    } catch {
+      return sendApi(req, res, 500, null, "Unable to load form definitions.");
+    }
+  }
+);
+
+v1ServiceCentreRouter.get(
+  "/admin/service-centre/forms/:slug",
+  requireAdminOrStaff,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const slug = String(req.params.slug || "").trim().toLowerCase();
+      const service = await getServiceDefinitionBySlug(slug);
+      if (!service) return sendApi(req, res, 404, null, "Service not found.");
+      const detail = await getAdminFormDetail(service);
+      return sendApi(req, res, 200, detail);
+    } catch {
+      return sendApi(req, res, 500, null, "Unable to load form detail.");
+    }
+  }
+);
+
+v1ServiceCentreRouter.put(
+  "/admin/service-centre/forms/:slug/draft",
+  requireAdminOrStaff,
+  async (req: AuthRequest, res: Response) => {
+    const parsed = saveFormDraftSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return sendApi(req, res, 400, null, firstZodError(parsed.error.issues));
+    }
+    try {
+      const slug = String(req.params.slug || "").trim().toLowerCase();
+      const service = await getServiceDefinitionBySlug(slug);
+      if (!service) return sendApi(req, res, 404, null, "Service not found.");
+      const saved = await saveFormDraftRecord(
+        service,
+        parsed.data,
+        req.user?.email || "admin"
+      );
+      await recordServiceAuditEvent({
+        entityType: "FORM_DEFINITION",
+        entityId: slug,
+        action: "FORM_DRAFT_SAVED",
+        actorUserId: req.user?.userId ?? null,
+        actorEmail: req.user?.email || "admin",
+        actorRole: req.user?.role || "admin",
+        summary: `Saved draft v${saved.versionNo} for ${service.title} (${saved.fieldCount} fields).`,
+      });
+      return sendApi(req, res, 200, saved);
+    } catch {
+      return sendApi(req, res, 500, null, "Unable to save form draft.");
+    }
+  }
+);
+
+v1ServiceCentreRouter.post(
+  "/admin/service-centre/forms/:slug/publish",
+  requireAdminOrStaff,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const slug = String(req.params.slug || "").trim().toLowerCase();
+      const service = await getServiceDefinitionBySlug(slug);
+      if (!service) return sendApi(req, res, 404, null, "Service not found.");
+
+      let draftPayload = undefined;
+      if (req.body && Array.isArray(req.body.stages)) {
+        const parsed = saveFormDraftSchema.safeParse(req.body);
+        if (!parsed.success) {
+          return sendApi(req, res, 400, null, firstZodError(parsed.error.issues));
+        }
+        draftPayload = parsed.data;
+      }
+
+      const published = await publishFormVersionRecord(
+        service,
+        req.user?.email || "admin",
+        draftPayload
+      );
+      await recordServiceAuditEvent({
+        entityType: "FORM_DEFINITION",
+        entityId: slug,
+        action: "FORM_VERSION_PUBLISHED",
+        actorUserId: req.user?.userId ?? null,
+        actorEmail: req.user?.email || "admin",
+        actorRole: req.user?.role || "admin",
+        summary: `Published v${published.versionNo} of ${service.title} (${published.stageCount} stages, ${published.fieldCount} fields).`,
+      });
+      return sendApi(req, res, 200, published);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Unable to publish form version.";
+      return sendApi(req, res, 400, null, msg);
+    }
+  }
+);
+
+v1ServiceCentreRouter.post(
+  "/admin/service-centre/forms/:slug/versions/:versionId/restore",
+  requireAdminOrStaff,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const slug = String(req.params.slug || "").trim().toLowerCase();
+      const versionId = Number(req.params.versionId);
+      if (!Number.isInteger(versionId) || versionId <= 0) {
+        return sendApi(req, res, 400, null, "Invalid version ID.");
+      }
+      const service = await getServiceDefinitionBySlug(slug);
+      if (!service) return sendApi(req, res, 404, null, "Service not found.");
+      const restored = await restoreFormVersionToDraft(
+        service,
+        versionId,
+        req.user?.email || "admin"
+      );
+      if (!restored) return sendApi(req, res, 404, null, "Form version not found.");
+      await recordServiceAuditEvent({
+        entityType: "FORM_DEFINITION",
+        entityId: slug,
+        action: "FORM_VERSION_RESTORED_TO_DRAFT",
+        actorUserId: req.user?.userId ?? null,
+        actorEmail: req.user?.email || "admin",
+        actorRole: req.user?.role || "admin",
+        summary: `Cloned historical version #${versionId} into draft v${restored.versionNo} for ${service.title}.`,
+      });
+      return sendApi(req, res, 200, restored);
+    } catch {
+      return sendApi(req, res, 500, null, "Unable to restore form version.");
+    }
+  }
+);
+
+v1ServiceCentreRouter.get(
+  "/admin/service-centre/messages/inbox",
+  requireAdminOrStaff,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const requests = await listAllServiceRequestsAdmin();
+      const threads = listMessageInboxThreads(requests);
+      return sendApi(req, res, 200, threads);
+    } catch {
+      return sendApi(req, res, 500, null, "Unable to load message inbox.");
+    }
+  }
+);
+
+v1ServiceCentreRouter.get(
+  "/requests/:id/messages",
+  optionalAuth,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const internal = await getServiceRequestInternalByIdOrRef(String(req.params.id));
+      if (!internal) return sendApi(req, res, 404, null, "Request not found.");
+      const isOperator = Boolean(req.user && isOperatorRole(req.user.role));
+      const allowed = await canAccessRequest(req, internal);
+      if (!allowed) {
+        return sendApi(req, res, 403, null, "Sign in or provide your resume code to view messages.");
+      }
+      // Strict server-side rule: INTERNAL notes are never exposed to non-operator callers
+      const messages = listRequestMessagesRecord(internal.id, {
+        includeInternal: isOperator,
+      });
+      return sendApi(req, res, 200, messages);
+    } catch {
+      return sendApi(req, res, 500, null, "Unable to load messages.");
+    }
+  }
+);
+
+v1ServiceCentreRouter.post(
+  "/requests/:id/messages",
+  optionalAuth,
+  async (req: AuthRequest, res: Response) => {
+    const parsed = postRequestMessageSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return sendApi(req, res, 400, null, firstZodError(parsed.error.issues));
+    }
+    try {
+      const internal = await getServiceRequestInternalByIdOrRef(String(req.params.id));
+      if (!internal) return sendApi(req, res, 404, null, "Request not found.");
+      const isOperator = Boolean(req.user && isOperatorRole(req.user.role));
+      const allowed = await canAccessRequest(req, internal);
+      if (!allowed) {
+        return sendApi(req, res, 403, null, "Sign in or provide your resume code to send a message.");
+      }
+
+      // Non-operators can strictly only send CUSTOMER-visible replies
+      const visibility = isOperator ? parsed.data.visibility : "CUSTOMER";
+      const senderRole = isOperator ? "STAFF" : "CUSTOMER";
+      const senderName = isOperator
+        ? req.user?.name || req.user?.email || "Service Team"
+        : req.user?.name || internal.contactName || "Customer";
+      const senderEmail = isOperator
+        ? req.user?.email || ""
+        : req.user?.email || internal.contactEmail || "";
+
+      let queuedEmailEventKey: string | null = null;
+      let queuedEmailJobId: string | null = null;
+
+      if (isOperator && visibility === "CUSTOMER" && parsed.data.sendEmail) {
+        const requestedKey = String(parsed.data.emailEventKey || "ADDITIONAL_INFO_REQUEST");
+        const safeEventKey = (LIFECYCLE_EMAIL_EVENTS as readonly string[]).includes(requestedKey)
+          ? (requestedKey as (typeof LIFECYCLE_EMAIL_EVENTS)[number])
+          : "ADDITIONAL_INFO_REQUEST";
+
+        const job = await enqueueLifecycleEmail({
+          eventKey: safeEventKey,
+          toEmail: internal.contactEmail,
+          toName: internal.contactName,
+          idempotencyKey: `msg-${internal.referenceCode}-${Date.now()}`,
+          payload: {
+            referenceCode: internal.referenceCode,
+            serviceTitle: internal.serviceTitle,
+            recipientName: internal.contactName,
+            statusLabel: internal.status,
+            note: parsed.data.body,
+            actionUrl: `/services/status/${encodeURIComponent(internal.referenceCode)}`,
+          },
+        }).catch(() => null);
+
+        queuedEmailEventKey = safeEventKey;
+        queuedEmailJobId = job?.id ?? null;
+      }
+
+      const saved = createRequestMessageRecord({
+        requestId: internal.id,
+        referenceCode: internal.referenceCode,
+        visibility,
+        senderRole,
+        senderName,
+        senderEmail,
+        body: parsed.data.body,
+        emailEventKey: queuedEmailEventKey,
+        emailJobId: queuedEmailJobId,
+      });
+
+      await recordServiceAuditEvent({
+        entityType: "SERVICE_REQUEST",
+        entityId: internal.referenceCode,
+        action:
+          visibility === "INTERNAL"
+            ? "INTERNAL_NOTE_ADDED"
+            : isOperator
+            ? "CUSTOMER_MESSAGE_SENT"
+            : "CUSTOMER_REPLY_POSTED",
+        actorUserId: req.user?.userId ?? null,
+        actorEmail: senderEmail,
+        actorRole: req.user?.role || "guest",
+        summary:
+          visibility === "INTERNAL"
+            ? `Internal note added on ${internal.referenceCode}.`
+            : `${senderRole === "STAFF" ? "Staff update" : "Customer reply"} posted on ${internal.referenceCode}${
+                queuedEmailEventKey ? ` (email queued: ${queuedEmailEventKey})` : ""
+              }.`,
+      });
+
+      return sendApi(req, res, 201, saved);
+    } catch {
+      return sendApi(req, res, 500, null, "Unable to send message.");
+    }
+  }
+);
+
+
+

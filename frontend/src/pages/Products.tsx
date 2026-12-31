@@ -18,7 +18,6 @@ import { useFurniture } from "../Context/useFurniture";
 import { isOperatorRole } from "../../../shared/roleHelpers";
 import { uploadCategoryImageFile } from "../utils/productMediaUpload";
 import ShowcaseHeroSlideshow from "../components/ShowcaseHeroSlideshow";
-import WhyChooseUsInfographic from "../components/WhyChooseUsInfographic";
 import PageAdBannerSlideshow from "../components/PageAdBannerSlideshow";
 import PageMetadata from "../components/PageMetadata";
 import CategoryCard from "../components/CategoryCard";
@@ -612,14 +611,6 @@ export default function Products() {
           )}
         </section>
       )}
-
-      {/* 3. WHY CHOOSE US INFOGRAPHIC */}
-      <div className="border-t border-neutral-200 bg-white mt-auto">
-        <WhyChooseUsInfographic
-          heading={landingCms.whyChooseHeading}
-          items={landingCms.whyChooseUs}
-        />
-      </div>
 
       {/* Operator Category Editor Modal */}
       {isOperator && (

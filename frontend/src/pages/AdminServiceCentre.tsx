@@ -8,6 +8,9 @@ import {
   PaymentReceiptBadge,
   RequestStatusBadge,
 } from "../components/services/ServiceStatusBadge";
+import AdminCardDesigner from "../components/services/AdminCardDesigner";
+import AdminFormBuilder from "../components/services/AdminFormBuilder";
+import AdminMessagingConsole from "../components/services/AdminMessagingConsole";
 import {
   adminAddCompanyMember,
   adminAssignWorkOrder,
@@ -51,7 +54,7 @@ export default function AdminServiceCentre() {
   const [overview, setOverview] = useState<ServiceCentreAdminOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<
-    "requests" | "availability" | "payments" | "claims" | "companies" | "audit"
+    "requests" | "forms" | "messages" | "cards" | "availability" | "payments" | "claims" | "companies" | "audit"
   >("requests");
 
   // Estimate builder inline state (no invented default prices)
@@ -354,6 +357,9 @@ export default function AdminServiceCentre() {
           {(
             [
               ["requests", "Requests & Jobs"],
+              ["forms", "Form Builder"],
+              ["messages", "Messages & Email"],
+              ["cards", "Card Designer & Emails"],
               ["availability", "Visit Slots"],
               ["payments", "Payments & Receipts"],
               ["claims", "Claims"],
@@ -365,7 +371,7 @@ export default function AdminServiceCentre() {
               key={key}
               type="button"
               onClick={() => setActiveTab(key)}
-              className={`px-4 py-2 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
+              className={`px-4 py-2 rounded-xl text-xs font-bold border cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
                 activeTab === key
                   ? "bg-[#0e4b5d] text-white border-[#0e4b5d]"
                   : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
@@ -375,6 +381,10 @@ export default function AdminServiceCentre() {
             </button>
           ))}
         </div>
+
+        {activeTab === "forms" && <AdminFormBuilder />}
+        {activeTab === "messages" && <AdminMessagingConsole />}
+        {activeTab === "cards" && <AdminCardDesigner />}
 
         {activeTab === "requests" && (
           <div className="space-y-4">

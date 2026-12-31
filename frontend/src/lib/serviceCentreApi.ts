@@ -26,6 +26,20 @@ import type {
   ServiceRequestStatus,
   ServiceWorkOrderRecord,
 } from "../../../shared/serviceCentreHelpers";
+import type {
+  ServiceCardConfig,
+  UpdateServiceCardConfigInput,
+} from "../../../shared/serviceCardConfig";
+import type {
+  AdminFormDetail,
+  AdminFormSummary,
+  FormVersionSummary,
+  MessageInboxThread,
+  MessageVisibility,
+  SaveFormDraftInput,
+  ServiceRequestMessageRecord,
+} from "../../../shared/formEngine/builderSchema";
+import type { FormDefinition } from "../../../shared/formEngine/types";
 
 const SAVED_DRAFTS_KEY = "pm_service_centre_drafts_v1";
 
@@ -152,6 +166,8 @@ export async function createServiceRequest(payload: {
   location?: string;
   summary?: string;
   formData?: Record<string, unknown>;
+  dynamicFormValidated?: boolean;
+  consent?: boolean;
 }) {
   const res = await apiJson<ServiceRequestRecord>("/api/v1/requests", {
     method: "POST",
@@ -582,3 +598,227 @@ export async function adminCreateDeliveryEvent(
   );
   return res.data;
 }
+
+export interface ServiceEmailStatusDto {
+  configured: boolean;
+  host: string;
+  port: number;
+  secure: boolean;
+  fromAddress: string;
+  companyRecipientConfigured: boolean;
+  companyRecipientLabel: string;
+  setupNote: string;
+}
+
+export interface ServiceEmailPreviewDto {
+  smtpStatus: ServiceEmailStatusDto;
+  requester: { subject: string; html: string; text: string };
+  company: { subject: string; html: string; text: string };
+}
+
+export async function adminSaveServiceCardConfig(
+  slug: string,
+  payload: UpdateServiceCardConfigInput
+) {
+  const res = await apiJson<ServiceCardConfig>(
+    `/api/v1/admin/service-centre/card-configs/${encodeURIComponent(slug)}`,
+    { method: "PATCH", body: payload }
+  );
+  return res.data;
+}
+
+export async function adminResetServiceCardConfig(slug: string) {
+  const res = await apiJson<ServiceCardConfig>(
+    `/api/v1/admin/service-centre/card-configs/${encodeURIComponent(slug)}/reset`,
+    { method: "POST", body: {} }
+  );
+  return res.data;
+}
+
+export async function adminUploadServiceCardImage(file: File): Promise<{ imageUrl: string }> {
+  const form = new FormData();
+  form.append("image", file);
+  const res = await authFetch("/api/v1/admin/service-centre/card-configs/upload-image", {
+    method: "POST",
+    body: form,
+  });
+  let payload: ServiceApiResponse<{ imageUrl: string }> | null = null;
+  try {
+    payload = (await res.json()) as ServiceApiResponse<{ imageUrl: string }>;
+  } catch {
+    payload = null;
+  }
+  if (!res.ok || !payload?.data?.imageUrl) {
+    throw new Error(payload?.error || "Could not upload image. Use PNG, JPEG, or WebP up to 5MB.");
+  }
+  return payload.data;
+}
+
+export async function adminFetchServiceEmailStatus() {
+  const res = await apiJson<ServiceEmailStatusDto>("/api/v1/admin/service-centre/email-status");
+  return res.data;
+}
+
+export async function adminFetchServiceEmailPreview(slug: string) {
+  const res = await apiJson<ServiceEmailPreviewDto>(
+    `/api/v1/admin/service-centre/email-preview/${encodeURIComponent(slug)}`
+  );
+  return res.data;
+}
+
+// ============================================================================
+// TASK 4 — FORM BUILDER, LIFECYCLE MESSAGES & EMAIL QUEUE API HELPERS
+// ============================================================================
+
+export async function fetchLiveServiceForm(slug: string) {
+  const res = await apiJson<{ service: ServiceDefinitionRecord; form: FormDefinition }>(
+    `/api/v1/services/${encodeURIComponent(slug)}/form`
+  );
+  return res.data;
+}
+
+export async function adminFetchForms() {
+  const res = await apiJson<AdminFormSummary[]>("/api/v1/admin/service-centre/forms");
+  return res.data;
+}
+
+export async function adminFetchFormDetail(slug: string) {
+  const res = await apiJson<AdminFormDetail>(
+    `/api/v1/admin/service-centre/forms/${encodeURIComponent(slug)}`
+  );
+  return res.data;
+}
+
+export async function adminSaveFormDraft(slug: string, payload: SaveFormDraftInput) {
+  const res = await apiJson<FormVersionSummary>(
+    `/api/v1/admin/service-centre/forms/${encodeURIComponent(slug)}/draft`,
+    { method: "PUT", body: payload }
+  );
+  return res.data;
+}
+
+export async function adminPublishForm(slug: string, payload?: SaveFormDraftInput) {
+  const res = await apiJson<FormVersionSummary>(
+    `/api/v1/admin/service-centre/forms/${encodeURIComponent(slug)}/publish`,
+    { method: "POST", body: payload || {} }
+  );
+  return res.data;
+}
+
+export async function adminRestoreFormVersion(slug: string, versionId: number) {
+  const res = await apiJson<FormVersionSummary>(
+    `/api/v1/admin/service-centre/forms/${encodeURIComponent(slug)}/versions/${encodeURIComponent(String(versionId))}/restore`,
+    { method: "POST", body: {} }
+  );
+  return res.data;
+}
+
+export async function fetchRequestMessages(idOrRef: string | number, resumeToken?: string) {
+  const headers: Record<string, string> = {};
+  if (resumeToken) headers["X-Resume-Token"] = resumeToken;
+  const res = await apiJson<ServiceRequestMessageRecord[]>(
+    `/api/v1/requests/${encodeURIComponent(String(idOrRef))}/messages`,
+    { headers }
+  );
+  return res.data;
+}
+
+export async function postRequestMessage(
+  idOrRef: string | number,
+  payload: {
+    body: string;
+    visibility?: MessageVisibility;
+    sendEmail?: boolean;
+    emailEventKey?: string;
+  },
+  resumeToken?: string
+) {
+  const headers: Record<string, string> = {};
+  if (resumeToken) headers["X-Resume-Token"] = resumeToken;
+  const res = await apiJson<ServiceRequestMessageRecord>(
+    `/api/v1/requests/${encodeURIComponent(String(idOrRef))}/messages`,
+    { method: "POST", body: payload, headers }
+  );
+  return res.data;
+}
+
+export async function adminFetchMessageInbox() {
+  const res = await apiJson<MessageInboxThread[]>("/api/v1/admin/service-centre/messages/inbox");
+  return res.data;
+}
+
+export interface EmailTemplatePreviewDto {
+  key: string;
+  label: string;
+  defaultSubject: string;
+  recipientRole: string;
+  previewSubject: string;
+  previewHtml: string;
+}
+
+export interface EmailQueueJobDto {
+  id: string;
+  queueKey: string;
+  eventKey: string;
+  toEmail: string;
+  subject: string;
+  status: string;
+  attempts: number;
+  maxAttempts: number;
+  nextAttemptAt: string;
+  lastError: string | null;
+  createdAt: string;
+}
+
+export interface EmailQueueSnapshotDto {
+  smtpConfigured: boolean;
+  smtpHost: string;
+  smtpFrom: string;
+  counts: { pending: number; sent: number; failed: number; suppressed: number };
+  jobs: EmailQueueJobDto[];
+  logs: Array<{ id: string; jobId: string; status: string; message: string; createdAt: string }>;
+}
+
+export async function adminFetchEmailTemplates() {
+  const res = await apiJson<EmailTemplatePreviewDto[]>("/api/v1/admin/service-centre/email-templates");
+  return res.data;
+}
+
+export async function adminFetchEmailQueue() {
+  const res = await apiJson<EmailQueueSnapshotDto>("/api/v1/admin/service-centre/email-queue");
+  return res.data;
+}
+
+export async function adminProcessEmailQueue() {
+  const res = await apiJson<{ processed: number; sent: number; retried: number; failed: number }>(
+    "/api/v1/admin/service-centre/email-queue/process",
+    { method: "POST", body: {} }
+  );
+  return res.data;
+}
+
+export async function adminRetryEmailJob(jobId: string) {
+  const res = await apiJson<EmailQueueJobDto>(
+    `/api/v1/admin/service-centre/email-queue/${encodeURIComponent(jobId)}/retry`,
+    { method: "POST", body: {} }
+  );
+  return res.data;
+}
+
+export async function adminVerifySmtp() {
+  const res = await apiJson<{ ok: boolean; message: string }>(
+    "/api/v1/admin/service-centre/email-verify",
+    { method: "POST", body: {} }
+  );
+  return res.data;
+}
+
+export async function adminSendSmtpTest(to: string) {
+  const res = await apiJson<{ ok: boolean; message: string }>(
+    "/api/v1/admin/service-centre/email-test",
+    { method: "POST", body: { to } }
+  );
+  return res.data;
+}
+
+

@@ -1323,3 +1323,230 @@ button:focus-visible,
   }
 }
 
+/* =========================================================
+   Service Centre Cards — Reference-1 Visual Effects Library
+   ========================================================= */
+@keyframes svcParticleDrift {
+  0% { transform: translate3d(0, 12px, 0) scale(0.6); opacity: 0; }
+  20% { opacity: 0.85; }
+  80% { opacity: 0.65; }
+  100% { transform: translate3d(var(--svc-dx, 8px), -42px, 0) scale(1.1); opacity: 0; }
+}
+@keyframes svcOrbFloat {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(14px, -12px, 0) scale(1.14); }
+}
+@keyframes svcOrbFloatAlt {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1.05); }
+  50% { transform: translate3d(-12px, 14px, 0) scale(0.92); }
+}
+@keyframes svcOrbit3D {
+  0% { transform: rotateX(66deg) rotateZ(0deg); }
+  100% { transform: rotateX(66deg) rotateZ(360deg); }
+}
+@keyframes svcIcon3DTilt {
+  0%, 100% { transform: perspective(600px) rotateY(-10deg) rotateX(6deg) translateY(0px); }
+  50% { transform: perspective(600px) rotateY(10deg) rotateX(-4deg) translateY(-6px); }
+}
+@keyframes svcPulseRing {
+  0% { transform: scale(0.75); opacity: 0.65; }
+  100% { transform: scale(1.75); opacity: 0; }
+}
+@keyframes svcGridSweep {
+  0% { transform: translateX(-120%) skewX(-18deg); }
+  55%, 100% { transform: translateX(260%) skewX(-18deg); }
+}
+
+.svc-particle { animation: svcParticleDrift var(--svc-dur, 4.8s) ease-in-out infinite; animation-delay: var(--svc-delay, 0s); }
+.svc-orb-a { animation: svcOrbFloat 7.5s ease-in-out infinite; }
+.svc-orb-b { animation: svcOrbFloatAlt 9s ease-in-out infinite; }
+.svc-orbit-ring { animation: svcOrbit3D 8.5s linear infinite; transform-style: preserve-3d; }
+.svc-orbit-ring-reverse { animation: svcOrbit3D 12s linear infinite reverse; transform-style: preserve-3d; }
+.svc-icon-3d-tilt { animation: svcIcon3DTilt 5.5s ease-in-out infinite; transform-style: preserve-3d; }
+.svc-pulse-ring { animation: svcPulseRing 2.8s cubic-bezier(0.16, 1, 0.3, 1) infinite; }
+.svc-pulse-ring-delay { animation: svcPulseRing 2.8s cubic-bezier(0.16, 1, 0.3, 1) infinite; animation-delay: 1.4s; }
+.svc-grid-sweep { animation: svcGridSweep 5.2s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .svc-particle, .svc-orb-a, .svc-orb-b, .svc-orbit-ring, .svc-orbit-ring-reverse,
+  .svc-icon-3d-tilt, .svc-pulse-ring, .svc-pulse-ring-delay, .svc-grid-sweep {
+    animation: none !important;
+  }
+}
+
+/* =========================================================
+   Interactive Folder-Tab Service Forms — Animations & FX
+   ========================================================= */
+@keyframes formStripeScroll {
+  0% { background-position: 0 0; }
+  100% { background-position: 36px 0; }
+}
+@keyframes formPanelSlideRight {
+  0% { opacity: 0; transform: translate3d(26px, 0, 0) scale(0.99); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes formPanelSlideLeft {
+  0% { opacity: 0; transform: translate3d(-26px, 0, 0) scale(0.99); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes formFieldCascade {
+  0% { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.985); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes formCheckPop {
+  0% { opacity: 0; transform: scale(0.25) rotate(-20deg); }
+  62% { opacity: 1; transform: scale(1.22) rotate(6deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+@keyframes formTileBounce {
+  0% { transform: scale(1); }
+  38% { transform: scale(0.93); }
+  72% { transform: scale(1.045); }
+  100% { transform: scale(1); }
+}
+@keyframes formFieldShake {
+  0%, 100% { transform: translateX(0); }
+  18% { transform: translateX(-6px); }
+  36% { transform: translateX(6px); }
+  54% { transform: translateX(-4px); }
+  72% { transform: translateX(4px); }
+  88% { transform: translateX(-2px); }
+}
+@keyframes formHeroFloatA {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(12px, -16px, 0) rotate(12deg); }
+}
+@keyframes formHeroFloatB {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(12deg); }
+  50% { transform: translate3d(-14px, 12px, 0) rotate(-6deg); }
+}
+@keyframes formHeroSpinSlow {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+@keyframes formBtnShine {
+  0% { transform: translateX(-140%) skewX(-22deg); }
+  45%, 100% { transform: translateX(260%) skewX(-22deg); }
+}
+@keyframes formDropBounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+@keyframes formSparkleOut {
+  0% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(var(--sp-x, 0px), var(--sp-y, -32px), 0) scale(0.2); }
+}
+
+.form-stripe-track {
+  background-image: repeating-linear-gradient(
+    -55deg,
+    rgba(148, 163, 184, 0.24) 0px,
+    rgba(148, 163, 184, 0.24) 8px,
+    rgba(255, 255, 255, 0.72) 8px,
+    rgba(255, 255, 255, 0.72) 16px
+  );
+  background-size: 36px 36px;
+  animation: formStripeScroll 1.8s linear infinite;
+}
+.form-stripe-fill {
+  background-image: repeating-linear-gradient(
+    -55deg,
+    rgba(255, 255, 255, 0.24) 0px,
+    rgba(255, 255, 255, 0.24) 7px,
+    rgba(255, 255, 255, 0.04) 7px,
+    rgba(255, 255, 255, 0.04) 14px
+  );
+  background-size: 36px 36px;
+  animation: formStripeScroll 1.15s linear infinite;
+  transition: width 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.35s ease;
+}
+.form-panel-right {
+  animation: formPanelSlideRight 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.form-panel-left {
+  animation: formPanelSlideLeft 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.form-field-cascade {
+  animation: formFieldCascade 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: var(--field-delay, 0ms);
+}
+.form-check-pop {
+  animation: formCheckPop 0.36s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.form-tile-selected {
+  animation: formTileBounce 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.form-field-shake {
+  animation: formFieldShake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+.form-hero-float-a {
+  animation: formHeroFloatA 7s ease-in-out infinite;
+}
+.form-hero-float-b {
+  animation: formHeroFloatB 9s ease-in-out infinite;
+}
+.form-hero-spin {
+  animation: formHeroSpinSlow 24s linear infinite;
+}
+.form-btn-shine {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.form-btn-shine::after {
+  content: "";
+  position: absolute;
+  top: -15%;
+  left: 0;
+  width: 38%;
+  height: 130%;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.42) 50%, transparent 100%);
+  pointer-events: none;
+  z-index: 1;
+  animation: formBtnShine 3.6s ease-in-out infinite;
+}
+.form-drop-icon-hover {
+  animation: formDropBounce 1.1s ease-in-out infinite;
+}
+.form-sparkle-dot {
+  animation: formSparkleOut 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.folder-tab-btn {
+  clip-path: polygon(0% 100%, 0% 18%, 4% 4%, 8% 0%, 82% 0%, 87% 4%, 92% 18%, 100% 100%);
+  transition:
+    transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1),
+    filter 0.2s ease,
+    box-shadow 0.22s ease;
+}
+.folder-tab-btn:hover {
+  filter: brightness(1.07);
+}
+.folder-tab-gloss::before {
+  content: "";
+  position: absolute;
+  inset: 0 8% auto 3%;
+  height: 44%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.04) 100%);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .form-stripe-track,
+  .form-stripe-fill,
+  .form-panel-right,
+  .form-panel-left,
+  .form-field-cascade,
+  .form-check-pop,
+  .form-tile-selected,
+  .form-field-shake,
+  .form-hero-float-a,
+  .form-hero-float-b,
+  .form-hero-spin,
+  .form-btn-shine::after,
+  .form-drop-icon-hover,
+  .form-sparkle-dot {
+    animation: none !important;
+  }
+}
+

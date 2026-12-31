@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { FiPause, FiPlay, FiX, FiArrowRight } from "react-icons/fi";
 import {
   DEFAULT_SEASONAL_EFFECTS_CONFIG,
@@ -375,10 +375,21 @@ export function SeasonalParticleCanvas({
 }
 
 export function SeasonalCanvasOverlay() {
+  const { pathname } = useLocation();
   const { config, activeEffect, userPaused, setUserPaused, reducedMotionPreferred } =
     useSeasonalEffects();
 
-  if (!config.masterEnabled || !activeEffect) return null;
+  const lowerPath = pathname.toLowerCase();
+  const suppressOnRoute =
+    lowerPath.startsWith("/admin") ||
+    lowerPath.startsWith("/services/") ||
+    lowerPath.startsWith("/productcategoriesadmin") ||
+    lowerPath.startsWith("/pageadsadmin") ||
+    lowerPath.startsWith("/ordermanageadmin") ||
+    lowerPath.startsWith("/blogsadmin") ||
+    lowerPath.startsWith("/chatbotadmin");
+
+  if (!config.masterEnabled || !activeEffect || suppressOnRoute) return null;
   const blockedByReducedMotion = config.respectReducedMotion && reducedMotionPreferred;
   const isPaused = userPaused || blockedByReducedMotion;
 
