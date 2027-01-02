@@ -235,4 +235,23 @@ describe("blogBloggerHelpers", () => {
     assert.equal(bloggerLayout.categorySections[0].category, "Blogger.com Dispatches");
     assert.equal(bloggerLayout.categorySections[0].sourceFilter, "blogger");
   });
+
+  it("blocks private/loopback/metadata Blogger URLs and neutralizes advanced HTML injection payloads", () => {
+    assert.equal(normalizeBloggerOrigin("http://127.0.0.1:3000"), "");
+    assert.equal(normalizeBloggerOrigin("http://localhost:8080"), "");
+    assert.equal(normalizeBloggerOrigin("http://169.254.169.254"), "");
+    assert.equal(normalizeBloggerOrigin("http://10.0.0.12"), "");
+    assert.equal(normalizeBloggerOrigin("http://metadata.google.internal"), "");
+    assert.equal(normalizeBloggerOrigin("https://user:pass@example.blogspot.com"), "");
+
+    const hardened = sanitizeBlogHtml(
+      `<p>Safe</p><svg onload="alert(1)"></svg><img src="x" onerror=alert(2)><a href="&#x6a;avascript:alert(3)">Click</a><a href="data:text/html,<b>bad</b>">Data</a>`
+    );
+    assert.equal(hardened.includes("<svg"), false);
+    assert.equal(hardened.includes("onerror"), false);
+    assert.equal(hardened.includes("onload"), false);
+    assert.equal(hardened.includes("javascript:"), false);
+    assert.equal(hardened.includes("data:text/html"), false);
+    assert.equal(hardened.includes("<p>Safe</p>"), true);
+  });
 });

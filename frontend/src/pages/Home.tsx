@@ -2,12 +2,11 @@ import PageMetadata from "../components/PageMetadata";
 import FurnishHero from "../components/furnish/FurnishHero";
 import FurnishPromoCouponsShelf from "../components/furnish/FurnishPromoCouponsShelf";
 import FurnishVignetteStory from "../components/furnish/FurnishVignetteStory";
-import FurnishBentoCategories from "../components/furnish/FurnishBentoCategories";
+import FurnishShopByCategory from "../components/furnish/FurnishShopByCategory";
 import FurnishProductGrid from "../components/furnish/FurnishProductGrid";
 import FurnishSuperSale from "../components/furnish/FurnishSuperSale";
 import FurnishBestSellers from "../components/furnish/FurnishBestSellers";
 import FurnishBrandShowcase from "../components/furnish/FurnishBrandShowcase";
-import FurnishShopByCategory from "../components/furnish/FurnishShopByCategory";
 import FurnishCategorySections from "../components/furnish/FurnishCategorySections";
 import InteractiveContactSection from "../components/InteractiveContactSection";
 import FurnishDailyDealsShelf from "../components/furnish/FurnishDailyDealsShelf";
@@ -48,8 +47,8 @@ export default function Home() {
         {/* 3. Interior Vignette Photo with Hotspot + "FURNITURE DESIGN IDEAS" Card */}
         <FurnishVignetteStory />
 
-        {/* 4. Bento Categories Grid (Table 1230+, Chairs 2000+, Light 875+, 30% Offer) */}
-        <FurnishBentoCategories />
+        {/* 4. Shop by Category Editorial Grid */}
+        <FurnishShopByCategory />
 
         {/* 5. Room Filter Tabs & Product Catalog Grid (Dining, Drawing, Bed Room, Kitchen, Outdoor) */}
         <FurnishProductGrid />
@@ -62,9 +61,6 @@ export default function Home() {
 
         {/* 8. Sliding Brands We Sell Showcase */}
         <FurnishBrandShowcase />
-
-        {/* 9. Shop by Category Editorial Grid */}
-        <FurnishShopByCategory />
 
         {/* 9. Category-Wise Product Rows & Sections */}
         <FurnishCategorySections />

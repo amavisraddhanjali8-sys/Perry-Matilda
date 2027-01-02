@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { desc, eq, inArray, or } from "drizzle-orm";
-import { db, isDatabaseConfigured } from "./index.ts";
+import { db, isDatabaseConfigured, isMemoryFallbackActive, markDatabaseOffline } from "./index.ts";
 import {
   commercialReviewItems,
   partnerApplications,
@@ -42,7 +42,7 @@ import {
 // ============================================================================
 
 export function getIntegrationReadiness(): IntegrationReadinessItem[] {
-  const dbReady = Boolean(isDatabaseConfigured && db);
+  const dbReady = Boolean(isDatabaseConfigured && db && !isMemoryFallbackActive());
   const storageReady = isPrivateBinaryStorageConfigured();
   const paymentReady = Boolean(
     process.env.STRIPE_WEBHOOK_SECRET || process.env.PAYHERE_WEBHOOK_SECRET
@@ -362,29 +362,34 @@ export async function createPartnerApplicationRecord(input: {
     recordedAt: nowIso,
   }));
 
-  let record: PartnerApplicationRecord;
-  if (isDatabaseConfigured && db) {
-    const [inserted] = await db
-      .insert(partnerApplications)
-      .values({
-        applicationRef,
-        applicationType: input.applicationType,
-        applicantUserId: input.applicantUserId,
-        companyId: input.companyId,
-        companyName: input.companyName,
-        registrationNumber: input.registrationNumber,
-        contactName: input.contactName,
-        contactEmail: input.contactEmail,
-        contactPhone: input.contactPhone,
-        serviceAreas: input.serviceAreas,
-        capabilities: input.capabilities,
-        notes: input.notes,
-        documents: docs,
-        status,
-      })
-      .returning();
-    record = mapApp(inserted);
-  } else {
+  let record: PartnerApplicationRecord | null = null;
+  if (!isMemoryFallbackActive() && db) {
+    try {
+      const [inserted] = await db
+        .insert(partnerApplications)
+        .values({
+          applicationRef,
+          applicationType: input.applicationType,
+          applicantUserId: input.applicantUserId,
+          companyId: input.companyId,
+          companyName: input.companyName,
+          registrationNumber: input.registrationNumber,
+          contactName: input.contactName,
+          contactEmail: input.contactEmail,
+          contactPhone: input.contactPhone,
+          serviceAreas: input.serviceAreas,
+          capabilities: input.capabilities,
+          notes: input.notes,
+          documents: docs,
+          status,
+        })
+        .returning();
+      record = mapApp(inserted);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+  if (!record) {
     const mem = getMem();
     record = {
       id: mem.nextAppId++,
@@ -431,16 +436,20 @@ export async function listPartnerApplicationsForUser(
   userEmail: string,
   companyIds: number[]
 ): Promise<PartnerApplicationRecord[]> {
-  if (isDatabaseConfigured && db) {
-    const conds = [eq(partnerApplications.applicantUserId, userId)];
-    if (userEmail) conds.push(eq(partnerApplications.contactEmail, userEmail));
-    if (companyIds.length > 0) conds.push(inArray(partnerApplications.companyId, companyIds));
-    const rows = await db
-      .select()
-      .from(partnerApplications)
-      .where(or(...conds))
-      .orderBy(desc(partnerApplications.createdAt));
-    return rows.map(mapApp);
+  if (!isMemoryFallbackActive() && db) {
+    try {
+      const conds = [eq(partnerApplications.applicantUserId, userId)];
+      if (userEmail) conds.push(eq(partnerApplications.contactEmail, userEmail));
+      if (companyIds.length > 0) conds.push(inArray(partnerApplications.companyId, companyIds));
+      const rows = await db
+        .select()
+        .from(partnerApplications)
+        .where(or(...conds))
+        .orderBy(desc(partnerApplications.createdAt));
+      return rows.map(mapApp);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
   }
   const lower = userEmail.toLowerCase();
   return getMem().applications.filter(
@@ -452,9 +461,13 @@ export async function listPartnerApplicationsForUser(
 }
 
 export async function listAllPartnerApplicationsAdmin(): Promise<PartnerApplicationRecord[]> {
-  if (isDatabaseConfigured && db) {
-    const rows = await db.select().from(partnerApplications).orderBy(desc(partnerApplications.createdAt));
-    return rows.map(mapApp);
+  if (!isMemoryFallbackActive() && db) {
+    try {
+      const rows = await db.select().from(partnerApplications).orderBy(desc(partnerApplications.createdAt));
+      return rows.map(mapApp);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
   }
   return [...getMem().applications];
 }
@@ -469,27 +482,32 @@ export async function reviewPartnerApplicationAdmin(
   const nowIso = new Date().toISOString();
   let updated: PartnerApplicationRecord | null = null;
 
-  if (isDatabaseConfigured && db) {
-    const asNum = Number(raw);
-    const rows =
-      Number.isInteger(asNum) && asNum > 0 && String(asNum) === raw
-        ? await db.select().from(partnerApplications).where(eq(partnerApplications.id, asNum)).limit(1)
-        : await db.select().from(partnerApplications).where(eq(partnerApplications.applicationRef, raw)).limit(1);
-    const existing = rows[0];
-    if (!existing) return null;
-    const [row] = await db
-      .update(partnerApplications)
-      .set({
-        status: decision,
-        reviewerEmail: actor.email,
-        reviewReason,
-        reviewedAt: new Date(nowIso),
-        updatedAt: new Date(nowIso),
-      })
-      .where(eq(partnerApplications.id, existing.id))
-      .returning();
-    updated = mapApp(row);
-  } else {
+  if (!isMemoryFallbackActive() && db) {
+    try {
+      const asNum = Number(raw);
+      const rows =
+        Number.isInteger(asNum) && asNum > 0 && String(asNum) === raw
+          ? await db.select().from(partnerApplications).where(eq(partnerApplications.id, asNum)).limit(1)
+          : await db.select().from(partnerApplications).where(eq(partnerApplications.applicationRef, raw)).limit(1);
+      const existing = rows[0];
+      if (!existing) return null;
+      const [row] = await db
+        .update(partnerApplications)
+        .set({
+          status: decision,
+          reviewerEmail: actor.email,
+          reviewReason,
+          reviewedAt: new Date(nowIso),
+          updatedAt: new Date(nowIso),
+        })
+        .where(eq(partnerApplications.id, existing.id))
+        .returning();
+      updated = mapApp(row);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+  if (!updated) {
     const found = getMem().applications.find(
       (a) => String(a.id) === raw || a.applicationRef.toLowerCase() === raw.toLowerCase()
     );
@@ -538,28 +556,33 @@ export async function createPartnerAssignmentAdmin(
 ): Promise<PartnerAssignmentRecord> {
   const assignmentRef = makeRef("ASN");
   const nowIso = new Date().toISOString();
-  let record: PartnerAssignmentRecord;
+  let record: PartnerAssignmentRecord | null = null;
 
-  if (isDatabaseConfigured && db) {
-    const [inserted] = await db
-      .insert(partnerAssignments)
-      .values({
-        assignmentRef,
-        partnerUserId: input.partnerUserId,
-        partnerEmail: input.partnerEmail.toLowerCase(),
-        companyId: input.companyId,
-        assignmentKind: input.assignmentKind,
-        linkedRef: input.linkedRef,
-        poNumber: input.poNumber,
-        title: input.title,
-        scopeSummary: input.scopeSummary,
-        scheduledDate: input.scheduledDate,
-        status: "ASSIGNED",
-        currency: input.currency.toUpperCase(),
-      })
-      .returning();
-    record = mapAssign(inserted);
-  } else {
+  if (!isMemoryFallbackActive() && db) {
+    try {
+      const [inserted] = await db
+        .insert(partnerAssignments)
+        .values({
+          assignmentRef,
+          partnerUserId: input.partnerUserId,
+          partnerEmail: input.partnerEmail.toLowerCase(),
+          companyId: input.companyId,
+          assignmentKind: input.assignmentKind,
+          linkedRef: input.linkedRef,
+          poNumber: input.poNumber,
+          title: input.title,
+          scopeSummary: input.scopeSummary,
+          scheduledDate: input.scheduledDate,
+          status: "ASSIGNED",
+          currency: input.currency.toUpperCase(),
+        })
+        .returning();
+      record = mapAssign(inserted);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+  if (!record) {
     const mem = getMem();
     record = {
       id: mem.nextAssignId++,
@@ -605,15 +628,19 @@ export async function listPartnerAssignmentsScoped(
   partnerUserId: number,
   companyIds: number[]
 ): Promise<PartnerAssignmentRecord[]> {
-  if (isDatabaseConfigured && db) {
-    const conds = [eq(partnerAssignments.partnerUserId, partnerUserId)];
-    if (companyIds.length > 0) conds.push(inArray(partnerAssignments.companyId, companyIds));
-    const rows = await db
-      .select()
-      .from(partnerAssignments)
-      .where(or(...conds))
-      .orderBy(desc(partnerAssignments.updatedAt));
-    return rows.map(mapAssign);
+  if (!isMemoryFallbackActive() && db) {
+    try {
+      const conds = [eq(partnerAssignments.partnerUserId, partnerUserId)];
+      if (companyIds.length > 0) conds.push(inArray(partnerAssignments.companyId, companyIds));
+      const rows = await db
+        .select()
+        .from(partnerAssignments)
+        .where(or(...conds))
+        .orderBy(desc(partnerAssignments.updatedAt));
+      return rows.map(mapAssign);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
   }
   return getMem().assignments.filter(
     (a) => a.partnerUserId === partnerUserId || (a.companyId !== null && companyIds.includes(a.companyId))
@@ -621,9 +648,13 @@ export async function listPartnerAssignmentsScoped(
 }
 
 export async function listAllPartnerAssignmentsAdmin(): Promise<PartnerAssignmentRecord[]> {
-  if (isDatabaseConfigured && db) {
-    const rows = await db.select().from(partnerAssignments).orderBy(desc(partnerAssignments.updatedAt));
-    return rows.map(mapAssign);
+  if (!isMemoryFallbackActive() && db) {
+    try {
+      const rows = await db.select().from(partnerAssignments).orderBy(desc(partnerAssignments.updatedAt));
+      return rows.map(mapAssign);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
   }
   return [...getMem().assignments];
 }
@@ -680,23 +711,28 @@ export async function updatePartnerAssignmentScoped(
     typeof patch.quoteAmountMinor === "number" ? "SUBMITTED" : existing.quoteStatus;
   const nextStatus: PartnerAssignmentStatus = patch.status || existing.status;
 
-  let updated: PartnerAssignmentRecord;
-  if (isDatabaseConfigured && db) {
-    const [row] = await db
-      .update(partnerAssignments)
-      .set({
-        status: nextStatus,
-        quoteAmountMinor: nextQuoteMinor,
-        quoteNotes: patch.quoteNotes ?? existing.quoteNotes,
-        quoteStatus: nextQuoteStatus,
-        milestones: nextMilestones,
-        customerSafeUpdate: patch.customerSafeUpdate ?? existing.customerSafeUpdate,
-        updatedAt: new Date(nowIso),
-      })
-      .where(eq(partnerAssignments.id, existing.id))
-      .returning();
-    updated = mapAssign(row);
-  } else {
+  let updated: PartnerAssignmentRecord | null = null;
+  if (!isMemoryFallbackActive() && db) {
+    try {
+      const [row] = await db
+        .update(partnerAssignments)
+        .set({
+          status: nextStatus,
+          quoteAmountMinor: nextQuoteMinor,
+          quoteNotes: patch.quoteNotes ?? existing.quoteNotes,
+          quoteStatus: nextQuoteStatus,
+          milestones: nextMilestones,
+          customerSafeUpdate: patch.customerSafeUpdate ?? existing.customerSafeUpdate,
+          updatedAt: new Date(nowIso),
+        })
+        .where(eq(partnerAssignments.id, existing.id))
+        .returning();
+      updated = mapAssign(row);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+  if (!updated) {
     existing.status = nextStatus;
     existing.quoteAmountMinor = nextQuoteMinor;
     existing.quoteNotes = patch.quoteNotes ?? existing.quoteNotes;
@@ -732,12 +768,16 @@ export async function upsertPartnerAvailabilityRecord(input: {
   note: string;
 }): Promise<PartnerAvailabilityRecord> {
   const nowIso = new Date().toISOString();
-  if (isDatabaseConfigured && db) {
-    const [inserted] = await db
-      .insert(partnerAvailability)
-      .values(input)
-      .returning();
-    return mapAvail(inserted);
+  if (!isMemoryFallbackActive() && db) {
+    try {
+      const [inserted] = await db
+        .insert(partnerAvailability)
+        .values(input)
+        .returning();
+      return mapAvail(inserted);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
   }
   const mem = getMem();
   const rec: PartnerAvailabilityRecord = {
@@ -750,13 +790,17 @@ export async function upsertPartnerAvailabilityRecord(input: {
 }
 
 export async function listPartnerAvailabilityScoped(partnerUserId: number): Promise<PartnerAvailabilityRecord[]> {
-  if (isDatabaseConfigured && db) {
-    const rows = await db
-      .select()
-      .from(partnerAvailability)
-      .where(eq(partnerAvailability.partnerUserId, partnerUserId))
-      .orderBy(desc(partnerAvailability.dateIso));
-    return rows.map(mapAvail);
+  if (!isMemoryFallbackActive() && db) {
+    try {
+      const rows = await db
+        .select()
+        .from(partnerAvailability)
+        .where(eq(partnerAvailability.partnerUserId, partnerUserId))
+        .orderBy(desc(partnerAvailability.dateIso));
+      return rows.map(mapAvail);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
   }
   return getMem().availability.filter((a) => a.partnerUserId === partnerUserId);
 }
@@ -771,12 +815,16 @@ export async function createPartnerSampleRequestRecord(input: {
 }): Promise<PartnerSampleRequestRecord> {
   const sampleRef = makeRef("SMP");
   const nowIso = new Date().toISOString();
-  if (isDatabaseConfigured && db) {
-    const [inserted] = await db
-      .insert(partnerSampleRequests)
-      .values({ sampleRef, ...input, status: "REQUESTED" })
-      .returning();
-    return mapSample(inserted);
+  if (!isMemoryFallbackActive() && db) {
+    try {
+      const [inserted] = await db
+        .insert(partnerSampleRequests)
+        .values({ sampleRef, ...input, status: "REQUESTED" })
+        .returning();
+      return mapSample(inserted);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
   }
   const mem = getMem();
   const rec: PartnerSampleRequestRecord = {
@@ -793,13 +841,17 @@ export async function createPartnerSampleRequestRecord(input: {
 }
 
 export async function listPartnerSamplesScoped(partnerUserId: number): Promise<PartnerSampleRequestRecord[]> {
-  if (isDatabaseConfigured && db) {
-    const rows = await db
-      .select()
-      .from(partnerSampleRequests)
-      .where(eq(partnerSampleRequests.partnerUserId, partnerUserId))
-      .orderBy(desc(partnerSampleRequests.createdAt));
-    return rows.map(mapSample);
+  if (!isMemoryFallbackActive() && db) {
+    try {
+      const rows = await db
+        .select()
+        .from(partnerSampleRequests)
+        .where(eq(partnerSampleRequests.partnerUserId, partnerUserId))
+        .orderBy(desc(partnerSampleRequests.createdAt));
+      return rows.map(mapSample);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
   }
   return getMem().samples.filter((s) => s.partnerUserId === partnerUserId);
 }
@@ -836,32 +888,37 @@ export async function createCommercialItemRecord(
   const disclosure =
     input.sponsorshipDisclosure || (isSponsored ? "Sponsored supplier collection" : "");
 
-  let rec: CommercialReviewItemRecord;
-  if (isDatabaseConfigured && db) {
-    const [inserted] = await db
-      .insert(commercialReviewItems)
-      .values({
-        offerRef,
-        itemType: input.itemType,
-        submittedByUserId: input.submittedByUserId,
-        submittedByEmail: input.submittedByEmail,
-        companyId: input.companyId,
-        supplierName: input.supplierName,
-        title: input.title,
-        publicSummary: input.publicSummary,
-        isSponsored,
-        sponsorshipDisclosure: disclosure,
-        currency: input.currency.toUpperCase(),
-        priceMinor: input.priceMinor,
-        moq: input.moq,
-        effectiveFrom: input.effectiveFrom,
-        effectiveTo: input.effectiveTo,
-        status,
-        internalNotes: input.internalNotes,
-      })
-      .returning();
-    rec = mapCommercial(inserted);
-  } else {
+  let rec: CommercialReviewItemRecord | null = null;
+  if (!isMemoryFallbackActive() && db) {
+    try {
+      const [inserted] = await db
+        .insert(commercialReviewItems)
+        .values({
+          offerRef,
+          itemType: input.itemType,
+          submittedByUserId: input.submittedByUserId,
+          submittedByEmail: input.submittedByEmail,
+          companyId: input.companyId,
+          supplierName: input.supplierName,
+          title: input.title,
+          publicSummary: input.publicSummary,
+          isSponsored,
+          sponsorshipDisclosure: disclosure,
+          currency: input.currency.toUpperCase(),
+          priceMinor: input.priceMinor,
+          moq: input.moq,
+          effectiveFrom: input.effectiveFrom,
+          effectiveTo: input.effectiveTo,
+          status,
+          internalNotes: input.internalNotes,
+        })
+        .returning();
+      rec = mapCommercial(inserted);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+  if (!rec) {
     const mem = getMem();
     rec = {
       id: mem.nextCommId++,
@@ -908,9 +965,13 @@ export async function createCommercialItemRecord(
 }
 
 export async function listCommercialItemsAdmin(): Promise<CommercialReviewItemRecord[]> {
-  if (isDatabaseConfigured && db) {
-    const rows = await db.select().from(commercialReviewItems).orderBy(desc(commercialReviewItems.updatedAt));
-    return rows.map(mapCommercial);
+  if (!isMemoryFallbackActive() && db) {
+    try {
+      const rows = await db.select().from(commercialReviewItems).orderBy(desc(commercialReviewItems.updatedAt));
+      return rows.map(mapCommercial);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
   }
   return [...getMem().commercialItems];
 }
@@ -963,25 +1024,30 @@ export async function transitionCommercialItemAdmin(
   const nowIso = new Date().toISOString();
   const publishedAt = input.nextStatus === "PUBLISHED" ? nowIso : existing.publishedAt;
 
-  let updated: CommercialReviewItemRecord;
-  if (isDatabaseConfigured && db) {
-    const [row] = await db
-      .update(commercialReviewItems)
-      .set({
-        status: input.nextStatus,
-        reviewerEmail: actor.email,
-        reviewReason: input.reviewReason,
-        effectiveFrom: nextFrom,
-        effectiveTo: nextTo,
-        internalNotes: input.internalNotes ?? existing.internalNotes,
-        reviewedAt: new Date(nowIso),
-        publishedAt: publishedAt ? new Date(publishedAt) : null,
-        updatedAt: new Date(nowIso),
-      })
-      .where(eq(commercialReviewItems.id, existing.id))
-      .returning();
-    updated = mapCommercial(row);
-  } else {
+  let updated: CommercialReviewItemRecord | null = null;
+  if (!isMemoryFallbackActive() && db) {
+    try {
+      const [row] = await db
+        .update(commercialReviewItems)
+        .set({
+          status: input.nextStatus,
+          reviewerEmail: actor.email,
+          reviewReason: input.reviewReason,
+          effectiveFrom: nextFrom,
+          effectiveTo: nextTo,
+          internalNotes: input.internalNotes ?? existing.internalNotes,
+          reviewedAt: new Date(nowIso),
+          publishedAt: publishedAt ? new Date(publishedAt) : null,
+          updatedAt: new Date(nowIso),
+        })
+        .where(eq(commercialReviewItems.id, existing.id))
+        .returning();
+      updated = mapCommercial(row);
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+  if (!updated) {
     existing.status = input.nextStatus;
     existing.reviewerEmail = actor.email;
     existing.reviewReason = input.reviewReason;
@@ -1014,24 +1080,28 @@ export async function transitionCommercialItemAdmin(
 // ============================================================================
 
 export async function getNonSecretPortalSettings(): Promise<NonSecretPortalSettings> {
-  if (isDatabaseConfigured && db) {
-    const rows = await db
-      .select()
-      .from(portalNonSecretSettings)
-      .where(eq(portalNonSecretSettings.configKey, "default"))
-      .limit(1);
-    const r = rows[0];
-    if (!r) return { ...DEFAULT_NON_SECRET_SETTINGS };
-    return {
-      serviceCategoriesNote: r.serviceCategoriesNote,
-      eligibilityRulesNote: r.eligibilityRulesNote,
-      supportedRegions: Array.isArray(r.supportedRegions) ? r.supportedRegions : [],
-      workingHours: r.workingHours,
-      publicSupportNotice: r.publicSupportNotice,
-      notificationTemplates: Array.isArray(r.notificationTemplates) ? r.notificationTemplates : [],
-      updatedByEmail: r.updatedByEmail,
-      updatedAt: isoOrNow(r.updatedAt),
-    };
+  if (!isMemoryFallbackActive() && db) {
+    try {
+      const rows = await db
+        .select()
+        .from(portalNonSecretSettings)
+        .where(eq(portalNonSecretSettings.configKey, "default"))
+        .limit(1);
+      const r = rows[0];
+      if (!r) return { ...DEFAULT_NON_SECRET_SETTINGS };
+      return {
+        serviceCategoriesNote: r.serviceCategoriesNote,
+        eligibilityRulesNote: r.eligibilityRulesNote,
+        supportedRegions: Array.isArray(r.supportedRegions) ? r.supportedRegions : [],
+        workingHours: r.workingHours,
+        publicSupportNotice: r.publicSupportNotice,
+        notificationTemplates: Array.isArray(r.notificationTemplates) ? r.notificationTemplates : [],
+        updatedByEmail: r.updatedByEmail,
+        updatedAt: isoOrNow(r.updatedAt),
+      };
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
   }
   return { ...getMem().settings };
 }
@@ -1041,28 +1111,33 @@ export async function saveNonSecretPortalSettings(
   actor: { userId: number | null; email: string; role: string }
 ): Promise<NonSecretPortalSettings> {
   const nowIso = new Date().toISOString();
-  let saved: NonSecretPortalSettings;
+  let saved: NonSecretPortalSettings | null = null;
 
-  if (isDatabaseConfigured && db) {
-    const existing = await db
-      .select()
-      .from(portalNonSecretSettings)
-      .where(eq(portalNonSecretSettings.configKey, "default"))
-      .limit(1);
-    if (existing[0]) {
-      await db
-        .update(portalNonSecretSettings)
-        .set({ ...input, updatedByEmail: actor.email, updatedAt: new Date(nowIso) })
-        .where(eq(portalNonSecretSettings.id, existing[0].id));
-    } else {
-      await db.insert(portalNonSecretSettings).values({
-        configKey: "default",
-        ...input,
-        updatedByEmail: actor.email,
-      });
+  if (!isMemoryFallbackActive() && db) {
+    try {
+      const existing = await db
+        .select()
+        .from(portalNonSecretSettings)
+        .where(eq(portalNonSecretSettings.configKey, "default"))
+        .limit(1);
+      if (existing[0]) {
+        await db
+          .update(portalNonSecretSettings)
+          .set({ ...input, updatedByEmail: actor.email, updatedAt: new Date(nowIso) })
+          .where(eq(portalNonSecretSettings.id, existing[0].id));
+      } else {
+        await db.insert(portalNonSecretSettings).values({
+          configKey: "default",
+          ...input,
+          updatedByEmail: actor.email,
+        });
+      }
+      saved = { ...input, updatedByEmail: actor.email, updatedAt: nowIso };
+    } catch (err) {
+      markDatabaseOffline(err);
     }
-    saved = { ...input, updatedByEmail: actor.email, updatedAt: nowIso };
-  } else {
+  }
+  if (!saved) {
     saved = { ...input, updatedByEmail: actor.email, updatedAt: nowIso };
     getMem().settings = saved;
   }

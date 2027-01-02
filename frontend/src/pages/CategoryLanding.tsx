@@ -258,7 +258,7 @@ export default function CategoryLanding() {
         slideshowSpeedMs={activeCategory.slideshowSpeedMs}
         heroTheme={activeCategory.heroTheme}
         ariaLabel={`${activeCategory.name} Category Slideshow`}
-        eyebrowText={activeCategory.badgeText || "Category Collection"}
+        hideSubheadline
         backLink={{ label: "All Categories", to: "/categories" }}
         adminManageTo={
           isSavedCategory
@@ -273,7 +273,7 @@ export default function CategoryLanding() {
       {/* 2. Flush Editorial Summary Bar & Category Switcher */}
       <section className="w-full max-w-[1600px] mx-auto px-4 sm:px-8 lg:px-12 pt-7 pb-4 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 pb-5 border-b border-neutral-200">
-          <div className="space-y-2 max-w-3xl min-w-0">
+          <div className="space-y-1.5 max-w-3xl min-w-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-neutral-600 tabular-nums">
               <span className="font-bold text-neutral-900">
                 {categoryProductsAll.length}{" "}
@@ -298,25 +298,11 @@ export default function CategoryLanding() {
                   </span>
                 </>
               )}
-              {(activeCategory.specHighlights || []).map((spec, idx) => (
-                <span key={`${spec}-${idx}`} className="inline-flex items-center gap-2">
-                  <span aria-hidden="true" className="text-neutral-300">
-                    ·
-                  </span>
-                  <span className="text-[#0e4b5d] font-medium">{spec}</span>
-                </span>
-              ))}
             </div>
 
             <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0 leading-tight">
               {activeCategory.name}
             </h1>
-
-            {activeCategory.description && (
-              <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed m-0 max-w-2xl">
-                {activeCategory.description}
-              </p>
-            )}
           </div>
 
           {/* Action Buttons */}

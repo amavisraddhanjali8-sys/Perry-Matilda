@@ -457,7 +457,7 @@ export default function UserProfile() {
       />
       <div className="max-w-5xl mx-auto space-y-5 sm:space-y-6">
         {/* Profile Header Card */}
-        <div className="bg-white rounded-3xl shadow-sm border border-slate-200/90 p-5 sm:p-8">
+        <div className="bg-white rounded-none border border-neutral-200 p-5 sm:p-8">
           <div className="flex flex-col sm:flex-row items-center sm:items-start justify-between gap-6">
             <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 text-center sm:text-left">
               <div className="relative group">
@@ -495,27 +495,27 @@ export default function UserProfile() {
 
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                  <h1 className="text-xl sm:text-2xl font-bold text-slate-900 m-0">
+                  <h1 className="text-xl sm:text-2xl font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">
                     {user.name}
                   </h1>
                   {user.verified ? (
-                    <Tag color="success" className="rounded-full px-2 py-0.5 text-xs font-semibold border-0">
+                    <Tag color="success" className="rounded-none px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.06em] border-0">
                       <CheckCircleFilled className="mr-1" /> Admin Verified
                     </Tag>
                   ) : (
-                    <Tag color="gold" className="rounded-full px-2 py-0.5 text-xs font-semibold border-0">
+                    <Tag color="gold" className="rounded-none px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.06em] border-0">
                       Pending Admin Approval
                     </Tag>
                   )}
                   <Tag
                     color={user.emailVerified ? "cyan" : "orange"}
-                    className="rounded-full px-2 py-0.5 text-xs font-semibold border-0"
+                    className="rounded-none px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.06em] border-0"
                   >
                     {user.emailVerified ? "Email Verified" : "Email Unverified"}
                   </Tag>
                   <Tag
                     color={isOperatorRole(user.role) ? "volcano" : "blue"}
-                    className="rounded-full px-2 py-0.5 text-xs font-semibold border-0"
+                    className="rounded-none px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.06em] border-0"
                   >
                     {formatRoleLabel(user.role)}
                   </Tag>
@@ -545,9 +545,9 @@ export default function UserProfile() {
                   size="middle"
                   icon={<DashboardOutlined />}
                   onClick={() => navigate("/admin-home")}
-                  className="rounded-xl font-semibold text-xs"
+                  className="rounded-none font-extrabold uppercase tracking-[0.1em] text-[11px]"
                 >
-                  Admin Portal
+                  ADMIN PORTAL
                 </Button>
               )}
               <Button
@@ -555,33 +555,33 @@ export default function UserProfile() {
                 danger
                 icon={<LogoutOutlined />}
                 onClick={handleSignOut}
-                className="rounded-xl font-semibold text-xs"
+                className="rounded-none font-extrabold uppercase tracking-[0.1em] text-[11px]"
               >
-                Logout
+                LOGOUT
               </Button>
             </div>
           </div>
 
           {/* 4-Card Summary Strip: Orders · RFQs · Site Visits · Warranties & Balance */}
-          <div className="mt-6 pt-6 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div className="mt-6 pt-6 border-t border-neutral-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             <button
               type="button"
               onClick={() => handleTabChange("orders")}
               data-testid="portal-kpi-orders"
-              className={`text-left rounded-2xl p-4 border transition-all cursor-pointer ${
+              className={`text-left rounded-none p-4 border transition-colors cursor-pointer ${
                 activeTab === "orders"
-                  ? "bg-sky-50/70 border-[#3393B8]/60 shadow-xs"
-                  : "bg-slate-50/70 border-slate-200/80 hover:bg-white"
+                  ? "bg-neutral-950 text-white border-neutral-950"
+                  : "bg-neutral-50 border-neutral-200 hover:border-neutral-950 text-neutral-950"
               }`}
             >
-              <div className="flex items-center justify-between text-xs font-semibold text-[#22577A]">
-                <span>Fabrication Orders</span>
+              <div className={`flex items-center justify-between text-[10px] font-extrabold uppercase tracking-[0.1em] ${activeTab === "orders" ? "text-neutral-300" : "text-neutral-500"}`}>
+                <span>FABRICATION ORDERS</span>
                 <ShoppingOutlined />
               </div>
-              <div className="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">
+              <div className="mt-1.5 text-2xl font-bold tabular-nums">
                 {orders.length}
               </div>
-              <div className="text-[11px] text-slate-500 mt-0.5">
+              <div className={`text-[11px] mt-0.5 ${activeTab === "orders" ? "text-neutral-300" : "text-neutral-500"}`}>
                 {orders.filter((o) => o.Order_Status === "PENDING").length} in progress
               </div>
             </button>
@@ -590,21 +590,21 @@ export default function UserProfile() {
               type="button"
               onClick={() => handleTabChange("rfqs")}
               data-testid="portal-kpi-rfqs"
-              className={`text-left rounded-2xl p-4 border transition-all cursor-pointer ${
+              className={`text-left rounded-none p-4 border transition-colors cursor-pointer ${
                 activeTab === "rfqs"
-                  ? "bg-sky-50/70 border-[#3393B8]/60 shadow-xs"
-                  : "bg-slate-50/70 border-slate-200/80 hover:bg-white"
+                  ? "bg-neutral-950 text-white border-neutral-950"
+                  : "bg-neutral-50 border-neutral-200 hover:border-neutral-950 text-neutral-950"
               }`}
             >
-              <div className="flex items-center justify-between text-xs font-semibold text-[#22577A]">
-                <span>Quotation Requests (RFQs)</span>
+              <div className={`flex items-center justify-between text-[10px] font-extrabold uppercase tracking-[0.1em] ${activeTab === "rfqs" ? "text-neutral-300" : "text-neutral-500"}`}>
+                <span>QUOTATION REQUESTS</span>
                 <FileTextOutlined />
               </div>
-              <div className="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">
+              <div className="mt-1.5 text-2xl font-bold tabular-nums">
                 {rfqs.length}
               </div>
-              <div className="text-[11px] text-slate-500 mt-0.5">
-                Detailed project specifications
+              <div className={`text-[11px] mt-0.5 ${activeTab === "rfqs" ? "text-neutral-300" : "text-neutral-500"}`}>
+                Project RFQs
               </div>
             </button>
 
@@ -612,28 +612,28 @@ export default function UserProfile() {
               type="button"
               onClick={() => handleTabChange("site-visits")}
               data-testid="portal-kpi-visits"
-              className={`text-left rounded-2xl p-4 border transition-all cursor-pointer ${
+              className={`text-left rounded-none p-4 border transition-colors cursor-pointer ${
                 activeTab === "site-visits"
-                  ? "bg-sky-50/70 border-[#3393B8]/60 shadow-xs"
-                  : "bg-slate-50/70 border-slate-200/80 hover:bg-white"
+                  ? "bg-neutral-950 text-white border-neutral-950"
+                  : "bg-neutral-50 border-neutral-200 hover:border-neutral-950 text-neutral-950"
               }`}
             >
-              <div className="flex items-center justify-between text-xs font-semibold text-[#22577A]">
-                <span>Site Visit Schedules</span>
+              <div className={`flex items-center justify-between text-[10px] font-extrabold uppercase tracking-[0.1em] ${activeTab === "site-visits" ? "text-neutral-300" : "text-neutral-500"}`}>
+                <span>SITE VISIT SCHEDULES</span>
                 <CalendarOutlined />
               </div>
               <div
                 data-testid="portal-next-visit-countdown"
-                className="mt-1.5 text-lg sm:text-xl font-bold text-slate-900 tabular-nums truncate"
+                className="mt-1.5 text-lg sm:text-xl font-bold tabular-nums truncate"
               >
                 {nextUpcomingVisit
                   ? nextUpcomingVisit.countdown.formatted
                   : `${siteVisits.length} Scheduled`}
               </div>
-              <div className="text-[11px] text-slate-500 mt-0.5 truncate">
+              <div className={`text-[11px] mt-0.5 truncate ${activeTab === "site-visits" ? "text-neutral-300" : "text-neutral-500"}`}>
                 {nextUpcomingVisit
                   ? `${nextUpcomingVisit.visit.date} · ${nextUpcomingVisit.visit.slotLabel}`
-                  : "Book site inspection anytime"}
+                  : "Site inspections"}
               </div>
             </button>
 
@@ -641,20 +641,20 @@ export default function UserProfile() {
               type="button"
               onClick={() => handleTabChange("warranties")}
               data-testid="portal-kpi-warranties"
-              className={`text-left rounded-2xl p-4 border transition-all cursor-pointer ${
+              className={`text-left rounded-none p-4 border transition-colors cursor-pointer ${
                 activeTab === "warranties" || activeTab === "payments"
-                  ? "bg-sky-50/70 border-[#3393B8]/60 shadow-xs"
-                  : "bg-slate-50/70 border-slate-200/80 hover:bg-white"
+                  ? "bg-neutral-950 text-white border-neutral-950"
+                  : "bg-neutral-50 border-neutral-200 hover:border-neutral-950 text-neutral-950"
               }`}
             >
-              <div className="flex items-center justify-between text-xs font-semibold text-[#22577A]">
-                <span>Warranties &amp; Balance</span>
+              <div className={`flex items-center justify-between text-[10px] font-extrabold uppercase tracking-[0.1em] ${activeTab === "warranties" || activeTab === "payments" ? "text-neutral-300" : "text-neutral-500"}`}>
+                <span>WARRANTIES &amp; BALANCE</span>
                 <SafetyCertificateOutlined />
               </div>
-              <div className="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">
+              <div className="mt-1.5 text-2xl font-bold tabular-nums">
                 {lifecycleWorkspace.warrantyCertificates.length} Certs
               </div>
-              <div className="text-[11px] text-slate-500 mt-0.5 truncate">
+              <div className={`text-[11px] mt-0.5 truncate ${activeTab === "warranties" || activeTab === "payments" ? "text-neutral-300" : "text-neutral-500"}`}>
                 {lifecycleWorkspace.assets.length} assets · Due ${lifecycleWorkspace.outstandingBalance.toLocaleString()}
               </div>
             </button>
@@ -662,7 +662,7 @@ export default function UserProfile() {
         </div>
 
         {/* Workspace Dashboard Tabs */}
-        <div className="bg-white rounded-3xl shadow-sm border border-slate-200/90 p-4 sm:p-8">
+        <div className="bg-white rounded-none border border-neutral-200 p-4 sm:p-8">
           <Tabs
             activeKey={activeTab}
             onChange={handleTabChange}
@@ -824,21 +824,16 @@ export default function UserProfile() {
                 children: (
                   <div className="pt-4 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <h2 className="text-base font-bold text-slate-900 m-0">
-                          Request for Quotation Submissions
-                        </h2>
-                        <p className="text-xs text-slate-500 m-0 mt-0.5">
-                          Full technical specs, delivery timelines, and estimation statuses.
-                        </p>
-                      </div>
+                      <h2 className="text-sm sm:text-base font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">
+                        REQUEST FOR QUOTATION SUBMISSIONS
+                      </h2>
                       <Button
                         type="primary"
                         icon={<PlusOutlined />}
                         onClick={() => navigate("/request-quote")}
-                        className="bg-[#22577A] rounded-xl text-xs font-semibold"
+                        className="bg-neutral-950 hover:bg-[#0e4b5d] rounded-none text-[11px] font-extrabold uppercase tracking-[0.12em]"
                       >
-                        New RFQ
+                        NEW RFQ
                       </Button>
                     </div>
 
@@ -983,21 +978,16 @@ export default function UserProfile() {
                 children: (
                   <div className="pt-4 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <h2 className="text-base font-bold text-slate-900 m-0">
-                          Scheduled Site Visits &amp; Live Countdown
-                        </h2>
-                        <p className="text-xs text-slate-500 m-0 mt-0.5">
-                          Real-time countdown to your upcoming showroom consultations and site laser measurements.
-                        </p>
-                      </div>
+                      <h2 className="text-sm sm:text-base font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">
+                        SCHEDULED SITE VISITS &amp; COUNTDOWN
+                      </h2>
                       <Button
                         type="primary"
                         icon={<CalendarOutlined />}
                         onClick={() => navigate("/contact")}
-                        className="bg-[#22577A] rounded-xl text-xs font-semibold"
+                        className="bg-neutral-950 hover:bg-[#0e4b5d] rounded-none text-[11px] font-extrabold uppercase tracking-[0.12em]"
                       >
-                        Book Site Visit
+                        BOOK SITE VISIT
                       </Button>
                     </div>
 
@@ -1448,14 +1438,14 @@ export default function UserProfile() {
                       <Button
                         danger
                         onClick={handleSignOut}
-                        className="w-full rounded-xl text-xs font-semibold"
+                        className="w-full rounded-none text-[11px] font-extrabold uppercase tracking-[0.12em]"
                       >
-                        Logout
+                        LOGOUT
                       </Button>
                     </div>
 
-                    <div className="p-5 bg-white rounded-2xl border border-slate-200">
-                      <h3 className="text-sm font-bold text-slate-900 mb-3">Change Password</h3>
+                    <div className="p-5 bg-white rounded-none border border-neutral-200">
+                      <h3 className="text-sm font-extrabold uppercase tracking-[0.04em] text-neutral-950 mb-3">CHANGE PASSWORD</h3>
                       <PasswordReset />
                     </div>
                   </div>

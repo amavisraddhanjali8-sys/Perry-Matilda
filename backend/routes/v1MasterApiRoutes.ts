@@ -18,6 +18,7 @@ import {
   DEFAULT_CUSTOMIZATION_OPTIONS,
   type PaymentGatewayProvider,
 } from "../../shared/commercePlatformHelpers.ts";
+import { FURNITURE_CATALOG } from "../../frontend/src/data/furnitureCatalog.ts";
 import {
   createAd,
   createCampaign,
@@ -269,16 +270,93 @@ v1MasterApiRouter.post("/checkout/preview", async (req: Request, res: Response) 
 v1MasterApiRouter.post("/checkout/confirm", requireAuth, async (req: AuthRequest, res: Response) => {
   try {
     const body = req.body || {};
-    const items = Array.isArray(body.items) ? body.items : [];
-    if (items.length === 0) {
+    const rawItems = Array.isArray(body.items) ? body.items : [];
+    if (rawItems.length === 0) {
       return res.status(400).json({ message: "Order items are required." });
     }
+
+    // Build authoritative server-side product price index so buyers cannot tamper with unit prices
+    const dbProducts = await listProducts().catch(() => []);
+    const authoritativeCatalog = new Map<string, { name: string; price: number }>();
+    for (const p of dbProducts) {
+      const price = Number(p.price ?? 0);
+      if (price > 0) {
+        if (p.DesignID !== undefined && p.DesignID !== null) {
+          authoritativeCatalog.set(String(p.DesignID).trim().toLowerCase(), {
+            name: String(p.Design_Name || "Architectural Item"),
+            price,
+          });
+        }
+        if (p.Design_Name) {
+          authoritativeCatalog.set(String(p.Design_Name).trim().toLowerCase(), {
+            name: String(p.Design_Name),
+            price,
+          });
+        }
+      }
+    }
+    for (const f of FURNITURE_CATALOG) {
+      const price = Number(f.price ?? 0);
+      if (price > 0) {
+        authoritativeCatalog.set(String(f.id).trim().toLowerCase(), {
+          name: f.name,
+          price,
+        });
+        authoritativeCatalog.set(String(f.slug).trim().toLowerCase(), {
+          name: f.name,
+          price,
+        });
+      }
+    }
+
+    const verifiedItems: Array<{
+      productId: string;
+      productName: string;
+      quantity: number;
+      unitPrice: number;
+      basePrice: number;
+      lineTotal: number;
+    }> = [];
+
+    for (const raw of rawItems as Array<{
+      productId?: string;
+      productName?: string;
+      quantity?: number;
+      unitPrice?: number;
+      basePrice?: number;
+    }>) {
+      const productId = String(raw.productId || "").trim();
+      const quantity = Math.floor(Number(raw.quantity || 0));
+      if (!productId || !Number.isFinite(quantity) || quantity < 1 || quantity > 500) {
+        return res.status(400).json({ message: "Each order item requires a valid productId and quantity (1-500)." });
+      }
+      const catalogMatch =
+        authoritativeCatalog.get(productId.toLowerCase()) ||
+        (raw.productName ? authoritativeCatalog.get(String(raw.productName).trim().toLowerCase()) : undefined);
+
+      if (!catalogMatch) {
+        return res.status(400).json({
+          message: `Product "${productId}" was not found in the verified server catalog.`,
+        });
+      }
+
+      const unitPrice = catalogMatch.price;
+      verifiedItems.push({
+        productId,
+        productName: catalogMatch.name,
+        quantity,
+        unitPrice,
+        basePrice: unitPrice,
+        lineTotal: unitPrice * quantity,
+      });
+    }
+
     const financials = calculateCheckoutOrder({
-      items: items.map((it: { productId?: string; productName?: string; quantity?: number; unitPrice?: number; basePrice?: number }) => ({
-        productId: String(it.productId || "ITEM"),
-        productName: String(it.productName || "Architectural Item"),
-        quantity: Math.max(1, Number(it.quantity || 1)),
-        basePrice: Math.max(0, Number(it.unitPrice ?? it.basePrice ?? 0)),
+      items: verifiedItems.map((it) => ({
+        productId: it.productId,
+        productName: it.productName,
+        quantity: it.quantity,
+        basePrice: it.basePrice,
       })),
       paymentPlan: body.paymentPlan || "FULL",
       whiteGloveInstallation: Boolean(body.whiteGloveInstallation),
@@ -289,7 +367,7 @@ v1MasterApiRouter.post("/checkout/confirm", requireAuth, async (req: AuthRequest
       customerName: String(req.user?.name || body.customerName || "Customer"),
       customerEmail: String(req.user?.email || body.customerEmail || "customer@innovista.lk"),
       customerPhone: String(body.customerPhone || ""),
-      items,
+      items: verifiedItems,
       financials,
       paymentMethod: String(body.paymentMethod || "CARD"),
       shippingAddress: body.shippingAddress || { addressLine: "Colombo" },

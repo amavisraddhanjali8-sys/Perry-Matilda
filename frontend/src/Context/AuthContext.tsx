@@ -47,6 +47,7 @@ export interface CustomerPayload {
   Email_Verified?: boolean;
   Account_Status?: "ACTIVE" | "SUSPENDED";
   Purchase_Goods?: string[];
+  role?: UserRole | string;
 }
 
 export interface AdminPayload {
@@ -143,14 +144,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const isVerified = Boolean(customerData.Verify_State);
     const emailVerified = Boolean(customerData.Email_Verified);
     const accountStatus = customerData.Account_Status || "ACTIVE";
+    const normalizedCustomerRole = normalizeUserRole(
+      customerData.role ? String(customerData.role) : "customer"
+    );
+    const safeRole: UserRole =
+      normalizedCustomerRole === "vendor" || normalizedCustomerRole === "designer"
+        ? normalizedCustomerRole
+        : "customer";
     const profile: UserProfile = {
       id: customerData.CustomerId || customerData.id || Date.now(),
       username: customerData.Cus_Username ?? customerData.username ?? null,
-      name: customerData.Cus_Name || customerData.name || "Client",
+      name: customerData.Cus_Name || customerData.name || (safeRole === "vendor" ? "Supplier" : "Client"),
       email: customerData.Cus_Email || customerData.email || "",
       phone: customerData.Cus_PhoneNumber || customerData.phone || "",
       company: customerData.Cus_CompanyName || customerData.company || "",
-      role: "customer",
+      role: safeRole,
       logo:
         customerData.Cus_Logo ||
         customerData.logo ||

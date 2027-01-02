@@ -1,10 +1,37 @@
 import { useState, type FormEvent } from "react";
 import { NavLink } from "react-router-dom";
-import { FiArrowRight, FiCheck, FiMail, FiMapPin, FiPhone } from "react-icons/fi";
+import { FiArrowRight, FiArrowUpRight, FiCheck, FiMail, FiMapPin, FiPhone } from "react-icons/fi";
 import BrandLogo from "../BrandLogo";
 import AxiosConfig from "../../Context/AxiosConfig";
 import { useSiteSettings } from "../../Context/SiteSettingsContext";
-import { SeasonalRibbonBar } from "../SeasonalEffectsOverlay";
+import FooterChairParticleStage from "./FooterChairParticleStage";
+
+const COLLECTION_LINKS = [
+  { to: "/shop?category=sofa", label: "Drawing Room Sofas" },
+  { to: "/shop?category=chair", label: "Sculptural Chairs" },
+  { to: "/deals", label: "Promotional Deals" },
+  { to: "/shop", label: "All Products" },
+  { to: "/request-quote", label: "Custom Quotes" },
+];
+
+const COMPANY_LINKS = [
+  { to: "/about", label: "About Us" },
+  { to: "/contact", label: "Contact & Inquiries" },
+  { to: "/categories", label: "Categories" },
+  { to: "/services", label: "Service Centre" },
+  { to: "/OrderCart", label: "Quotation Cart" },
+];
+
+const UTILITY_LINKS = [
+  { to: "/about", label: "About Us" },
+  { to: "/contact", label: "Contact Us" },
+  { to: "/categories", label: "Categories" },
+  { to: "/services", label: "Service Centre" },
+  { to: "/support", label: "Help & Support" },
+  { to: "/resources", label: "Resources" },
+  { to: "/request-quote", label: "Trade RFQ" },
+  { to: "/track-order", label: "Order Tracking" },
+];
 
 export default function FurnishFooter() {
   const { contactSettings } = useSiteSettings();
@@ -40,180 +67,176 @@ export default function FurnishFooter() {
   };
 
   return (
-    <footer className="bg-slate-900 text-white border-t border-slate-800">
-      <SeasonalRibbonBar placement="footer" />
-      <div className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 pt-14 pb-10">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-8 lg:gap-12 pb-12 border-b border-slate-800">
-          {/* Brand Info */}
-          <div className="lg:col-span-2 space-y-4">
-            <NavLink
-              to="/"
-              aria-label="Perry Matilda Home"
-              className="inline-flex items-center no-underline"
-            >
-              <BrandLogo variant="light" className="h-14 sm:h-16 w-auto" />
-            </NavLink>
-            <p className="text-sm text-slate-400 leading-relaxed max-w-sm">
-              Architectural luxury furnishings, bespoke modular sofas, and sculptural interior seating designed for contemporary spaces worldwide.
-            </p>
-            <div className="space-y-1.5 text-xs text-slate-400">
-              <div className="flex items-center gap-2">
-                <FiMapPin className="text-teal-400 shrink-0" />
-                <span>{contactSettings.address}</span>
+    <footer className="bg-[#070a0e] text-white border-t border-neutral-800/90">
+      {/* Main Footer Grid: Directory & Concierge on Left, Interactive 3D Blue Particle Module on Right */}
+      <div className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 pt-12 pb-14">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-stretch pb-10 border-b border-neutral-800/90">
+          {/* Left Side (8 cols): Brand, Navigation Columns & Furnish Circle Newsletter */}
+          <div className="lg:col-span-8 flex flex-col justify-between gap-10">
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-8 lg:gap-8">
+              {/* Brand & Flagship Showroom */}
+              <div className="sm:col-span-6 space-y-5">
+                <NavLink
+                  to="/"
+                  aria-label="Perry Matilda Home"
+                  className="inline-flex items-center no-underline"
+                >
+                  <BrandLogo variant="light" className="h-14 sm:h-16 w-auto" />
+                </NavLink>
+
+                <p className="text-sm text-neutral-300/90 leading-relaxed max-w-md m-0">
+                  Architectural furnishings, modular seating, and precision interior joinery crafted
+                  for private residences and commercial spaces.
+                </p>
+
+                <div className="pt-2 border-t border-neutral-800/80 space-y-2.5 text-xs text-neutral-300">
+                  <div className="flex items-start gap-2.5">
+                    <FiMapPin className="text-sky-400 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>{contactSettings.address}</span>
+                  </div>
+                  <div className="flex items-start gap-2.5">
+                    <FiPhone className="text-sky-400 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>
+                      {contactSettings.phone} ·{" "}
+                      <span className="text-neutral-400">
+                        {contactSettings.showroomHours || "Mon – Sat · 8:30 AM – 6:00 PM"}
+                      </span>
+                    </span>
+                  </div>
+                  <div className="flex items-start gap-2.5">
+                    <FiMail className="text-sky-400 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>{contactSettings.email}</span>
+                  </div>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <FiPhone className="text-teal-400 shrink-0" />
-                <span>
-                  {contactSettings.phone} ({contactSettings.showroomHours || "Mon – Sat · 8:30 AM – 6:00 PM"})
-                </span>
+
+              {/* Collections */}
+              <div className="sm:col-span-3 space-y-4">
+                <h4 className="text-[11px] font-bold text-neutral-400 uppercase tracking-[0.18em] m-0">
+                  Collections
+                </h4>
+                <ul className="space-y-2.5 text-sm list-none p-0 m-0">
+                  {COLLECTION_LINKS.map((item) => (
+                    <li key={item.to}>
+                      <NavLink
+                        to={item.to}
+                        className="group inline-flex items-center gap-1.5 !text-neutral-300 hover:!text-white transition-colors no-underline"
+                      >
+                        <span>{item.label}</span>
+                        <FiArrowUpRight
+                          className="w-3.5 h-3.5 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all text-sky-400"
+                          aria-hidden="true"
+                        />
+                      </NavLink>
+                    </li>
+                  ))}
+                </ul>
               </div>
-              <div className="flex items-center gap-2">
-                <FiMail className="text-teal-400 shrink-0" />
-                <span>{contactSettings.email}</span>
+
+              {/* Company & Care */}
+              <div className="sm:col-span-3 space-y-4">
+                <h4 className="text-[11px] font-bold text-neutral-400 uppercase tracking-[0.18em] m-0">
+                  Company &amp; Care
+                </h4>
+                <ul className="space-y-2.5 text-sm list-none p-0 m-0">
+                  {COMPANY_LINKS.map((item) => (
+                    <li key={item.to}>
+                      <NavLink
+                        to={item.to}
+                        className="group inline-flex items-center gap-1.5 !text-neutral-300 hover:!text-white transition-colors no-underline"
+                      >
+                        <span>{item.label}</span>
+                        <FiArrowUpRight
+                          className="w-3.5 h-3.5 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all text-sky-400"
+                          aria-hidden="true"
+                        />
+                      </NavLink>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+
+            {/* Furnish Circle Dispatch Strip */}
+            <div className="bg-[#0c1117] border border-neutral-800/90 p-5 sm:p-6">
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+                <div className="md:col-span-6 space-y-1.5">
+                  <h4 className="text-[11px] font-bold text-sky-300 uppercase tracking-[0.18em] m-0">
+                    Join Furnish Circle
+                  </h4>
+                  <p className="text-xs sm:text-sm text-neutral-300 leading-relaxed m-0">
+                    Private showroom previews and code{" "}
+                    <span className="font-mono text-sky-300 font-semibold">FURNISH30</span>{" "}
+                    privileges on architectural collections.
+                  </p>
+                </div>
+
+                <div className="md:col-span-6 space-y-2">
+                  <form onSubmit={handleSubscribe} className="space-y-2">
+                    <div className="flex items-stretch border border-neutral-700/90 bg-[#070a0e] focus-within:border-sky-400 transition-colors">
+                      <input
+                        type="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="Enter your email address"
+                        required
+                        disabled={submitting}
+                        className="flex-1 min-w-0 bg-transparent text-xs text-white placeholder-neutral-500 rounded-none px-4 py-3 focus:outline-none border-0"
+                      />
+                      <button
+                        type="submit"
+                        disabled={submitting}
+                        aria-label="Subscribe to newsletter"
+                        className="px-5 bg-white hover:bg-[#0e4b5d] text-neutral-950 hover:text-white rounded-none text-xs font-bold uppercase tracking-[0.14em] inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 border-0 shrink-0 whitespace-nowrap"
+                      >
+                        <span>Join</span>
+                        <FiArrowRight aria-hidden="true" />
+                      </button>
+                    </div>
+
+                    {subscribed && (
+                      <p className="text-xs text-sky-300 flex items-center gap-1.5 m-0">
+                        <FiCheck aria-hidden="true" /> Subscribed to Furnish Circle.
+                      </p>
+                    )}
+                    {errorMsg && <p className="text-xs text-rose-400 m-0">{errorMsg}</p>}
+                  </form>
+
+                  <div className="flex items-center justify-between gap-4 text-[11px] pt-1">
+                    <span className="text-neutral-400">Architects &amp; interior trade</span>
+                    <NavLink
+                      to="/request-quote"
+                      className="inline-flex items-center gap-1 !text-sky-300 hover:!text-white font-semibold no-underline transition-colors whitespace-nowrap"
+                    >
+                      Request Trade Quote <FiArrowUpRight aria-hidden="true" />
+                    </NavLink>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Catalog Links */}
-          <div className="space-y-3">
-            <h4 className="text-xs font-bold text-slate-200 uppercase tracking-wider">
-              Collections
-            </h4>
-            <ul className="space-y-2 text-sm text-slate-400">
-              <li>
-                <NavLink to="/shop?category=sofa" className="hover:text-white transition-colors">
-                  Drawing Room Sofas
-                </NavLink>
-              </li>
-              <li>
-                <NavLink to="/shop?category=chair" className="hover:text-white transition-colors">
-                  Sculptural Chairs
-                </NavLink>
-              </li>
-              <li>
-                <NavLink to="/deals" className="hover:text-white transition-colors">
-                  Promotional Seating Deals
-                </NavLink>
-              </li>
-              <li>
-                <NavLink to="/shop" className="hover:text-white transition-colors">
-                  All Chairs &amp; Sofas
-                </NavLink>
-              </li>
-              <li>
-                <NavLink to="/request-quote" className="hover:text-white transition-colors">
-                  Custom Upholstery Quotes
-                </NavLink>
-              </li>
-            </ul>
-          </div>
-
-          {/* Customer Care & Company */}
-          <div className="space-y-3">
-            <h4 className="text-xs font-bold text-slate-200 uppercase tracking-wider">
-              Company &amp; Care
-            </h4>
-            <ul className="space-y-2 text-sm text-slate-400">
-              <li>
-                <NavLink to="/about" className="hover:text-white transition-colors">
-                  About Us (Our Story &amp; Craft)
-                </NavLink>
-              </li>
-              <li>
-                <NavLink to="/contact" className="hover:text-white transition-colors">
-                  Contact Us &amp; Inquiries
-                </NavLink>
-              </li>
-              <li>
-                <NavLink to="/categories" className="hover:text-white transition-colors">
-                  Categories Catalog
-                </NavLink>
-              </li>
-              <li>
-                <NavLink to="/contact" className="hover:text-white transition-colors">
-                  Book Site &amp; Studio Visit
-                </NavLink>
-              </li>
-              <li>
-                <NavLink to="/OrderCart" className="hover:text-white transition-colors">
-                  Shopping &amp; Quote Cart
-                </NavLink>
-              </li>
-            </ul>
-          </div>
-
-          {/* Newsletter */}
-          <div className="space-y-3">
-            <h4 className="text-xs font-bold text-slate-200 uppercase tracking-wider">
-              Join Furnish Circle
-            </h4>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Receive limited showroom drop previews, designer interviews, and code{" "}
-              <span className="font-mono text-teal-300 font-bold">FURNISH30</span> privileges.
-            </p>
-            <form onSubmit={handleSubscribe} className="space-y-2">
-              <div className="relative">
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Enter your email"
-                  required
-                  disabled={submitting}
-                  className="w-full bg-slate-800 text-xs text-white placeholder-slate-500 rounded-xl px-3.5 py-2.5 pr-11 focus:outline-none focus:ring-2 focus:ring-teal-400"
-                />
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  aria-label="Subscribe to newsletter"
-                  className="absolute right-1 top-1 bottom-1 px-3 bg-[#0e4b5d] hover:bg-teal-600 text-white rounded-lg text-xs font-semibold flex items-center justify-center transition-colors cursor-pointer disabled:opacity-60"
-                >
-                  <FiArrowRight />
-                </button>
-              </div>
-              {subscribed && (
-                <p className="text-[11px] text-teal-400 flex items-center gap-1">
-                  <FiCheck /> Subscribed to Furnish Circle!
-                </p>
-              )}
-              {errorMsg && <p className="text-[11px] text-rose-400">{errorMsg}</p>}
-            </form>
+          {/* Right Side (4 cols): Pure Interactive 3D Blue Chair Particle Module */}
+          <div className="lg:col-span-4 flex items-center justify-center">
+            <FooterChairParticleStage className="w-full h-[360px] sm:h-[400px] lg:h-full lg:min-h-[430px]" />
           </div>
         </div>
 
-        {/* Bottom Credits & Copyright */}
-        <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+        {/* Bottom Copyright & Utility Navigation */}
+        <div className="pt-7 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-neutral-400">
           <div>
-            © {new Date().getFullYear()} Perry Matilda. Architectural and residential showroom.
+            © {new Date().getFullYear()} Perry Matilda · Architectural and residential showroom.
           </div>
-          <div className="flex flex-wrap items-center gap-4 sm:gap-6">
-            <NavLink to="/about" className="hover:text-slate-300 text-slate-500 no-underline">
-              About Us
-            </NavLink>
-            <NavLink to="/contact" className="hover:text-slate-300 text-slate-500 no-underline">
-              Contact Us
-            </NavLink>
-            <NavLink to="/categories" className="hover:text-slate-300 text-slate-500 no-underline">
-              Categories
-            </NavLink>
-            <NavLink to="/services" className="hover:text-slate-300 text-slate-500 no-underline">
-              Service Centre
-            </NavLink>
-            <NavLink to="/profile?tab=support" className="hover:text-slate-300 text-slate-500 no-underline">
-              Help &amp; Support
-            </NavLink>
-            <NavLink to="/resources" className="hover:text-slate-300 text-slate-500 no-underline">
-              Resources
-            </NavLink>
-            <NavLink to="/blogs" className="hover:text-slate-300 text-slate-500 no-underline">
-              Journal
-            </NavLink>
-            <NavLink to="/request-quote" className="hover:text-slate-300 text-slate-500 no-underline">
-              Trade RFQ
-            </NavLink>
-            <NavLink to="/track-order" className="hover:text-slate-300 text-slate-500 no-underline">
-              Order Tracking
-            </NavLink>
+          <div className="flex flex-wrap items-center justify-center sm:justify-end gap-x-5 gap-y-2">
+            {UTILITY_LINKS.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                className="hover:!text-white !text-neutral-400 no-underline transition-colors whitespace-nowrap"
+              >
+                {item.label}
+              </NavLink>
+            ))}
           </div>
         </div>
       </div>

@@ -164,13 +164,13 @@ export default function CustomerProjectsHub() {
           <div>
             <Link
               to={detail ? "/my-projects" : "/services/my-requests"}
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0e4b5d] hover:underline no-underline"
+              className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.12em] text-neutral-700 hover:text-neutral-950 no-underline"
             >
               <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-              <span>{detail ? "All my projects" : "My account"}</span>
+              <span>{detail ? "ALL MY PROJECTS" : "MY ACCOUNT"}</span>
             </Link>
-            <h1 className="text-2xl font-extrabold text-slate-900 mt-2 mb-0">
-              {detail ? detail.project.title : "My projects"}
+            <h1 className="text-xl sm:text-2xl lg:text-[28px] font-extrabold uppercase tracking-[0.04em] text-neutral-950 mt-2 mb-0">
+              {detail ? detail.project.title : "MY PROJECTS"}
             </h1>
             {detail && (
               <p className="text-xs text-slate-500 mt-1 mb-0">
@@ -182,43 +182,43 @@ export default function CustomerProjectsHub() {
           </div>
           <Link
             to="/support"
-            className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-800 no-underline"
+            className="px-4 py-2 rounded-none border border-neutral-900 bg-white hover:bg-neutral-950 hover:text-white text-[11px] font-extrabold uppercase tracking-[0.12em] text-neutral-950 no-underline transition-colors"
           >
-            Support &amp; callbacks
+            SUPPORT &amp; CALLBACKS
           </Link>
         </div>
 
         {!isLoggedIn && (
-          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-sm flex flex-wrap items-center justify-between gap-3">
+          <div className="p-4 rounded-none bg-amber-50 border border-amber-200 text-amber-900 text-sm flex flex-wrap items-center justify-between gap-3">
             <span>Sign in to access your room and design projects.</span>
-            <Link to="/profile-login?next=/my-projects" className="px-4 py-2 rounded-xl bg-[#0e4b5d] text-white text-xs font-bold no-underline">
-              Sign in
+            <Link to="/profile-login?next=/my-projects" className="px-4 py-2 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] no-underline transition-colors">
+              SIGN IN
             </Link>
           </div>
         )}
 
         {errorMsg && (
-          <div role="alert" className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-sm flex items-center gap-2">
+          <div role="alert" className="p-4 rounded-none bg-rose-50 border border-rose-200 text-rose-800 text-sm flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{errorMsg}</span>
           </div>
         )}
 
         {loading ? (
-          <div className="bg-white rounded-2xl border border-slate-200 p-8 text-sm text-slate-500">Loading projects...</div>
+          <div className="bg-white rounded-none border border-neutral-200 p-8 text-sm text-neutral-500">Loading projects...</div>
         ) : !detail ? (
-          <section className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+          <section className="bg-white rounded-none border border-neutral-200 p-6 space-y-4">
             <div className="flex items-center gap-2">
               <FolderKanban className="w-4 h-4 text-[#0e4b5d]" aria-hidden="true" />
-              <h2 className="text-base font-bold text-slate-900 m-0">Active &amp; past room projects</h2>
+              <h2 className="text-sm sm:text-base font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">ACTIVE &amp; PAST ROOM PROJECTS</h2>
             </div>
             {projects.length === 0 ? (
-              <div className="py-8 text-center space-y-2">
+              <div className="py-8 text-center space-y-3">
                 <p className="text-sm text-slate-600 m-0">
-                  No customer projects are assigned to your account yet. When our team shares a plan or bill of quantities, it will appear here.
+                  No customer projects are assigned to your account yet.
                 </p>
-                <Link to="/advice" className="inline-block text-sm font-bold text-[#0e4b5d] hover:underline no-underline">
-                  Start a room advice request
+                <Link to="/advice" className="inline-flex px-5 py-2.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] no-underline transition-colors">
+                  START A ROOM ADVICE REQUEST
                 </Link>
               </div>
             ) : (
@@ -228,11 +228,11 @@ export default function CustomerProjectsHub() {
                     key={p.id}
                     type="button"
                     onClick={() => navigate(`/my-projects/${encodeURIComponent(p.projectCode)}`)}
-                    className="p-5 rounded-2xl border border-slate-200 bg-white hover:border-[#0e4b5d] text-left cursor-pointer space-y-2"
+                    className="p-5 rounded-none border border-neutral-200 bg-white hover:border-neutral-950 text-left cursor-pointer space-y-2 transition-colors"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-xs font-bold text-[#0e4b5d]">{p.projectCode}</span>
-                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700">
+                      <span className="px-2.5 py-0.5 rounded-none text-[10px] font-extrabold uppercase tracking-[0.08em] bg-neutral-100 text-neutral-800">
                         {p.status.replace(/_/g, " ")}
                       </span>
                     </div>
@@ -248,9 +248,9 @@ export default function CustomerProjectsHub() {
           </section>
         ) : (
           <div className="space-y-6">
-            <section className="bg-white rounded-2xl border border-slate-200 p-6 grid grid-cols-1 md:grid-cols-3 gap-4">
+            <section className="bg-white rounded-none border border-neutral-200 p-6 grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="md:col-span-2 space-y-1">
-                <h2 className="text-sm font-bold text-slate-900 m-0">Project summary</h2>
+                <h2 className="text-sm font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">PROJECT SUMMARY</h2>
                 <p className="text-sm text-slate-600 m-0">{detail.project.summary}</p>
               </div>
               <div className="space-y-1">
@@ -271,18 +271,18 @@ export default function CustomerProjectsHub() {
             </section>
 
             {/* Versions, Drawings & BOQ */}
-            <section className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+            <section className="bg-white rounded-none border border-neutral-200 p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <FileText className="w-4 h-4 text-[#0e4b5d]" aria-hidden="true" />
-                  <h2 className="text-base font-bold text-slate-900 m-0">Plans, drawings &amp; bill of quantities</h2>
+                  <h2 className="text-sm sm:text-base font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">PLANS, DRAWINGS &amp; BILL OF QUANTITIES</h2>
                 </div>
                 {detail.versions.length > 0 && (
                   <select
                     aria-label="Select project version"
                     value={activeVersion?.id ?? ""}
                     onChange={(e) => setSelectedVersionId(Number(e.target.value))}
-                    className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-bold bg-white"
+                    className="px-3 py-1.5 rounded-none border border-neutral-300 text-xs font-bold bg-white"
                   >
                     {detail.versions.map((v) => (
                       <option key={v.id} value={v.id}>
@@ -297,7 +297,7 @@ export default function CustomerProjectsHub() {
                 <p className="text-sm text-slate-500 m-0">No plan or cost breakdown version has been published yet.</p>
               ) : (
                 <div className="space-y-4">
-                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                  <div className="p-4 rounded-none bg-neutral-50 border border-neutral-200 flex flex-wrap items-center justify-between gap-3">
                     <div className="space-y-1">
                       <div className="text-sm font-bold text-slate-900">
                         v{activeVersion.versionNumber} — {activeVersion.title}
@@ -317,9 +317,9 @@ export default function CustomerProjectsHub() {
                         type="button"
                         disabled={approving}
                         onClick={() => void handleApproveVersion()}
-                        className="px-4 py-2 rounded-xl bg-[#00A88F] hover:bg-[#008e79] disabled:opacity-50 text-white text-xs font-bold cursor-pointer border-0"
+                        className="px-4 py-2 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] disabled:opacity-50 text-white text-[11px] font-extrabold uppercase tracking-[0.14em] cursor-pointer border-0 transition-colors"
                       >
-                        {approving ? "Recording..." : `Approve v${activeVersion.versionNumber}`}
+                        {approving ? "RECORDING..." : `APPROVE V${activeVersion.versionNumber}`}
                       </button>
                     )}
                   </div>
@@ -394,16 +394,16 @@ export default function CustomerProjectsHub() {
 
             {/* Change orders & Milestones */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <section className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+              <section className="bg-white rounded-none border border-neutral-200 p-6 space-y-4">
                 <div className="flex items-center gap-2">
                   <ClipboardList className="w-4 h-4 text-[#0e4b5d]" aria-hidden="true" />
-                  <h2 className="text-base font-bold text-slate-900 m-0">Change orders</h2>
+                  <h2 className="text-sm sm:text-base font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">CHANGE ORDERS</h2>
                 </div>
-                <form onSubmit={(e) => void handleRequestChange(e)} className="space-y-2.5 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                  <input required value={coTitle} onChange={(e) => setCoTitle(e.target.value)} placeholder="Request a change (short title)" className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white" />
-                  <textarea required rows={2} value={coReason} onChange={(e) => setCoReason(e.target.value)} placeholder="Describe what needs to change and why" className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white" />
-                  <button type="submit" disabled={submittingCo} className="px-3.5 py-1.5 rounded-lg bg-[#0e4b5d] text-white text-xs font-bold border-0 cursor-pointer">
-                    {submittingCo ? "Sending..." : "Ask for a change"}
+                <form onSubmit={(e) => void handleRequestChange(e)} className="space-y-2.5 p-3.5 rounded-none bg-neutral-50 border border-neutral-200">
+                  <input required value={coTitle} onChange={(e) => setCoTitle(e.target.value)} placeholder="Request a change (short title)" className="w-full px-3 py-2 rounded-none border border-neutral-300 text-xs bg-white" />
+                  <textarea required rows={2} value={coReason} onChange={(e) => setCoReason(e.target.value)} placeholder="Describe what needs to change and why" className="w-full px-3 py-2 rounded-none border border-neutral-300 text-xs bg-white" />
+                  <button type="submit" disabled={submittingCo} className="px-4 py-2 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.12em] border-0 cursor-pointer transition-colors">
+                    {submittingCo ? "SENDING..." : "ASK FOR A CHANGE"}
                   </button>
                 </form>
                 {detail.changeOrders.length === 0 ? (
@@ -411,10 +411,10 @@ export default function CustomerProjectsHub() {
                 ) : (
                   <div className="space-y-2">
                     {detail.changeOrders.map((co) => (
-                      <div key={co.id} className="p-3 rounded-xl border border-slate-200 text-xs space-y-1">
+                      <div key={co.id} className="p-3 rounded-none border border-neutral-200 text-xs space-y-1">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-mono font-bold text-[#0e4b5d]">{co.changeRef}</span>
-                          <span className="px-2 py-0.5 rounded-full bg-slate-100 text-[10px] font-bold">{co.status}</span>
+                          <span className="px-2 py-0.5 rounded-none bg-neutral-100 text-[10px] font-extrabold uppercase">{co.status}</span>
                         </div>
                         <div className="font-bold text-slate-900">{co.title}</div>
                         <div className="text-slate-600">{co.reason}</div>
@@ -428,20 +428,20 @@ export default function CustomerProjectsHub() {
                 )}
               </section>
 
-              <section className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+              <section className="bg-white rounded-none border border-neutral-200 p-6 space-y-4">
                 <div className="flex items-center gap-2">
                   <History className="w-4 h-4 text-[#0e4b5d]" aria-hidden="true" />
-                  <h2 className="text-base font-bold text-slate-900 m-0">Milestones &amp; site visits</h2>
+                  <h2 className="text-sm sm:text-base font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">MILESTONES &amp; SITE VISITS</h2>
                 </div>
                 {detail.milestones.length === 0 ? (
                   <p className="text-xs text-slate-500 m-0">No milestones or site visits logged yet.</p>
                 ) : (
                   <div className="space-y-2">
                     {detail.milestones.map((ms) => (
-                      <div key={ms.id} className="p-3 rounded-xl border border-slate-200 text-xs space-y-0.5">
+                      <div key={ms.id} className="p-3 rounded-none border border-neutral-200 text-xs space-y-0.5">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-bold text-slate-900">{ms.title}</span>
-                          <span className="px-2 py-0.5 rounded-full bg-slate-100 text-[10px] font-bold">{ms.status}</span>
+                          <span className="px-2 py-0.5 rounded-none bg-neutral-100 text-[10px] font-extrabold uppercase">{ms.status}</span>
                         </div>
                         <div className="text-[11px] text-slate-500">
                           {ms.kind === "SITE_VISIT" ? "Site visit" : "Milestone"}
@@ -456,19 +456,19 @@ export default function CustomerProjectsHub() {
             </div>
 
             {/* Snag / Punch-list */}
-            <section className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+            <section className="bg-white rounded-none border border-neutral-200 p-6 space-y-4">
               <div className="flex items-center gap-2">
                 <Wrench className="w-4 h-4 text-[#0e4b5d]" aria-hidden="true" />
-                <h2 className="text-base font-bold text-slate-900 m-0">Snag &amp; punch-list items</h2>
+                <h2 className="text-sm sm:text-base font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">SNAG &amp; PUNCH-LIST ITEMS</h2>
               </div>
-              <form onSubmit={(e) => void handleReportSnag(e)} className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                <input required value={snagTitle} onChange={(e) => setSnagTitle(e.target.value)} placeholder="Issue title" className="px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white" />
-                <input required value={snagDesc} onChange={(e) => setSnagDesc(e.target.value)} placeholder="Location / details" className="px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white sm:col-span-2" />
-                <button type="submit" disabled={submittingSnag} className="px-3.5 py-2 rounded-lg bg-[#0e4b5d] text-white text-xs font-bold border-0 cursor-pointer">
-                  {submittingSnag ? "Saving..." : "Report snag"}
+              <form onSubmit={(e) => void handleReportSnag(e)} className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 p-3.5 rounded-none bg-neutral-50 border border-neutral-200">
+                <input required value={snagTitle} onChange={(e) => setSnagTitle(e.target.value)} placeholder="Issue title" className="px-3 py-2 rounded-none border border-neutral-300 text-xs bg-white" />
+                <input required value={snagDesc} onChange={(e) => setSnagDesc(e.target.value)} placeholder="Location / details" className="px-3 py-2 rounded-none border border-neutral-300 text-xs bg-white sm:col-span-2" />
+                <button type="submit" disabled={submittingSnag} className="px-3.5 py-2 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.12em] border-0 cursor-pointer transition-colors">
+                  {submittingSnag ? "SAVING..." : "REPORT SNAG"}
                 </button>
-                <input value={snagOwner} onChange={(e) => setSnagOwner(e.target.value)} placeholder="Owner (optional)" className="px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white" />
-                <input type="date" value={snagDue} onChange={(e) => setSnagDue(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white" />
+                <input value={snagOwner} onChange={(e) => setSnagOwner(e.target.value)} placeholder="Owner (optional)" className="px-3 py-2 rounded-none border border-neutral-300 text-xs bg-white" />
+                <input type="date" value={snagDue} onChange={(e) => setSnagDue(e.target.value)} className="px-3 py-2 rounded-none border border-neutral-300 text-xs bg-white" />
               </form>
 
               {detail.snags.length === 0 ? (
@@ -496,16 +496,16 @@ export default function CustomerProjectsHub() {
 
             {/* Linked Assets & Audit Trail */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <section className="bg-white rounded-2xl border border-slate-200 p-6 space-y-3">
+              <section className="bg-white rounded-none border border-neutral-200 p-6 space-y-3">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-[#0e4b5d]" aria-hidden="true" />
-                  <h2 className="text-sm font-bold text-slate-900 m-0">Linked assets &amp; warranty terms</h2>
+                  <h2 className="text-sm font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">LINKED ASSETS &amp; WARRANTY TERMS</h2>
                 </div>
                 {detail.linkedAssets.length === 0 ? (
                   <p className="text-xs text-slate-500 m-0">No product assets linked to this project yet.</p>
                 ) : (
                   detail.linkedAssets.map((a) => (
-                    <div key={a.id} className="p-3 rounded-xl border border-slate-200 text-xs space-y-0.5">
+                    <div key={a.id} className="p-3 rounded-none border border-neutral-200 text-xs space-y-0.5">
                       <div className="font-bold text-slate-900">{a.productName}</div>
                       <div className="text-slate-500">Serial: {a.serialNumber || "Not recorded"} · Source: {a.warrantyExpirySource}</div>
                     </div>
@@ -513,8 +513,8 @@ export default function CustomerProjectsHub() {
                 )}
               </section>
 
-              <section className="bg-white rounded-2xl border border-slate-200 p-6 space-y-3">
-                <h2 className="text-sm font-bold text-slate-900 m-0">Approval &amp; activity trail</h2>
+              <section className="bg-white rounded-none border border-neutral-200 p-6 space-y-3">
+                <h2 className="text-sm font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">APPROVAL &amp; ACTIVITY TRAIL</h2>
                 {detail.auditEvents.length === 0 ? (
                   <p className="text-xs text-slate-500 m-0">No recorded audit events yet.</p>
                 ) : (

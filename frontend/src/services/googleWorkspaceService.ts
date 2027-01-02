@@ -1,12 +1,10 @@
-import { getApp, getApps, initializeApp } from "firebase/app";
 import {
   GoogleAuthProvider,
-  getAuth,
   onAuthStateChanged,
   signInWithPopup,
   type User,
 } from "firebase/auth";
-import firebaseConfig from "../../../firebase-applet-config.json" with { type: "json" };
+import { auth } from "../lib/firebase";
 import {
   buildGmailRawMessage,
   buildGoogleCalendarEventPayload,
@@ -17,9 +15,6 @@ export const SCOPES = [
   "https://www.googleapis.com/auth/calendar.events",
   "https://www.googleapis.com/auth/gmail.send",
 ];
-
-const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
-const auth = getAuth(app);
 
 const provider = new GoogleAuthProvider();
 SCOPES.forEach((scope) => provider.addScope(scope));
@@ -188,4 +183,76 @@ export async function sendGmailConfirmation(input: {
   }
   const sent = (await res.json()) as { id: string };
   return { id: sent.id };
+}
+
+export async function createServiceRequestCalendarEvent(input: {
+  serviceTitle: string;
+  category?: string;
+  referenceCode?: string;
+  date: string;
+  slotTime: string;
+  durationMinutes?: number;
+  customerName?: string;
+  customerEmail?: string;
+  customerPhone?: string;
+  location?: string;
+  checklist: string[];
+  companyEmail?: string;
+}): Promise<{ id: string; htmlLink?: string }> {
+  const token = cachedAccessToken;
+  if (!token) {
+    throw new Error("Please sign in with Google before adding this service to Google Calendar.");
+  }
+
+  const { buildServiceGoogleCalendarPayload } = await import(
+    "../../../shared/serviceDiscoveryHelpers"
+  );
+  const payload = buildServiceGoogleCalendarPayload(input);
+  const res = await fetch(
+    "https://www.googleapis.com/calendar/v3/calendars/primary/events?sendUpdates=all",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    }
+  );
+  if (res.status === 401) {
+    cachedAccessToken = null;
+    throw new Error("Google session expired. Please sign in again.");
+  }
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Google Calendar sync failed: ${errText || res.status}`);
+  }
+  const created = (await res.json()) as { id: string; htmlLink?: string };
+  return { id: created.id, htmlLink: created.htmlLink };
+}
+
+export async function sendServiceRequestGmail(input: {
+  to: string;
+  cc?: string;
+  serviceTitle: string;
+  category?: string;
+  referenceCode?: string;
+  date?: string;
+  slotTime?: string;
+  customerName?: string;
+  customerPhone?: string;
+  location?: string;
+  checklist: string[];
+  trackingUrl?: string;
+}): Promise<{ id: string }> {
+  const { buildServiceGmailSummary } = await import(
+    "../../../shared/serviceDiscoveryHelpers"
+  );
+  const summary = buildServiceGmailSummary(input);
+  return sendGmailConfirmation({
+    to: input.to,
+    cc: input.cc,
+    subject: summary.subject,
+    bodyText: summary.bodyText,
+  });
 }

@@ -60,6 +60,7 @@ export interface SeasonalEffectRule {
   id: string;
   name: string;
   seasonType: SeasonEffectType;
+  calendarMotionId?: string;
   description: string;
   enabled: boolean;
   activationMode: SeasonalActivationMode;
@@ -67,6 +68,10 @@ export interface SeasonalEffectRule {
   startAt: string;
   /** ISO date or datetime string (inclusive) */
   endAt: string;
+  /** Optional list of specific YYYY-MM-DD dates when this motion runs */
+  scheduledDates?: string[];
+  /** When true, scheduled range or dates repeat every year automatically */
+  repeatYearly?: boolean;
   /** Optional daily start window HH:MM (e.g. "08:00") */
   dailyStartTime?: string;
   /** Optional daily end window HH:MM (e.g. "23:59") */
@@ -220,11 +225,14 @@ export function createDefaultSeasonalRule(
     id: baseId,
     name: overrides.name || meta.label,
     seasonType,
-    description: overrides.description || `${meta.label} ambient motion and showroom ribbons.`,
+    calendarMotionId: overrides.calendarMotionId || undefined,
+    description: overrides.description || "",
     enabled: overrides.enabled ?? true,
     activationMode: overrides.activationMode || "SCHEDULED",
     startAt: overrides.startAt || "2026-12-01T00:00:00.000Z",
     endAt: overrides.endAt || "2026-12-31T23:59:59.000Z",
+    scheduledDates: normalizeScheduledDates(overrides.scheduledDates),
+    repeatYearly: Boolean(overrides.repeatYearly),
     dailyStartTime: overrides.dailyStartTime || "",
     dailyEndTime: overrides.dailyEndTime || "",
     priority: overrides.priority ?? 10,
@@ -362,6 +370,162 @@ export const DEFAULT_SEASONAL_EFFECTS_CONFIG: SeasonalEffectsSystemConfig = {
   ],
 };
 
+const DATE_ONLY_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+export function normalizeScheduledDateStr(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim().slice(0, 10);
+  const match = trimmed.match(DATE_ONLY_REGEX);
+  if (!match) return null;
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const d = Number(match[3]);
+  if (y < 2000 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  const check = new Date(Date.UTC(y, m - 1, d));
+  if (
+    check.getUTCFullYear() !== y ||
+    check.getUTCMonth() !== m - 1 ||
+    check.getUTCDate() !== d
+  ) {
+    return null;
+  }
+  return trimmed;
+}
+
+export function normalizeScheduledDates(values: unknown): string[] {
+  if (!Array.isArray(values)) return [];
+  const unique = new Set<string>();
+  for (const item of values) {
+    const clean = normalizeScheduledDateStr(item);
+    if (clean) unique.add(clean);
+    if (unique.size >= 60) break;
+  }
+  return Array.from(unique).sort();
+}
+
+export function toLocalDateKey(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function dateKeyToStartIso(dateKey: string): string {
+  const clean = normalizeScheduledDateStr(dateKey);
+  if (!clean) return new Date().toISOString();
+  const [y, m, d] = clean.split("-").map(Number);
+  return new Date(y, m - 1, d, 0, 0, 0, 0).toISOString();
+}
+
+export function dateKeyToEndIso(dateKey: string): string {
+  const clean = normalizeScheduledDateStr(dateKey);
+  if (!clean) return new Date().toISOString();
+  const [y, m, d] = clean.split("-").map(Number);
+  return new Date(y, m - 1, d, 23, 59, 59, 999).toISOString();
+}
+
+const MONTH_NAME_MAP: Record<string, number> = {
+  jan: 1,
+  feb: 2,
+  mar: 3,
+  apr: 4,
+  may: 5,
+  jun: 6,
+  jul: 7,
+  aug: 8,
+  sep: 9,
+  oct: 10,
+  nov: 11,
+  dec: 12,
+};
+
+export function suggestDefaultDatesForCalendarMotion(
+  dateLabel: string,
+  refDate: Date = new Date()
+): { startDate: string; endDate: string } {
+  const year = refDate.getFullYear();
+  const raw = String(dateLabel || "").trim();
+  const monthMatch = raw.match(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/i);
+  if (monthMatch) {
+    const monthNum = MONTH_NAME_MAP[monthMatch[1].toLowerCase()];
+    const rangeMatch = raw.match(/\b(\d{1,2})\s*[-–]\s*(\d{1,2})\b/);
+    const dayMatch = raw.match(/\b(\d{1,2})\b/);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    if (rangeMatch) {
+      const d1 = Math.min(28, Math.max(1, Number(rangeMatch[1])));
+      const d2 = Math.min(31, Math.max(d1, Number(rangeMatch[2])));
+      const startKey = normalizeScheduledDateStr(`${year}-${pad(monthNum)}-${pad(d1)}`);
+      const endKey = normalizeScheduledDateStr(`${year}-${pad(monthNum)}-${pad(d2)}`) || startKey;
+      if (startKey && endKey) return { startDate: startKey, endDate: endKey };
+    }
+    if (dayMatch) {
+      const dayNum = Math.min(31, Math.max(1, Number(dayMatch[1])));
+      const key = normalizeScheduledDateStr(`${year}-${pad(monthNum)}-${pad(dayNum)}`);
+      if (key) return { startDate: key, endDate: key };
+    }
+    // Month-only label (e.g. "May", "Jan"): default to a 3-day window around mid-month or today if same month
+    if (refDate.getMonth() + 1 === monthNum) {
+      const end = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() + 3);
+      return { startDate: toLocalDateKey(refDate), endDate: toLocalDateKey(end) };
+    }
+    const startKey = `${year}-${pad(monthNum)}-14`;
+    const endKey = `${year}-${pad(monthNum)}-16`;
+    return { startDate: startKey, endDate: endKey };
+  }
+  const end = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() + 3);
+  return { startDate: toLocalDateKey(refDate), endDate: toLocalDateKey(end) };
+}
+
+export function formatRuleScheduleLabel(rule: SeasonalEffectRule): string {
+  if (rule.activationMode === "ALWAYS_ON") return "Always On";
+  if (rule.activationMode === "MANUAL_OFF") return "Off";
+  const yearlySuffix = rule.repeatYearly ? " · Yearly" : "";
+  const dates = normalizeScheduledDates(rule.scheduledDates);
+  if (dates.length === 1) {
+    return `${dates[0]}${yearlySuffix}`;
+  }
+  if (dates.length > 1) {
+    return `${dates[0]} (+${dates.length - 1})${yearlySuffix}`;
+  }
+  const startDay = toLocalDateKeyFromIsoOrKey(rule.startAt);
+  const endDay = toLocalDateKeyFromIsoOrKey(rule.endAt);
+  if (startDay === endDay) {
+    return `${startDay}${yearlySuffix}`;
+  }
+  return `${startDay} → ${endDay}${yearlySuffix}`;
+}
+
+export function toLocalDateKeyFromIsoOrKey(value: string): string {
+  const direct = normalizeScheduledDateStr(value);
+  if (direct) return direct;
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms)) return toLocalDateKey();
+  return toLocalDateKey(new Date(ms));
+}
+
+export type SeasonalRuleScheduleStatus = "ACTIVE" | "UPCOMING" | "ENDED" | "ALWAYS_ON" | "OFF";
+
+export function getSeasonalRuleScheduleStatus(
+  rule: SeasonalEffectRule,
+  now: Date = new Date()
+): SeasonalRuleScheduleStatus {
+  if (!rule.enabled || rule.activationMode === "MANUAL_OFF") return "OFF";
+  if (rule.activationMode === "ALWAYS_ON") return "ALWAYS_ON";
+  if (isSeasonalRuleActiveAt(rule, now)) return "ACTIVE";
+
+  const todayKey = toLocalDateKey(now);
+  const dates = normalizeScheduledDates(rule.scheduledDates);
+  if (dates.length > 0) {
+    if (rule.repeatYearly) return "UPCOMING";
+    return dates.some((d) => d > todayKey) ? "UPCOMING" : "ENDED";
+  }
+
+  if (rule.repeatYearly) return "UPCOMING";
+  const endMs = Date.parse(rule.endAt);
+  if (Number.isFinite(endMs) && now.getTime() > endMs) return "ENDED";
+  return "UPCOMING";
+}
+
 function parseTimeToMinutes(hhmm?: string): number | null {
   if (!hhmm || typeof hhmm !== "string") return null;
   const match = hhmm.trim().match(/^(\d{1,2}):(\d{2})$/);
@@ -376,11 +540,36 @@ export function isSeasonalRuleActiveAt(rule: SeasonalEffectRule, now: Date = new
   if (!rule.enabled || rule.activationMode === "MANUAL_OFF") return false;
   if (rule.activationMode === "ALWAYS_ON") return true;
 
-  const nowMs = now.getTime();
-  const startMs = Date.parse(rule.startAt);
-  const endMs = Date.parse(rule.endAt);
-  if (Number.isFinite(startMs) && nowMs < startMs) return false;
-  if (Number.isFinite(endMs) && nowMs > endMs) return false;
+  const localKey = toLocalDateKey(now);
+  const localMonthDay = localKey.slice(5, 10);
+  const specificDates = normalizeScheduledDates(rule.scheduledDates);
+
+  if (specificDates.length > 0) {
+    const matched = rule.repeatYearly
+      ? specificDates.some((d) => d.slice(5, 10) === localMonthDay)
+      : specificDates.includes(localKey);
+    if (!matched) return false;
+  } else if (rule.repeatYearly) {
+    const startDay = toLocalDateKeyFromIsoOrKey(rule.startAt);
+    const endDay = toLocalDateKeyFromIsoOrKey(rule.endAt);
+    const startMD = startDay.slice(5, 10);
+    const endMD = endDay.slice(5, 10);
+    const inRange =
+      startMD <= endMD
+        ? localMonthDay >= startMD && localMonthDay <= endMD
+        : localMonthDay >= startMD || localMonthDay <= endMD;
+    if (!inRange) return false;
+  } else if (DATE_ONLY_REGEX.test(rule.startAt.trim()) && DATE_ONLY_REGEX.test(rule.endAt.trim())) {
+    const startKey = rule.startAt.trim();
+    const endKey = rule.endAt.trim();
+    if (localKey < startKey || localKey > endKey) return false;
+  } else {
+    const nowMs = now.getTime();
+    const startMs = Date.parse(rule.startAt);
+    const endMs = Date.parse(rule.endAt);
+    if (Number.isFinite(startMs) && nowMs < startMs) return false;
+    if (Number.isFinite(endMs) && nowMs > endMs) return false;
+  }
 
   const dailyStart = parseTimeToMinutes(rule.dailyStartTime);
   const dailyEnd = parseTimeToMinutes(rule.dailyEndTime);
@@ -435,6 +624,10 @@ export function normalizeSeasonalRule(raw: Partial<SeasonalEffectRule>): Seasona
   return {
     ...base,
     name: String(raw.name || base.name).trim().slice(0, 120),
+    calendarMotionId:
+      typeof raw.calendarMotionId === "string" && raw.calendarMotionId.trim()
+        ? raw.calendarMotionId.trim().slice(0, 80)
+        : undefined,
     description: String(raw.description ?? base.description).trim().slice(0, 320),
     enabled: raw.enabled !== undefined ? Boolean(raw.enabled) : base.enabled,
     activationMode:
@@ -445,6 +638,8 @@ export function normalizeSeasonalRule(raw: Partial<SeasonalEffectRule>): Seasona
         : base.activationMode,
     startAt: String(raw.startAt || base.startAt),
     endAt: String(raw.endAt || base.endAt),
+    scheduledDates: normalizeScheduledDates(raw.scheduledDates),
+    repeatYearly: Boolean(raw.repeatYearly),
     dailyStartTime: typeof raw.dailyStartTime === "string" ? raw.dailyStartTime.trim().slice(0, 5) : "",
     dailyEndTime: typeof raw.dailyEndTime === "string" ? raw.dailyEndTime.trim().slice(0, 5) : "",
     priority: Math.round(clampNum(raw.priority, 1, 999, base.priority)),

@@ -28,24 +28,19 @@ export default function FurnishBestSellers() {
   ].slice(0, 6);
 
   return (
-    <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 py-6 sm:py-10">
-      <div className="flex items-center justify-between mb-5 sm:mb-6">
-        <div>
-          <span className="text-[10px] sm:text-xs font-bold text-teal-800 uppercase tracking-widest">
-            Verified Favorites
-          </span>
-          <h2 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight mt-0.5 m-0">
-            Our Best Selling Products
-          </h2>
-        </div>
+    <section className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 py-8 sm:py-12">
+      <div className="flex items-end justify-between mb-6">
+        <h2 className="text-2xl sm:text-3xl lg:text-[32px] font-extrabold tracking-[0.04em] text-neutral-950 uppercase leading-tight m-0 text-balance">
+          BEST SELLERS
+        </h2>
 
         {/* Carousel Navigation Arrows */}
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={handlePrev}
             aria-label="Previous best sellers"
-            className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-slate-200 flex items-center justify-center text-slate-700 hover:bg-slate-100 hover:border-slate-300 transition-colors cursor-pointer"
+            className="w-10 h-10 rounded-none border border-neutral-300 bg-white flex items-center justify-center text-neutral-900 hover:bg-neutral-950 hover:text-white hover:border-neutral-950 transition-colors cursor-pointer"
           >
             <FiChevronLeft className="text-base" />
           </button>
@@ -53,7 +48,7 @@ export default function FurnishBestSellers() {
             type="button"
             onClick={handleNext}
             aria-label="Next best sellers"
-            className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#0e4b5d] text-white flex items-center justify-center hover:bg-[#09323e] transition-colors cursor-pointer shadow-xs"
+            className="w-10 h-10 rounded-none border border-neutral-950 bg-neutral-950 text-white flex items-center justify-center hover:bg-[#0e4b5d] hover:border-[#0e4b5d] transition-colors cursor-pointer"
           >
             <FiChevronRight className="text-base" />
           </button>

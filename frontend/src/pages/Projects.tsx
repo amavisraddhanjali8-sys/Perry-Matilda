@@ -167,7 +167,7 @@ function Projects() {
       {/* Portfolio Metrics Strip matching VisionSection architectural pillars */}
       <section className="w-full bg-white py-6 sm:py-8">
         <div className="w-full max-w-[1640px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10">
-          <div className="rounded-2xl border border-slate-200 bg-[#F8FAFC] p-5 sm:p-6 grid grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className="rounded-none border border-neutral-200 bg-[#F8FAFC] p-5 sm:p-6 grid grid-cols-2 lg:grid-cols-4 gap-5">
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#22577A]/80">
                 Delivered Works
@@ -233,7 +233,7 @@ function Projects() {
           />
 
           {/* Clean Search & Status Filter Bar */}
-          <div className="mb-8 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-[#F8FAFC] p-3 sm:p-4">
+          <div className="mb-8 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 rounded-none border border-neutral-200 bg-[#F8FAFC] p-3 sm:p-4">
             <div
               role="group"
               aria-label="Filter projects by status"
@@ -247,10 +247,10 @@ function Projects() {
                     type="button"
                     aria-pressed={isActive}
                     onClick={() => setStatusFilter(tab.key)}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                    className={`px-4 py-2 rounded-none text-[11px] font-extrabold uppercase tracking-[0.12em] border transition-colors cursor-pointer whitespace-nowrap ${
                       isActive
-                        ? "bg-gradient-to-r from-[#22577A] via-[#3393B8] to-[#5CB6D2] text-white shadow-sm"
-                        : "bg-white border border-slate-200 text-slate-700 hover:border-[#3393B8] hover:text-[#22577A]"
+                        ? "bg-neutral-950 text-white border-neutral-950"
+                        : "bg-white border-neutral-300 text-neutral-700 hover:border-neutral-950 hover:text-neutral-950"
                     }`}
                   >
                     {tab.label}
@@ -260,21 +260,21 @@ function Projects() {
             </div>
 
             <div className="relative w-full md:w-80">
-              <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
+              <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400 text-sm" />
               <input
                 type="search"
                 aria-label="Search projects"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search title, city, or client..."
-                className="w-full pl-9 pr-8 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-[#3393B8]"
+                className="w-full pl-9 pr-8 py-2 rounded-none border border-neutral-300 bg-white text-xs sm:text-sm text-neutral-900 focus:outline-none focus:border-neutral-950"
               />
               {searchQuery && (
                 <button
                   type="button"
                   aria-label="Clear project search"
                   onClick={() => setSearchQuery("")}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 bg-transparent border-0 p-1 cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-800 bg-transparent border-0 p-1 cursor-pointer"
                 >
                   <FiX className="text-xs" />
                 </button>
@@ -287,20 +287,17 @@ function Projects() {
               <InnovistaLoader size="lg" label="Loading architectural portfolio" />
             </div>
           ) : paginatedProjects.length === 0 ? (
-            <div className="rounded-2xl border border-slate-200 bg-[#F8FAFC] py-14 px-6 text-center max-w-lg mx-auto">
-              <h3 className="text-base font-bold text-[#14171A] m-0">
+            <div className="rounded-none border border-neutral-200 bg-[#F8FAFC] py-14 px-6 text-center max-w-lg mx-auto">
+              <h3 className="text-base font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">
                 No matching projects found
               </h3>
-              <p className="text-xs sm:text-sm text-slate-500 mt-1.5 mb-5">
-                Try adjusting your search keywords or switch back to all installations.
-              </p>
               <button
                 type="button"
                 onClick={() => {
                   setStatusFilter("all");
                   setSearchQuery("");
                 }}
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#22577A] via-[#3393B8] to-[#5CB6D2] text-white text-xs font-semibold cursor-pointer"
+                className="mt-5 px-6 py-2.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white border border-neutral-950 hover:border-[#0e4b5d] text-[11px] font-extrabold uppercase tracking-[0.14em] cursor-pointer transition-colors"
               >
                 Reset Filters
               </button>
@@ -319,7 +316,7 @@ function Projects() {
                   return (
                     <article
                       key={project.ProjectID}
-                      className="group rounded-2xl border border-slate-200 bg-white overflow-hidden flex flex-col hover:border-[#3393B8]/60 hover:shadow-[0_18px_40px_-15px_rgba(15,23,42,0.12)] transition-all"
+                      className="group rounded-none border border-neutral-200 bg-white overflow-hidden flex flex-col hover:border-neutral-950 transition-all"
                     >
                       {/* Project Cover Image */}
                       <button
@@ -336,10 +333,10 @@ function Projects() {
 
                         {/* Status Badge */}
                         <span
-                          className={`absolute top-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold backdrop-blur-sm shadow-xs ${
+                          className={`absolute top-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-none text-[10px] font-extrabold uppercase tracking-[0.12em] ${
                             status === "completed"
-                              ? "bg-white/95 text-[#22577A]"
-                              : "bg-[#22577A]/90 text-white"
+                              ? "bg-white text-neutral-950"
+                              : "bg-neutral-950 text-white"
                           }`}
                         >
                           <FiCheckCircle className="text-[11px]" />
@@ -348,7 +345,7 @@ function Projects() {
 
                         {/* Multi-photo Indicator */}
                         {images.length > 1 && (
-                          <span className="absolute bottom-3 right-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900/75 text-white text-[11px] font-medium backdrop-blur-sm">
+                          <span className="absolute bottom-3 right-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-none bg-neutral-950/85 text-white text-[10px] font-bold uppercase tracking-[0.1em]">
                             <FiImage className="text-[11px]" />
                             {images.length} Photos
                           </span>
@@ -410,11 +407,11 @@ function Projects() {
                         </div>
 
                         {/* Actions Row */}
-                        <div className="mt-4 pt-3 border-t border-slate-100 flex items-center gap-2.5">
+                        <div className="mt-4 pt-3 border-t border-neutral-100 flex items-center gap-2.5">
                           <button
                             type="button"
                             onClick={() => openPreview(project, 0)}
-                            className="flex-1 min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:border-[#22577A] text-xs font-semibold text-[#14171A] hover:text-[#22577A] transition-colors cursor-pointer"
+                            className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-none border border-neutral-900 bg-white hover:bg-neutral-950 hover:text-white text-[11px] font-extrabold uppercase tracking-[0.12em] text-neutral-950 transition-colors cursor-pointer"
                           >
                             <FiImage className="text-xs" />
                             <span>View Photos</span>
@@ -425,10 +422,10 @@ function Projects() {
                             onClick={() =>
                               handleRequestQuote(project.Project_Title)
                             }
-                            className="request-quote-fx flex-1 min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-white text-xs font-semibold transition-all cursor-pointer"
+                            className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] border border-neutral-950 hover:border-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.12em] transition-colors cursor-pointer"
                           >
-                            <FiSend className="relative z-10 text-xs" />
-                            <span className="relative z-10">Request Quote</span>
+                            <FiSend className="text-xs" />
+                            <span>Request Quote</span>
                           </button>
                         </div>
                       </div>
@@ -457,27 +454,19 @@ function Projects() {
             </>
           )}
 
-          {/* Bottom Architectural Consultation Banner matching About Footer CTA */}
-          <div className="mt-12 rounded-2xl border border-slate-200 bg-[#F8FAFC] p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
-            <div className="max-w-xl">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#22577A]/80">
-                Start Your Build
-              </span>
-              <h3
-                style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
-                className="mt-1 text-xl sm:text-2xl font-bold text-[#14171A] tracking-tight m-0"
-              >
-                Planning a Custom Glazing or Facade Project?
-              </h3>
-              <p className="mt-1.5 text-xs sm:text-sm text-[#5F6672] m-0">
-                Share your architectural drawings or site measurements with our engineering team for a detailed fabrication proposal.
-              </p>
-            </div>
+          {/* Bottom Architectural Consultation Banner */}
+          <div className="mt-12 rounded-none border border-neutral-200 bg-[#F8FAFC] p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
+            <h3
+              style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
+              className="text-xl sm:text-2xl font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0"
+            >
+              PLANNING A CUSTOM PROJECT?
+            </h3>
 
             <div className="flex flex-wrap items-center gap-3 shrink-0">
               <Link
                 to="/products"
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:border-[#22577A] text-xs font-semibold text-[#14171A] hover:text-[#22577A] transition-colors no-underline"
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-none border border-neutral-900 bg-white hover:bg-neutral-950 hover:text-white text-[11px] font-extrabold uppercase tracking-[0.14em] text-neutral-950 transition-colors no-underline"
               >
                 <span>Explore Systems</span>
                 <FiArrowRight className="text-xs" />
@@ -487,10 +476,10 @@ function Projects() {
                 onClick={() =>
                   handleRequestQuote("Custom Architectural Project")
                 }
-                className="request-quote-fx inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl text-white text-xs font-semibold transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] border border-neutral-950 hover:border-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] transition-colors cursor-pointer"
               >
-                <FiSend className="relative z-10 text-xs" />
-                <span className="relative z-10">Request Quote</span>
+                <FiSend className="text-xs" />
+                <span>Request Quote</span>
               </button>
             </div>
           </div>

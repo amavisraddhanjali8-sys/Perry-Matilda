@@ -88,7 +88,7 @@ export function formatRoleLabel(raw?: string | null): string {
     case "designer":
       return "Design Curator";
     case "vendor":
-      return "Showroom Partner";
+      return "Supplier Partner";
     case "staff":
       return "Showroom Staff";
     default:

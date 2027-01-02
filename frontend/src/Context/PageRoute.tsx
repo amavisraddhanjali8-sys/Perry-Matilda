@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, type ComponentType, type ReactNode } from "react";
 import { HashRouter as Router, Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
 import { App as AntdApp, ConfigProvider, Spin } from "antd";
 import { MotionConfig, motion } from "framer-motion";
@@ -22,68 +22,122 @@ import {
 } from "../components/SeasonalEffectsOverlay";
 import { isAdminPortalPath } from "../utils/adminPortalHelpers";
 import { isOperatorRole } from "../../../shared/roleHelpers";
+import { isRouteAuthorizedForRole } from "../../../shared/rolePortalConfig";
+import {
+  canAccessAccountPortal,
+  type AccountPortalKind,
+} from "../../../shared/visitorAccessHelpers";
 
-const Products = lazy(() => import("../pages/Products"));
-const Shop = lazy(() => import("../pages/Shop"));
-const Projects = lazy(() => import("../pages/Projects"));
-const About = lazy(() => import("../pages/About"));
-const Resources = lazy(() => import("../pages/Resources"));
-const Contact = lazy(() => import("../pages/Contact"));
-const AdminLogin = lazy(() => import("../pages/Adminpages/AdminLogin"));
-const AdminHome = lazy(() => import("../pages/Adminpages/AdminHome"));
-const DesignAdded = lazy(() => import("../pages/DesignAdded"));
-const ViewAllDesigns = lazy(() => import("../pages/ViewAllDesigns"));
-const CustomerManager = lazy(() => import("../pages/CustomerManager"));
-const CustomerVerify = lazy(() => import("../pages/CustomerVerify"));
-const OrdermanageAdmin = lazy(() => import("../pages/Adminpages/OrdermanageAdmin"));
-const AdminFeedback = lazy(() => import("../pages/Adminpages/AdminFeedback"));
-const Notification = lazy(() => import("../pages/Adminpages/Notification"));
-const ProductDetails = lazy(() => import("../pages/ProductDetails"));
-const AddProjects = lazy(() => import("../pages/Adminpages/AddProjects"));
-const CategoryLanding = lazy(() => import("../pages/CategoryLanding"));
-const ProductCategoriesAdmin = lazy(() => import("../pages/Adminpages/ProductCategoriesAdmin"));
-const PageAdsAdmin = lazy(() => import("../pages/Adminpages/PageAdsAdmin"));
-const PortalsAdmin = lazy(() => import("../pages/Adminpages/PortalsAdmin"));
-const OrderCart = lazy(() => import("../pages/OrderCart"));
-const Milestones = lazy(() => import("../pages/Milestones"));
-const RequestQuotePage = lazy(() => import("../pages/RequestQuotePage"));
-const EditVisionMission = lazy(() => import("../pages/Adminpages/EditVisionMission"));
-const BlogsAdmin = lazy(() => import("../pages/Adminpages/BlogsAdmin"));
-const ProfileLogin = lazy(() => import("../pages/ProfileLogin"));
-const UserProfile = lazy(() => import("../pages/UserProfile"));
-const ChatbotAdmin = lazy(() => import("../pages/Adminpages/ChatbotAdmin"));
-const AdminSecurityAudit = lazy(() => import("../pages/Adminpages/AdminSecurityAudit"));
-const AdminApprovals = lazy(() => import("../pages/Adminpages/AdminApprovals"));
-const AdminGovernance = lazy(() => import("../pages/Adminpages/AdminGovernance"));
-const AdminVault = lazy(() => import("../pages/Adminpages/AdminVault"));
-const AdminPrivacy = lazy(() => import("../pages/Adminpages/AdminPrivacy"));
-const AdminInspection = lazy(() => import("../pages/Adminpages/AdminInspection"));
-const AdminCommerce = lazy(() => import("../pages/Adminpages/AdminCommerce"));
-const AdminFinancialControls = lazy(() => import("../pages/Adminpages/AdminFinancialControls"));
-const AdminLifecycle = lazy(() => import("../pages/Adminpages/AdminLifecycle"));
-const AdminCrmComms = lazy(() => import("../pages/Adminpages/AdminCrmComms"));
-const AdminEnterpriseOps = lazy(() => import("../pages/Adminpages/AdminEnterpriseOps"));
-const AdminEmails = lazy(() => import("../pages/Adminpages/AdminEmails"));
-const AdminSeasonalEffects = lazy(() => import("../pages/Adminpages/AdminSeasonalEffects"));
-const Checkout = lazy(() => import("../pages/Checkout"));
-const OrderSuccess = lazy(() => import("../pages/OrderSuccess"));
-const TrackOrder = lazy(() => import("../pages/TrackOrder"));
-const Deals = lazy(() => import("../pages/Deals"));
-const BlogsReader = lazy(() => import("../pages/BlogsReader"));
-const ServicesCentre = lazy(() => import("../pages/ServicesCentre"));
-const ServiceRequestFlow = lazy(() => import("../pages/ServiceRequestFlow"));
-const ServiceRequestStatus = lazy(() => import("../pages/ServiceRequestStatus"));
-const ServiceRequestsAccount = lazy(() => import("../pages/ServiceRequestsAccount"));
-const AdminServiceCentre = lazy(() => import("../pages/AdminServiceCentre"));
-const ProductAdviceHub = lazy(() => import("../pages/ProductAdviceHub"));
-const SourcingTradeHub = lazy(() => import("../pages/SourcingTradeHub"));
-const AdminAdviceSourcing = lazy(() => import("../pages/AdminAdviceSourcing"));
-const SelfServiceHub = lazy(() => import("../pages/SelfServiceHub"));
-const CustomerProjectsHub = lazy(() => import("../pages/CustomerProjectsHub"));
-const AdminCareProjects = lazy(() => import("../pages/AdminCareProjects"));
-const PartnerPortalHub = lazy(() => import("../pages/PartnerPortalHub"));
-const AdminOperationsHub = lazy(() => import("../pages/AdminOperationsHub"));
-const NotFound = lazy(() => import("../pages/NotFound"));
+function isDynamicImportFetchError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err || "");
+  return (
+    msg.includes("Failed to fetch dynamically imported module") ||
+    msg.includes("Importing a module script failed") ||
+    msg.includes("error loading dynamically imported module") ||
+    msg.includes("Loading chunk") ||
+    msg.includes("Outdated Optimize Dep")
+  );
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function lazyWithRetry<T extends ComponentType<any>>(
+  factory: () => Promise<{ default: T }>
+) {
+  return lazy(async () => {
+    const retryDelays = [350, 900];
+    let lastError: unknown;
+    for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
+      try {
+        return await factory();
+      } catch (err) {
+        lastError = err;
+        if (!isDynamicImportFetchError(err) || attempt === retryDelays.length) {
+          break;
+        }
+        await new Promise((resolve) => window.setTimeout(resolve, retryDelays[attempt]));
+      }
+    }
+
+    if (isDynamicImportFetchError(lastError) && typeof window !== "undefined") {
+      try {
+        const key = "pm_lazy_module_reload_ts";
+        const prev = Number(window.sessionStorage.getItem(key) || "0");
+        if (!Number.isFinite(prev) || Date.now() - prev > 15_000) {
+          window.sessionStorage.setItem(key, String(Date.now()));
+          window.location.reload();
+          return new Promise<{ default: T }>(() => {});
+        }
+      } catch {
+        // Fall through to error boundary if sessionStorage is unavailable
+      }
+    }
+
+    throw lastError;
+  });
+}
+
+const Products = lazyWithRetry(() => import("../pages/Products"));
+const Shop = lazyWithRetry(() => import("../pages/Shop"));
+const Projects = lazyWithRetry(() => import("../pages/Projects"));
+const About = lazyWithRetry(() => import("../pages/About"));
+const Resources = lazyWithRetry(() => import("../pages/Resources"));
+const Contact = lazyWithRetry(() => import("../pages/Contact"));
+const AdminLogin = lazyWithRetry(() => import("../pages/Adminpages/AdminLogin"));
+const AdminHome = lazyWithRetry(() => import("../pages/Adminpages/AdminHome"));
+const DesignAdded = lazyWithRetry(() => import("../pages/DesignAdded"));
+const ViewAllDesigns = lazyWithRetry(() => import("../pages/ViewAllDesigns"));
+const CustomerManager = lazyWithRetry(() => import("../pages/CustomerManager"));
+const CustomerVerify = lazyWithRetry(() => import("../pages/CustomerVerify"));
+const OrdermanageAdmin = lazyWithRetry(() => import("../pages/Adminpages/OrdermanageAdmin"));
+const AdminFeedback = lazyWithRetry(() => import("../pages/Adminpages/AdminFeedback"));
+const Notification = lazyWithRetry(() => import("../pages/Adminpages/Notification"));
+const ProductDetails = lazyWithRetry(() => import("../pages/ProductDetails"));
+const AddProjects = lazyWithRetry(() => import("../pages/Adminpages/AddProjects"));
+const CategoryLanding = lazyWithRetry(() => import("../pages/CategoryLanding"));
+const ProductCategoriesAdmin = lazyWithRetry(() => import("../pages/Adminpages/ProductCategoriesAdmin"));
+const PageAdsAdmin = lazyWithRetry(() => import("../pages/Adminpages/PageAdsAdmin"));
+const PortalsAdmin = lazyWithRetry(() => import("../pages/Adminpages/PortalsAdmin"));
+const OrderCart = lazyWithRetry(() => import("../pages/OrderCart"));
+const Milestones = lazyWithRetry(() => import("../pages/Milestones"));
+const RequestQuotePage = lazyWithRetry(() => import("../pages/RequestQuotePage"));
+const EditVisionMission = lazyWithRetry(() => import("../pages/Adminpages/EditVisionMission"));
+const BlogsAdmin = lazyWithRetry(() => import("../pages/Adminpages/BlogsAdmin"));
+const ProfileLogin = lazyWithRetry(() => import("../pages/ProfileLogin"));
+const UserProfile = lazyWithRetry(() => import("../pages/UserProfile"));
+const ChatbotAdmin = lazyWithRetry(() => import("../pages/Adminpages/ChatbotAdmin"));
+const AdminSecurityAudit = lazyWithRetry(() => import("../pages/Adminpages/AdminSecurityAudit"));
+const AdminApprovals = lazyWithRetry(() => import("../pages/Adminpages/AdminApprovals"));
+const AdminGovernance = lazyWithRetry(() => import("../pages/Adminpages/AdminGovernance"));
+const AdminVault = lazyWithRetry(() => import("../pages/Adminpages/AdminVault"));
+const AdminPrivacy = lazyWithRetry(() => import("../pages/Adminpages/AdminPrivacy"));
+const AdminInspection = lazyWithRetry(() => import("../pages/Adminpages/AdminInspection"));
+const AdminCommerce = lazyWithRetry(() => import("../pages/Adminpages/AdminCommerce"));
+const AdminFinancialControls = lazyWithRetry(() => import("../pages/Adminpages/AdminFinancialControls"));
+const AdminLifecycle = lazyWithRetry(() => import("../pages/Adminpages/AdminLifecycle"));
+const AdminCrmComms = lazyWithRetry(() => import("../pages/Adminpages/AdminCrmComms"));
+const AdminEnterpriseOps = lazyWithRetry(() => import("../pages/Adminpages/AdminEnterpriseOps"));
+const AdminEmails = lazyWithRetry(() => import("../pages/Adminpages/AdminEmails"));
+const AdminSeasonalEffects = lazyWithRetry(() => import("../pages/Adminpages/AdminSeasonalEffects"));
+const Checkout = lazyWithRetry(() => import("../pages/Checkout"));
+const OrderSuccess = lazyWithRetry(() => import("../pages/OrderSuccess"));
+const TrackOrder = lazyWithRetry(() => import("../pages/TrackOrder"));
+const Deals = lazyWithRetry(() => import("../pages/Deals"));
+const BlogsReader = lazyWithRetry(() => import("../pages/BlogsReader"));
+const ServicesCentre = lazyWithRetry(() => import("../pages/ServicesCentre"));
+const ServiceRequestFlow = lazyWithRetry(() => import("../pages/ServiceRequestFlow"));
+const ServiceRequestStatus = lazyWithRetry(() => import("../pages/ServiceRequestStatus"));
+const ServiceRequestsAccount = lazyWithRetry(() => import("../pages/ServiceRequestsAccount"));
+const AdminServiceCentre = lazyWithRetry(() => import("../pages/AdminServiceCentre"));
+const ProductAdviceHub = lazyWithRetry(() => import("../pages/ProductAdviceHub"));
+const SourcingTradeHub = lazyWithRetry(() => import("../pages/SourcingTradeHub"));
+const AdminAdviceSourcing = lazyWithRetry(() => import("../pages/AdminAdviceSourcing"));
+const SelfServiceHub = lazyWithRetry(() => import("../pages/SelfServiceHub"));
+const CustomerProjectsHub = lazyWithRetry(() => import("../pages/CustomerProjectsHub"));
+const AdminCareProjects = lazyWithRetry(() => import("../pages/AdminCareProjects"));
+const PartnerPortalHub = lazyWithRetry(() => import("../pages/PartnerPortalHub"));
+const AdminOperationsHub = lazyWithRetry(() => import("../pages/AdminOperationsHub"));
+const VisitorLounge = lazyWithRetry(() => import("../pages/VisitorLounge"));
+const NotFound = lazyWithRetry(() => import("../pages/NotFound"));
 
 function RouteFallback() {
   return (
@@ -99,8 +153,12 @@ function RouteFallback() {
 
 function RequireAdminRoute({ children }: { children: ReactNode }) {
   const { user } = useAuth();
+  const location = useLocation();
   if (!user || !isOperatorRole(user.role)) {
     return <Navigate to="/admin-login" replace />;
+  }
+  if (!isRouteAuthorizedForRole(location.pathname, user.role)) {
+    return <Navigate to="/admin-home" replace />;
   }
   return <>{children}</>;
 }
@@ -116,6 +174,20 @@ function RequireAuthRoute({ children }: { children: ReactNode }) {
         replace
       />
     );
+  }
+  return <>{children}</>;
+}
+
+function RequirePortalAccessRoute({
+  portal,
+  children,
+}: {
+  portal: AccountPortalKind;
+  children: ReactNode;
+}) {
+  const { isLoggedIn, user } = useAuth();
+  if (!canAccessAccountPortal(portal, isLoggedIn, user?.role)) {
+    return <Navigate to={`/visitor-lounge?choose=${portal}`} replace />;
   }
   return <>{children}</>;
 }
@@ -201,10 +273,16 @@ function MainContent() {
                 <Route path="/services/status/:id" element={<ServiceRequestStatus />} />
                 <Route path="/services/requests/:id/edit" element={<ServiceRequestFlow />} />
                 <Route path="/services/:slug" element={<ServiceRequestFlow />} />
-                <Route path="/advice" element={<ProductAdviceHub />} />
-                <Route path="/advice/:tab" element={<ProductAdviceHub />} />
-                <Route path="/sourcing" element={<SourcingTradeHub />} />
-                <Route path="/sourcing/:tab" element={<SourcingTradeHub />} />
+                <Route path="/visitor-lounge" element={<VisitorLounge />} />
+                <Route path="/visitor" element={<Navigate to="/visitor-lounge" replace />} />
+                <Route path="/customers" element={<RequirePortalAccessRoute portal="client"><ProductAdviceHub /></RequirePortalAccessRoute>} />
+                <Route path="/customers/:tab" element={<RequirePortalAccessRoute portal="client"><ProductAdviceHub /></RequirePortalAccessRoute>} />
+                <Route path="/advice" element={<RequirePortalAccessRoute portal="client"><ProductAdviceHub /></RequirePortalAccessRoute>} />
+                <Route path="/advice/:tab" element={<RequirePortalAccessRoute portal="client"><ProductAdviceHub /></RequirePortalAccessRoute>} />
+                <Route path="/suppliers" element={<RequirePortalAccessRoute portal="supplier"><SourcingTradeHub /></RequirePortalAccessRoute>} />
+                <Route path="/suppliers/:tab" element={<RequirePortalAccessRoute portal="supplier"><SourcingTradeHub /></RequirePortalAccessRoute>} />
+                <Route path="/sourcing" element={<RequirePortalAccessRoute portal="supplier"><SourcingTradeHub /></RequirePortalAccessRoute>} />
+                <Route path="/sourcing/:tab" element={<RequirePortalAccessRoute portal="supplier"><SourcingTradeHub /></RequirePortalAccessRoute>} />
                 <Route path="/support" element={<SelfServiceHub />} />
                 <Route path="/self-service" element={<SelfServiceHub />} />
                 <Route path="/my-projects" element={<RequireAuthRoute><CustomerProjectsHub /></RequireAuthRoute>} />
@@ -231,6 +309,8 @@ function MainContent() {
                 <Route path="/profile" element={<RequireAuthRoute><UserProfile /></RequireAuthRoute>} />
                 <Route path="/admin-login" element={<AdminLogin />} />
                 <Route path="/admin-home" element={<RequireAdminRoute><AdminHome /></RequireAdminRoute>} />
+                <Route path="/AdminAccount" element={<RequireAdminRoute><AdminHome defaultMode="account" /></RequireAdminRoute>} />
+                <Route path="/AdminSettings" element={<RequireAdminRoute><AdminHome defaultMode="settings" /></RequireAdminRoute>} />
                 <Route path="/admin-register" element={<Navigate to="/admin-home?tab=register" replace />} />
                 <Route path="/ManageAllAdmins" element={<Navigate to="/admin-home?tab=team" replace />} />
                 <Route path="/DesignAdded" element={<RequireAdminRoute><DesignAdded /></RequireAdminRoute>} />

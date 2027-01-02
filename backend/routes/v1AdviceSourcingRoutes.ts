@@ -47,11 +47,13 @@ import {
   listStockHoldsScoped,
   listStudioVisitsScoped,
   listSubstitutionsScoped,
+  markSourcingRequestViewedByAdmin,
   proposeSkuSubstitutionRecord,
   recordAdviceSourcingAudit,
   reviewCommercialOfferRecord,
   stripSourcingInternal,
   updateAdviceRequestStatusAdmin,
+  updateSourcingRequestRecord,
   updateSourcingStatusAdmin,
   verifyAccessResumeToken,
 } from "../db/adviceSourcingRepositories.ts";
@@ -59,6 +61,7 @@ import {
   adminUpdateAdviceStatusSchema,
   adminUpdateSourcingStatusSchema,
   approveRoomPlanVersionSchema,
+  canSupplierEditSourcingRequest,
   commercialReviewDecisionSchema,
   compatibilityCheckSchema,
   createAdviceRequestSchema,
@@ -74,6 +77,7 @@ import {
   decideSubstitutionSchema,
   issueSourcingQuoteSchema,
   proposeSubstitutionSchema,
+  updateSourcingRequestSchema,
   type CommercialOfferType,
 } from "../../shared/adviceSourcingHelpers.ts";
 
@@ -643,13 +647,39 @@ v1AdviceSourcingRouter.get("/sourcing/requests/:id", optionalAuth, async (req: A
       return sendApi(req, res, 403, null, "Sign in or provide your private resume token to view this request.");
     }
 
+    let publicRecord = stripSourcingInternal(internal);
+    // Server-enforced lock: the moment an authorized admin/staff account views a supplier's RFQ,
+    // stamp adminViewedAt & editLocked=true so the supplier can no longer edit/re-edit it.
+    if (scope.isAdmin && req.user && internal.userId !== req.user.userId) {
+      const { record: lockedRec, newlyLocked } = await markSourcingRequestViewedByAdmin(internal.id, {
+        email: req.user.email,
+        role: req.user.role,
+      });
+      if (lockedRec) {
+        publicRecord = lockedRec;
+        if (newlyLocked) {
+          await recordAdviceSourcingAudit({
+            domain: "SOURCING_TRADE",
+            entityType: "sourcing_request",
+            entityId: lockedRec.referenceCode,
+            companyId: lockedRec.companyId,
+            actorUserId: req.user.userId,
+            actorEmail: req.user.email,
+            actorRole: req.user.role,
+            action: "SOURCING_REQUEST_VIEWED_BY_ADMIN_LOCKED",
+            summary: `Viewed by authorized account (${req.user.email}) — supplier editing permanently locked`,
+          });
+        }
+      }
+    }
+
     const [quotes, substitutions] = await Promise.all([
       listQuoteVersionsForRequest(internal.id),
       listSubstitutionsScoped({ sourcingRequestId: internal.id }),
     ]);
 
     return sendApi(req, res, 200, {
-      request: stripSourcingInternal(internal),
+      request: publicRecord,
       quotes,
       substitutions,
     });
@@ -684,8 +714,8 @@ v1AdviceSourcingRouter.post("/sourcing/requests", optionalAuth, async (req: Auth
       actorUserId: scope.userId,
       actorEmail: req.user?.email || record.contactEmail,
       actorRole: req.user?.role || "guest",
-      action: "SOURCING_REQUEST_CREATED",
-      summary: `Created ${record.requestType} (${record.referenceCode})`,
+      action: record.status === "DRAFT" ? "SOURCING_REQUEST_DRAFT_SAVED" : "SOURCING_REQUEST_CREATED",
+      summary: `Created ${record.requestType} (${record.referenceCode}) [${record.status}]`,
     });
 
     return sendApi(req, res, 201, { ...record, resumeToken });
@@ -693,6 +723,61 @@ v1AdviceSourcingRouter.post("/sourcing/requests", optionalAuth, async (req: Auth
     return sendApi(req, res, 500, null, "Unable to submit sourcing request.");
   }
 });
+
+// Supplier edit before submit & re-edit after submit (strictly blocked once viewed by admin/staff)
+v1AdviceSourcingRouter.patch(
+  "/sourcing/requests/:id",
+  requireAuth,
+  async (req: AuthRequest, res: Response) => {
+    const parsed = updateSourcingRequestSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return sendApi(req, res, 400, null, firstZodError(parsed.error.issues));
+    }
+    try {
+      const existing = await getSourcingRequestInternal(String(req.params.id));
+      if (!existing) {
+        return sendApi(req, res, 404, null, "Sourcing request not found.");
+      }
+
+      const scope = await getUserScope(req);
+      if (
+        !isAuthorizedForRecord({
+          recordUserId: existing.userId,
+          recordCompanyId: existing.companyId,
+          scope,
+        })
+      ) {
+        return sendApi(req, res, 403, null, "You are not authorized to edit this RFQ.");
+      }
+
+      const editCheck = canSupplierEditSourcingRequest(existing, false);
+      if (!editCheck.allowed) {
+        return sendApi(req, res, 409, null, editCheck.reason);
+      }
+
+      const updated = await updateSourcingRequestRecord(existing.id, parsed.data);
+      if (!updated) {
+        return sendApi(req, res, 404, null, "Sourcing request not found.");
+      }
+
+      await recordAdviceSourcingAudit({
+        domain: "SOURCING_TRADE",
+        entityType: "sourcing_request",
+        entityId: updated.referenceCode,
+        companyId: updated.companyId,
+        actorUserId: req.user!.userId,
+        actorEmail: req.user!.email,
+        actorRole: req.user!.role,
+        action: existing.status === "SUBMITTED" ? "SOURCING_REQUEST_REEDITED" : "SOURCING_REQUEST_UPDATED",
+        summary: `Updated ${updated.referenceCode} (${existing.status} -> ${updated.status})`,
+      });
+
+      return sendApi(req, res, 200, updated);
+    } catch {
+      return sendApi(req, res, 500, null, "Unable to update sourcing request.");
+    }
+  }
+);
 
 v1AdviceSourcingRouter.post(
   "/sourcing/quotes/:quoteId/accept",
@@ -1042,6 +1127,51 @@ v1AdviceSourcingRouter.patch(
   }
 );
 
+v1AdviceSourcingRouter.post(
+  "/admin/sourcing/requests/:id/mark-viewed",
+  requireAdminOrStaff,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const internal = await getSourcingRequestInternal(String(req.params.id));
+      if (!internal) return sendApi(req, res, 404, null, "Sourcing request not found.");
+
+      const { record: lockedRec, newlyLocked } = await markSourcingRequestViewedByAdmin(internal.id, {
+        email: req.user!.email,
+        role: req.user!.role,
+      });
+      if (!lockedRec) return sendApi(req, res, 404, null, "Sourcing request not found.");
+
+      if (newlyLocked) {
+        await recordAdviceSourcingAudit({
+          domain: "SOURCING_TRADE",
+          entityType: "sourcing_request",
+          entityId: lockedRec.referenceCode,
+          companyId: lockedRec.companyId,
+          actorUserId: req.user!.userId,
+          actorEmail: req.user!.email,
+          actorRole: req.user!.role,
+          action: "SOURCING_REQUEST_VIEWED_BY_ADMIN_LOCKED",
+          summary: `Viewed by authorized account (${req.user!.email}) — supplier editing permanently locked`,
+        });
+      }
+
+      const [quotes, substitutions] = await Promise.all([
+        listQuoteVersionsForRequest(internal.id),
+        listSubstitutionsScoped({ sourcingRequestId: internal.id }),
+      ]);
+
+      return sendApi(req, res, 200, {
+        request: lockedRec,
+        quotes,
+        substitutions,
+        newlyLocked,
+      });
+    } catch {
+      return sendApi(req, res, 500, null, "Unable to mark sourcing request viewed.");
+    }
+  }
+);
+
 v1AdviceSourcingRouter.patch(
   "/admin/sourcing/requests/:id/status",
   requireAdminOrStaff,
@@ -1051,6 +1181,10 @@ v1AdviceSourcingRouter.patch(
       return sendApi(req, res, 400, null, firstZodError(parsed.error.issues));
     }
     try {
+      await markSourcingRequestViewedByAdmin(String(req.params.id), {
+        email: req.user!.email,
+        role: req.user!.role,
+      });
       const updated = await updateSourcingStatusAdmin(
         String(req.params.id),
         parsed.data.status,

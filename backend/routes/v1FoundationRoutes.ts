@@ -59,7 +59,7 @@ import {
   sha256Hex,
   validatePasswordStrength,
 } from "../utils/securityHelpers.ts";
-import { randomBytes, createHash } from "node:crypto";
+import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import {
   getSafeErrorMessage,
   isSafeHttpOrRelativeUrl,
@@ -69,6 +69,42 @@ import { evaluateAndGateAction } from "../services/approvalService.ts";
 import { optionalAuth, requireAuth, requireAdminOrStaff, type AuthRequest } from "../middleware/auth.ts";
 
 export const v1Router = express.Router();
+
+// Sliding-window per-IP rate limiter for v1 authentication endpoints
+const v1AuthBuckets = new Map<string, number[]>();
+function createV1AuthRateLimiter(maxRequests: number, windowMs: number) {
+  return (req: Request, res: Response, next: express.NextFunction) => {
+    const fwd = req.headers["x-forwarded-for"];
+    const ip =
+      typeof fwd === "string" && fwd.trim()
+        ? fwd.split(",")[0].trim()
+        : req.ip || req.socket?.remoteAddress || "127.0.0.1";
+    const key = `${req.path}:${ip}`;
+    const now = Date.now();
+    const recent = (v1AuthBuckets.get(key) || []).filter((ts) => now - ts < windowMs);
+    if (recent.length >= maxRequests) {
+      return res.status(429).json({
+        message: "Too many authentication attempts. Please wait a few minutes and try again.",
+      });
+    }
+    recent.push(now);
+    v1AuthBuckets.set(key, recent);
+    if (v1AuthBuckets.size > 5000) {
+      for (const [k, list] of v1AuthBuckets.entries()) {
+        if (list.every((ts) => now - ts >= windowMs)) v1AuthBuckets.delete(k);
+      }
+    }
+    next();
+  };
+}
+
+const v1StrictAuthLimiter = createV1AuthRateLimiter(15, 15 * 60 * 1000);
+const v1VerifyCodeLimiter = createV1AuthRateLimiter(10, 15 * 60 * 1000);
+
+function timingSafeHexEquals(a: string | null | undefined, b: string): boolean {
+  if (!a || a.length !== b.length) return false;
+  return timingSafeEqual(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
+}
 
 // ============================================================================
 // PHASE 001: SYSTEM INSPECTION & REGISTERS
@@ -271,7 +307,7 @@ v1Router.delete("/governance/business-rules/:id", requireAdminOrStaff, async (re
 // ============================================================================
 // PHASE 004: SECURE AUTHENTICATION AND IDENTITY
 // ============================================================================
-v1Router.post("/auth/register", async (req: Request, res: Response) => {
+v1Router.post("/auth/register", v1StrictAuthLimiter, async (req: Request, res: Response) => {
   try {
     const { name, email, password, phone = "", company = "" } = req.body || {};
     const cleanName = typeof name === "string" ? name.trim() : "";
@@ -335,7 +371,7 @@ v1Router.post("/auth/register", async (req: Request, res: Response) => {
   }
 });
 
-v1Router.post("/auth/login", async (req: Request, res: Response) => {
+v1Router.post("/auth/login", v1StrictAuthLimiter, async (req: Request, res: Response) => {
   try {
     const identifier = String(req.body?.identifier || req.body?.email || "").trim();
     const password = String(req.body?.password || "");
@@ -407,7 +443,7 @@ v1Router.post("/auth/logout", requireAuth, (_req: AuthRequest, res: Response) =>
   return res.json({ message: "Session signed out successfully." });
 });
 
-v1Router.post("/auth/verify", async (req: Request, res: Response) => {
+v1Router.post("/auth/verify", v1VerifyCodeLimiter, async (req: Request, res: Response) => {
   try {
     const rawToken = String(req.body?.token || req.body?.code || "").trim();
     if (!rawToken) {
@@ -417,7 +453,10 @@ v1Router.post("/auth/verify", async (req: Request, res: Response) => {
     let user = await findUserByVerificationTokenHash(tokenHash);
     if (!user && req.body?.email) {
       const candidate = await findUserByEmail(sanitizeEmailAddress(req.body.email));
-      if (candidate && candidate.emailVerificationCodeHash === sha256Hex(`${candidate.id}:${rawToken}`)) {
+      if (
+        candidate &&
+        timingSafeHexEquals(candidate.emailVerificationCodeHash, sha256Hex(`${candidate.id}:${rawToken}`))
+      ) {
         user = candidate;
       }
     }
@@ -440,7 +479,7 @@ v1Router.post("/auth/verify", async (req: Request, res: Response) => {
   }
 });
 
-v1Router.post("/auth/recovery", async (req: Request, res: Response) => {
+v1Router.post("/auth/recovery", v1StrictAuthLimiter, async (req: Request, res: Response) => {
   const { email } = req.body || {};
   if (!email) {
     return res.status(400).json({ message: "Email address is required." });

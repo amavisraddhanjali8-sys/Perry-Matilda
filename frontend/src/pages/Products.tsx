@@ -278,11 +278,6 @@ export default function Products() {
               <h1 className="text-2xl sm:text-3xl lg:text-[34px] font-extrabold tracking-[0.04em] text-neutral-950 uppercase leading-tight m-0">
                 {headingText}
               </h1>
-              {landingCms.categoriesTagline && (
-                <p className="text-xs sm:text-sm text-neutral-600 mt-1.5 mb-0 max-w-2xl">
-                  {landingCms.categoriesTagline}
-                </p>
-              )}
             </div>
 
             {/* Compact Search, Grid Toggle & Operator Actions */}

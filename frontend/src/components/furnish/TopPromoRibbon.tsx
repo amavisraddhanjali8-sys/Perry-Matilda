@@ -72,7 +72,7 @@ function RibbonItemSegment({
       </span>
       {item.promoCode && (
         <code
-          className="font-mono text-[10.5px] font-bold px-1.5 py-0.5 rounded border leading-none tracking-wider"
+          className="font-mono text-[10.5px] font-bold px-1.5 py-0.5 rounded-none border leading-none tracking-wider"
           style={{
             color: accentColor,
             borderColor: `${accentColor}55`,
@@ -279,7 +279,7 @@ export default function TopPromoRibbon({
             }
           }}
           aria-label="Dismiss promotion ribbon"
-          className="absolute right-1.5 z-20 w-6 h-6 rounded-full flex items-center justify-center opacity-70 hover:opacity-100 hover:bg-white/10 transition-all cursor-pointer"
+          className="absolute right-1.5 z-20 w-6 h-6 rounded-none flex items-center justify-center opacity-70 hover:opacity-100 hover:bg-white/10 transition-all cursor-pointer"
           style={{ color: config.textColor }}
         >
           <FiX className="w-3.5 h-3.5" />

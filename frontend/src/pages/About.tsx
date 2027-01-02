@@ -223,15 +223,15 @@ function About() {
         footer={null}
         centered
         title={
-          <span className="text-base font-bold text-slate-900">
-            Share Your Project Review
+          <span className="text-base font-extrabold uppercase tracking-[0.06em] text-neutral-950">
+            SHARE YOUR REVIEW
           </span>
         }
       >
         <form onSubmit={handleReviewSubmit} className="space-y-4 pt-2">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-bold uppercase tracking-wider text-neutral-700 mb-1">
                 Your Name *
               </label>
               <input
@@ -240,11 +240,11 @@ function About() {
                 value={revName}
                 onChange={(e) => setRevName(e.target.value)}
                 placeholder="e.g. Nadeesha Wijesinghe"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#f6f7f9] border border-slate-200 focus:border-[#0e4b5d] focus:bg-white focus:outline-none text-sm"
+                className="w-full px-3.5 py-2.5 rounded-none bg-neutral-50 border border-neutral-300 focus:border-neutral-950 focus:bg-white focus:outline-none text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-bold uppercase tracking-wider text-neutral-700 mb-1">
                 Role / Title
               </label>
               <input
@@ -252,14 +252,14 @@ function About() {
                 value={revRole}
                 onChange={(e) => setRevRole(e.target.value)}
                 placeholder="Architect / Homeowner"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#f6f7f9] border border-slate-200 focus:border-[#0e4b5d] focus:bg-white focus:outline-none text-sm"
+                className="w-full px-3.5 py-2.5 rounded-none bg-neutral-50 border border-neutral-300 focus:border-neutral-950 focus:bg-white focus:outline-none text-sm"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-bold uppercase tracking-wider text-neutral-700 mb-1">
                 Studio or Company
               </label>
               <input
@@ -267,11 +267,11 @@ function About() {
                 value={revCompany}
                 onChange={(e) => setRevCompany(e.target.value)}
                 placeholder="e.g. Harborline Studio"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#f6f7f9] border border-slate-200 focus:border-[#0e4b5d] focus:bg-white focus:outline-none text-sm"
+                className="w-full px-3.5 py-2.5 rounded-none bg-neutral-50 border border-neutral-300 focus:border-neutral-950 focus:bg-white focus:outline-none text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-bold uppercase tracking-wider text-neutral-700 mb-1">
                 System or Collection
               </label>
               <input
@@ -279,13 +279,13 @@ function About() {
                 value={revProject}
                 onChange={(e) => setRevProject(e.target.value)}
                 placeholder="e.g. Minimalist Slimline Sliding Door"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#f6f7f9] border border-slate-200 focus:border-[#0e4b5d] focus:bg-white focus:outline-none text-sm"
+                className="w-full px-3.5 py-2.5 rounded-none bg-neutral-50 border border-neutral-300 focus:border-neutral-950 focus:bg-white focus:outline-none text-sm"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+            <label className="block text-xs font-bold uppercase tracking-wider text-neutral-700 mb-1.5">
               Rating
             </label>
             <div className="flex items-center gap-1.5">
@@ -295,8 +295,8 @@ function About() {
                   type="button"
                   onClick={() => setRevRating(star)}
                   aria-label={`Rate ${star} stars`}
-                  className={`p-1.5 rounded-lg border-0 bg-transparent cursor-pointer transition-colors ${
-                    star <= revRating ? "text-amber-500" : "text-slate-300"
+                  className={`p-1.5 rounded-none border-0 bg-transparent cursor-pointer transition-colors ${
+                    star <= revRating ? "text-amber-500" : "text-neutral-300"
                   }`}
                 >
                   <FiStar className="w-5 h-5 fill-current" />
@@ -306,7 +306,7 @@ function About() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label className="block text-xs font-bold uppercase tracking-wider text-neutral-700 mb-1">
               Your Review *
             </label>
             <textarea
@@ -314,8 +314,8 @@ function About() {
               required
               value={revComment}
               onChange={(e) => setRevComment(e.target.value)}
-              placeholder="Tell us about the fabrication quality, finish, or installation experience..."
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#f6f7f9] border border-slate-200 focus:border-[#0e4b5d] focus:bg-white focus:outline-none text-sm resize-none"
+              placeholder="Write your review..."
+              className="w-full px-3.5 py-2.5 rounded-none bg-neutral-50 border border-neutral-300 focus:border-neutral-950 focus:bg-white focus:outline-none text-sm resize-none"
             />
           </div>
 
@@ -323,16 +323,16 @@ function About() {
             <button
               type="button"
               onClick={() => setReviewModalOpen(false)}
-              className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 cursor-pointer"
+              className="px-5 py-2.5 rounded-none border border-neutral-900 bg-white hover:bg-neutral-950 hover:text-white text-[11px] font-extrabold uppercase tracking-[0.14em] text-neutral-950 cursor-pointer transition-colors"
             >
-              Cancel
+              CANCEL
             </button>
             <button
               type="submit"
               disabled={submittingReview}
-              className="px-5 py-2.5 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs font-semibold border-0 cursor-pointer disabled:opacity-60 transition-colors"
+              className="px-6 py-2.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] border-0 cursor-pointer disabled:opacity-60 transition-colors"
             >
-              {submittingReview ? "Publishing..." : "Submit Review"}
+              {submittingReview ? "PUBLISHING..." : "SUBMIT REVIEW"}
             </button>
           </div>
         </form>

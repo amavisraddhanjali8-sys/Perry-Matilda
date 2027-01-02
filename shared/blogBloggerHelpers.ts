@@ -323,14 +323,42 @@ export const DEFAULT_BLOG_POSTS: BlogPostItem[] = [
 
 export function sanitizeBlogHtml(rawHtml: string): string {
   if (!rawHtml || typeof rawHtml !== "string") return "";
-  return rawHtml
-    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "")
-    .replace(/<style[\s\S]*?>[\s\S]*?<\/style>/gi, "")
-    .replace(/<iframe[\s\S]*?>[\s\S]*?<\/iframe>/gi, "")
-    .replace(/<object[\s\S]*?>[\s\S]*?<\/object>/gi, "")
-    .replace(/<embed[^>]*>/gi, "")
-    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-    .replace(/javascript:/gi, "");
+  let cleaned = rawHtml
+    // Strip dangerous container elements and their contents
+    .replace(/<(script|style|iframe|object|embed|svg|math|form|template|noscript|applet)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
+    // Strip standalone or unclosed dangerous tags
+    .replace(/<\/?(script|style|iframe|object|embed|svg|math|form|input|button|select|textarea|meta|link|base|template|applet)\b[^>]*>/gi, "")
+    // Strip all inline event handlers (quoted, unquoted, or whitespace-padded)
+    .replace(/\s+on[a-z0-9_-]*\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    // Strip srcdoc attributes which can embed full HTML documents
+    .replace(/\s+srcdoc\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+
+  // Neutralize javascript:, vbscript:, and data: URIs (including whitespace/control/entity obfuscation)
+  cleaned = cleaned.replace(
+    /\b(href|src|xlink:href|action|formaction)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi,
+    (_match, attr: string, dq?: string, sq?: string, uq?: string) => {
+      const rawVal = dq ?? sq ?? uq ?? "";
+      const decodedCheck = Array.from(
+        rawVal
+          .replace(/&#x([0-9a-f]+);?/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+          .replace(/&#(\d+);?/g, (_, dec) => String.fromCharCode(parseInt(dec, 10)))
+      )
+        .filter((ch) => ch.charCodeAt(0) > 32)
+        .join("")
+        .toLowerCase();
+      if (
+        decodedCheck.startsWith("javascript:") ||
+        decodedCheck.startsWith("vbscript:") ||
+        decodedCheck.startsWith("data:")
+      ) {
+        return `${attr}="#"`;
+      }
+      return `${attr}="${rawVal.replace(/"/g, "&quot;")}"`;
+    }
+  );
+
+  // Final sweep for stray javascript:/vbscript: protocol markers
+  return cleaned.replace(/(?:javascript|vbscript)\s*:/gi, "");
 }
 
 export function stripHtmlToText(rawHtml: string): string {
@@ -400,7 +428,31 @@ export function normalizeBloggerOrigin(rawUrl: string): string {
     : `https://${trimmed}`;
   try {
     const parsed = new URL(withProto);
-    if (!parsed.hostname) return "";
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return "";
+    if (parsed.username || parsed.password) return "";
+    if (parsed.port && parsed.port !== "80" && parsed.port !== "443") return "";
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    if (!host || !host.includes(".")) return "";
+    if (
+      host === "localhost" ||
+      host.endsWith(".localhost") ||
+      host.endsWith(".local") ||
+      host.endsWith(".internal") ||
+      host === "127.0.0.1" ||
+      host === "0.0.0.0" ||
+      host === "::1" ||
+      host.startsWith("10.") ||
+      host.startsWith("127.") ||
+      host.startsWith("192.168.") ||
+      host.startsWith("169.254.") ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+      /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host) ||
+      /^\d+$/.test(host) ||
+      /^0x[0-9a-f]+$/i.test(host) ||
+      host.includes(":")
+    ) {
+      return "";
+    }
     return `${parsed.protocol}//${parsed.hostname}`;
   } catch {
     return "";

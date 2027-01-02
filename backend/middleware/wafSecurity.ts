@@ -1,35 +1,109 @@
 import type { Request, Response, NextFunction } from "express";
 import { randomBytes } from "node:crypto";
+import { lookup as dnsLookup } from "node:dns/promises";
+import { isIP } from "node:net";
 import { createSecurityIncident } from "../db/enterpriseRepositories.ts";
 
 const PROTOTYPE_POLLUTION_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const NOSQL_OPERATOR_PATTERN = /^\$(where|ne|gt|gte|lt|lte|in|nin|regex|expr|function|or|and)$/i;
 
+export function isPrivateOrReservedIp(ip: string): boolean {
+  const clean = ip.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!clean) return true;
+
+  // Handle IPv4-mapped IPv6 addresses such as ::ffff:127.0.0.1
+  if (clean.startsWith("::ffff:")) {
+    return isPrivateOrReservedIp(clean.slice(7));
+  }
+
+  const version = isIP(clean);
+  if (version === 4) {
+    const parts = clean.split(".").map((n) => Number(n));
+    if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+      return true;
+    }
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+    if (a >= 224) return true; // Multicast / reserved
+    return false;
+  }
+
+  if (version === 6) {
+    if (clean === "::1" || clean === "::") return true;
+    if (clean.startsWith("fe8") || clean.startsWith("fe9") || clean.startsWith("fea") || clean.startsWith("feb")) {
+      return true; // Link-local fe80::/10
+    }
+    if (clean.startsWith("fc") || clean.startsWith("fd")) {
+      return true; // Unique local fc00::/7
+    }
+    if (clean.startsWith("ff")) return true; // Multicast
+    return false;
+  }
+
+  return false;
+}
+
 /**
- * Validates that an outbound URL is strictly http(s) and does not target loopback or private IP ranges.
+ * Validates that an outbound URL is strictly http(s), contains no credentials,
+ * uses standard web ports, and does not target loopback, cloud metadata, or private IP ranges.
  */
 export function isSafePublicUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
     if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
-    const host = parsed.hostname.toLowerCase();
+    if (parsed.username || parsed.password) return false;
+    if (parsed.port && parsed.port !== "80" && parsed.port !== "443") return false;
+
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    if (!host) return false;
     if (
       host === "localhost" ||
-      host === "127.0.0.1" ||
-      host === "::1" ||
-      host === "0.0.0.0" ||
+      host.endsWith(".localhost") ||
       host.endsWith(".local") ||
       host.endsWith(".internal") ||
-      host.startsWith("10.") ||
-      host.startsWith("192.168.") ||
-      host.startsWith("169.254.") ||
-      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+      host === "metadata.google.internal" ||
+      host === "metadata"
     ) {
+      return false;
+    }
+
+    // Reject numeric/hex/octal single-integer host encodings or direct private IPs
+    if (/^\d+$/.test(host) || /^0x[0-9a-f]+$/i.test(host)) {
+      return false;
+    }
+    if (isIP(host) && isPrivateOrReservedIp(host)) {
       return false;
     }
     return true;
   } catch {
     return false;
+  }
+}
+
+export async function assertSafePublicUrlWithDns(rawUrl: string): Promise<void> {
+  if (!isSafePublicUrl(rawUrl)) {
+    throw new Error("URL is not permitted for outbound server requests.");
+  }
+  const parsed = new URL(rawUrl);
+  const host = parsed.hostname.replace(/^\[|\]$/g, "");
+  if (isIP(host)) {
+    if (isPrivateOrReservedIp(host)) {
+      throw new Error("Outbound requests to private or loopback addresses are blocked.");
+    }
+    return;
+  }
+  const resolved = await dnsLookup(host, { all: true });
+  if (!resolved || resolved.length === 0) {
+    throw new Error("Target host could not be resolved.");
+  }
+  for (const record of resolved) {
+    if (isPrivateOrReservedIp(record.address)) {
+      throw new Error("Target host resolves to a restricted private or loopback network address.");
+    }
   }
 }
 
@@ -305,9 +379,13 @@ export function enterpriseSecurityHeaders(req: Request, res: Response, next: Nex
   }
 
   // Content Security Policy (allows iframe embedding & Firebase Google Sign-In)
+  const connectSrc =
+    process.env.NODE_ENV === "production"
+      ? "connect-src 'self' https: wss:;"
+      : "connect-src 'self' https: wss: ws:;";
   res.setHeader(
     "Content-Security-Policy",
-    "default-src 'self'; script-src 'self' 'unsafe-inline' https://apis.google.com https://accounts.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https: blob:; connect-src 'self' https: wss:; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://apis.google.com; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors *;"
+    `default-src 'self'; script-src 'self' 'unsafe-inline' https://apis.google.com https://accounts.google.com https://www.gstatic.com https://www.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https: blob:; ${connectSrc} frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://apis.google.com https://www.google.com; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors *;`
   );
 
   next();

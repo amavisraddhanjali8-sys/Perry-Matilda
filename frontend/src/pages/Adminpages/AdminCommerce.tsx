@@ -1060,84 +1060,47 @@ export default function AdminCommerce() {
 
   return (
     <AdminPortalShell
-      sectionTitle="Advanced Commerce & Marketing Hub"
-      sectionSubtitle="Phases 041-050: Multi-tier cart, dynamic checkout rules, promotions engine, coupons, bidding, ads & SEO guides"
+      sectionTitle="Commerce"
+      stats={[
+        { label: "Promotions", value: promotions.filter((p) => p.isActive).length, tone: "navy" },
+        { label: "Offers", value: offers.filter((o) => o.status === "PENDING_REVIEW" || o.status === "COUNTER_OFFERED").length, tone: "amber" },
+        { label: "Auctions", value: auctions.filter((a) => a.status === "LIVE").length, tone: "navy" },
+        { label: "Campaigns", value: campaigns.filter((c) => c.status === "ACTIVE").length, tone: "green" },
+      ]}
       actions={[
         {
-          label: "Refresh Hub",
+          label: "Refresh",
           icon: <FiRefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />,
           onClick: fetchCommerceData,
         },
       ]}
     >
-      <div className="flex flex-col gap-6">
-        {/* Hub KPI Metrics */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Card className="border-teal-200 bg-teal-50/20">
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase">Active Promotions</p>
-              <p className="text-2xl font-extrabold text-teal-800 mt-1">
-                {promotions.filter((p) => p.isActive).length}
-              </p>
-              <p className="text-[11px] text-slate-500 mt-0.5">Stacking & priority enforced</p>
-            </div>
-          </Card>
-
-          <Card className="border-amber-200 bg-amber-50/20">
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase">Pending Offers</p>
-              <p className="text-2xl font-extrabold text-amber-800 mt-1">
-                {offers.filter((o) => o.status === "PENDING_REVIEW" || o.status === "COUNTER_OFFERED").length}
-              </p>
-              <p className="text-[11px] text-slate-500 mt-0.5">Margin floor protected</p>
-            </div>
-          </Card>
-
-          <Card className="border-sky-200 bg-sky-50/20">
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase">Live Bidding Auctions</p>
-              <p className="text-2xl font-extrabold text-sky-800 mt-1">
-                {auctions.filter((a) => a.status === "LIVE").length}
-              </p>
-              <p className="text-[11px] text-slate-500 mt-0.5">Clearance & display samples</p>
-            </div>
-          </Card>
-
-          <Card className="border-purple-200 bg-purple-50/20">
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase">Marketing Campaigns</p>
-              <p className="text-2xl font-extrabold text-purple-800 mt-1">
-                {campaigns.filter((c) => c.status === "ACTIVE").length}
-              </p>
-              <p className="text-[11px] text-slate-500 mt-0.5">UTM conversion tracked</p>
-            </div>
-          </Card>
-        </div>
-
-        {/* Tab Controls */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-2 border-b border-slate-200 text-xs">
+      <div className="flex flex-col gap-5">
+        {/* Tabs */}
+        <div className="flex flex-wrap items-center gap-1.5 pb-2 border-b border-neutral-200">
           {[
-            { key: "promotions", label: "Promotions (043)", icon: FiPercent },
-            { key: "product_controls", label: "Checkout & Promo Items", icon: FiSliders },
-            { key: "campaigns", label: "Campaigns & Colors (049)", icon: FiCompass },
-            { key: "coupons", label: "Coupons (044)", icon: FiTag },
-            { key: "offers", label: "Make-an-Offer (045)", icon: FiDollarSign },
-            { key: "auctions", label: "Bidding Auctions (046)", icon: FiTrendingUp },
-            { key: "ads", label: "Ads & Placements (047)", icon: FiTv },
-            { key: "popups", label: "Popups & Anti-Obstruction (048)", icon: FiMessageSquare },
-            { key: "guides", label: "SEO & Style Guides (050)", icon: FiBookOpen },
-            { key: "carts", label: "Cart & Checkout Rules (041/042)", icon: FiShoppingBag },
+            { key: "promotions", label: "Promotions", icon: FiPercent },
+            { key: "product_controls", label: "Items", icon: FiSliders },
+            { key: "campaigns", label: "Campaigns", icon: FiCompass },
+            { key: "coupons", label: "Coupons", icon: FiTag },
+            { key: "offers", label: "Offers", icon: FiDollarSign },
+            { key: "auctions", label: "Auctions", icon: FiTrendingUp },
+            { key: "ads", label: "Banners", icon: FiTv },
+            { key: "popups", label: "Popups", icon: FiMessageSquare },
+            { key: "guides", label: "Guides", icon: FiBookOpen },
+            { key: "carts", label: "Carts", icon: FiShoppingBag },
           ].map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.key;
             return (
               <button
                 key={tab.key}
+                type="button"
                 onClick={() => setActiveTab(tab.key as typeof activeTab)}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg font-medium whitespace-nowrap transition-colors ${
+                className={`no-btn-fx flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider whitespace-nowrap border cursor-pointer ${
                   active
-                    ? "bg-slate-900 text-white shadow-sm"
-                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+                    ? "bg-[#111] text-white border-[#111]"
+                    : "bg-white text-neutral-600 border-neutral-200 hover:border-[#111] hover:text-[#111]"
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />

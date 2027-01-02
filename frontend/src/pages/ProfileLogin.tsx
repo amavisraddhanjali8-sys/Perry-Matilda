@@ -4,9 +4,8 @@ import {
   useRef,
   useState,
   type FormEvent,
-  type MouseEvent as ReactMouseEvent,
 } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { App as AntdApp, Modal } from "antd";
 import {
   EyeOutlined,
@@ -39,7 +38,12 @@ import {
   type SignupFields,
 } from "../utils/authHelpers";
 import BrandLogo from "../components/BrandLogo";
+import FooterChairParticleStage from "../components/furnish/FooterChairParticleStage";
 import { isOperatorRole, normalizeUserRole } from "../../../shared/roleHelpers";
+import {
+  parsePortalKindFromSearch,
+  type AccountPortalKind,
+} from "../../../shared/visitorAccessHelpers";
 
 export default function ProfileLogin() {
   const { message } = AntdApp.useApp();
@@ -50,35 +54,19 @@ export default function ProfileLogin() {
   const [mode, setMode] = useState<"login" | "signup">(() =>
     getAuthModeFromSearch(location.search)
   );
+  const [accountPortal, setAccountPortal] = useState<AccountPortalKind>(
+    () => parsePortalKindFromSearch(location.search) || "client"
+  );
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [botTilt, setBotTilt] = useState({ x: 0, y: 0 });
-  const [botImgError, setBotImgError] = useState(false);
-
-  const handleStagePointerMove = useCallback((e: ReactMouseEvent<HTMLElement>) => {
-    if (
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      return;
-    }
-    const rect = e.currentTarget.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const relX = (e.clientX - rect.left) / rect.width - 0.5;
-    const relY = (e.clientY - rect.top) / rect.height - 0.5;
-    setBotTilt({
-      x: Number((-relY * 8).toFixed(2)),
-      y: Number((relX * 8).toFixed(2)),
-    });
-  }, []);
-
-  const handleStagePointerLeave = useCallback(() => {
-    setBotTilt({ x: 0, y: 0 });
-  }, []);
 
   useEffect(() => {
     setMode(getAuthModeFromSearch(location.search));
+    const parsedPortal = parsePortalKindFromSearch(location.search);
+    if (parsedPortal) {
+      setAccountPortal(parsedPortal);
+    }
   }, [location.search]);
 
   const redirectAction = getAuthActionFromSearch(location.search);
@@ -314,9 +302,16 @@ export default function ProfileLogin() {
         code: mfaCode.trim(),
       });
       if (res.data?.tokens?.accessToken && res.data?.customer) {
-        loginCustomer(res.data.customer, res.data.tokens.accessToken, res.data.tokens.refreshToken);
+        const resolvedRole = normalizeUserRole(
+          res.data?.user?.role || res.data.customer.role || "customer"
+        );
+        loginCustomer(
+          { ...res.data.customer, role: resolvedRole },
+          res.data.tokens.accessToken,
+          res.data.tokens.refreshToken
+        );
         message.success(res.data?.message || "Google Authenticator verified!");
-        navigate(parsePostAuthRedirect(location.search, "customer"));
+        navigate(parsePostAuthRedirect(location.search, resolvedRole));
       } else if (res.data?.tokens?.accessToken && res.data?.admin) {
         const normalizedRole = normalizeUserRole(res.data?.user?.role || res.data?.admin?.role);
         const resolvedRole = isOperatorRole(normalizedRole) ? normalizedRole : "admin";
@@ -387,7 +382,7 @@ export default function ProfileLogin() {
       const idToken = await cred.user.getIdToken();
       const res = await axios.post(
         "/api/auth/firebase-session",
-        {},
+        { preferredAccountType: accountPortal },
         { headers: { Authorization: `Bearer ${idToken}` } }
       );
       const dbUser = res.data?.user;
@@ -413,19 +408,22 @@ export default function ProfileLogin() {
         message.success("Signed in with Google");
         navigate(parsePostAuthRedirect(location.search, normalizedDbRole));
       } else {
-        const customerPayload = res.data?.customer || {
-          CustomerId: dbUser?.id || cred.user.uid,
-          Cus_Name: dbUser?.name || cred.user.displayName || "Client",
-          Cus_Email: dbUser?.email || cred.user.email || "",
-          Cus_PhoneNumber: dbUser?.phone || "",
-          Cus_CompanyName: dbUser?.company || "",
-          Cus_Logo: dbUser?.avatarUrl || cred.user.photoURL || "/assets/logos/client-zenith.svg",
-          Verify_State: Boolean(dbUser?.isVerified),
-          Email_Verified: Boolean(dbUser?.emailVerified ?? cred.user.emailVerified),
+        const customerPayload = {
+          ...(res.data?.customer || {
+            CustomerId: dbUser?.id || cred.user.uid,
+            Cus_Name: dbUser?.name || cred.user.displayName || "Client",
+            Cus_Email: dbUser?.email || cred.user.email || "",
+            Cus_PhoneNumber: dbUser?.phone || "",
+            Cus_CompanyName: dbUser?.company || "",
+            Cus_Logo: dbUser?.avatarUrl || cred.user.photoURL || "/assets/logos/client-zenith.svg",
+            Verify_State: Boolean(dbUser?.isVerified),
+            Email_Verified: Boolean(dbUser?.emailVerified ?? cred.user.emailVerified),
+          }),
+          role: normalizedDbRole,
         };
         loginCustomer(customerPayload, issuedAccessToken, issuedRefreshToken);
         message.success("Signed in with Google");
-        navigate(parsePostAuthRedirect(location.search, "customer"));
+        navigate(parsePostAuthRedirect(location.search, normalizedDbRole));
       }
     } catch (err: unknown) {
       console.error("Google Sign-In failed:", err);
@@ -469,6 +467,7 @@ export default function ProfileLogin() {
         Cus_CompanyName: signupFields.company.trim(),
         Cus_Password: signupFields.password,
         Cus_Logo: "/assets/logos/client-zenith.svg",
+        accountType: accountPortal === "supplier" ? "supplier" : "client",
         ...captcha.getSubmissionPayload(),
       };
 
@@ -477,14 +476,27 @@ export default function ProfileLogin() {
       const tokens = response.data?.tokens;
 
       if (customerData && tokens?.accessToken) {
-        loginCustomer(customerData, tokens.accessToken, tokens.refreshToken);
-        const targetDest = parsePostAuthRedirect(location.search, "customer");
+        const resolvedRole = normalizeUserRole(
+          response.data?.user?.role ||
+            customerData.role ||
+            (accountPortal === "supplier" ? "vendor" : "customer")
+        );
+        loginCustomer(
+          { ...customerData, role: resolvedRole },
+          tokens.accessToken,
+          tokens.refreshToken
+        );
+        const targetDest = parsePostAuthRedirect(location.search, resolvedRole);
         setSignedUpRedirect(targetDest);
         const previewCode = response.data?.verification?.verificationPreview?.code || null;
         setIssuedCodePreview(previewCode);
         setVerifyCode("");
         setVerifyModalOpen(true);
-        message.success("Account created! You can browse the site right away.");
+        message.success(
+          resolvedRole === "vendor"
+            ? "Supplier account created! You can access the Suppliers portal right away."
+            : "Client account created! You can browse the site right away."
+        );
       } else {
         message.success("Account created");
         setMode("login");
@@ -545,14 +557,10 @@ export default function ProfileLogin() {
       setResetSending(true);
       try {
         const res = await axios.post("/auth/ResetPassword", { email: resetEmail.trim() });
-        const previewToken = res.data?.resetPreview?.token;
-        if (previewToken) {
-          setResetToken(previewToken);
-          setResetPreviewNote(res.data?.resetPreview?.note || null);
-        } else {
-          setResetToken("");
-          setResetPreviewNote(null);
-        }
+        setResetToken("");
+        setResetPreviewNote(
+          "If this email matches an active account, a recovery token has been sent to the registered inbox."
+        );
         message.success(res.data?.message || "Password reset instructions issued.");
         setResetStep("confirm");
       } catch (err: unknown) {
@@ -635,107 +643,37 @@ export default function ProfileLogin() {
         noIndex
       />
 
-      {/* Main 3D Elevated Split Card */}
-      <div className="relative z-10 w-full max-w-[1060px] bg-white/95 backdrop-blur-xl rounded-[34px] p-3.5 sm:p-5 shadow-[0_32px_84px_-24px_rgba(8,42,53,0.22),0_12px_30px_-14px_rgba(0,82,255,0.12),inset_0_1px_0_rgba(255,255,255,1)] border border-slate-200/80 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-stretch">
-        {/* Left 3D Spatial Mascot Stage */}
+      {/* Main Split Card */}
+      <div className="relative z-10 w-full max-w-[1060px] bg-white rounded-none p-3.5 sm:p-5 border border-neutral-200 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-stretch">
+        {/* Left Interactive 3D Particle Chair Stage */}
         <section
-          aria-label="Innovista Smart Portal Showcase"
-          onMouseMove={handleStagePointerMove}
-          onMouseLeave={handleStagePointerLeave}
-          className="lg:col-span-6 relative overflow-hidden rounded-[26px] bg-gradient-to-b from-[#eff2f7] via-[#edf2fb] to-[#e2ebf8] border border-white shadow-[inset_0_2px_18px_rgba(255,255,255,0.95),0_12px_30px_-16px_rgba(11,79,140,0.18)] px-6 py-6 sm:px-8 sm:pt-8 sm:pb-6 flex flex-col justify-between"
+          aria-label="Interactive 3D Chair Showcase"
+          className="lg:col-span-6 relative overflow-hidden rounded-none bg-[#070a0e] border border-neutral-900 px-6 py-6 sm:px-8 sm:pt-7 sm:pb-6 flex flex-col justify-between"
         >
-          {/* Sculpted 3D Architectural Grid & Orbital Rings */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 opacity-45"
-            style={{
-              backgroundImage:
-                "radial-gradient(rgba(14, 75, 93, 0.12) 1px, transparent 1px)",
-              backgroundSize: "22px 22px",
-            }}
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute left-1/2 bottom-10 -translate-x-1/2 w-[310px] h-[310px] rounded-full border border-[#0052FF]/10 bg-[radial-gradient(circle,rgba(255,255,255,0.85)_0%,rgba(255,255,255,0)_72%)]"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute left-1/2 bottom-4 -translate-x-1/2 w-[380px] h-[380px] rounded-full border border-[#0e4b5d]/8"
-          />
-
           {/* Top Editorial Headline */}
           <div className="relative z-10">
             <h2
-              className="text-[26px] sm:text-[32px] lg:text-[36px] font-extrabold leading-[1.12] tracking-tight text-[#082a35]"
+              className="text-xl sm:text-2xl lg:text-[28px] font-extrabold uppercase leading-[1.15] tracking-[0.04em] text-white m-0"
               style={{ textWrap: "balance" }}
             >
-              Simplify portal access with{" "}
-              <span className="relative inline-block pb-2 text-[#0b4f8c]">
-                smart security.
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 260 18"
-                  fill="none"
-                  className="absolute left-0 bottom-0 w-full h-3.5 pointer-events-none"
-                  preserveAspectRatio="none"
-                >
-                  <path
-                    d="M3 13.5C72 3.5 184 2.5 257 11.5"
-                    stroke="#0052FF"
-                    strokeWidth="3.5"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              </span>
+              PORTAL ACCESS &amp; SMART SECURITY
             </h2>
-            <p className="mt-3 text-[13.5px] sm:text-[14px] leading-relaxed text-slate-600 max-w-[380px]">
-              Protected client and administrator portal with real-time account recognition, robot
-              verification, and 2FA protection.
-            </p>
           </div>
 
-          {/* Interactive 3D Blue Bot Centerpiece */}
-          <div className="relative z-10 my-4 sm:my-5 flex flex-col items-center justify-center">
-            <div
-              className="relative flex flex-col items-center justify-center transition-transform duration-300 ease-out will-change-transform"
-              style={{
-                transform: `perspective(1000px) rotateX(${botTilt.x}deg) rotateY(${botTilt.y}deg)`,
-              }}
-            >
-              {!botImgError ? (
-                <img
-                  src="/assets/aistudio/WhatsApp_Image_2026-12-06_at_10.27.14_PM_c77b5905.jpeg"
-                  alt="3D smart assistant bot holding a laptop"
-                  referrerPolicy="no-referrer"
-                  onError={() => setBotImgError(true)}
-                  style={{
-                    maskImage:
-                      "radial-gradient(ellipse 84% 84% at 50% 48%, black 66%, transparent 100%)",
-                    WebkitMaskImage:
-                      "radial-gradient(ellipse 84% 84% at 50% 48%, black 66%, transparent 100%)",
-                  }}
-                  className="w-[220px] sm:w-[270px] lg:w-[320px] h-auto object-contain select-none pointer-events-none block drop-shadow-[0_22px_28px_rgba(0,60,160,0.16)]"
-                />
-              ) : (
-                <div className="w-[240px] h-[240px] rounded-3xl bg-gradient-to-br from-[#0052FF] to-[#0e4b5d] flex items-center justify-center text-white font-bold text-lg shadow-xl">
-                  Perry Matilda Portal
-                </div>
-              )}
-
-              {/* Realistic 3D Soft Pedestal Shadow */}
-              <div
-                aria-hidden="true"
-                className="-mt-3 w-40 sm:w-48 h-4 rounded-full bg-slate-900/15 blur-md"
-              />
-            </div>
+          {/* Interactive 3D Blue Sand-Particle Chair */}
+          <div className="relative z-10 flex-1 my-2 flex items-center justify-center min-h-[340px] sm:min-h-[390px] lg:min-h-[420px]">
+            <FooterChairParticleStage
+              testId="login-chair-particle-stage"
+              className="w-full h-[340px] sm:h-[390px] lg:h-full lg:min-h-[420px]"
+            />
           </div>
 
           {/* Quiet Unboxed Security Footnote */}
-          <div className="relative z-10 pt-2 border-t border-slate-900/8 flex flex-wrap items-center justify-between gap-2 text-[12px] font-medium text-slate-500">
+          <div className="relative z-10 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[12px] font-medium text-slate-400">
             <span>Encrypted Sessions</span>
-            <span aria-hidden="true">·</span>
+            <span aria-hidden="true" className="text-sky-400/70">·</span>
             <span>Robot Defense</span>
-            <span aria-hidden="true">·</span>
+            <span aria-hidden="true" className="text-sky-400/70">·</span>
             <span>2FA Ready</span>
           </div>
         </section>
@@ -746,55 +684,102 @@ export default function ProfileLogin() {
           className="lg:col-span-6 flex flex-col justify-center px-3 py-3 sm:px-7 sm:py-5"
         >
           <div className="w-full max-w-[390px] mx-auto">
+            {/* Back to Visitor Lounge link */}
+            {!user && (
+              <div className="mb-3 flex justify-center">
+                <Link
+                  to="/visitor-lounge"
+                  className="text-xs font-semibold text-slate-500 hover:text-[#0c3c4b] no-underline transition-colors"
+                >
+                  ← Back to Visitor Lounge
+                </Link>
+              </div>
+            )}
+
             {/* Brand Lockup */}
             <div className="flex items-center justify-center">
               <BrandLogo className="h-14 sm:h-16 w-auto" />
+            </div>
+
+            {/* Client vs Supplier Account Portal Selector */}
+            <div
+              role="group"
+              aria-label="Choose account type"
+              className="mt-4 p-1 rounded-none bg-neutral-100 border border-neutral-200 grid grid-cols-2 gap-1"
+            >
+              <button
+                type="button"
+                data-testid="portal-select-client"
+                aria-pressed={accountPortal === "client"}
+                onClick={() => setAccountPortal("client")}
+                className={`no-btn-fx min-h-[38px] rounded-none text-[11px] font-extrabold uppercase tracking-[0.1em] cursor-pointer whitespace-nowrap ${
+                  accountPortal === "client"
+                    ? "bg-neutral-950 text-white"
+                    : "bg-transparent text-neutral-600 hover:text-neutral-950"
+                }`}
+              >
+                CLIENT ACCOUNT
+              </button>
+              <button
+                type="button"
+                data-testid="portal-select-supplier"
+                aria-pressed={accountPortal === "supplier"}
+                onClick={() => setAccountPortal("supplier")}
+                className={`no-btn-fx min-h-[38px] rounded-none text-[11px] font-extrabold uppercase tracking-[0.1em] cursor-pointer whitespace-nowrap ${
+                  accountPortal === "supplier"
+                    ? "bg-neutral-950 text-white"
+                    : "bg-transparent text-neutral-600 hover:text-neutral-950"
+                }`}
+              >
+                SUPPLIER ACCOUNT
+              </button>
             </div>
 
             {/* Segmented Mode Selector */}
             <div
               role="tablist"
               aria-label="Authentication mode"
-              className="mt-4 mb-4 p-1 rounded-xl bg-[#f1f5f9] border border-slate-200/80 grid grid-cols-2 gap-1 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)]"
+              className="mt-2.5 mb-4 p-1 rounded-none bg-neutral-100 border border-neutral-200 grid grid-cols-2 gap-1"
             >
               <button
                 type="button"
                 role="tab"
                 aria-selected={mode === "login"}
                 onClick={() => switchMode("login")}
-                className={`min-h-[38px] rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                className={`no-btn-fx min-h-[38px] rounded-none text-[11px] font-extrabold uppercase tracking-[0.1em] cursor-pointer whitespace-nowrap ${
                   mode === "login"
-                    ? "bg-white text-[#082a35] shadow-sm border border-slate-200/60"
-                    : "text-slate-500 hover:text-slate-800"
+                    ? "bg-white text-neutral-950 border border-neutral-900"
+                    : "text-neutral-500 hover:text-neutral-950"
                 }`}
               >
-                Sign In
+                SIGN IN
               </button>
               <button
                 type="button"
                 role="tab"
                 aria-selected={mode === "signup"}
                 onClick={() => switchMode("signup")}
-                className={`min-h-[38px] rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                className={`no-btn-fx min-h-[38px] rounded-none text-[11px] font-extrabold uppercase tracking-[0.1em] cursor-pointer whitespace-nowrap ${
                   mode === "signup"
-                    ? "bg-white text-[#082a35] shadow-sm border border-slate-200/60"
-                    : "text-slate-500 hover:text-slate-800"
+                    ? "bg-white text-neutral-950 border border-neutral-900"
+                    : "text-neutral-500 hover:text-neutral-950"
                 }`}
               >
-                Create Account
+                CREATE ACCOUNT
               </button>
             </div>
 
-            {/* Title & Subtitle */}
+            {/* Title */}
             <div className="text-center mb-4">
-              <h1 className="text-[26px] sm:text-[28px] font-bold tracking-tight text-[#082a35] leading-tight">
-                {mode === "login" ? "Welcome Back" : "Create Account"}
-              </h1>
-              <p className="text-[13px] text-slate-500 mt-1">
+              <h1 className="text-xl sm:text-2xl font-extrabold uppercase tracking-[0.04em] text-neutral-950 leading-tight m-0">
                 {mode === "login"
-                  ? "Sign in with your email, username, or user ID"
-                  : "Create your client workspace and browse immediately"}
-              </p>
+                  ? accountPortal === "supplier"
+                    ? "SUPPLIER SIGN IN"
+                    : "CLIENT SIGN IN"
+                  : accountPortal === "supplier"
+                  ? "CREATE SUPPLIER ACCOUNT"
+                  : "CREATE CLIENT ACCOUNT"}
+              </h1>
             </div>
 
             {redirectAction && (
@@ -925,20 +910,20 @@ export default function ProfileLogin() {
                         type="submit"
                         disabled={loading}
                         data-testid="login-submit-btn"
-                        className="w-full h-11 rounded-xl bg-gradient-to-b from-[#0e5ea8] via-[#0b4f8c] to-[#083c6b] hover:from-[#126bc0] hover:to-[#0a467c] active:translate-y-[2px] text-white font-semibold text-sm shadow-[0_5px_0_#052849,0_14px_24px_-6px_rgba(11,79,140,0.42)] active:shadow-[0_2px_0_#052849] transition-all cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+                        className="w-full h-11 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] border border-neutral-950 hover:border-[#0e4b5d] text-white font-extrabold text-[11px] sm:text-xs uppercase tracking-[0.14em] transition-colors cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
                       >
                         {loading && <LoadingOutlined />}
-                        <span>Login</span>
+                        <span>LOGIN</span>
                       </button>
                     </form>
 
                     {/* Divider */}
                     <div className="relative my-4 flex items-center justify-center">
-                      <div className="w-full border-t border-slate-200" />
-                      <span className="bg-white px-3 text-[12px] text-slate-400 whitespace-nowrap shrink-0">
-                        Or Continue with
+                      <div className="w-full border-t border-neutral-200" />
+                      <span className="bg-white px-3 text-[11px] font-bold uppercase tracking-[0.1em] text-neutral-400 whitespace-nowrap shrink-0">
+                        OR CONTINUE WITH
                       </span>
-                      <div className="w-full border-t border-slate-200" />
+                      <div className="w-full border-t border-neutral-200" />
                     </div>
 
                     <GoogleSignInButton
@@ -967,18 +952,18 @@ export default function ProfileLogin() {
                         onClick={resetLoginFlow}
                         disabled={loading}
                         data-testid="login-robot-back-btn"
-                        className="min-h-[44px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer disabled:opacity-50"
+                        className="min-h-[44px] px-4 rounded-none border border-neutral-900 bg-white hover:bg-neutral-950 hover:text-white text-[11px] font-extrabold uppercase tracking-[0.12em] text-neutral-950 cursor-pointer disabled:opacity-50 transition-colors"
                       >
-                        Back
+                        BACK
                       </button>
                       <button
                         type="submit"
                         disabled={loading}
                         data-testid="login-robot-submit-btn"
-                        className="flex-1 min-h-[44px] rounded-xl bg-gradient-to-b from-[#0e5ea8] to-[#083c6b] hover:from-[#126bc0] hover:to-[#0a467c] text-white font-semibold text-sm shadow-[0_4px_0_#052849,0_12px_20px_-6px_rgba(11,79,140,0.4)] active:translate-y-[2px] transition-all cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
+                        className="flex-1 min-h-[44px] rounded-none bg-neutral-950 hover:bg-[#0e4b5d] border border-neutral-950 hover:border-[#0e4b5d] text-white font-extrabold text-[11px] sm:text-xs uppercase tracking-[0.14em] transition-colors cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
                       >
                         {loading && <LoadingOutlined />}
-                        <span>Verify &amp; Continue</span>
+                        <span>VERIFY &amp; CONTINUE</span>
                       </button>
                     </div>
                   </form>
@@ -1166,10 +1151,10 @@ export default function ProfileLogin() {
                     type="submit"
                     disabled={loading}
                     data-testid="signup-submit-btn"
-                    className="w-full h-11 rounded-xl bg-gradient-to-b from-[#0e5ea8] via-[#0b4f8c] to-[#083c6b] hover:from-[#126bc0] hover:to-[#0a467c] active:translate-y-[2px] text-white font-semibold text-sm shadow-[0_5px_0_#052849,0_14px_24px_-6px_rgba(11,79,140,0.42)] active:shadow-[0_2px_0_#052849] transition-all cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2 whitespace-nowrap shrink-0 mt-1"
+                    className="w-full h-11 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] border border-neutral-950 hover:border-[#0e4b5d] text-white font-extrabold text-[11px] sm:text-xs uppercase tracking-[0.14em] transition-colors cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2 whitespace-nowrap shrink-0 mt-1"
                   >
                     {loading && <LoadingOutlined />}
-                    <span>Create Account</span>
+                    <span>CREATE ACCOUNT</span>
                   </button>
                 </form>
 
@@ -1247,17 +1232,17 @@ export default function ProfileLogin() {
                 setVerifyModalOpen(false);
                 navigate(signedUpRedirect);
               }}
-              className="min-h-[44px] sm:min-h-[40px] px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              className="min-h-[44px] sm:min-h-[40px] px-4 rounded-none border border-neutral-900 bg-white text-[11px] font-extrabold uppercase tracking-[0.12em] text-neutral-950 hover:bg-neutral-950 hover:text-white cursor-pointer transition-colors"
             >
-              Verify Later &amp; Browse Site
+              VERIFY LATER &amp; BROWSE
             </button>
             <button
               type="submit"
               disabled={verifyingEmail}
               data-testid="confirm-signup-email-btn"
-              className="min-h-[44px] sm:min-h-[40px] px-5 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
+              className="min-h-[44px] sm:min-h-[40px] px-5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] border border-neutral-950 hover:border-[#0e4b5d] text-[11px] font-extrabold uppercase tracking-[0.12em] text-white cursor-pointer disabled:opacity-60 transition-colors"
             >
-              {verifyingEmail ? "Verifying..." : "Verify Email Now"}
+              {verifyingEmail ? "VERIFYING..." : "VERIFY EMAIL NOW"}
             </button>
           </div>
         </form>

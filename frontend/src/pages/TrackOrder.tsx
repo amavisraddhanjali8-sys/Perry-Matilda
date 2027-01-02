@@ -141,34 +141,27 @@ export default function TrackOrder() {
       />
 
       {/* Header Banner */}
-      <section className="bg-gradient-to-br from-[#0c3c4b] to-[#082a35] text-white py-10 px-4 sm:px-8">
-        <div className="max-w-5xl mx-auto space-y-4">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-teal-300 text-xs font-bold uppercase tracking-widest border border-white/15">
-            <FiTruck />
-            <span>Order Status Lookup</span>
-          </div>
-          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight m-0">
-            Track Your Order
+      <section className="bg-neutral-950 text-white py-10 px-4 sm:px-8">
+        <div className="max-w-5xl mx-auto space-y-5">
+          <h1 className="text-2xl sm:text-3xl lg:text-[34px] font-extrabold uppercase tracking-[0.04em] m-0">
+            TRACK ORDER
           </h1>
-          <p className="text-sm text-cyan-100/80 max-w-xl m-0">
-            Enter your saved order reference (for example ORD-2026-000123) to view real-time recorded order progress, payment status, and dispatch details.
-          </p>
 
-          <form onSubmit={handleSearchSubmit} className="pt-2 max-w-xl flex gap-2">
+          <form onSubmit={handleSearchSubmit} className="max-w-xl flex gap-2">
             <div className="relative flex-1">
-              <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
               <input
                 type="text"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Enter your Order Reference"
-                className="w-full pl-10 pr-4 py-3 rounded-xl bg-white text-slate-900 text-sm font-semibold placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#67E8F9]"
+                placeholder="Enter your Order Reference (e.g. ORD-2026-000123)"
+                className="w-full pl-10 pr-4 py-3 rounded-none bg-white text-neutral-950 text-sm font-semibold placeholder-neutral-400 focus:outline-none"
               />
             </div>
             <button
               type="submit"
               disabled={loading || !searchInput.trim()}
-              className="px-6 py-3 rounded-xl bg-[#00A88F] hover:bg-[#008f7a] text-white font-bold text-sm cursor-pointer transition-colors shadow-sm disabled:opacity-50"
+              className="px-7 py-3 rounded-none bg-white text-neutral-950 hover:bg-[#0e4b5d] hover:text-white border border-white hover:border-[#0e4b5d] font-extrabold text-[11px] uppercase tracking-[0.14em] cursor-pointer transition-colors disabled:opacity-50"
             >
               {loading ? "Searching..." : "Track"}
             </button>
@@ -179,20 +172,17 @@ export default function TrackOrder() {
       {/* Main Content */}
       <div className="max-w-5xl mx-auto px-4 sm:px-8 py-8 space-y-8">
         {!loading && !trackingData && !errorMsg && (
-          <div className="p-10 rounded-3xl bg-white border border-slate-200/80 text-center space-y-2 shadow-xs">
-            <FiPackage className="text-3xl mx-auto text-slate-400" />
-            <h2 className="text-base font-extrabold text-slate-900 m-0">
+          <div className="p-10 rounded-none bg-white border border-neutral-200 text-center space-y-2">
+            <FiPackage className="text-3xl mx-auto text-neutral-400" />
+            <h2 className="text-sm font-extrabold uppercase tracking-[0.06em] text-neutral-950 m-0">
               Enter an order reference to begin
             </h2>
-            <p className="text-xs text-slate-500 max-w-md mx-auto m-0">
-              Your reference is provided on your order receipt and inside My Account → Orders.
-            </p>
           </div>
         )}
 
         {errorMsg && (
           <div
-            className={`p-5 rounded-2xl border text-sm flex items-start gap-3 ${
+            className={`p-5 rounded-none border text-sm flex items-start gap-3 ${
               errorKind === "unavailable"
                 ? "bg-rose-50 border-rose-200 text-rose-900"
                 : "bg-amber-50 border-amber-200 text-amber-900"
@@ -200,7 +190,7 @@ export default function TrackOrder() {
           >
             <FiAlertCircle className="text-lg shrink-0 mt-0.5" />
             <div>
-              <strong className="block">
+              <strong className="block uppercase tracking-[0.04em] text-xs">
                 {errorKind === "unavailable" ? "Tracking Temporarily Unavailable" : "Order Not Found"}
               </strong>
               <span>{errorMsg}</span>
@@ -212,24 +202,24 @@ export default function TrackOrder() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             {/* Left 7 cols: Recorded Milestones & Carrier Details (only if present) */}
             <div className="lg:col-span-7 space-y-6">
-              <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-sm space-y-6">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
+              <div className="bg-white rounded-none border border-neutral-200 p-6 sm:p-8 space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 pb-4">
                   <div>
-                    <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+                    <span className="text-[11px] font-bold text-neutral-400 uppercase tracking-[0.12em] block">
                       Order Reference
                     </span>
-                    <span className="font-mono text-lg font-extrabold text-[#0e4b5d]">
+                    <span className="font-mono text-lg font-extrabold text-neutral-950">
                       {trackingData.orderNumber}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-xs font-bold">
-                      <span className="capitalize">
+                    <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-none bg-neutral-950 text-white text-[11px] font-extrabold uppercase tracking-[0.1em]">
+                      <span>
                         {trackingData.orderStatus.replace(/_/g, " ")}
                       </span>
                     </div>
                     {trackingData.paymentStatus && (
-                      <div className="inline-flex items-center px-3 py-1.5 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold">
+                      <div className="inline-flex items-center px-3 py-1.5 rounded-none bg-neutral-100 border border-neutral-300 text-neutral-800 text-[11px] font-extrabold uppercase tracking-[0.1em]">
                         {trackingData.paymentStatus.replace(/_/g, " ")}
                       </div>
                     )}
@@ -279,12 +269,12 @@ export default function TrackOrder() {
                 )}
 
                 {trackingData.estimatedDeliveryDate && (
-                  <div className="p-4 rounded-2xl bg-[#f8fafc] border border-slate-100 flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-2 text-slate-600">
+                  <div className="p-4 rounded-none bg-[#f8fafc] border border-neutral-200 flex items-center justify-between text-xs">
+                    <div className="flex items-center gap-2 text-neutral-600">
                       <FiClock className="text-[#0e4b5d] text-base" />
                       <span>Estimated Arrival:</span>
                     </div>
-                    <span className="font-extrabold text-slate-900 text-sm">
+                    <span className="font-extrabold text-neutral-950 text-sm">
                       {trackingData.estimatedDeliveryDate}
                     </span>
                   </div>
@@ -292,19 +282,19 @@ export default function TrackOrder() {
               </div>
 
               {trackingData.carrier && (
-                <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm space-y-4">
+                <div className="bg-white rounded-none border border-neutral-200 p-6 space-y-4">
                   <div className="flex items-center gap-2">
                     <FiTruck className="text-[#0e4b5d] text-lg" />
-                    <h3 className="font-extrabold text-sm text-slate-900 m-0">
+                    <h3 className="font-extrabold text-sm uppercase tracking-[0.04em] text-neutral-950 m-0">
                       Assigned Dispatch Carrier
                     </h3>
                   </div>
-                  <div className="flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 border border-slate-100 text-xs">
+                  <div className="flex items-center justify-between p-3.5 rounded-none bg-neutral-50 border border-neutral-200 text-xs">
                     <div>
-                      <div className="font-bold text-slate-900">
+                      <div className="font-bold text-neutral-950">
                         {trackingData.carrier.driver || trackingData.carrier.name || "Assigned Courier"}
                       </div>
-                      <div className="text-[11px] text-slate-500">
+                      <div className="text-[11px] text-neutral-500">
                         {[trackingData.carrier.name, trackingData.carrier.vehicle]
                           .filter(Boolean)
                           .join(" · ")}
@@ -318,9 +308,9 @@ export default function TrackOrder() {
                     {trackingData.carrier.phone && (
                       <a
                         href={`tel:${trackingData.carrier.phone}`}
-                        className="h-9 px-4 rounded-xl bg-white border border-slate-200 hover:border-[#0e4b5d] text-slate-800 text-xs font-bold inline-flex items-center gap-1.5 no-underline"
+                        className="h-9 px-4 rounded-none bg-white border border-neutral-900 hover:bg-neutral-950 hover:text-white text-neutral-950 text-[11px] font-extrabold uppercase tracking-[0.12em] inline-flex items-center gap-1.5 no-underline transition-colors"
                       >
-                        <FiPhone className="text-[#0e4b5d]" />
+                        <FiPhone />
                         <span>Call</span>
                       </a>
                     )}
@@ -332,10 +322,10 @@ export default function TrackOrder() {
             {/* Right 5 cols: Order Items & Delivery Destination */}
             <div className="lg:col-span-5 space-y-6">
               {trackingData.shippingAddress && (
-                <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm space-y-4">
-                  <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+                <div className="bg-white rounded-none border border-neutral-200 p-6 space-y-4">
+                  <div className="flex items-center gap-2 border-b border-neutral-200 pb-3">
                     <FiMapPin className="text-[#0e4b5d] text-base" />
-                    <h3 className="font-extrabold text-sm text-slate-900 m-0">
+                    <h3 className="font-extrabold text-sm uppercase tracking-[0.04em] text-neutral-950 m-0">
                       Shipping Address
                     </h3>
                   </div>
@@ -366,15 +356,15 @@ export default function TrackOrder() {
                 </div>
               )}
 
-              <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="bg-white rounded-none border border-neutral-200 p-6 space-y-4">
+                <div className="flex items-center justify-between border-b border-neutral-200 pb-3">
                   <div className="flex items-center gap-2">
                     <FiPackage className="text-[#0e4b5d] text-base" />
-                    <h3 className="font-extrabold text-sm text-slate-900 m-0">
+                    <h3 className="font-extrabold text-sm uppercase tracking-[0.04em] text-neutral-950 m-0">
                       Consignment Items ({trackingData.items.length})
                     </h3>
                   </div>
-                  <span className="text-xs font-bold text-slate-900 tabular-nums">
+                  <span className="text-xs font-bold text-neutral-950 tabular-nums">
                     {formatCurrencyAmount(trackingData.totalAmount, currency, currency)}
                   </span>
                 </div>
@@ -401,37 +391,37 @@ export default function TrackOrder() {
                 </div>
 
                 {typeof trackingData.balanceRemaining === "number" && (
-                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-                    <span className="text-slate-500">Balance Remaining</span>
+                  <div className="pt-2 border-t border-neutral-200 flex items-center justify-between text-xs">
+                    <span className="text-neutral-500">Balance Remaining</span>
                     <span className="font-bold text-[#0e4b5d] tabular-nums">
                       {formatCurrencyAmount(trackingData.balanceRemaining, currency, currency)}
                     </span>
                   </div>
                 )}
 
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+                <div className="pt-3 border-t border-neutral-200 flex items-center justify-between">
                   <Link
                     to="/shop"
-                    className="text-xs font-bold text-[#0e4b5d] hover:underline inline-flex items-center gap-1 no-underline"
+                    className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-neutral-950 hover:text-[#0e4b5d] inline-flex items-center gap-1 no-underline"
                   >
                     <span>Browse Showroom</span>
                     <FiArrowRight />
                   </Link>
                   <Link
                     to="/profile?tab=support"
-                    className="text-xs font-semibold text-slate-500 hover:text-slate-800 no-underline"
+                    className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-neutral-500 hover:text-neutral-950 no-underline"
                   >
                     Need Help?
                   </Link>
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-teal-50/60 border border-teal-200/60 p-4 text-xs text-teal-900 space-y-1.5">
-                <div className="flex items-center gap-1.5 font-bold">
-                  <FiShield className="text-teal-700" />
-                  <span>Perry Matilda Order Protection</span>
+              <div className="rounded-none bg-neutral-50 border border-neutral-200 p-4 text-xs text-neutral-800 space-y-1.5">
+                <div className="flex items-center gap-1.5 font-extrabold uppercase tracking-[0.06em] text-[11px]">
+                  <FiShield className="text-neutral-950" />
+                  <span>Order Protection</span>
                 </div>
-                <p className="text-[11px] text-teal-800/80 m-0 leading-relaxed">
+                <p className="text-[11px] text-neutral-600 m-0 leading-relaxed">
                   Only real recorded updates from your saved order appear on this page. Contact Support if you need assistance with dispatch scheduling.
                 </p>
               </div>

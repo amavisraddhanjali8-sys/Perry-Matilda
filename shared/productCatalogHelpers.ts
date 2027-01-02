@@ -1555,29 +1555,55 @@ export function normalizeFeatureTable(
   };
 }
 
+const MAX_EXCEL_BUFFER_BYTES = 5 * 1024 * 1024;
+const MAX_EXCEL_ROWS = 500;
+const MAX_EXCEL_COLS = 50;
+const FORBIDDEN_SHEET_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
 export function parseFeatureTableFromExcelArrayBuffer(
   buffer: ArrayBuffer
 ): ProductFeatureTable {
-  const workbook = XLSX.read(buffer, { type: "array" });
-  const firstSheetName = workbook.SheetNames[0];
+  if (!buffer || buffer.byteLength === 0 || buffer.byteLength > MAX_EXCEL_BUFFER_BYTES) {
+    throw new Error("Spreadsheet exceeds the 5 MB security limit or is empty.");
+  }
+  const workbook = XLSX.read(buffer, {
+    type: "array",
+    cellFormula: false,
+    cellHTML: false,
+    cellStyles: false,
+    sheetRows: MAX_EXCEL_ROWS,
+  });
+  const firstSheetName = workbook.SheetNames.find(
+    (name) => typeof name === "string" && !FORBIDDEN_SHEET_KEYS.has(name)
+  );
   if (!firstSheetName) {
     return createEmptyFeatureTable();
   }
-  const sheet = workbook.Sheets[firstSheetName];
+  const sheet = Object.prototype.hasOwnProperty.call(workbook.Sheets, firstSheetName)
+    ? workbook.Sheets[firstSheetName]
+    : undefined;
+  if (!sheet) {
+    return createEmptyFeatureTable();
+  }
   const rawMatrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
     header: 1,
     defval: "",
   });
 
   const nonEmptyRows = rawMatrix
-    .map((row) => (Array.isArray(row) ? row.map((cell) => String(cell ?? "").trim()) : []))
+    .slice(0, MAX_EXCEL_ROWS)
+    .map((row) =>
+      Array.isArray(row)
+        ? row.slice(0, MAX_EXCEL_COLS).map((cell) => String(cell ?? "").trim().slice(0, 500))
+        : []
+    )
     .filter((row) => row.some((cell) => cell !== ""));
 
   if (nonEmptyRows.length === 0) {
     return createEmptyFeatureTable();
   }
 
-  const maxCols = Math.max(...nonEmptyRows.map((r) => r.length));
+  const maxCols = Math.min(MAX_EXCEL_COLS, Math.max(...nonEmptyRows.map((r) => r.length)));
   if (maxCols === 0) {
     return createEmptyFeatureTable();
   }

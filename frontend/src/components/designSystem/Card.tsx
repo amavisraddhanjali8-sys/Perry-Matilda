@@ -14,44 +14,38 @@ export interface CardProps {
 export function Card({
   children,
   title,
-  subtitle,
   badge,
   action,
   footer,
   className = "",
   bodyClassName = "",
 }: CardProps) {
-  const hasHeader = Boolean(title || subtitle || badge || action);
+  const hasHeader = Boolean(title || badge || action);
 
   return (
     <div
-      className={`bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden flex flex-col ${className}`}
+      className={`bg-white rounded-none border border-neutral-200 overflow-hidden flex flex-col ${className}`}
     >
       {hasHeader && (
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              {typeof title === "string" ? (
-                <h3 className="text-base font-semibold text-slate-900 tracking-tight">{title}</h3>
-              ) : (
-                title
-              )}
-              {badge}
-            </div>
-            {subtitle && (
-              <p className="text-xs text-slate-500 mt-0.5 tracking-normal">
-                {subtitle}
-              </p>
+        <div className="px-4 py-3 border-b border-neutral-200 flex items-center justify-between gap-3 bg-neutral-50/60">
+          <div className="min-w-0 flex items-center gap-2 flex-wrap">
+            {typeof title === "string" ? (
+              <h3 className="text-xs font-extrabold uppercase tracking-[0.06em] text-neutral-900 m-0">
+                {title}
+              </h3>
+            ) : (
+              title
             )}
+            {badge}
           </div>
           {action && <div className="shrink-0">{action}</div>}
         </div>
       )}
 
-      <div className={`p-5 flex-1 ${bodyClassName}`}>{children}</div>
+      <div className={`p-4 flex-1 ${bodyClassName}`}>{children}</div>
 
       {footer && (
-        <div className="px-5 py-3 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between gap-3 text-xs text-slate-600">
+        <div className="px-4 py-2.5 bg-neutral-50 border-t border-neutral-200 flex items-center justify-between gap-3 text-xs text-neutral-600">
           {footer}
         </div>
       )}

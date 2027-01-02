@@ -17,6 +17,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import PageMetadata from "../components/PageMetadata";
+import GoogleWorkspaceSyncPanel from "../components/services/GoogleWorkspaceSyncPanel";
 import {
   BookingStatusBadge,
   JobStatusBadge,
@@ -351,7 +352,7 @@ export default function ServiceRequestStatus() {
   const activeBooking = detail?.bookings.find((b) => b.confirmationStatus !== "CANCELLED") || null;
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-900 py-8 sm:py-10">
+    <div className="min-h-screen bg-[#f8f9fa] text-neutral-950 py-8 sm:py-10">
       <PageMetadata
         title="Service Request Status | Perry Matilda"
         description="Track your service request, estimates, visit booking confirmation, and payment receipt status."
@@ -361,61 +362,61 @@ export default function ServiceRequestStatus() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
             to="/services"
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0e4b5d] hover:underline no-underline"
+            className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.12em] text-neutral-700 hover:text-neutral-950 no-underline"
           >
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+            <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Back to Service Centre</span>
           </Link>
           <Link
             to="/services/my-requests"
-            className="text-sm font-semibold text-[#0e4b5d] hover:underline no-underline"
+            className="text-xs font-bold uppercase tracking-[0.12em] text-neutral-700 hover:text-neutral-950 no-underline"
           >
-            View my account requests
+            My Account Requests
           </Link>
         </div>
 
         {/* Lookup Bar */}
         <form
           onSubmit={handleLookupSubmit}
-          className="bg-white rounded-2xl border border-slate-200 p-5 grid grid-cols-1 md:grid-cols-12 gap-3 items-end"
+          className="bg-white rounded-none border border-neutral-200 p-5 grid grid-cols-1 md:grid-cols-12 gap-3 items-end"
           aria-label="Look up a service request"
         >
           <div className="md:col-span-5 space-y-1">
-            <label htmlFor="lookup-ref" className="block text-xs font-bold text-slate-700">
-              Reference code
+            <label htmlFor="lookup-ref" className="block text-[11px] font-extrabold uppercase tracking-[0.1em] text-neutral-700">
+              Reference Code
             </label>
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+              <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
               <input
                 id="lookup-ref"
                 type="text"
                 value={lookupRef}
                 onChange={(e) => setLookupRef(e.target.value)}
                 placeholder="e.g. SRQ-261228-AB12CD"
-                className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#0e4b5d]/20 focus:border-[#0e4b5d]"
+                className="w-full pl-9 pr-3 py-2.5 rounded-none border border-neutral-300 text-sm focus:outline-none focus:border-neutral-950"
               />
             </div>
           </div>
           <div className="md:col-span-5 space-y-1">
-            <label htmlFor="lookup-token" className="block text-xs font-bold text-slate-700">
-              Resume code <span className="font-normal text-slate-400">(guests only)</span>
+            <label htmlFor="lookup-token" className="block text-[11px] font-extrabold uppercase tracking-[0.1em] text-neutral-700">
+              Resume Code <span className="font-normal text-neutral-400 normal-case">(guests only)</span>
             </label>
             <div className="relative">
-              <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+              <KeyRound className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
               <input
                 id="lookup-token"
                 type="text"
                 value={resumeTokenInput}
                 onChange={(e) => setResumeTokenInput(e.target.value)}
                 placeholder="Optional if signed in"
-                className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#0e4b5d]/20 focus:border-[#0e4b5d]"
+                className="w-full pl-9 pr-3 py-2.5 rounded-none border border-neutral-300 text-sm focus:outline-none focus:border-neutral-950"
               />
             </div>
           </div>
           <div className="md:col-span-2">
             <button
               type="submit"
-              className="w-full py-2.5 px-4 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-sm font-bold cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-xs font-extrabold uppercase tracking-[0.12em] cursor-pointer transition-colors"
             >
               Find
             </button>
@@ -1242,7 +1243,9 @@ export default function ServiceRequestStatus() {
                         { body: replyText.trim(), visibility: "CUSTOMER" },
                         token || undefined
                       );
-                      setThreadMessages((prev) => [...prev, created]);
+                      if (created) {
+                        setThreadMessages((prev) => [...prev, created]);
+                      }
                       setReplyText("");
                       message.success("Reply sent.");
                     } catch (err) {
@@ -1288,6 +1291,23 @@ export default function ServiceRequestStatus() {
                 )}
               </section>
             </div>
+
+            <GoogleWorkspaceSyncPanel
+              serviceTitle={detail.service?.title || detail.serviceSlug}
+              serviceCategory={detail.service?.category}
+              requiresSiteVisit={detail.service?.requiresSiteVisit}
+              referenceCode={detail.referenceCode}
+              customerName={detail.contactName}
+              customerEmail={detail.contactEmail}
+              customerPhone={detail.contactPhone}
+              location={detail.location}
+              answers={detail.formData}
+              trackingUrl={
+                typeof window !== "undefined"
+                  ? `${window.location.origin}/#/services/status/${encodeURIComponent(detail.referenceCode)}`
+                  : undefined
+              }
+            />
           </div>
         )}
       </div>

@@ -138,11 +138,16 @@ export default function AdminGovernance() {
 
   return (
     <AdminPortalShell
-      sectionTitle="Business Configuration Engine"
-      sectionSubtitle="Phase 002: Dynamic business models, feature flags & Phase 005 RBAC matrix without redeployment"
+      sectionTitle="Governance"
+      stats={[
+        { label: "Models", value: `${activeModelsCount}/${businessModels.length}`, tone: "navy" },
+        { label: "Flags", value: `${activeFlagsCount}/${featureFlags.length}`, tone: "navy" },
+        { label: "Roles", value: roles.length },
+        { label: "Versions", value: versions.length },
+      ]}
       actions={[
         {
-          label: "New Version Snapshot",
+          label: "Snapshot",
           icon: <FiArchive className="w-3.5 h-3.5" />,
           onClick: () => setSnapshotModalOpen(true),
         },
@@ -153,100 +158,31 @@ export default function AdminGovernance() {
         },
       ]}
     >
-      <div className="flex flex-col gap-6">
-        {/* KPI Summary */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Card className="border-teal-200 bg-teal-50/20">
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase">Active Business Models</p>
-              <p className="text-2xl font-extrabold text-teal-800 mt-1">
-                {activeModelsCount} / {businessModels.length}
-              </p>
-              <p className="text-[11px] text-slate-500 mt-0.5">Configured at runtime</p>
-            </div>
-          </Card>
-
-          <Card className="border-sky-200 bg-sky-50/20">
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase">Feature Flags</p>
-              <p className="text-2xl font-extrabold text-sky-800 mt-1">
-                {activeFlagsCount} / {featureFlags.length}
-              </p>
-              <p className="text-[11px] text-slate-500 mt-0.5">Live toggle without restart</p>
-            </div>
-          </Card>
-
-          <Card className="border-slate-200">
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase">Configured Roles</p>
-              <p className="text-2xl font-extrabold text-slate-800 mt-1">{roles.length}</p>
-              <p className="text-[11px] text-slate-500 mt-0.5">RBAC security profiles</p>
-            </div>
-          </Card>
-
-          <Card className="border-purple-200 bg-purple-50/20">
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase">Version History</p>
-              <p className="text-2xl font-extrabold text-purple-800 mt-1">{versions.length}</p>
-              <p className="text-[11px] text-slate-500 mt-0.5">Audit-tracked releases</p>
-            </div>
-          </Card>
+      <div className="flex flex-col gap-5">
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-neutral-200 pb-2">
+          {[
+            { id: "models" as const, label: "Models" },
+            { id: "flags" as const, label: "Flags" },
+            { id: "roles" as const, label: "Roles" },
+            { id: "versions" as const, label: "Versions" },
+          ].map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setActiveTab(t.id)}
+              className={`no-btn-fx px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider cursor-pointer border ${
+                activeTab === t.id
+                  ? "bg-[#111] text-white border-[#111]"
+                  : "bg-white text-neutral-600 border-neutral-200 hover:border-[#111] hover:text-[#111]"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
         </div>
 
-        {/* Tab Selector */}
-        <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab("models")}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-              activeTab === "models"
-                ? "bg-slate-800 text-white"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
-            }`}
-          >
-            Business Models (13 Modes)
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("flags")}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-              activeTab === "flags"
-                ? "bg-slate-800 text-white"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
-            }`}
-          >
-            Feature Flags
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("roles")}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-              activeTab === "roles"
-                ? "bg-slate-800 text-white"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
-            }`}
-          >
-            Permissions & Roles Matrix
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("versions")}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-              activeTab === "versions"
-                ? "bg-slate-800 text-white"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
-            }`}
-          >
-            Version Snapshots
-          </button>
-        </div>
-
-        {/* TAB 1: BUSINESS MODELS */}
         {activeTab === "models" && (
-          <Card
-            title="Operational Business Models (Phase 002)"
-            subtitle="Toggle and configure sales channels, deposit rules, and secondary approval gates"
-          >
+          <Card title="Models">
             <DataTable<BusinessModel>
               data={businessModels}
               keyExtractor={(m) => m.id}

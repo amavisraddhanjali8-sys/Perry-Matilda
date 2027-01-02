@@ -173,7 +173,7 @@ export default function UnifiedPurchaseModule({
 
   return (
     <aside
-      className="w-full rounded-xl border border-slate-200 bg-white p-4 space-y-3.5 shadow-2xs sticky top-6"
+      className="w-full rounded-none border border-neutral-200 bg-white p-4 space-y-3.5 sticky top-6"
       style={
         promoHighlight
           ? {
@@ -186,7 +186,7 @@ export default function UnifiedPurchaseModule({
     >
       {promoHighlight && (
         <div
-          className="-mx-4 -mt-4 mb-2 px-3.5 py-2 rounded-t-[10px] flex items-center justify-between gap-2 text-xs font-extrabold"
+          className="-mx-4 -mt-4 mb-2 px-3.5 py-2 rounded-none flex items-center justify-between gap-2 text-xs font-extrabold"
           style={{
             backgroundColor: promoHighlight.color,
             color: promoTextColor,
@@ -376,7 +376,7 @@ export default function UnifiedPurchaseModule({
                 onClick={() => onPrimaryAction(buildPayload())}
                 title="Add to Cart"
                 aria-label="Add to Cart"
-                className="w-11 h-10 shrink-0 rounded-full bg-[#00A88F] hover:bg-[#0e4b5d] text-white text-base font-bold cursor-pointer border-0 transition-colors shadow-xs flex items-center justify-center"
+                className="w-11 h-11 shrink-0 rounded-none bg-[#0e4b5d] hover:bg-neutral-950 text-white text-base font-bold cursor-pointer border-0 transition-colors flex items-center justify-center"
                 style={
                   promoHighlight
                     ? { backgroundColor: promoHighlight.color, color: promoTextColor }
@@ -392,29 +392,29 @@ export default function UnifiedPurchaseModule({
                     ? onBuyNowAction(buildPayload())
                     : onPrimaryAction(buildPayload())
                 }
-                className="flex-1 h-10 px-4 rounded-full bg-[#0e4b5d] hover:bg-[#082a35] text-white text-xs font-bold cursor-pointer border-0 transition-colors"
+                className="flex-1 h-11 px-4 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.16em] cursor-pointer border-0 transition-colors"
               >
-                Buy Now
+                BUY NOW
               </button>
             </div>
             <button
               type="button"
               onClick={onOpenQuoteModal}
-              className="w-full py-2 px-4 rounded-full bg-white hover:bg-slate-50 text-[#0e4b5d] border border-[#0e4b5d]/35 text-xs font-bold cursor-pointer transition-colors flex items-center justify-center gap-1.5"
+              className="w-full h-10 px-4 rounded-none bg-white hover:bg-neutral-950 text-neutral-950 hover:text-white border border-neutral-900 text-[11px] font-extrabold uppercase tracking-[0.14em] cursor-pointer transition-colors flex items-center justify-center gap-1.5"
             >
               <FiFileText />
-              <span>Add to Request for Quotation</span>
+              <span>REQUEST QUOTE</span>
             </button>
           </>
         ) : (
           <>
-            <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-900">
-              Available via Request for Quotation only. Direct checkout is disabled for this bespoke item.
+            <div className="px-3 py-2 rounded-none bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-900">
+              Quotation request only.
             </div>
             <button
               type="button"
               onClick={onOpenQuoteModal}
-              className="w-full py-2.5 px-4 rounded-full bg-[#0e4b5d] hover:bg-[#093542] text-white text-xs font-bold cursor-pointer border-0 transition-colors flex items-center justify-center gap-1.5"
+              className="w-full h-11 px-4 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.16em] cursor-pointer border-0 transition-colors flex items-center justify-center gap-1.5"
               style={
                 promoHighlight
                   ? { backgroundColor: promoHighlight.color, color: promoTextColor }
@@ -422,7 +422,7 @@ export default function UnifiedPurchaseModule({
               }
             >
               <FiFileText />
-              <span>Request for Quotation</span>
+              <span>REQUEST QUOTE</span>
             </button>
           </>
         )}
@@ -529,14 +529,14 @@ export default function UnifiedPurchaseModule({
         <button
           type="button"
           onClick={() => toggleWishlist(product.id)}
-          className={`w-full py-2 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition-colors flex items-center justify-center gap-1.5 ${
+          className={`w-full h-10 px-3 rounded-none border text-[11px] font-extrabold uppercase tracking-[0.14em] cursor-pointer transition-colors flex items-center justify-center gap-1.5 ${
             inWish
-              ? "bg-rose-50 border-rose-300 text-rose-700"
-              : "bg-slate-50 hover:bg-slate-100 border-slate-300 text-slate-800"
+              ? "bg-rose-50 border-rose-400 text-rose-700"
+              : "bg-white hover:bg-neutral-950 hover:text-white border-neutral-300 text-neutral-900"
           }`}
         >
           <FiHeart className={inWish ? "fill-rose-500 text-rose-500" : ""} />
-          <span>{inWish ? "Saved in Your List" : "Add to List"}</span>
+          <span>{inWish ? "SAVED" : "SAVE TO LIST"}</span>
         </button>
       </div>
     </aside>

@@ -288,73 +288,70 @@ export default function SelfServiceHub() {
       />
 
       <div className="max-w-5xl mx-auto px-4 sm:px-6 space-y-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-neutral-200 pb-5">
           <div>
             <Link
               to="/services/my-requests"
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0e4b5d] hover:underline no-underline"
+              className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.12em] !text-neutral-600 hover:!text-neutral-950 no-underline"
             >
-              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-              <span>My account</span>
+              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>My Account</span>
             </Link>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2 mb-1">
-              Customer self-service
+            <h1 className="text-2xl sm:text-3xl font-extrabold uppercase tracking-[0.04em] text-neutral-950 mt-2 mb-0">
+              CUSTOMER SELF-SERVICE
             </h1>
-            <p className="text-sm text-slate-600 m-0 max-w-2xl">
-              Report an issue, submit a warranty, return, replacement, or take-back request, track refund stages, or request a callback. Every request is reviewed manually by our team.
-            </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Link
               to="/track-order"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-800 no-underline"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-none border border-neutral-900 !bg-white hover:!bg-neutral-950 text-[11px] font-extrabold uppercase tracking-[0.12em] !text-neutral-950 hover:!text-white no-underline transition-colors"
             >
               <Package className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Track order</span>
+              <span>Track Order</span>
             </Link>
             <Link
               to="/services/my-requests"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-800 no-underline"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-none border border-neutral-900 !bg-white hover:!bg-neutral-950 text-[11px] font-extrabold uppercase tracking-[0.12em] !text-neutral-950 hover:!text-white no-underline transition-colors"
             >
               <CalendarClock className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Reschedule or cancel visit</span>
+              <span>Manage Visits</span>
             </Link>
           </div>
         </div>
 
         {!isLoggedIn && (
-          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-sm flex flex-wrap items-center justify-between gap-3">
+          <div className="p-4 rounded-none bg-amber-50 border border-amber-200 text-amber-900 text-sm flex flex-wrap items-center justify-between gap-3">
             <span>Sign in to submit requests, track refund states, and view your case timeline.</span>
             <Link
               to="/profile-login?next=/support"
-              className="px-4 py-2 rounded-xl bg-[#0e4b5d] text-white text-xs font-bold no-underline"
+              className="px-4 py-2 rounded-none !bg-neutral-950 hover:!bg-[#0e4b5d] !text-white text-[11px] font-extrabold uppercase tracking-[0.12em] no-underline transition-colors"
             >
-              Sign in
+              Sign In
             </Link>
           </div>
         )}
 
         {errorMsg && (
-          <div role="alert" className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-sm flex items-center gap-2">
+          <div role="alert" className="p-4 rounded-none bg-rose-50 border border-rose-200 text-rose-800 text-sm flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{errorMsg}</span>
           </div>
         )}
 
         {createdCaseRef && (
-          <div role="status" className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm flex items-center gap-2">
+          <div role="status" className="p-4 rounded-none bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>
-              Request received. Your reference is <strong className="font-mono">{createdCaseRef}</strong>. Our team will review your details and post updates below.
+              Request received. Reference: <strong className="font-mono">{createdCaseRef}</strong>.
             </span>
           </div>
         )}
 
-        <div role="tablist" aria-label="Self-service sections" className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
+        <div role="tablist" aria-label="Self-service sections" className="flex flex-wrap gap-1.5 border-b border-neutral-200 pb-3">
           {(
             [
-              ["new-case", "Submit a request", FileWarning],
-              ["my-cases", `My cases & refunds (${cases.length})`, ShieldCheck],
+              ["new-case", "Submit Request", FileWarning],
+              ["my-cases", `My Cases (${cases.length})`, ShieldCheck],
               ["callback", `Callbacks (${callbacks.length})`, PhoneCall],
             ] as const
           ).map(([key, label, Icon]) => (
@@ -364,36 +361,38 @@ export default function SelfServiceHub() {
               role="tab"
               aria-selected={activeTab === key}
               onClick={() => setActiveTab(key)}
-              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold cursor-pointer border transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-none text-[11px] font-extrabold uppercase tracking-[0.12em] cursor-pointer border transition-colors ${
                 activeTab === key
-                  ? "bg-[#0e4b5d] text-white border-[#0e4b5d]"
-                  : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                  ? "bg-neutral-950 text-white border-neutral-950"
+                  : "bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950 hover:text-neutral-950"
               }`}
             >
-              <Icon className="w-4 h-4" aria-hidden="true" />
+              <Icon className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{label}</span>
             </button>
           ))}
         </div>
 
         {loading ? (
-          <div className="bg-white rounded-2xl border border-slate-200 p-8 text-sm text-slate-500">
+          <div className="bg-white rounded-none border border-neutral-200 p-8 text-sm text-neutral-500">
             Loading support options...
           </div>
         ) : activeTab === "new-case" ? (
-          <form onSubmit={(e) => void handleCaseSubmit(e)} className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5">
+          <form onSubmit={(e) => void handleCaseSubmit(e)} className="bg-white rounded-none border border-neutral-200 p-6 space-y-5">
             <div>
-              <h2 className="text-base font-bold text-slate-900 m-0">1. Choose the issue type</h2>
+              <h2 className="text-sm font-extrabold uppercase tracking-[0.06em] text-neutral-950 m-0">
+                1. Issue Type
+              </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 mt-3">
                 {(Object.keys(SELF_SERVICE_CASE_LABELS) as SelfServiceCaseType[]).map((typeKey) => (
                   <button
                     key={typeKey}
                     type="button"
                     onClick={() => setCaseType(typeKey)}
-                    className={`p-3 rounded-xl text-left text-xs font-bold border cursor-pointer transition-colors ${
+                    className={`p-3 rounded-none text-left text-xs font-bold border cursor-pointer transition-colors ${
                       caseType === typeKey
-                        ? "bg-[#0e4b5d]/5 border-[#0e4b5d] text-[#0c3c4b]"
-                        : "bg-white border-slate-200 text-slate-700 hover:border-slate-300"
+                        ? "bg-neutral-950 border-neutral-950 text-white"
+                        : "bg-white border-neutral-300 text-neutral-800 hover:border-neutral-950"
                     }`}
                   >
                     {SELF_SERVICE_CASE_LABELS[typeKey]}
@@ -403,63 +402,63 @@ export default function SelfServiceHub() {
             </div>
 
             {selectedPolicy && (
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1.5">
-                <div className="flex items-center gap-1.5 font-bold text-[#0c3c4b]">
+              <div className="p-4 rounded-none bg-[#f8f9fa] border border-neutral-200 text-xs text-neutral-700 space-y-1.5">
+                <div className="flex items-center gap-1.5 font-extrabold uppercase tracking-[0.08em] text-neutral-950">
                   <Info className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Eligibility &amp; next review step</span>
+                  <span>Eligibility &amp; Review</span>
                 </div>
                 <p className="m-0">{selectedPolicy.eligibilitySummary}</p>
-                <p className="m-0 text-slate-600">
+                <p className="m-0 text-neutral-600">
                   <strong>Next step:</strong> {selectedPolicy.reviewStepSummary}
                 </p>
-                <p className="m-0 text-[11px] text-slate-500">
-                  Source: {selectedPolicy.policySource}. Requests are never auto-approved.
+                <p className="m-0 text-[11px] text-neutral-500">
+                  Source: {selectedPolicy.policySource}. Requests are reviewed manually.
                 </p>
               </div>
             )}
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label htmlFor="ss-name" className="block text-xs font-bold text-slate-700 mb-1">Full name</label>
-                <input id="ss-name" required value={contactName} onChange={(e) => setContactName(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                <label htmlFor="ss-name" className="block text-[11px] font-extrabold uppercase tracking-[0.08em] text-neutral-700 mb-1.5">Full name</label>
+                <input id="ss-name" required value={contactName} onChange={(e) => setContactName(e.target.value)} className="w-full px-3 py-2.5 rounded-none border border-neutral-300 focus:border-neutral-950 focus:outline-none text-sm" />
               </div>
               <div>
-                <label htmlFor="ss-email" className="block text-xs font-bold text-slate-700 mb-1">Email</label>
-                <input id="ss-email" type="email" required value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                <label htmlFor="ss-email" className="block text-[11px] font-extrabold uppercase tracking-[0.08em] text-neutral-700 mb-1.5">Email</label>
+                <input id="ss-email" type="email" required value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} className="w-full px-3 py-2.5 rounded-none border border-neutral-300 focus:border-neutral-950 focus:outline-none text-sm" />
               </div>
               <div>
-                <label htmlFor="ss-phone" className="block text-xs font-bold text-slate-700 mb-1">Phone (optional)</label>
-                <input id="ss-phone" value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                <label htmlFor="ss-phone" className="block text-[11px] font-extrabold uppercase tracking-[0.08em] text-neutral-700 mb-1.5">Phone (optional)</label>
+                <input id="ss-phone" value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} className="w-full px-3 py-2.5 rounded-none border border-neutral-300 focus:border-neutral-950 focus:outline-none text-sm" />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label htmlFor="ss-order" className="block text-xs font-bold text-slate-700 mb-1">Order ref (optional)</label>
-                <input id="ss-order" value={linkedOrderRef} onChange={(e) => setLinkedOrderRef(e.target.value)} placeholder="e.g. ORD-..." className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                <label htmlFor="ss-order" className="block text-[11px] font-extrabold uppercase tracking-[0.08em] text-neutral-700 mb-1.5">Order ref (optional)</label>
+                <input id="ss-order" value={linkedOrderRef} onChange={(e) => setLinkedOrderRef(e.target.value)} placeholder="e.g. ORD-..." className="w-full px-3 py-2.5 rounded-none border border-neutral-300 focus:border-neutral-950 focus:outline-none text-sm" />
               </div>
               <div>
-                <label htmlFor="ss-product" className="block text-xs font-bold text-slate-700 mb-1">Product / SKU (optional)</label>
-                <input id="ss-product" value={linkedProductRef} onChange={(e) => setLinkedProductRef(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                <label htmlFor="ss-product" className="block text-[11px] font-extrabold uppercase tracking-[0.08em] text-neutral-700 mb-1.5">Product / SKU (optional)</label>
+                <input id="ss-product" value={linkedProductRef} onChange={(e) => setLinkedProductRef(e.target.value)} className="w-full px-3 py-2.5 rounded-none border border-neutral-300 focus:border-neutral-950 focus:outline-none text-sm" />
               </div>
               <div>
-                <label htmlFor="ss-service" className="block text-xs font-bold text-slate-700 mb-1">Service request ref (optional)</label>
-                <input id="ss-service" value={linkedServiceRequestRef} onChange={(e) => setLinkedServiceRequestRef(e.target.value)} placeholder="e.g. SRV-..." className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                <label htmlFor="ss-service" className="block text-[11px] font-extrabold uppercase tracking-[0.08em] text-neutral-700 mb-1.5">Service request ref (optional)</label>
+                <input id="ss-service" value={linkedServiceRequestRef} onChange={(e) => setLinkedServiceRequestRef(e.target.value)} placeholder="e.g. SRV-..." className="w-full px-3 py-2.5 rounded-none border border-neutral-300 focus:border-neutral-950 focus:outline-none text-sm" />
               </div>
             </div>
 
             <div className="space-y-3">
               <div>
-                <label htmlFor="ss-subject" className="block text-xs font-bold text-slate-700 mb-1">Short subject</label>
-                <input id="ss-subject" required minLength={4} value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Briefly summarize the issue" className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                <label htmlFor="ss-subject" className="block text-[11px] font-extrabold uppercase tracking-[0.08em] text-neutral-700 mb-1.5">Short subject</label>
+                <input id="ss-subject" required minLength={4} value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Briefly summarize the issue" className="w-full px-3 py-2.5 rounded-none border border-neutral-300 focus:border-neutral-950 focus:outline-none text-sm" />
               </div>
               <div>
-                <label htmlFor="ss-desc" className="block text-xs font-bold text-slate-700 mb-1">Description</label>
-                <textarea id="ss-desc" required minLength={10} rows={4} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Share what happened, relevant dates, and the outcome you are asking us to review." className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                <label htmlFor="ss-desc" className="block text-[11px] font-extrabold uppercase tracking-[0.08em] text-neutral-700 mb-1.5">Description</label>
+                <textarea id="ss-desc" required minLength={10} rows={4} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Share what happened, relevant dates, and the outcome you are asking us to review." className="w-full px-3 py-2.5 rounded-none border border-neutral-300 focus:border-neutral-950 focus:outline-none text-sm" />
               </div>
             </div>
 
-            <div className="p-4 rounded-xl border border-slate-200 space-y-3">
+            <div className="p-4 rounded-none border border-neutral-200 space-y-3">
               <label className="flex items-start gap-2.5 cursor-pointer">
                 <input
                   type="checkbox"

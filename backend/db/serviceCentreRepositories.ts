@@ -1744,7 +1744,12 @@ export async function createPrivateUploadMetadataRecord(input: {
   fileName: string;
   mimeType: string;
   sizeBytes: number;
-  storageScope: "PRIVATE_REQUEST" | "PRIVATE_RECEIPT" | "PRIVATE_CLAIM";
+  storageScope:
+    | "PRIVATE_REQUEST"
+    | "PRIVATE_RECEIPT"
+    | "PRIVATE_CLAIM"
+    | "PRIVATE_SUPPLIER"
+    | "PRIVATE_CUSTOMER";
   storageKey?: string;
   checksumSha256?: string;
 }): Promise<ServicePrivateUploadRecord> {

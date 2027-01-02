@@ -272,13 +272,21 @@ export function CaptchaWidget({
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
         <div
           data-testid={`${testIdPrefix}-svg`}
-          className="w-full sm:w-[205px] shrink-0 rounded-lg overflow-hidden border border-slate-300/80 bg-white flex items-center justify-center min-h-[68px] p-1 select-none [&_svg]:w-full [&_svg]:h-auto"
-          dangerouslySetInnerHTML={{
-            __html:
-              captcha.svgMarkup ||
-              '<span style="font-size:11px;color:#64748b;padding:8px 16px;">Loading security code...</span>',
-          }}
-        />
+          className="w-full sm:w-[205px] shrink-0 rounded-lg overflow-hidden border border-slate-300/80 bg-white flex items-center justify-center min-h-[68px] p-1 select-none"
+        >
+          {captcha.svgMarkup ? (
+            <img
+              src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(captcha.svgMarkup)}`}
+              alt="Distorted 7-character security verification code"
+              draggable={false}
+              className="w-full h-auto block pointer-events-none"
+            />
+          ) : (
+            <span className="text-[11px] text-slate-500 px-4 py-2">
+              Loading security code...
+            </span>
+          )}
+        </div>
         <div className="flex-1 min-w-0 space-y-1">
           <label htmlFor={`${testIdPrefix}-input`} className="sr-only">
             Enter 7-character distorted security code

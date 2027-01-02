@@ -53,19 +53,12 @@ export default function Contact() {
       </section>
 
       {/* Department Contact Desks */}
-      <section className="w-full bg-[#fafafa] py-14 sm:py-16 border-t border-slate-100">
+      <section className="w-full bg-[#fafafa] py-14 sm:py-16 border-t border-neutral-200">
         <div className="w-full max-w-[1160px] mx-auto px-4 sm:px-6 lg:px-10">
-          <div className="text-center max-w-xl mx-auto mb-10">
-            <span className="inline-flex items-center gap-2 rounded-full bg-[#fdecef] px-3.5 py-1 text-xs font-semibold text-[#c81e2b]">
-              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#e6192e]" />
-              Speak With Specialists
-            </span>
-            <h2 className="mt-3 text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 m-0 font-['Plus_Jakarta_Sans',sans-serif]">
-              Department Desks
+          <div className="mb-8">
+            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-[0.04em] text-neutral-950 uppercase m-0">
+              DEPARTMENT DESKS
             </h2>
-            <p className="mt-2 text-sm text-slate-600 m-0">
-              Call or email the right team directly for inquiries, sizing, and support.
-            </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
@@ -75,44 +68,41 @@ export default function Contact() {
               return (
                 <div
                   key={dept.id}
-                  className="rounded-2xl border border-slate-200/80 bg-white p-5 flex flex-col justify-between gap-4 hover:border-rose-200 hover:shadow-[0_14px_34px_-18px_rgba(217,27,44,0.18)] transition-all"
+                  className="rounded-none border border-neutral-200 bg-white p-5 flex flex-col justify-between gap-4 hover:border-neutral-950 transition-colors"
                 >
                   <div>
-                    <h3 className="text-[15px] font-bold text-slate-900 m-0 font-['Plus_Jakarta_Sans',sans-serif]">
+                    <h3 className="text-sm font-extrabold uppercase tracking-[0.06em] text-neutral-950 m-0">
                       {dept.title}
                     </h3>
-                    <p className="mt-1 text-xs text-slate-600 m-0 leading-relaxed">
-                      {dept.role}
-                    </p>
 
-                    <div className="mt-4 space-y-2 text-xs text-slate-700">
+                    <div className="mt-4 space-y-2 text-xs text-neutral-700">
                       <div className="flex items-center gap-2">
-                        <FiPhone className="text-[#d91b2c] shrink-0" />
+                        <FiPhone className="text-neutral-900 shrink-0" />
                         <span className="font-semibold tabular-nums">{displayPhone}</span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <FiMail className="text-[#d91b2c] shrink-0" />
+                        <FiMail className="text-neutral-900 shrink-0" />
                         <span className="truncate">{displayEmail}</span>
                       </div>
-                      <div className="flex items-center gap-2 text-slate-500">
-                        <FiClock className="text-slate-400 shrink-0" />
+                      <div className="flex items-center gap-2 text-neutral-500">
+                        <FiClock className="text-neutral-400 shrink-0" />
                         <span>{dept.hours}</span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 pt-3 border-t border-slate-100">
+                  <div className="flex items-center gap-2 pt-3 border-t border-neutral-100">
                     <a
                       href={formatTelHref(displayPhone)}
-                      className="flex-1 min-h-[40px] inline-flex items-center justify-center px-3 py-2 rounded-lg bg-[#e6192e] hover:bg-[#c81426] !text-white text-xs font-semibold no-underline transition-colors"
+                      className="flex-1 min-h-[40px] inline-flex items-center justify-center px-3 py-2 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] !text-white text-[11px] font-extrabold uppercase tracking-[0.14em] no-underline transition-colors"
                     >
-                      Call
+                      CALL
                     </a>
                     <a
                       href={`mailto:${displayEmail}`}
-                      className="flex-1 min-h-[40px] inline-flex items-center justify-center px-3 py-2 rounded-lg border border-slate-200 bg-white hover:border-rose-300 hover:!text-[#c81e2b] !text-slate-800 text-xs font-semibold no-underline transition-colors"
+                      className="flex-1 min-h-[40px] inline-flex items-center justify-center px-3 py-2 rounded-none border border-neutral-900 bg-white hover:bg-neutral-950 hover:!text-white !text-neutral-950 text-[11px] font-extrabold uppercase tracking-[0.14em] no-underline transition-colors"
                     >
-                      Email
+                      EMAIL
                     </a>
                   </div>
                 </div>
@@ -123,68 +113,61 @@ export default function Contact() {
       </section>
 
       {/* Physical Locations & Showrooms */}
-      <section className="w-full bg-white py-14 sm:py-16 border-t border-slate-100">
+      <section className="w-full bg-white py-14 sm:py-16 border-t border-neutral-200">
         <div className="w-full max-w-[1160px] mx-auto px-4 sm:px-6 lg:px-10">
-          <div className="text-center max-w-xl mx-auto mb-10">
-            <span className="inline-flex items-center gap-2 rounded-full bg-[#fdecef] px-3.5 py-1 text-xs font-semibold text-[#c81e2b]">
-              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#e6192e]" />
-              Showrooms &amp; Studio
-            </span>
-            <h2 className="mt-3 text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 m-0 font-['Plus_Jakarta_Sans',sans-serif]">
-              Our Locations
+          <div className="mb-8">
+            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-[0.04em] text-neutral-950 uppercase m-0">
+              OUR LOCATIONS
             </h2>
-            <p className="mt-2 text-sm text-slate-600 m-0">
-              Visit us in person to view finishes, seating, and custom installations.
-            </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {CONTACT_LOCATIONS.map((loc) => (
               <div
                 key={loc.id}
-                className="rounded-2xl border border-slate-200/80 bg-white p-6 flex flex-col justify-between gap-4 shadow-[0_8px_24px_-16px_rgba(15,23,42,0.12)] hover:border-rose-200 transition-all"
+                className="rounded-none border border-neutral-200 bg-white p-6 flex flex-col justify-between gap-4 hover:border-neutral-950 transition-colors"
               >
                 <div>
-                  <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-[#c81e2b]">
+                  <span className="inline-block text-[10px] font-extrabold uppercase tracking-[0.12em] text-neutral-500">
                     {loc.badge}
                   </span>
-                  <h3 className="mt-1.5 text-lg font-bold text-slate-900 m-0 font-['Plus_Jakarta_Sans',sans-serif]">
+                  <h3 className="mt-1.5 text-base font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">
                     {loc.name}
                   </h3>
-                  <div className="mt-3 space-y-2 text-xs text-slate-600">
+                  <div className="mt-3 space-y-2 text-xs text-neutral-600">
                     <div className="flex items-start gap-2">
-                      <FiMapPin className="text-[#d91b2c] shrink-0 mt-0.5" />
+                      <FiMapPin className="text-neutral-900 shrink-0 mt-0.5" />
                       <span>{loc.address}</span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <FiClock className="text-[#d91b2c] shrink-0" />
+                      <FiClock className="text-neutral-900 shrink-0" />
                       <span>{loc.hours}</span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <FiPhone className="text-[#d91b2c] shrink-0" />
-                      <span className="font-semibold text-slate-900 tabular-nums">
+                      <FiPhone className="text-neutral-900 shrink-0" />
+                      <span className="font-semibold text-neutral-950 tabular-nums">
                         {loc.phone}
                       </span>
                     </div>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2.5 pt-3 border-t border-slate-100">
+                <div className="flex items-center gap-2.5 pt-3 border-t border-neutral-100">
                   <a
                     href={loc.mapUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:border-rose-300 hover:!text-[#c81e2b] text-xs font-semibold !text-slate-800 no-underline transition-colors"
+                    className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-none border border-neutral-900 bg-white hover:bg-neutral-950 hover:!text-white text-[11px] font-extrabold uppercase tracking-[0.12em] !text-neutral-950 no-underline transition-colors"
                   >
-                    <span>Directions</span>
+                    <span>DIRECTIONS</span>
                     <FiExternalLink className="text-xs" />
                   </a>
                   <button
                     type="button"
                     onClick={() => setQuoteModalOpen(true)}
-                    className="flex-1 min-h-[40px] px-3 py-2 rounded-lg bg-[#e6192e] hover:bg-[#c81426] border-0 !text-white text-xs font-semibold cursor-pointer transition-colors"
+                    className="flex-1 min-h-[40px] px-3 py-2 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] border-0 !text-white text-[11px] font-extrabold uppercase tracking-[0.12em] cursor-pointer transition-colors"
                   >
-                    Book Visit
+                    BOOK VISIT
                   </button>
                 </div>
               </div>

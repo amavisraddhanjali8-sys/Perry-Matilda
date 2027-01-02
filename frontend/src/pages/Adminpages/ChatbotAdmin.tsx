@@ -495,11 +495,11 @@ export default function ChatbotAdmin() {
 
   return (
     <AdminPortalShell
-      sectionTitle="INNOASSIST & Chatbot"
+      sectionTitle="Chatbot"
       refreshTrigger={refreshTick}
       stats={[
-        { label: "Published KB", value: activeFaqCount, tone: "navy" },
-        { label: "Live Queue", value: waitingSupportCount, tone: waitingSupportCount > 0 ? "red" : "navy" },
+        { label: "KB", value: activeFaqCount, tone: "navy" },
+        { label: "Queue", value: waitingSupportCount, tone: waitingSupportCount > 0 ? "red" : "navy" },
         { label: "Leads", value: leads.length, tone: "green" },
         { label: "Visits", value: confirmedVisitCount, tone: "green" },
         { label: "Widget", value: config.enabled ? "Live" : "Paused" },
@@ -507,39 +507,33 @@ export default function ChatbotAdmin() {
     >
       <div className="space-y-5">
         {/* Tabs */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 pb-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {[
               { id: "visits", label: "Schedule", icon: <FiCalendar /> },
-              { id: "faqs", label: "Knowledge Base", icon: <FiMessageCircle /> },
+              { id: "faqs", label: "KB", icon: <FiMessageCircle /> },
               { id: "workflows", label: "Workflows", icon: <FiGitBranch /> },
               {
                 id: "support",
-                label:
-                  waitingSupportCount > 0
-                    ? `Live Support & Leads (${waitingSupportCount})`
-                    : "Live Support & Leads",
+                label: waitingSupportCount > 0 ? `Support (${waitingSupportCount})` : "Support",
                 icon: <FiHeadphones />,
               },
               {
                 id: "unanswered",
-                label:
-                  pendingUnansweredCount > 0
-                    ? `Unanswered (${pendingUnansweredCount})`
-                    : "Unanswered",
+                label: pendingUnansweredCount > 0 ? `Unanswered (${pendingUnansweredCount})` : "Unanswered",
                 icon: <FiHelpCircle />,
               },
-              { id: "analytics", label: "Analytics & BI", icon: <FiActivity /> },
-              { id: "setup", label: "AI & Security", icon: <FiSliders /> },
+              { id: "analytics", label: "Analytics", icon: <FiActivity /> },
+              { id: "setup", label: "Setup", icon: <FiSliders /> },
             ].map((tabItem) => (
               <button
                 key={tabItem.id}
                 type="button"
                 onClick={() => setActiveTab(tabItem.id as AdminChatbotTab)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                className={`no-btn-fx inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider cursor-pointer border ${
                   activeTab === tabItem.id
-                    ? "bg-[#22577A] text-white border-0"
-                    : "bg-[#F8FAFC] text-slate-600 border border-slate-200 hover:border-[#22577A]"
+                    ? "bg-[#111] text-white border-[#111]"
+                    : "bg-white text-neutral-600 border-neutral-200 hover:border-[#111] hover:text-[#111]"
                 }`}
               >
                 {tabItem.icon}
@@ -549,7 +543,7 @@ export default function ChatbotAdmin() {
           </div>
 
           {statusNotice && (
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1">
               <FiCheck />
               <span>{statusNotice}</span>
             </span>

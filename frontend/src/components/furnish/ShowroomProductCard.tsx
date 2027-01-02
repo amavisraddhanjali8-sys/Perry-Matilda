@@ -371,20 +371,22 @@ export default function ShowroomProductCard({
                   onClick={handleQuickAdd}
                   title={isJustAdded ? "Added to Cart" : "Add to Cart"}
                   aria-label={isJustAdded ? "Added to Cart" : "Add to Cart"}
-                  className={`w-8 h-8 shrink-0 flex items-center justify-center cursor-pointer transition-all rounded-full ${
-                    isJustAdded ? "bg-teal-600 text-white" : "hover:opacity-90"
+                  className={`w-9 h-9 shrink-0 flex items-center justify-center cursor-pointer transition-colors rounded-none border ${
+                    isJustAdded
+                      ? "bg-[#0e4b5d] border-[#0e4b5d] text-white"
+                      : "hover:opacity-90 border-transparent"
                   }`}
                   style={{
                     backgroundColor: isJustAdded
                       ? undefined
                       : promoHighlight
                       ? promoHighlight.color
-                      : theme.buttonBg,
+                      : "#0a0a0a",
                     color: isJustAdded
                       ? undefined
                       : promoHighlight
                       ? highlightTextColor
-                      : theme.buttonText,
+                      : "#ffffff",
                   }}
                 >
                   {isJustAdded ? (
@@ -398,7 +400,7 @@ export default function ShowroomProductCard({
                   type="button"
                   onClick={handleOpenQuote}
                   title="Add to Request for Quotation"
-                  className="flex-1 px-2.5 py-1.5 text-[11px] font-semibold border border-[#0e4b5d]/30 bg-white/80 hover:bg-[#0e4b5d] hover:text-white text-[#0e4b5d] cursor-pointer rounded-full transition-colors inline-flex items-center justify-center gap-1"
+                  className="flex-1 h-9 px-2.5 text-[10px] font-extrabold uppercase tracking-[0.12em] border border-neutral-900 bg-white hover:bg-neutral-950 hover:text-white text-neutral-950 cursor-pointer rounded-none transition-colors inline-flex items-center justify-center gap-1 whitespace-nowrap"
                 >
                   <FiFileText className="text-[11px]" />
                   <span>Quote</span>
@@ -409,22 +411,22 @@ export default function ShowroomProductCard({
                 <button
                   type="button"
                   onClick={handleOpenQuote}
-                  className="flex-1 py-1.5 px-2 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer transition-all rounded-full hover:opacity-90"
+                  className="flex-1 h-9 px-2.5 text-[10px] font-extrabold uppercase tracking-[0.12em] flex items-center justify-center gap-1 cursor-pointer transition-colors rounded-none border-0 hover:opacity-90 whitespace-nowrap"
                   style={{
-                    backgroundColor: promoHighlight ? promoHighlight.color : "#0e4b5d",
+                    backgroundColor: promoHighlight ? promoHighlight.color : "#0a0a0a",
                     color: promoHighlight ? highlightTextColor : "#ffffff",
                   }}
                 >
                   <FiFileText className="text-xs" />
-                  <span>Request Quote</span>
+                  <span>Quote</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleViewComplete}
-                  className="px-2.5 py-1.5 text-[11px] font-semibold border border-slate-300 bg-transparent hover:bg-slate-900/5 text-slate-800 cursor-pointer rounded-full transition-colors shrink-0"
+                  className="h-9 px-3 text-[10px] font-extrabold uppercase tracking-[0.12em] border border-neutral-900 bg-white hover:bg-neutral-950 hover:text-white text-neutral-950 cursor-pointer rounded-none transition-colors shrink-0 whitespace-nowrap"
                 >
-                  Details
+                  View
                 </button>
               </>
             )}

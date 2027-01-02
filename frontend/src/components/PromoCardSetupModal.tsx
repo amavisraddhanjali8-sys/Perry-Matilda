@@ -27,7 +27,6 @@ import {
   type PromoTicketPalette,
 } from "../../../shared/promoHelpers";
 import {
-  formatRoleLabel,
   isAdminPublisherRole,
   isOperatorRole,
 } from "../../../shared/roleHelpers";
@@ -634,17 +633,8 @@ export default function PromoCardSetupModal({
       zIndexClass="z-[1250]"
       title={
         editingCard
-          ? isAdmin
-            ? `Edit Live Promo Card (${editingCard.code})`
-            : `Edit Promo Card (${editingCard.code})`
-          : isAdmin
-          ? "Create & Publish LKR Promo Card"
-          : `Create LKR Promo Card (${formatRoleLabel(user?.role)})`
-      }
-      subtitle={
-        isAdmin
-          ? "Updates immediately on Home, Deals, Shopping Bag, and Checkout."
-          : "Queued for Admin approval once submitted (requires signed-in staff/admin session)."
+          ? `Edit Promo (${editingCard.code})`
+          : "New Promo Card"
       }
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2 w-full">
@@ -657,7 +647,7 @@ export default function PromoCardSetupModal({
                   className="border-rose-200 text-rose-700 hover:bg-rose-50"
                 >
                   <FiTrash2 className="w-3.5 h-3.5 mr-1" />
-                  {isAdmin ? "Delete Card" : "Request Delete"}
+                  Delete
                 </Button>
               ) : (
                 <div className="flex items-center gap-1.5">
@@ -666,10 +656,10 @@ export default function PromoCardSetupModal({
                     loading={deleting}
                     onClick={() => void handleDelete()}
                   >
-                    Confirm Delete ({editingCard.code})
+                    Confirm
                   </Button>
                   <Button variant="outline" onClick={() => setConfirmDelete(false)}>
-                    Keep
+                    Cancel
                   </Button>
                 </div>
               ))}
@@ -680,7 +670,7 @@ export default function PromoCardSetupModal({
               Cancel
             </Button>
             <Button variant="primary" loading={saving} onClick={() => void handleSave()}>
-              {isAdmin ? "Save & Publish Live" : "Save Promo Card"}
+              {isAdmin ? "Publish" : "Submit"}
             </Button>
           </div>
         </div>
@@ -885,17 +875,12 @@ export default function PromoCardSetupModal({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="w-6 h-6 rounded-lg bg-[#0e4b5d] text-white flex items-center justify-center shrink-0">
+              <span className="w-6 h-6 bg-[#111] text-white flex items-center justify-center shrink-0">
                 <FiSliders className="w-3.5 h-3.5" />
               </span>
-              <div>
-                <h3 className="text-xs font-extrabold text-slate-900 m-0 leading-tight">
-                  Ticket Colors &amp; Gradient Designer
-                </h3>
-                <p className="text-[10.5px] text-slate-500 m-0">
-                  Pick a curated ticket theme or customize exact hex stops, stub colors, angle &amp; text contrast.
-                </p>
-              </div>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[#111] m-0">
+                Colors
+              </h3>
             </div>
             <div className="flex items-center gap-1.5">
               <button

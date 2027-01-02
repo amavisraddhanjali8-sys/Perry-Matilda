@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import {
   DEFAULT_ABOUT_SECTIONS,
   DEFAULT_CLIENTS,
@@ -13,6 +14,16 @@ import {
   DEFAULT_SLIDESHOW_SPEED_MS,
   DEFAULT_TEAM_MEMBERS,
 } from "../../shared/aboutContentHelpers.ts";
+
+function resolveSeedPassword(envValue: string | undefined, devFallback: string): string {
+  const configured = (envValue || "").trim();
+  if (configured) return configured;
+  // Never seed predictable literal passwords in production
+  if (process.env.NODE_ENV === "production") {
+    return randomBytes(24).toString("hex");
+  }
+  return devFallback;
+}
 import {
   DEFAULT_HERO_THEME,
   DEFAULT_PAGE_HERO_THEMES,
@@ -900,7 +911,7 @@ function createInitialStore(): MemoryStoreState {
         phone: "",
         company: "Innovista Fabriconix HQ",
         role: "admin",
-        passwordHash: hashPassword(process.env.ADMIN_SEED_PASSWORD || "admin29"),
+        passwordHash: hashPassword(resolveSeedPassword(process.env.ADMIN_SEED_PASSWORD, "admin29")),
         avatarUrl: "/assets/about/director.jpg",
         isVerified: true,
         emailVerified: true,
@@ -933,7 +944,7 @@ function createInitialStore(): MemoryStoreState {
         phone: "",
         company: "Innovista Fabriconix Studio",
         role: "product_manager",
-        passwordHash: hashPassword(process.env.PM_SEED_PASSWORD || "pm2026pass"),
+        passwordHash: hashPassword(resolveSeedPassword(process.env.PM_SEED_PASSWORD, "pm2026pass")),
         avatarUrl: "/assets/about/director.jpg",
         isVerified: true,
         emailVerified: true,
@@ -966,7 +977,7 @@ function createInitialStore(): MemoryStoreState {
         phone: "",
         company: "Innovista Fabriconix Studio",
         role: "catalogue_manager",
-        passwordHash: hashPassword(process.env.CM_SEED_PASSWORD || "cm2026pass"),
+        passwordHash: hashPassword(resolveSeedPassword(process.env.CM_SEED_PASSWORD, "cm2026pass")),
         avatarUrl: "/assets/about/director.jpg",
         isVerified: true,
         emailVerified: true,
@@ -999,7 +1010,7 @@ function createInitialStore(): MemoryStoreState {
         phone: "",
         company: "Innovista Fabriconix Studio",
         role: "advertising_manager",
-        passwordHash: hashPassword(process.env.AD_SEED_PASSWORD || "ads2026pass"),
+        passwordHash: hashPassword(resolveSeedPassword(process.env.AD_SEED_PASSWORD, "ads2026pass")),
         avatarUrl: "/assets/about/director.jpg",
         isVerified: true,
         emailVerified: true,

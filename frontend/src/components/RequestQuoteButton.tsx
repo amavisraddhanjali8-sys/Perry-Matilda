@@ -27,9 +27,9 @@ type LinkVariant = BaseProps & {
 export type RequestQuoteButtonProps = ButtonVariant | LinkVariant;
 
 const SIZE_CLASSES: Record<"sm" | "md" | "lg", string> = {
-  sm: "px-4 py-2 text-xs rounded-xl",
-  md: "px-5 py-2.5 text-xs sm:text-sm rounded-xl",
-  lg: "px-6 py-3 text-sm rounded-xl",
+  sm: "px-4 py-2 text-[11px] rounded-none",
+  md: "px-5 py-2.5 text-[11px] sm:text-xs rounded-none",
+  lg: "px-6 py-3 text-xs rounded-none",
 };
 
 export default function RequestQuoteButton(props: RequestQuoteButtonProps) {
@@ -43,8 +43,7 @@ export default function RequestQuoteButton(props: RequestQuoteButtonProps) {
   } = props;
 
   const baseClasses = [
-    "request-quote-fx",
-    "inline-flex items-center justify-center gap-2 font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer select-none no-underline",
+    "inline-flex items-center justify-center gap-2 font-extrabold uppercase tracking-[0.14em] bg-neutral-950 text-white border border-neutral-950 hover:bg-[#0e4b5d] hover:border-[#0e4b5d] transition-colors whitespace-nowrap shrink-0 cursor-pointer select-none no-underline disabled:opacity-50 disabled:cursor-not-allowed",
     SIZE_CLASSES[size],
     fullWidth ? "w-full" : "",
     className,

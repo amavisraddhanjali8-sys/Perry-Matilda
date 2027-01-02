@@ -402,83 +402,78 @@ export default function Checkout() {
       />
 
       {/* Checkout Header */}
-      <div className="bg-white border-b border-slate-100 py-4 px-4 sm:px-8 relative z-30 shadow-xs">
+      <div className="bg-white border-b border-neutral-200 py-4 px-4 sm:px-8 relative z-30">
         <div className="max-w-6xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Link
               to="/OrderCart"
-              className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700 transition-colors no-underline"
+              className="w-9 h-9 rounded-none border border-neutral-300 bg-white hover:bg-neutral-950 hover:text-white flex items-center justify-center text-neutral-950 transition-colors no-underline"
               aria-label="Back to Cart"
             >
               <FiArrowLeft />
             </Link>
-            <div>
-              <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 m-0">
-                Checkout
-              </h1>
-              <span className="text-xs text-slate-500">
-                Safe 256-bit SSL Encrypted Transaction
-              </span>
-            </div>
+            <h1 className="text-lg sm:text-xl font-extrabold uppercase tracking-[0.06em] text-neutral-950 m-0">
+              CHECKOUT
+            </h1>
           </div>
 
           {/* Stepper Indicator */}
-          <div className="flex items-center gap-2 sm:gap-6 text-xs sm:text-sm font-semibold">
+          <div className="flex items-center gap-2 sm:gap-6 text-[11px] font-extrabold uppercase tracking-[0.12em]">
             <div
               className={`flex items-center gap-2 ${
                 step === "shipping"
-                  ? "text-[#0e4b5d] font-bold"
-                  : "text-slate-400"
+                  ? "text-neutral-950"
+                  : "text-neutral-400"
               }`}
             >
               <span
-                className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${
+                className={`w-6 h-6 rounded-none flex items-center justify-center text-xs ${
                   step === "shipping"
-                    ? "bg-[#0e4b5d] text-white"
-                    : "bg-slate-200 text-slate-600"
+                    ? "bg-neutral-950 text-white"
+                    : "bg-neutral-200 text-neutral-600"
                 }`}
               >
                 1
               </span>
               <span className="hidden sm:inline">Shipping</span>
             </div>
-            <div className="w-6 h-px bg-slate-200" />
+            <div className="w-6 h-px bg-neutral-300" />
             <div
               className={`flex items-center gap-2 ${
                 step === "payment"
-                  ? "text-[#0e4b5d] font-bold"
-                  : "text-slate-400"
+                  ? "text-neutral-950"
+                  : "text-neutral-400"
               }`}
             >
               <span
-                className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${
+                className={`w-6 h-6 rounded-none flex items-center justify-center text-xs ${
                   step === "payment"
-                    ? "bg-[#0e4b5d] text-white"
-                    : "bg-slate-200 text-slate-600"
+                    ? "bg-neutral-950 text-white"
+                    : "bg-neutral-200 text-neutral-600"
                 }`}
               >
                 2
               </span>
               <span className="hidden sm:inline">Payment</span>
             </div>
-            <div className="w-6 h-px bg-slate-200" />
+            <div className="w-6 h-px bg-neutral-300" />
             <div
               className={`flex items-center gap-2 ${
                 step === "review"
-                  ? "text-[#0e4b5d] font-bold"
-                  : "text-slate-400"
+                  ? "text-neutral-950"
+                  : "text-neutral-400"
               }`}
             >
               <span
-                className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${
+                className={`w-6 h-6 rounded-none flex items-center justify-center text-xs ${
                   step === "review"
-                    ? "bg-[#0e4b5d] text-white"
-                    : "bg-slate-200 text-slate-600"
+                    ? "bg-neutral-950 text-white"
+                    : "bg-neutral-200 text-neutral-600"
                 }`}
               >
                 3
               </span>
-              <span className="hidden sm:inline">Confirmation</span>
+              <span className="hidden sm:inline">Review</span>
             </div>
           </div>
         </div>
@@ -486,7 +481,7 @@ export default function Checkout() {
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {retryOrderRef && (
-          <div className="mb-6 rounded-2xl border border-sky-200 bg-sky-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-sky-950">
+          <div className="mb-6 rounded-none border border-sky-200 bg-sky-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-sky-950">
             <div>
               <strong className="block text-sm">Referenced Order: {retryOrderRef}</strong>
               <span>
@@ -495,14 +490,14 @@ export default function Checkout() {
             </div>
             <Link
               to={`/track-order/${encodeURIComponent(retryOrderRef)}`}
-              className="px-4 py-2 rounded-xl bg-[#0e4b5d] text-white font-bold no-underline shrink-0"
+              className="px-5 py-2.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] no-underline shrink-0 transition-colors"
             >
               View Order Status
             </Link>
           </div>
         )}
         {restrictedCartItems.length > 0 && (
-          <div className="mb-6 rounded-2xl border border-amber-300 bg-amber-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="mb-6 rounded-none border border-amber-300 bg-amber-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="text-xs text-amber-950 space-y-1">
               <div className="font-extrabold text-sm">
                 Direct Checkout Not Allowed for {restrictedCartItems.length} Item
@@ -516,7 +511,7 @@ export default function Checkout() {
             <button
               type="button"
               onClick={handleMoveRestrictedToQuotation}
-              className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer border-0 shrink-0"
+              className="px-5 py-2.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] cursor-pointer border-0 shrink-0 transition-colors"
             >
               Move to Request for Quotation
             </button>
@@ -527,15 +522,10 @@ export default function Checkout() {
           <div className="lg:col-span-7 space-y-6">
             {/* STEP 1: SHIPPING ADDRESS */}
             {step === "shipping" && (
-              <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-sm space-y-6">
-                <div>
-                  <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">
-                    Shipping &amp; Delivery Details
-                  </h2>
-                  <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                    Please specify the installation or drop-off destination.
-                  </p>
-                </div>
+              <div className="bg-white rounded-none border border-neutral-200 p-6 sm:p-8 space-y-6">
+                <h2 className="text-lg sm:text-xl font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">
+                  SHIPPING DETAILS
+                </h2>
 
                 <div className="space-y-4">
                   <div>
@@ -733,7 +723,7 @@ export default function Checkout() {
                     onClick={() => {
                       if (validateShipping()) setStep("payment");
                     }}
-                    className="px-8 py-3 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white font-bold text-sm flex items-center gap-2 cursor-pointer transition-colors shadow-sm"
+                    className="px-8 py-3 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] border border-neutral-950 hover:border-[#0e4b5d] text-white font-extrabold text-[11px] uppercase tracking-[0.14em] flex items-center gap-2 cursor-pointer transition-colors"
                   >
                     <span>Continue to Payment</span>
                     <FiArrowRight />
@@ -744,15 +734,10 @@ export default function Checkout() {
 
             {/* STEP 2: PAYMENT METHOD */}
             {step === "payment" && (
-              <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-sm space-y-6">
-                <div>
-                  <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">
-                    Payment Method
-                  </h2>
-                  <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                    Select your preferred payment gateway. All transactions are PCI-DSS certified.
-                  </p>
-                </div>
+              <div className="bg-white rounded-none border border-neutral-200 p-6 sm:p-8 space-y-6">
+                <h2 className="text-lg sm:text-xl font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">
+                  PAYMENT METHOD
+                </h2>
 
                 {/* Gateway Selector Tabs */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -825,18 +810,18 @@ export default function Checkout() {
                   </div>
                 )}
 
-                <div className="pt-4 flex items-center justify-between border-t border-slate-100">
+                <div className="pt-4 flex items-center justify-between border-t border-neutral-200">
                   <button
                     type="button"
                     onClick={() => setStep("shipping")}
-                    className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-semibold text-xs hover:bg-slate-50 cursor-pointer"
+                    className="px-5 py-2.5 rounded-none border border-neutral-900 bg-white text-neutral-950 hover:bg-neutral-950 hover:text-white font-extrabold text-[11px] uppercase tracking-[0.14em] cursor-pointer transition-colors"
                   >
                     Back to Shipping
                   </button>
                   <button
                     type="button"
                     onClick={() => setStep("review")}
-                    className="px-8 py-3 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white font-bold text-sm flex items-center gap-2 cursor-pointer transition-colors shadow-sm"
+                    className="px-8 py-3 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] border border-neutral-950 hover:border-[#0e4b5d] text-white font-extrabold text-[11px] uppercase tracking-[0.14em] flex items-center gap-2 cursor-pointer transition-colors"
                   >
                     <span>Review Order</span>
                     <FiArrowRight />
@@ -847,15 +832,10 @@ export default function Checkout() {
 
             {/* STEP 3: ORDER REVIEW & CONFIRM */}
             {step === "review" && (
-              <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-sm space-y-6">
-                <div>
-                  <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">
-                    Review &amp; Place Order
-                  </h2>
-                  <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                    Verify recipient, destination, and selected pieces before confirming.
-                  </p>
-                </div>
+              <div className="bg-white rounded-none border border-neutral-200 p-6 sm:p-8 space-y-6">
+                <h2 className="text-lg sm:text-xl font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">
+                  REVIEW &amp; PLACE ORDER
+                </h2>
 
                 {/* Recap Cards */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -904,11 +884,11 @@ export default function Checkout() {
                   </div>
                 )}
 
-                <div className="pt-4 flex items-center justify-between border-t border-slate-100">
+                <div className="pt-4 flex items-center justify-between border-t border-neutral-200">
                   <button
                     type="button"
                     onClick={() => setStep("payment")}
-                    className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-semibold text-xs hover:bg-slate-50 cursor-pointer"
+                    className="px-5 py-2.5 rounded-none border border-neutral-900 bg-white text-neutral-950 hover:bg-neutral-950 hover:text-white font-extrabold text-[11px] uppercase tracking-[0.14em] cursor-pointer transition-colors"
                   >
                     Back to Payment
                   </button>
@@ -916,7 +896,7 @@ export default function Checkout() {
                     type="button"
                     disabled={isSubmitting || restrictedCartItems.length > 0 || cart.length === 0}
                     onClick={handlePlaceOrder}
-                    className="px-8 py-3.5 rounded-xl bg-gradient-to-r from-[#0e4b5d] to-[#00A88F] hover:opacity-95 text-white font-extrabold text-sm flex items-center gap-2 cursor-pointer transition-all shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="px-8 py-3.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] border border-neutral-950 hover:border-[#0e4b5d] text-white font-extrabold text-[11px] uppercase tracking-[0.14em] flex items-center gap-2 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <FiLock />
                     <span>
@@ -934,14 +914,14 @@ export default function Checkout() {
 
           {/* Right Summary Column */}
           <div className="lg:col-span-5 space-y-6">
-            <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm space-y-5">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <h3 className="font-extrabold text-base text-slate-900 m-0">
-                  Order Summary ({cart.reduce((a, b) => a + b.quantity, 0)} items)
+            <div className="bg-white rounded-none border border-neutral-200 p-6 space-y-5">
+              <div className="flex items-center justify-between border-b border-neutral-200 pb-3">
+                <h3 className="font-extrabold text-sm uppercase tracking-[0.06em] text-neutral-950 m-0">
+                  ORDER SUMMARY ({cart.reduce((a, b) => a + b.quantity, 0)})
                 </h3>
                 <Link
                   to="/shop"
-                  className="text-xs font-semibold text-[#0e4b5d] hover:underline no-underline"
+                  className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-neutral-950 hover:text-[#0e4b5d] no-underline"
                 >
                   Edit Bag
                 </Link>
@@ -1067,13 +1047,13 @@ export default function Checkout() {
                       value={couponCode}
                       onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
                       placeholder="e.g. FURNISH30"
-                      className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs font-mono font-bold uppercase focus:outline-none focus:ring-1 focus:ring-[#0e4b5d]"
+                      className="w-full pl-9 pr-3 py-2 rounded-none border border-neutral-300 text-xs font-mono font-bold uppercase focus:outline-none focus:border-neutral-950"
                     />
                   </div>
                   <button
                     type="button"
                     onClick={handleApplyCoupon}
-                    className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                    className="px-5 py-2 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] cursor-pointer transition-colors"
                   >
                     {isLoggedIn ? "Apply" : "Claim"}
                   </button>

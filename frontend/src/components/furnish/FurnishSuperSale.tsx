@@ -36,24 +36,16 @@ export default function FurnishSuperSale() {
 
   return (
     <section className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 py-8 sm:py-12">
-      <div className="bg-[#f8fafc] rounded-xl sm:rounded-2xl p-6 sm:p-10 border border-slate-200/80 shadow-md relative overflow-hidden">
+      <div className="bg-[#f8f9fa] rounded-none p-6 sm:p-10 border border-neutral-200 relative overflow-hidden">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           {/* Left Column: Countdown & Offer Details */}
-          <div className="lg:col-span-5 space-y-4">
-            <div>
-              <span className="inline-block px-3 py-1 rounded-full bg-red-100 text-red-600 text-xs font-bold uppercase tracking-wider mb-2">
-                Flash Promo
-              </span>
-              <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
-                Super Sale!
-              </h2>
-              <p className="text-sm sm:text-base text-slate-500 mt-1">
-                Get 30% OFF Limited Time Offer on our Aeroflex modular collection.
-              </p>
-            </div>
+          <div className="lg:col-span-5 space-y-5">
+            <h2 className="text-2xl sm:text-3xl lg:text-[32px] font-extrabold tracking-[0.04em] text-neutral-950 uppercase leading-tight m-0 text-balance">
+              SUPER SALE
+            </h2>
 
-            {/* Countdown Clock Display matching Image 1 (05 : 14 : 20 : 30) */}
-            <div className="flex items-center gap-2 sm:gap-3 py-2">
+            {/* Countdown Clock Display */}
+            <div className="flex items-center gap-2 sm:gap-3">
               {[
                 { label: "Days", val: String(timeLeft.days).padStart(2, "0") },
                 { label: "Hours", val: String(timeLeft.hours).padStart(2, "0") },
@@ -61,46 +53,46 @@ export default function FurnishSuperSale() {
                 { label: "Secs", val: String(timeLeft.seconds).padStart(2, "0") },
               ].map((item, idx) => (
                 <div key={item.label} className="flex items-center gap-2 sm:gap-3">
-                  <div className="bg-white rounded-2xl px-3 py-2.5 sm:px-4 sm:py-3 border border-slate-200 text-center shadow-xs min-w-[56px] sm:min-w-[64px]">
-                    <div className="text-lg sm:text-2xl font-black text-slate-900 tabular-nums">
+                  <div className="bg-white rounded-none px-3 py-2.5 sm:px-4 sm:py-3 border border-neutral-200 text-center min-w-[56px] sm:min-w-[64px]">
+                    <div className="text-lg sm:text-2xl font-black text-neutral-950 tabular-nums">
                       {item.val}
                     </div>
-                    <div className="text-[10px] uppercase font-bold text-slate-400 mt-0.5">
+                    <div className="text-[10px] uppercase font-bold tracking-[0.1em] text-neutral-500 mt-0.5">
                       {item.label}
                     </div>
                   </div>
-                  {idx < 3 && <span className="text-lg font-bold text-slate-400">:</span>}
+                  {idx < 3 && <span className="text-lg font-bold text-neutral-400">:</span>}
                 </div>
               ))}
             </div>
 
-            {/* Pricing Callout & Action */}
-            <div className="pt-2 flex items-baseline gap-3">
-              <span className="text-3xl sm:text-4xl font-extrabold text-[#0e4b5d] tabular-nums">
+            {/* Pricing Callout */}
+            <div className="flex items-baseline gap-3">
+              <span className="text-3xl sm:text-4xl font-extrabold text-neutral-950 tabular-nums">
                 {formatPrice(399)}
               </span>
-              <span className="text-lg text-slate-400 line-through tabular-nums">
+              <span className="text-lg text-neutral-400 line-through tabular-nums">
                 {formatPrice(549)}
               </span>
-              <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
-                Save {formatPrice(150)}
+              <span className="text-xs font-bold uppercase tracking-[0.1em] text-[#0e4b5d]">
+                -30%
               </span>
             </div>
 
-            <div className="pt-2 flex flex-wrap items-center gap-3">
+            <div className="pt-1 flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 onClick={handleBuyNow}
-                className="px-6 py-3 rounded-full bg-[#0e4b5d] text-white text-sm font-bold hover:bg-[#09323e] transition-all flex items-center gap-2 cursor-pointer shadow-md"
+                className="min-h-[46px] px-8 py-3 rounded-none bg-neutral-950 text-white text-xs font-extrabold uppercase tracking-[0.16em] hover:bg-[#0e4b5d] transition-colors inline-flex items-center gap-2 cursor-pointer border border-neutral-950 hover:border-[#0e4b5d]"
               >
                 {added ? (
                   <>
-                    <FiCheck className="text-base" />
-                    <span>Added to Cart</span>
+                    <FiCheck className="text-sm" />
+                    <span>Added</span>
                   </>
                 ) : (
                   <>
-                    <FiShoppingBag className="text-base" />
+                    <FiShoppingBag className="text-sm" />
                     <span>Shop Now</span>
                   </>
                 )}
@@ -109,61 +101,64 @@ export default function FurnishSuperSale() {
               <button
                 type="button"
                 onClick={() => open360View(superSaleProduct)}
-                className="px-5 py-3 rounded-full bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50 border border-slate-200 transition-colors flex items-center gap-2 cursor-pointer shadow-xs"
+                className="min-h-[46px] px-6 py-3 rounded-none bg-white text-neutral-950 text-xs font-extrabold uppercase tracking-[0.16em] hover:bg-neutral-950 hover:text-white border border-neutral-900 transition-colors inline-flex items-center gap-2 cursor-pointer"
               >
-                <FiSmartphone className="text-teal-700 text-base" />
-                <span>AR Room Preview</span>
+                <FiSmartphone className="text-sm" />
+                <span>AR View</span>
               </button>
             </div>
           </div>
 
           {/* Center Column: Sofa Hero Preview */}
           <div className="lg:col-span-4 flex items-center justify-center">
-            <div className="w-full max-w-sm rounded-xl sm:rounded-2xl overflow-hidden bg-white p-4 shadow-lg border border-slate-100 group">
+            <div className="w-full max-w-sm rounded-none overflow-hidden bg-white p-4 border border-neutral-200 group">
               <img
                 src="/assets/furnish/hero_furnish_teal_sofa_1796498688500.jpg"
                 alt="Super Sale Sofa"
-                className="w-full h-auto object-cover rounded-lg sm:rounded-xl group-hover:scale-105 transition-transform duration-500"
+                className="w-full h-auto object-cover rounded-none group-hover:scale-105 transition-transform duration-500"
                 referrerPolicy="no-referrer"
               />
               <div className="mt-3 text-center">
-                <h4 className="text-sm font-bold text-slate-900">
+                <h4 className="text-xs font-extrabold uppercase tracking-[0.08em] text-neutral-950 m-0">
                   Aeroflex Curved Minimalist Sofa
                 </h4>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Limited production batch · 18 units remaining
-                </p>
               </div>
             </div>
           </div>
 
-          {/* Right Column: AR / Mobile Phone Mockup Frames matching Image 1 */}
-          <div className="lg:col-span-3 flex items-center justify-center gap-2 sm:gap-3">
-            <div className="w-24 sm:w-28 h-48 sm:h-56 rounded-[22px] border-4 border-slate-800 bg-white shadow-xl overflow-hidden relative flex flex-col p-1.5 transform -rotate-3 hover:rotate-0 transition-transform">
-              <div className="w-8 h-1 bg-slate-800 rounded-full mx-auto mb-1" />
+          {/* Right Column: Sharp Editorial AR Preview Frames */}
+          <div className="lg:col-span-3 flex items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => open360View(superSaleProduct)}
+              className="w-28 sm:w-32 h-48 sm:h-56 rounded-none border border-neutral-300 bg-white overflow-hidden relative flex flex-col p-1.5 group cursor-pointer hover:border-neutral-950 transition-colors"
+            >
               <img
                 src="/assets/furnish/furnish_interior_vignette_1796498690440.jpg"
-                alt="AR preview"
-                className="w-full h-full object-cover rounded-xl"
+                alt="3D AR showroom preview"
+                className="w-full h-full object-cover rounded-none group-hover:scale-105 transition-transform duration-500"
                 referrerPolicy="no-referrer"
               />
-              <div className="absolute inset-x-2 bottom-2 bg-black/60 backdrop-blur-xs text-white text-[9px] font-bold py-1 px-1.5 rounded text-center">
+              <div className="absolute inset-x-1.5 bottom-1.5 bg-neutral-950/80 text-white text-[10px] font-extrabold uppercase tracking-[0.12em] py-1.5 px-2 text-center">
                 3D AR View
               </div>
-            </div>
+            </button>
 
-            <div className="w-24 sm:w-28 h-48 sm:h-56 rounded-[22px] border-4 border-slate-800 bg-white shadow-xl overflow-hidden relative flex flex-col p-1.5 transform rotate-3 hover:rotate-0 transition-transform">
-              <div className="w-8 h-1 bg-slate-800 rounded-full mx-auto mb-1" />
+            <button
+              type="button"
+              onClick={() => open360View(superSaleProduct)}
+              className="w-28 sm:w-32 h-48 sm:h-56 rounded-none border border-neutral-300 bg-white overflow-hidden relative flex flex-col p-1.5 group cursor-pointer hover:border-neutral-950 transition-colors"
+            >
               <img
                 src="/assets/furnish/furnish_cyan_lounge_chair_1796498689396.jpg"
-                alt="AR room view"
-                className="w-full h-full object-cover rounded-xl"
+                alt="Place in room preview"
+                className="w-full h-full object-cover rounded-none group-hover:scale-105 transition-transform duration-500"
                 referrerPolicy="no-referrer"
               />
-              <div className="absolute inset-x-2 bottom-2 bg-black/60 backdrop-blur-xs text-white text-[9px] font-bold py-1 px-1.5 rounded text-center">
+              <div className="absolute inset-x-1.5 bottom-1.5 bg-neutral-950/80 text-white text-[10px] font-extrabold uppercase tracking-[0.12em] py-1.5 px-2 text-center">
                 Place in Room
               </div>
-            </div>
+            </button>
           </div>
         </div>
       </div>

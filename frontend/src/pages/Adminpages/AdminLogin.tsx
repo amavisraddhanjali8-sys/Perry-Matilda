@@ -23,6 +23,7 @@ import {
   type LoginFlowStep,
 } from "../../components/SecurityAuthWidgets";
 import BrandLogo from "../../components/BrandLogo";
+import FooterChairParticleStage from "../../components/furnish/FooterChairParticleStage";
 import { isOperatorRole, normalizeUserRole } from "../../../../shared/roleHelpers";
 
 interface LoginValues {
@@ -279,14 +280,10 @@ function AdminLogin() {
       setResetSubmitting(true);
       try {
         const response = await axios.post("/auth/ResetPassword", { email: resetEmail.trim() });
-        const previewToken = response.data?.resetPreview?.token;
-        if (previewToken) {
-          setResetToken(previewToken);
-          setResetPreviewNote(response.data?.resetPreview?.note || null);
-        } else {
-          setResetToken("");
-          setResetPreviewNote(null);
-        }
+        setResetToken("");
+        setResetPreviewNote(
+          "If this email matches an active account, a recovery token has been sent to the registered inbox."
+        );
         message.success(response.data?.message || "Password reset instructions issued.");
         setResetStep("confirm");
       } catch (err: unknown) {
@@ -343,6 +340,9 @@ function AdminLogin() {
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-100 via-sky-50 to-slate-200 px-4 py-6 pb-24 md:py-8 md:pb-8">
       <Card className="w-full max-w-[940px] rounded-2xl shadow-lg border-slate-200/80">
         <div className="text-center mb-5 sm:mb-6">
+          <div className="flex justify-center mb-2">
+            <BrandLogo className="h-12 sm:h-14 w-auto" />
+          </div>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">
             {needsBootstrap ? "Initialize Administrator Account" : "Administrator Portal Login"}
           </h1>
@@ -354,8 +354,13 @@ function AdminLogin() {
         </div>
 
         <Row gutter={[32, 20]} align="middle" justify="center">
-          <Col xs={24} md={10} className="text-center flex items-center justify-center">
-            <BrandLogo className="w-full max-w-[300px] md:max-w-[340px] h-auto mx-auto" />
+          <Col xs={24} md={10}>
+            <div className="w-full overflow-hidden rounded-xl bg-[#070a0e] border border-neutral-900">
+              <FooterChairParticleStage
+                testId="admin-login-chair-particle-stage"
+                className="w-full h-[320px] md:h-[380px]"
+              />
+            </div>
           </Col>
 
           <Col xs={24} md={14}>

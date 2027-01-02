@@ -57,8 +57,8 @@ function Notification() {
       <button
         type="button"
         onClick={openModal}
-        aria-label={`Notifications (${unreadCount} unread)`}
-        className="relative w-9 h-9 rounded-full bg-slate-50 border border-slate-200/90 hover:border-[#3393B8] hover:bg-white text-slate-600 hover:text-[#22577A] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+        aria-label={`Alerts (${unreadCount} unread)`}
+        className="no-btn-fx relative w-9 h-9 rounded-none bg-white border border-neutral-200 hover:border-neutral-900 text-neutral-700 hover:text-neutral-950 flex items-center justify-center transition-colors cursor-pointer shrink-0"
       >
         <Badge
           count={unreadCount}
@@ -67,15 +67,15 @@ function Notification() {
           color="#E60000"
           offset={[2, -2]}
         >
-          <FiBell className="text-[16px] text-slate-600" />
+          <FiBell className="text-[15px] text-neutral-700" />
         </Badge>
       </button>
 
       <Modal
         title={
           <div className="flex items-center justify-between pr-6">
-            <span className="text-base font-bold text-slate-900">Notifications</span>
-            <span className="text-xs font-medium text-slate-500 tabular-nums">
+            <span className="text-sm font-extrabold uppercase tracking-[0.06em] text-neutral-950">Alerts</span>
+            <span className="text-xs font-bold text-neutral-500 tabular-nums">
               {unreadCount} unread
             </span>
           </div>

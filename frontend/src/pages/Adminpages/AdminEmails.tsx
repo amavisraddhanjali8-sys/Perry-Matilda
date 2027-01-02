@@ -19,7 +19,6 @@ import {
   Badge,
 } from "antd";
 import {
-  FiMail,
   FiSend,
   FiClock,
   FiCheckCircle,
@@ -514,80 +513,16 @@ export default function AdminEmails() {
 
   return (
     <AdminPortalShell
-      sectionTitle="Master E-Commerce Email Studio & Automation"
-      sectionSubtitle="Centralized 245-template register (EM-001 through EM-245), responsive HTML layout engine, department signatures & automated dispatch thresholds"
+      sectionTitle="Emails"
+      stats={[
+        { label: "Templates", value: analytics?.totalTemplates || 245, tone: "navy" },
+        { label: "Sent", value: analytics?.totalSent || 0, tone: "green" },
+        { label: "Open Rate", value: `${analytics?.estimatedOpenRatePercent || 86}%` },
+        { label: "Domain", value: analytics?.provider.senderDomain || "innovistafabriconix.lk" },
+      ]}
     >
-      <div className="space-y-6">
-        {/* KPI Analytics Cards */}
-        <Row gutter={[16, 16]}>
-          <Col xs={24} sm={12} md={6}>
-            <Card className="shadow-xs border-slate-200">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-xs uppercase font-bold text-slate-500 tracking-wider">Registered Templates</div>
-                  <div className="text-2xl font-extrabold text-[#0e4b5d] mt-1">{analytics?.totalTemplates || 245}</div>
-                  <div className="text-xs text-emerald-600 mt-1 font-semibold">14 Categories (A to N)</div>
-                </div>
-                <div className="w-12 h-12 rounded-xl bg-teal-50 text-[#00A68D] flex items-center justify-center text-xl">
-                  <FiMail />
-                </div>
-              </div>
-            </Card>
-          </Col>
-
-          <Col xs={24} sm={12} md={6}>
-            <Card className="shadow-xs border-slate-200">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-xs uppercase font-bold text-slate-500 tracking-wider">Delivered Messages</div>
-                  <div className="text-2xl font-extrabold text-emerald-700 mt-1">{analytics?.totalSent || 0}</div>
-                  <div className="text-xs text-slate-500 mt-1 font-medium">Bounces: {analytics?.totalBounced || 0}</div>
-                </div>
-                <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xl">
-                  <FiCheckCircle />
-                </div>
-              </div>
-            </Card>
-          </Col>
-
-          <Col xs={24} sm={12} md={6}>
-            <Card className="shadow-xs border-slate-200">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-xs uppercase font-bold text-slate-500 tracking-wider">Est. Open & Click Rate</div>
-                  <div className="text-2xl font-extrabold text-blue-700 mt-1">
-                    {analytics?.estimatedOpenRatePercent || 86}% / {analytics?.estimatedClickRatePercent || 42}%
-                  </div>
-                  <div className="text-xs text-slate-500 mt-1">With consent disclosure</div>
-                </div>
-                <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-xl">
-                  <FiEye />
-                </div>
-              </div>
-            </Card>
-          </Col>
-
-          <Col xs={24} sm={12} md={6}>
-            <Card className="shadow-xs border-slate-200">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-xs uppercase font-bold text-slate-500 tracking-wider">Authentication / Domain</div>
-                  <div className="text-base font-bold text-slate-800 mt-1 flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-                    SPF &bull; DKIM &bull; DMARC
-                  </div>
-                  <div className="text-xs text-slate-500 mt-1">Domain: {analytics?.provider.senderDomain || "innovistafabriconix.lk"}</div>
-                </div>
-                <div className="w-12 h-12 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center text-xl">
-                  <FiShield />
-                </div>
-              </div>
-            </Card>
-          </Col>
-        </Row>
-
-        {/* Main Tabs Hub */}
-        <Card className="border-slate-200 shadow-sm">
+      <div className="space-y-5">
+        <Card className="border-neutral-200">
           <Tabs
             activeKey={activeTab}
             onChange={setActiveTab}
@@ -595,18 +530,17 @@ export default function AdminEmails() {
               {
                 key: "templates",
                 label: (
-                  <span className="flex items-center gap-2 font-semibold">
-                    <FiLayers /> 245 Core Templates Register
+                  <span className="flex items-center gap-1.5 font-semibold">
+                    <FiLayers /> Templates
                   </span>
                 ),
                 children: (
                   <div className="space-y-4">
-                    {/* Filter & Search Bar */}
-                    <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
-                      <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[280px]">
+                    <div className="flex flex-wrap items-center justify-between gap-3 bg-neutral-50 p-3 border border-neutral-200">
+                      <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
                         <Input
-                          placeholder="Search 245 templates by ID (e.g. EM-027), subject or trigger..."
-                          prefix={<FiSearch className="text-slate-400" />}
+                          placeholder="Search templates"
+                          prefix={<FiSearch className="text-neutral-400" />}
                           value={searchQuery}
                           onChange={(e) => setSearchQuery(e.target.value)}
                           allowClear
@@ -615,9 +549,9 @@ export default function AdminEmails() {
                         <Select
                           value={selectedCategory}
                           onChange={setSelectedCategory}
-                          style={{ width: 220 }}
+                          style={{ width: 200 }}
                           options={[
-                            { label: "All 14 Categories (A - N)", value: "ALL" },
+                            { label: "All Categories", value: "ALL" },
                             ...EMAIL_CATEGORIES.map((c) => ({
                               label: `${c.code}: ${c.name}`,
                               value: c.code,

@@ -140,50 +140,63 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   },
   {
     key: "enterprise-ops",
-    label: "Enterprise Ops",
+    label: "Enterprise",
     path: "/AdminEnterpriseOps",
     matchPaths: ["/AdminEnterpriseOps"],
   },
   {
     key: "emails",
-    label: "Email Studio",
+    label: "Emails",
     path: "/AdminEmails",
     matchPaths: ["/AdminEmails"],
   },
   {
     key: "service-centre",
-    label: "Service Centre",
+    label: "Services",
     path: "/AdminServiceCentre",
     matchPaths: ["/AdminServiceCentre"],
   },
   {
     key: "advice-sourcing",
-    label: "Advice & Sourcing",
+    label: "Sourcing",
     path: "/AdminAdviceSourcing",
     matchPaths: ["/AdminAdviceSourcing"],
   },
   {
     key: "care-projects",
-    label: "Care & Projects",
+    label: "Care",
     path: "/AdminCareProjects",
     matchPaths: ["/AdminCareProjects"],
   },
   {
     key: "operations-hub",
-    label: "Ops & Partners",
+    label: "Operations",
     path: "/AdminOperations",
     matchPaths: ["/AdminOperations"],
   },
   {
     key: "seasonal-effects",
-    label: "Seasonal Effects",
+    label: "Seasonal",
     path: "/AdminSeasonalEffects",
     matchPaths: ["/AdminSeasonalEffects"],
+  },
+  {
+    key: "account",
+    label: "Account",
+    path: "/AdminAccount",
+    matchPaths: ["/AdminAccount"],
+  },
+  {
+    key: "settings",
+    label: "Settings",
+    path: "/AdminSettings",
+    matchPaths: ["/AdminSettings"],
   },
 ];
 
 export const ADMIN_SHELL_PATHS: string[] = [
   ...ADMIN_NAV_ITEMS.flatMap((item) => item.matchPaths),
+  "/products/cms",
   "/Notification",
 ];
 
@@ -194,6 +207,8 @@ export function isAdminPortalPath(pathname: string): boolean {
 
 export function getActiveAdminNavKey(pathname: string): string {
   const clean = pathname.split("?")[0].toLowerCase();
+  if (clean === "/designadded") return "add-design";
+  if (clean === "/products/cms") return "designs";
   const matched = ADMIN_NAV_ITEMS.find((item) =>
     item.matchPaths.some((p) => p.toLowerCase() === clean)
   );
@@ -213,194 +228,72 @@ export function getAdminBreadcrumb(pathname: string): AdminBreadcrumbMeta {
     case "/admin-home":
     case "/managealladmins":
     case "/admin-register":
-      return {
-        parent: "Admin",
-        current: "Overview",
-        title: "Overview",
-        subtitle: "",
-      };
+      return { parent: "Portal", current: "Overview", title: "Overview", subtitle: "" };
+    case "/adminaccount":
+      return { parent: "Portal", current: "Account", title: "Account", subtitle: "" };
+    case "/adminsettings":
+      return { parent: "Portal", current: "Settings", title: "Settings", subtitle: "" };
     case "/designadded":
-      return {
-        parent: "Designs",
-        current: "Design",
-        title: "Design",
-        subtitle: "",
-      };
+      return { parent: "Designs", current: "Add Design", title: "Add Design", subtitle: "" };
     case "/viewalldesigns":
-      return {
-        parent: "Designs",
-        current: "Designs",
-        title: "Designs",
-        subtitle: "",
-      };
+    case "/products/cms":
+      return { parent: "Designs", current: "Designs", title: "Designs", subtitle: "" };
     case "/productcategoriesadmin":
-      return {
-        parent: "Categories",
-        current: "Categories",
-        title: "Categories",
-        subtitle: "",
-      };
+      return { parent: "Catalog", current: "Categories", title: "Categories", subtitle: "" };
     case "/customermanager":
-      return {
-        parent: "Customers",
-        current: "Customers",
-        title: "Customers",
-        subtitle: "",
-      };
+      return { parent: "Sales", current: "Customers", title: "Customers", subtitle: "" };
     case "/ordermanageadmin":
-      return {
-        parent: "Orders",
-        current: "Orders",
-        title: "Orders",
-        subtitle: "",
-      };
+      return { parent: "Sales", current: "Orders", title: "Orders", subtitle: "" };
     case "/addprojects":
-      return {
-        parent: "Projects",
-        current: "Projects",
-        title: "Projects",
-        subtitle: "",
-      };
+      return { parent: "Catalog", current: "Projects", title: "Projects", subtitle: "" };
     case "/adminfeedback":
-      return {
-        parent: "Feedback",
-        current: "Feedback",
-        title: "Feedback",
-        subtitle: "",
-      };
+      return { parent: "Sales", current: "Feedback", title: "Feedback", subtitle: "" };
     case "/editvisionmission":
-      return {
-        parent: "About",
-        current: "About",
-        title: "About",
-        subtitle: "",
-      };
+      return { parent: "Catalog", current: "About", title: "About", subtitle: "" };
     case "/pageadsadmin":
-      return {
-        parent: "Ads",
-        current: "Ads",
-        title: "Ads",
-        subtitle: "",
-      };
+      return { parent: "Marketing", current: "Ads", title: "Ads", subtitle: "" };
     case "/portalsadmin":
-      return {
-        parent: "Portals",
-        current: "Portals",
-        title: "Portals",
-        subtitle: "",
-      };
+      return { parent: "Catalog", current: "Portals", title: "Portals", subtitle: "" };
     case "/blogsadmin":
-      return {
-        parent: "Blogs",
-        current: "Blogs",
-        title: "Blogs",
-        subtitle: "",
-      };
+      return { parent: "Catalog", current: "Blogs", title: "Blogs", subtitle: "" };
     case "/chatbotadmin":
-      return {
-        parent: "Chatbot",
-        current: "Chatbot",
-        title: "Chatbot",
-        subtitle: "",
-      };
+      return { parent: "Marketing", current: "Chatbot", title: "Chatbot", subtitle: "" };
     case "/adminapprovals":
-      return {
-        parent: "Approvals",
-        current: "Approvals",
-        title: "Approvals",
-        subtitle: "",
-      };
+      return { parent: "System", current: "Approvals", title: "Approvals", subtitle: "" };
     case "/admingovernance":
-      return {
-        parent: "Governance",
-        current: "Governance",
-        title: "Governance",
-        subtitle: "",
-      };
+      return { parent: "System", current: "Governance", title: "Governance", subtitle: "" };
     case "/adminvault":
-      return {
-        parent: "Vault",
-        current: "Vault",
-        title: "Vault",
-        subtitle: "",
-      };
+      return { parent: "System", current: "Vault", title: "Vault", subtitle: "" };
     case "/adminprivacy":
-      return {
-        parent: "Privacy",
-        current: "Privacy",
-        title: "Privacy",
-        subtitle: "",
-      };
+      return { parent: "System", current: "Privacy", title: "Privacy", subtitle: "" };
     case "/admininspection":
-      return {
-        parent: "Inspection",
-        current: "Inspection",
-        title: "Inspection",
-        subtitle: "",
-      };
+      return { parent: "System", current: "Inspection", title: "Inspection", subtitle: "" };
+    case "/admincommerce":
+      return { parent: "Sales", current: "Commerce", title: "Commerce", subtitle: "" };
+    case "/adminfinance":
+      return { parent: "Sales", current: "Finance", title: "Finance", subtitle: "" };
     case "/adminlifecycle":
-      return {
-        parent: "Lifecycle",
-        current: "Lifecycle",
-        title: "Lifecycle",
-        subtitle: "",
-      };
+      return { parent: "System", current: "Lifecycle", title: "Lifecycle", subtitle: "" };
     case "/admincrmcomms":
-      return {
-        parent: "CRM",
-        current: "CRM",
-        title: "CRM",
-        subtitle: "",
-      };
+      return { parent: "Sales", current: "CRM", title: "CRM", subtitle: "" };
     case "/adminsecurity":
-      return {
-        parent: "Security",
-        current: "Security",
-        title: "Security",
-        subtitle: "",
-      };
+      return { parent: "System", current: "Security", title: "Security", subtitle: "" };
     case "/adminenterpriseops":
-      return {
-        parent: "Enterprise Ops",
-        current: "B2B, Validation & Ops",
-        title: "Enterprise Operations & Control",
-        subtitle: "",
-      };
+      return { parent: "Ops", current: "Enterprise", title: "Enterprise", subtitle: "" };
     case "/adminemails":
-      return {
-        parent: "Email Automation",
-        current: "Master Email Studio",
-        title: "Master E-Commerce Email Studio & Automation",
-        subtitle: "Centralized template register (EM-001 - EM-247), responsive HTML layout & automated dispatch rules",
-      };
+      return { parent: "Marketing", current: "Emails", title: "Emails", subtitle: "" };
     case "/adminservicecentre":
-      return {
-        parent: "Service Centre",
-        current: "Requests, Estimates & Receipts",
-        title: "Service Centre Operations",
-        subtitle: "Manage service requests, versioned estimates, payment receipt checks, claims, and company accounts",
-      };
+      return { parent: "Ops", current: "Services", title: "Services", subtitle: "" };
     case "/adminadvicesourcing":
-      return {
-        parent: "Advice & Sourcing",
-        current: "Quotes, Substitutes & Commercial Review",
-        title: "Product Advice, Sourcing & Commercial Review",
-        subtitle: "Issue versioned quotes, propose SKU substitutions, log supplier milestones, and review commercial offers before publishing",
-      };
+      return { parent: "Ops", current: "Sourcing", title: "Sourcing", subtitle: "" };
+    case "/admincareprojects":
+      return { parent: "Ops", current: "Care", title: "Care", subtitle: "" };
+    case "/adminoperations":
+      return { parent: "Ops", current: "Operations", title: "Operations", subtitle: "" };
     case "/adminseasonaleffects":
-      return {
-        parent: "Seasonal Studio",
-        current: "Seasonal Effects & Ribbons",
-        title: "Seasonal Effects, Eye-Safe Motion & Ribbons Scheduler",
-        subtitle: "Automatic date/time scheduling for Christmas snow, lanterns, petals & customizable header/footer ribbons",
-      };
+      return { parent: "Marketing", current: "Seasonal", title: "Seasonal", subtitle: "" };
     default:
-      return {
-        parent: "Admin",
-        current: "Portal",
-        title: "Portal",
-        subtitle: "",
-      };
+      return { parent: "Portal", current: "Overview", title: "Overview", subtitle: "" };
   }
 }
 

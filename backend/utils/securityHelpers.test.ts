@@ -7,11 +7,13 @@ import {
   classifyAccountStatus,
   decryptSecret,
   encryptSecret,
+  escapeHtml,
   generateAdminSecretKey,
   generateCaptchaChallenge,
   generateTotpCode,
   generateTotpSecret,
   hashPassword,
+  isAllowedCorsOrigin,
   issueSignedToken,
   maskAdminSecretKey,
   normalizeCaptchaAnswer,
@@ -27,6 +29,7 @@ import {
   verifySignedToken,
   verifyTotpCode,
 } from "./securityHelpers.ts";
+import { isPrivateOrReservedIp, isSafePublicUrl } from "../middleware/wafSecurity.ts";
 import { solvePowChallenge } from "../../frontend/src/utils/botShieldClient.ts";
 
 describe("securityHelpers", () => {
@@ -372,5 +375,34 @@ describe("securityHelpers", () => {
     });
 
     assert.equal(maskAdminSecretKey("A9HF-4K28@"), "A9••••••8@");
+  });
+
+  it("enforces strict CORS origin allowlist, HTML escaping, and blocks internal outbound URLs", () => {
+    const env = {
+      APP_URL: "https://app.perrymatilda.lk",
+      CORS_ALLOWED_ORIGINS: "https://admin.perrymatilda.lk",
+    };
+    assert.equal(isAllowedCorsOrigin(undefined, env), true);
+    assert.equal(isAllowedCorsOrigin("http://localhost:3000", env), true);
+    assert.equal(isAllowedCorsOrigin("https://app.perrymatilda.lk", env), true);
+    assert.equal(isAllowedCorsOrigin("https://admin.perrymatilda.lk", env), true);
+    assert.equal(isAllowedCorsOrigin("https://demo-preview.run.app", env), true);
+    assert.equal(isAllowedCorsOrigin("https://untrusted.example", env), false);
+    assert.equal(isAllowedCorsOrigin("http://untrusted.run.app", env), false);
+
+    assert.equal(
+      escapeHtml('<img src="x" onerror="alert(1)"> & \'test\''),
+      "&lt;img src=&quot;x&quot; onerror=&quot;alert(1)&quot;&gt; &amp; &#39;test&#39;"
+    );
+
+    assert.equal(isSafePublicUrl("https://innovista-journal.blogspot.com/feeds/posts/default"), true);
+    assert.equal(isSafePublicUrl("http://127.0.0.1/admin"), false);
+    assert.equal(isSafePublicUrl("http://169.254.169.254/latest/meta-data/"), false);
+    assert.equal(isSafePublicUrl("http://[::1]:3000/"), false);
+    assert.equal(isSafePublicUrl("http://metadata.google.internal/"), false);
+    assert.equal(isSafePublicUrl("https://user:pass@blogspot.com/"), false);
+    assert.equal(isPrivateOrReservedIp("::ffff:127.0.0.1"), true);
+    assert.equal(isPrivateOrReservedIp("10.0.0.5"), true);
+    assert.equal(isPrivateOrReservedIp("8.8.8.8"), false);
   });
 });

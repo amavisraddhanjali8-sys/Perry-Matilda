@@ -279,37 +279,24 @@ export default function InteractiveContactSection({
               />
             </div>
 
-            {/* Right Column: Get in Touch Pill, Heading, Elevated Form Card & Direct Contact Chips */}
+            {/* Right Column: Editorial Heading, Clean Form & Direct Contact Links */}
             <div className="lg:col-span-7 xl:col-span-6 w-full max-w-[540px] mx-auto lg:mx-0">
-              <div className="inline-flex items-center gap-2 rounded-full bg-[#fdecef] px-3.5 py-1.5 text-xs font-semibold text-[#c81e2b]">
-                <span
-                  aria-hidden="true"
-                  className="h-2 w-2 rounded-full bg-[#e6192e]"
-                />
-                <span>Get in Touch</span>
-              </div>
-
-              <HeadingTag className="mt-4 mb-6 text-3xl sm:text-[42px] font-extrabold tracking-[-0.025em] leading-[1.12] text-[#111827] font-['Plus_Jakarta_Sans',sans-serif]">
-                Hi, I&apos;m{" "}
-                <span className="text-[#d91b2c]">Perry Matilda</span>
+              <HeadingTag className="mb-6 text-2xl sm:text-3xl lg:text-[32px] font-extrabold tracking-[0.04em] uppercase leading-tight text-neutral-950 m-0">
+                CONTACT US
               </HeadingTag>
 
-              {/* Crisp Elevated White Form Card */}
-              <div className="rounded-2xl bg-white border border-slate-200/85 p-6 sm:p-8 shadow-[0_22px_54px_-24px_rgba(15,23,42,0.18),0_4px_14px_-6px_rgba(15,23,42,0.06)]">
+              {/* Crisp Square-Edge Form Card */}
+              <div className="rounded-none bg-white border border-neutral-200 p-6 sm:p-8">
                 {submittedRef ? (
                   <div className="py-10 text-center space-y-3">
-                    <div className="w-12 h-12 rounded-full bg-rose-50 border border-rose-200 text-[#d91b2c] flex items-center justify-center mx-auto">
+                    <div className="w-12 h-12 rounded-none bg-neutral-100 border border-neutral-300 text-neutral-950 flex items-center justify-center mx-auto">
                       <FiCheckCircle className="text-2xl" />
                     </div>
-                    <h3 className="text-lg font-bold text-slate-900 m-0">
-                      Message Sent
+                    <h3 className="text-lg font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">
+                      MESSAGE SENT
                     </h3>
-                    <p className="text-sm text-slate-600 m-0 max-w-sm mx-auto leading-relaxed">
-                      Thank you for reaching out. Your reference number is{" "}
-                      <span className="font-bold text-[#d91b2c] tabular-nums">
-                        {submittedRef}
-                      </span>
-                      .
+                    <p className="text-xs font-bold uppercase tracking-[0.1em] text-neutral-600 m-0 tabular-nums">
+                      REF: {submittedRef}
                     </p>
                     <div className="pt-3">
                       <button
@@ -319,9 +306,9 @@ export default function InteractiveContactSection({
                           setMood("hi");
                           setActiveField("none");
                         }}
-                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[#e6192e] hover:bg-[#c81426] text-white text-xs font-semibold border-0 cursor-pointer shadow-sm transition-colors"
+                        className="min-h-[44px] inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-xs font-extrabold uppercase tracking-[0.14em] border-0 cursor-pointer transition-colors"
                       >
-                        <span>Send Another Message</span>
+                        <span>Send Another</span>
                         <FiArrowRight className="text-xs" />
                       </button>
                     </div>
@@ -471,7 +458,7 @@ export default function InteractiveContactSection({
                       <button
                         type="submit"
                         disabled={submitting}
-                        className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#e6192e] hover:bg-[#c81426] active:scale-[0.995] text-white text-sm font-semibold border-0 cursor-pointer shadow-[0_12px_26px_-12px_rgba(230,25,46,0.7)] transition-all disabled:opacity-60"
+                        className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-xs font-extrabold uppercase tracking-[0.16em] border-0 cursor-pointer transition-colors disabled:opacity-60"
                       >
                         <span>{submitting ? "Sending..." : "Send Message"}</span>
                         <FiArrowRight aria-hidden="true" className="text-sm" />
@@ -481,20 +468,20 @@ export default function InteractiveContactSection({
                 )}
               </div>
 
-              {/* Direct Contact Pills Beneath Form Card */}
-              <div className="mt-5 flex flex-wrap items-center gap-3">
+              {/* Direct Contact Links Beneath Form */}
+              <div className="mt-4 flex flex-wrap items-center gap-2.5">
                 <a
                   href={`mailto:${displayEmail}`}
-                  className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-medium !text-slate-700 hover:border-rose-300 hover:!text-[#c81e2b] shadow-[0_2px_8px_rgba(15,23,42,0.04)] no-underline transition-colors"
+                  className="inline-flex items-center gap-2 rounded-none border border-neutral-300 bg-white px-4 py-2 text-xs font-bold !text-neutral-900 hover:border-neutral-950 hover:bg-neutral-950 hover:!text-white no-underline transition-colors"
                 >
-                  <FiMail aria-hidden="true" className="text-sm text-[#d91b2c] shrink-0" />
+                  <FiMail aria-hidden="true" className="text-sm shrink-0" />
                   <span>{displayEmail}</span>
                 </a>
                 <a
                   href={formatTelHref(displayPhone)}
-                  className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-medium !text-slate-700 hover:border-rose-300 hover:!text-[#c81e2b] shadow-[0_2px_8px_rgba(15,23,42,0.04)] no-underline transition-colors tabular-nums"
+                  className="inline-flex items-center gap-2 rounded-none border border-neutral-300 bg-white px-4 py-2 text-xs font-bold !text-neutral-900 hover:border-neutral-950 hover:bg-neutral-950 hover:!text-white no-underline transition-colors tabular-nums"
                 >
-                  <FiPhone aria-hidden="true" className="text-sm text-[#d91b2c] shrink-0" />
+                  <FiPhone aria-hidden="true" className="text-sm shrink-0" />
                   <span>{displayPhone}</span>
                 </a>
               </div>

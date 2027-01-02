@@ -303,18 +303,18 @@ export default function UnifiedProductCard({
                   onClick={handlePrimaryAction}
                   title={isAdded ? "Added to Cart" : "Add to Cart"}
                   aria-label={isAdded ? "Added to Cart" : "Add to Cart"}
-                  className="w-8 h-8 rounded-full text-sm font-bold cursor-pointer hover:opacity-90 inline-flex items-center justify-center shrink-0"
+                  className="w-9 h-9 rounded-none text-sm font-bold cursor-pointer hover:opacity-90 inline-flex items-center justify-center shrink-0 border-0 transition-colors"
                   style={{
                     backgroundColor: isAdded
                       ? "#0d9488"
                       : promoHighlight
                       ? promoHighlight.color
-                      : theme.buttonBg,
+                      : "#0a0a0a",
                     color: isAdded
                       ? "#ffffff"
                       : promoHighlight
                       ? highlightTextColor
-                      : theme.buttonText,
+                      : "#ffffff",
                   }}
                 >
                   {isAdded ? <FiCheck /> : <FiShoppingCart />}
@@ -323,29 +323,29 @@ export default function UnifiedProductCard({
               <button
                 type="button"
                 onClick={handleOpenQuote}
-                className={`px-5 py-1.5 rounded-full text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
+                className={`h-9 px-5 rounded-none text-[10px] font-extrabold uppercase tracking-[0.14em] cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
                   canCheckout
-                    ? "border border-[#0e4b5d]/35 bg-white text-[#0e4b5d] hover:bg-[#0e4b5d] hover:text-white"
+                    ? "border border-neutral-900 bg-white text-neutral-950 hover:bg-neutral-950 hover:text-white"
                     : "border-0 text-white hover:opacity-90"
                 }`}
                 style={
                   !canCheckout
                     ? {
-                        backgroundColor: promoHighlight ? promoHighlight.color : "#0e4b5d",
+                        backgroundColor: promoHighlight ? promoHighlight.color : "#0a0a0a",
                         color: promoHighlight ? highlightTextColor : "#ffffff",
                       }
                     : undefined
                 }
               >
                 <FiFileText />
-                <span>Request Quote</span>
+                <span>REQUEST QUOTE</span>
               </button>
               <button
                 type="button"
                 onClick={handleViewComplete}
-                className="px-4 py-1.5 rounded-full border border-slate-300 bg-transparent hover:bg-slate-100 text-xs font-semibold text-slate-900 cursor-pointer"
+                className="h-9 px-4 rounded-none border border-neutral-300 bg-white hover:border-neutral-950 text-[10px] font-extrabold uppercase tracking-[0.14em] text-neutral-900 cursor-pointer transition-colors"
               >
-                See options
+                OPTIONS
               </button>
             </div>
           </div>
@@ -555,7 +555,7 @@ export default function UnifiedProductCard({
                   onClick={handlePrimaryAction}
                   title={isAdded ? "Added to Cart" : "Add to Cart"}
                   aria-label={isAdded ? "Added to Cart" : "Add to Cart"}
-                  className={`w-8 h-8 shrink-0 flex items-center justify-center cursor-pointer transition-all rounded-full ${
+                  className={`w-9 h-9 shrink-0 flex items-center justify-center cursor-pointer transition-colors rounded-none border-0 ${
                     isAdded ? "bg-teal-600 text-white" : "hover:opacity-90"
                   }`}
                   style={{
@@ -563,12 +563,12 @@ export default function UnifiedProductCard({
                       ? undefined
                       : promoHighlight
                       ? promoHighlight.color
-                      : theme.buttonBg,
+                      : "#0a0a0a",
                     color: isAdded
                       ? undefined
                       : promoHighlight
                       ? highlightTextColor
-                      : theme.buttonText,
+                      : "#ffffff",
                   }}
                 >
                   {isAdded ? (
@@ -582,10 +582,10 @@ export default function UnifiedProductCard({
                   type="button"
                   onClick={handleOpenQuote}
                   title="Add to Request for Quotation"
-                  className="flex-1 px-2.5 py-1.5 text-[11px] font-semibold border border-[#0e4b5d]/30 bg-white/80 hover:bg-[#0e4b5d] hover:text-white text-[#0e4b5d] cursor-pointer rounded-full transition-colors inline-flex items-center justify-center gap-1"
+                  className="flex-1 h-9 px-2.5 text-[10px] font-extrabold uppercase tracking-[0.14em] border border-neutral-900 bg-white hover:bg-neutral-950 hover:text-white text-neutral-950 cursor-pointer rounded-none transition-colors inline-flex items-center justify-center gap-1"
                 >
                   <FiFileText className="text-[11px]" />
-                  <span>Quote</span>
+                  <span>QUOTE</span>
                 </button>
               </>
             ) : (
@@ -593,22 +593,22 @@ export default function UnifiedProductCard({
                 <button
                   type="button"
                   onClick={handleOpenQuote}
-                  className="flex-1 py-1.5 px-2 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer transition-all rounded-full hover:opacity-90"
+                  className="flex-1 h-9 px-2 text-[10px] font-extrabold uppercase tracking-[0.12em] flex items-center justify-center gap-1 cursor-pointer transition-colors rounded-none border-0 hover:opacity-90"
                   style={{
-                    backgroundColor: promoHighlight ? promoHighlight.color : "#0e4b5d",
+                    backgroundColor: promoHighlight ? promoHighlight.color : "#0a0a0a",
                     color: promoHighlight ? highlightTextColor : "#ffffff",
                   }}
                 >
                   <FiFileText className="text-xs" />
-                  <span className="truncate">Request Quote</span>
+                  <span className="truncate">QUOTE</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleViewComplete}
-                  className="px-2.5 py-1.5 text-[11px] font-semibold border border-slate-300 bg-transparent hover:bg-slate-900/5 text-slate-800 cursor-pointer rounded-full transition-colors shrink-0"
+                  className="h-9 px-3 text-[10px] font-extrabold uppercase tracking-[0.12em] border border-neutral-900 bg-white hover:bg-neutral-950 hover:text-white text-neutral-950 cursor-pointer rounded-none transition-colors shrink-0"
                 >
-                  Details
+                  VIEW
                 </button>
               </>
             )}

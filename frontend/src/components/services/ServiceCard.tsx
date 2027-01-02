@@ -1,6 +1,10 @@
 import { Link } from "react-router-dom";
 import { ArrowUpRight } from "lucide-react";
 import type { ServiceDefinitionRecord } from "../../../../shared/serviceCentreHelpers";
+import {
+  formatServiceCategoryLabel,
+  inferServiceRequirementTags,
+} from "../../../../shared/serviceDiscoveryHelpers";
 import { getDefaultCardConfig, type ServiceCardConfig } from "../../../../shared/serviceCardConfig";
 import { ServiceCard3DIcon, ServiceCardEffectLayer } from "./ServiceCardVisual";
 
@@ -8,6 +12,7 @@ interface ServiceCardProps {
   service: ServiceDefinitionRecord;
   overrideConfig?: ServiceCardConfig;
   previewOnly?: boolean;
+  onQuickFilterCategory?: (category: string) => void;
 }
 
 function isColorDark(hex: string): boolean {
@@ -23,6 +28,7 @@ export default function ServiceCard({
   service,
   overrideConfig,
   previewOnly = false,
+  onQuickFilterCategory,
 }: ServiceCardProps) {
   const cfg =
     overrideConfig ||
@@ -47,8 +53,12 @@ export default function ServiceCard({
     : isColorDark(cfg.bgColor);
 
   const borderClass = isDarkBg
-    ? "border-white/10 shadow-[0_18px_38px_-18px_rgba(15,23,42,0.55)]"
-    : "border-slate-200/90 shadow-[0_16px_34px_-20px_rgba(15,23,42,0.22)]";
+    ? "border-white/15 shadow-[0_18px_38px_-18px_rgba(15,23,42,0.52)]"
+    : "border-slate-200/90 shadow-[0_14px_30px_-18px_rgba(15,23,42,0.16)]";
+
+  const categoryLabel = formatServiceCategoryLabel(service.category);
+  const requirementTags = inferServiceRequirementTags(service).slice(0, 2);
+  const metaTextColor = isDarkBg ? "text-white/80" : "text-slate-600";
 
   const cardInner = (
     <>
@@ -57,6 +67,7 @@ export default function ServiceCard({
           <img
             src={cfg.imageUrl}
             alt={`${cfg.line1} ${cfg.line2}`.trim()}
+            referrerPolicy="no-referrer"
             className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
           />
           <div
@@ -68,7 +79,7 @@ export default function ServiceCard({
             className="pointer-events-none absolute inset-0"
             style={{
               background:
-                "linear-gradient(95deg, rgba(15,23,42,0.34) 0%, rgba(15,23,42,0.08) 58%, transparent 100%)",
+                "linear-gradient(95deg, rgba(15,23,42,0.44) 0%, rgba(15,23,42,0.16) 58%, transparent 100%)",
             }}
             aria-hidden="true"
           />
@@ -84,38 +95,65 @@ export default function ServiceCard({
         />
       )}
 
-      <div className="relative z-10 flex h-full w-full items-center justify-between gap-4 p-6 sm:p-7">
+      <div className="relative z-10 flex h-full w-full items-center justify-between gap-4 p-5 sm:p-6">
         <div className="flex h-full min-w-0 flex-1 flex-col justify-between">
-          <div className="space-y-0.5">
-            <h3
-              className="m-0 text-[22px] sm:text-[24px] font-bold leading-[1.15] tracking-[-0.02em] break-words"
-              style={{ color: cfg.textColor }}
-            >
-              {cfg.line1}
-            </h3>
-            {cfg.line2 && (
-              <p
-                className="m-0 text-[21px] sm:text-[23px] font-normal leading-[1.15] tracking-[-0.02em] break-words"
-                style={{ color: cfg.line2Color }}
+          <div className="space-y-1.5">
+            {/* Unboxed structured service category & requirement metadata */}
+            <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-semibold ${metaTextColor}`}>
+              {onQuickFilterCategory && !previewOnly ? (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onQuickFilterCategory(String(service.category || "ALL").toUpperCase());
+                  }}
+                  className="hover:underline bg-transparent border-0 p-0 text-inherit font-semibold cursor-pointer"
+                >
+                  {categoryLabel}
+                </button>
+              ) : (
+                <span>{categoryLabel}</span>
+              )}
+              {service.estimatedDurationLabel && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="tabular-nums">{service.estimatedDurationLabel}</span>
+                </>
+              )}
+            </div>
+
+            <div className="space-y-0.5">
+              <h3
+                className="m-0 text-[20px] sm:text-[22px] font-bold leading-[1.15] tracking-[-0.02em] break-words"
+                style={{ color: cfg.textColor }}
               >
-                {cfg.line2}
-              </p>
-            )}
+                {cfg.line1}
+              </h3>
+              {cfg.line2 && (
+                <p
+                  className="m-0 text-[18px] sm:text-[20px] font-normal leading-[1.15] tracking-[-0.02em] break-words"
+                  style={{ color: cfg.line2Color }}
+                >
+                  {cfg.line2}
+                </p>
+              )}
+            </div>
+
+            {/* Service requirement breakdown list (clean unboxed text) */}
+            <p className={`m-0 text-[11px] leading-snug ${metaTextColor}`}>
+              {requirementTags.map((t) => t.label).join(" · ")}
+              {service.requiresEstimate ? " · Custom Estimate" : ""}
+            </p>
           </div>
 
-          <div className="mt-5 inline-flex items-center gap-3">
+          <div className="mt-4 inline-flex items-center">
             <span
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full shadow-sm transition-transform duration-300 group-hover:scale-110 group-hover:rotate-12"
+              className="inline-flex items-center gap-2 rounded-none px-4 py-2 text-[11px] font-extrabold uppercase tracking-[0.14em] transition-opacity group-hover:opacity-90 whitespace-nowrap"
               style={{ backgroundColor: cfg.buttonBgColor, color: cfg.buttonIconColor }}
-              aria-hidden="true"
             >
-              <ArrowUpRight className="h-4 w-4" strokeWidth={2.4} />
-            </span>
-            <span
-              className="text-[11px] sm:text-[12px] font-bold uppercase tracking-[0.09em] whitespace-nowrap"
-              style={{ color: cfg.buttonTextColor }}
-            >
-              {cfg.ctaLabel || "LEARN MORE"}
+              <span>{cfg.ctaLabel || "Start Request"}</span>
+              <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={2.4} aria-hidden="true" />
             </span>
           </div>
         </div>
@@ -143,7 +181,7 @@ export default function ServiceCard({
     </>
   );
 
-  const wrapperClass = `group relative block h-[206px] sm:h-[218px] w-full overflow-hidden rounded-[22px] border no-underline transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_24px_48px_-20px_rgba(15,23,42,0.34)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00A88F] focus-visible:ring-offset-2 ${borderClass}`;
+  const wrapperClass = `group relative block h-[228px] sm:h-[238px] w-full overflow-hidden rounded-none border no-underline transition-transform transition-shadow duration-300 hover:-translate-y-0.5 hover:shadow-[0_18px_36px_-18px_rgba(15,23,42,0.3)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-950 focus-visible:ring-offset-2 ${borderClass}`;
 
   if (previewOnly) {
     return (
@@ -158,7 +196,7 @@ export default function ServiceCard({
       to={`/services/${encodeURIComponent(service.slug)}`}
       className={wrapperClass}
       style={backgroundStyle}
-      aria-label={`${cfg.line1} ${cfg.line2} — ${cfg.ctaLabel}`}
+      aria-label={`${cfg.line1} ${cfg.line2} (${categoryLabel}) — ${cfg.ctaLabel}`}
     >
       {cardInner}
     </Link>

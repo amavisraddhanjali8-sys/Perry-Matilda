@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo } from "react";
 import { Link } from "react-router-dom";
-import { FiArrowRight, FiZap, FiTag } from "react-icons/fi";
+import { FiArrowRight } from "react-icons/fi";
 import { useFurniture } from "../../Context/useFurniture";
 import ShowroomProductCard from "./ShowroomProductCard";
+import DealsTicketBannerCarousel from "./DealsTicketBannerCarousel";
 
 export default function FurnishDailyDealsShelf() {
   const { products } = useFurniture();
@@ -45,36 +46,27 @@ export default function FurnishDailyDealsShelf() {
   }, [products]);
 
   return (
-    <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 py-6 sm:py-10">
+    <section className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 py-8 sm:py-12">
       <div className="space-y-6">
-        {/* Header with Live Countdown Clock */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 border-b border-slate-100 pb-4">
-          <div>
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest text-[#0e4b5d] mb-0.5">
-              <FiZap className="text-amber-500 fill-amber-500 animate-pulse" />
-              <span>Live Deals &amp; Discounts</span>
-            </div>
-            <h2 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight m-0">
-              Limited-Time Super Clearance
-            </h2>
-          </div>
+        {/* Clean Editorial Header with Live Countdown */}
+        <div className="flex flex-wrap items-end justify-between gap-4 pb-2">
+          <h2 className="text-2xl sm:text-3xl lg:text-[32px] font-extrabold tracking-[0.04em] text-neutral-950 uppercase leading-tight m-0 text-balance">
+            SUPER CLEARANCE
+          </h2>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-4">
             {/* Countdown Clock Display */}
             <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                Ending in:
-              </span>
-              <div className="flex items-center gap-1 font-mono text-xs sm:text-sm font-extrabold text-white">
-                <div className="bg-[#0e4b5d] px-2 py-0.5 rounded shadow-xs">
+              <div className="flex items-center gap-1 font-mono text-xs font-extrabold text-white tabular-nums">
+                <div className="bg-neutral-950 px-2 py-1 rounded-none">
                   {String(timeLeft.hours).padStart(2, "0")}h
                 </div>
-                <span className="text-slate-400 font-bold">:</span>
-                <div className="bg-[#0e4b5d] px-2 py-0.5 rounded shadow-xs">
+                <span className="text-neutral-400 font-bold">:</span>
+                <div className="bg-neutral-950 px-2 py-1 rounded-none">
                   {String(timeLeft.minutes).padStart(2, "0")}m
                 </div>
-                <span className="text-slate-400 font-bold">:</span>
-                <div className="bg-red-500 px-2 py-0.5 rounded shadow-xs animate-pulse">
+                <span className="text-neutral-400 font-bold">:</span>
+                <div className="bg-[#0e4b5d] px-2 py-1 rounded-none">
                   {String(timeLeft.seconds).padStart(2, "0")}s
                 </div>
               </div>
@@ -82,10 +74,10 @@ export default function FurnishDailyDealsShelf() {
 
             <Link
               to="/deals"
-              className="text-xs font-bold text-[#0e4b5d] hover:text-[#09323e] inline-flex items-center gap-1 no-underline"
+              className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.12em] text-neutral-800 hover:text-neutral-950 hover:underline underline-offset-4 no-underline whitespace-nowrap shrink-0"
             >
-              <span>View All Deals</span>
-              <FiArrowRight />
+              <span>View All</span>
+              <FiArrowRight className="text-xs" />
             </Link>
           </div>
         </div>
@@ -103,34 +95,8 @@ export default function FurnishDailyDealsShelf() {
           ))}
         </div>
 
-        {/* Voucher Callout Banner */}
-        <div className="rounded-xl bg-gradient-to-r from-[#0e4b5d] via-[#09323e] to-[#0c3c4b] text-white p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center text-amber-300 text-base shrink-0">
-              <FiTag />
-            </div>
-            <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
-                Architectural &amp; Living Room Clearance
-              </div>
-              <div className="text-xs sm:text-sm font-semibold text-white">
-                Use voucher coupon code{" "}
-                <code className="bg-black/40 px-1.5 py-0.5 rounded text-amber-300 font-mono font-bold">
-                  FURNISH30
-                </code>{" "}
-                for an instant 30% discount on all deals.
-              </div>
-            </div>
-          </div>
-
-          <Link
-            to="/deals"
-            className="px-4 py-2 rounded-lg bg-white text-[#0e4b5d] hover:bg-cyan-50 text-xs font-bold whitespace-nowrap inline-flex items-center justify-center gap-1.5 no-underline transition-colors shrink-0 shadow-xs"
-          >
-            <span>Explore All 40+ Deals</span>
-            <FiArrowRight />
-          </Link>
-        </div>
+        {/* Discount-Ticket Multi-Banner Carousel with Animated Gradient & Video */}
+        <DealsTicketBannerCarousel />
       </div>
     </section>
   );

@@ -621,17 +621,6 @@
   animation-duration: 1.15s;
 }
 
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(-3px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 @keyframes vintagePhoneFallback {
   0%,
   100% {
@@ -1545,8 +1534,37 @@ button:focus-visible,
   .form-hero-spin,
   .form-btn-shine::after,
   .form-drop-icon-hover,
-  .form-sparkle-dot {
+  .form-sparkle-dot,
+  .hub-icon-float,
+  .hub-card-sheen {
     animation: none !important;
   }
 }
+
+/* =========================================================
+   Glossy 3D Hub Feature Cards — Live Ambient FX
+   ========================================================= */
+@keyframes hubIconFloat {
+  0%, 100% {
+    transform: rotate(8deg) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: rotate(5deg) translate3d(0, -6px, 0);
+  }
+}
+@keyframes hubCardSheen {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(340%) skewX(-18deg);
+  }
+}
+.hub-icon-float {
+  animation: hubIconFloat 5.2s ease-in-out infinite;
+}
+.group:hover .hub-card-sheen {
+  animation: hubCardSheen 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 

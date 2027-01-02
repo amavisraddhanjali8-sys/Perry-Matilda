@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { FiArrowLeft, FiBookOpen, FiCalendar, FiTag } from "react-icons/fi";
+import { FiArrowLeft, FiCalendar, FiTag } from "react-icons/fi";
 import AxiosConfig from "../Context/AxiosConfig";
 import PageMetadata from "../components/PageMetadata";
 
@@ -95,10 +95,10 @@ export default function BlogsReader({ mode = "blogs" }: BlogsReaderProps) {
           description={activePost.summary || `${heading} article from Perry Matilda.`}
           canonicalPath={`${basePath}/${activePost.slug}`}
         />
-        <article className="max-w-3xl mx-auto bg-white rounded-3xl border border-slate-200 p-6 sm:p-10 space-y-6 shadow-xs">
+        <article className="max-w-3xl mx-auto bg-white rounded-none border border-neutral-200 p-6 sm:p-10 space-y-6">
           <Link
             to={basePath}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0e4b5d] hover:underline no-underline"
+            className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.14em] text-neutral-950 hover:text-[#0e4b5d] no-underline"
           >
             <FiArrowLeft />
             <span>Back to {heading}</span>
@@ -107,7 +107,7 @@ export default function BlogsReader({ mode = "blogs" }: BlogsReaderProps) {
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
               {activePost.category && (
-                <span className="inline-flex items-center gap-1 font-semibold text-[#0e4b5d]">
+                <span className="inline-flex items-center gap-1 font-semibold uppercase tracking-[0.08em] text-[#0e4b5d]">
                   <FiTag /> {activePost.category}
                 </span>
               )}
@@ -117,7 +117,7 @@ export default function BlogsReader({ mode = "blogs" }: BlogsReaderProps) {
                 </span>
               )}
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 m-0">
+            <h1 className="text-2xl sm:text-3xl font-extrabold uppercase tracking-[0.03em] text-neutral-950 m-0">
               {activePost.title}
             </h1>
           </div>
@@ -126,7 +126,7 @@ export default function BlogsReader({ mode = "blogs" }: BlogsReaderProps) {
             <img
               src={activePost.imageUrl}
               alt={activePost.title}
-              className="w-full max-h-96 object-cover rounded-2xl border border-slate-100"
+              className="w-full max-h-96 object-cover rounded-none border border-neutral-200"
             />
           )}
 
@@ -151,32 +151,24 @@ export default function BlogsReader({ mode = "blogs" }: BlogsReaderProps) {
       />
 
       <div className="max-w-5xl mx-auto space-y-8">
-        <div className="space-y-2">
-          <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-[#0e4b5d]">
-            <FiBookOpen /> {heading}
-          </span>
-          <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 m-0">
+        <div>
+          <h1 className="text-2xl sm:text-3xl lg:text-[34px] font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">
             {slug ? "Article Not Found" : heading}
           </h1>
-          <p className="text-sm text-slate-600 max-w-2xl m-0">
-            {slug
-              ? `We could not find a published entry matching "${slug}".`
-              : "Editorial updates, styling guidance, and product care notes published by Perry Matilda."}
-          </p>
         </div>
 
         {loading && (
-          <div className="p-10 bg-white rounded-3xl border border-slate-200 text-center text-sm text-slate-500">
+          <div className="p-10 bg-white rounded-none border border-neutral-200 text-center text-sm text-neutral-500">
             Loading published entries...
           </div>
         )}
 
         {!loading && errorMsg && (
-          <div className="p-8 bg-white rounded-3xl border border-amber-200 text-center space-y-3">
+          <div className="p-8 bg-white rounded-none border border-amber-300 text-center space-y-4">
             <p className="text-sm text-amber-900 font-medium m-0">{errorMsg}</p>
             <Link
               to="/shop"
-              className="inline-flex px-5 py-2.5 rounded-xl bg-[#0e4b5d] text-white text-xs font-bold no-underline"
+              className="inline-flex px-6 py-2.5 rounded-none bg-neutral-950 text-white border border-neutral-950 hover:bg-[#0e4b5d] hover:border-[#0e4b5d] text-[11px] font-extrabold uppercase tracking-[0.14em] no-underline transition-colors"
             >
               Browse Shop
             </Link>
@@ -184,18 +176,18 @@ export default function BlogsReader({ mode = "blogs" }: BlogsReaderProps) {
         )}
 
         {!loading && !errorMsg && posts.length === 0 && (
-          <div className="p-10 bg-white rounded-3xl border border-slate-200 text-center space-y-3">
-            <p className="text-sm text-slate-600 m-0">No published articles are available yet.</p>
+          <div className="p-10 bg-white rounded-none border border-neutral-200 text-center space-y-4">
+            <p className="text-sm text-neutral-600 m-0">No published articles are available yet.</p>
             <div className="flex justify-center gap-3">
               <Link
                 to="/shop"
-                className="px-5 py-2.5 rounded-xl bg-[#0e4b5d] text-white text-xs font-bold no-underline"
+                className="px-6 py-2.5 rounded-none bg-neutral-950 text-white border border-neutral-950 hover:bg-[#0e4b5d] hover:border-[#0e4b5d] text-[11px] font-extrabold uppercase tracking-[0.14em] no-underline transition-colors"
               >
                 Explore Products
               </Link>
               <Link
                 to="/resources"
-                className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-800 text-xs font-bold no-underline"
+                className="px-6 py-2.5 rounded-none bg-white text-neutral-950 border border-neutral-900 hover:bg-neutral-950 hover:text-white text-[11px] font-extrabold uppercase tracking-[0.14em] no-underline transition-colors"
               >
                 View Resources
               </Link>
@@ -209,25 +201,22 @@ export default function BlogsReader({ mode = "blogs" }: BlogsReaderProps) {
               <Link
                 key={String(post.id || post.slug)}
                 to={`${basePath}/${encodeURIComponent(post.slug || String(post.id))}`}
-                className="bg-white rounded-2xl border border-slate-200 overflow-hidden hover:border-[#0e4b5d]/40 transition-colors no-underline text-slate-900 flex flex-col"
+                className="bg-white rounded-none border border-neutral-200 overflow-hidden hover:border-neutral-950 transition-colors no-underline text-neutral-950 flex flex-col"
               >
                 {post.imageUrl && (
                   <img
                     src={post.imageUrl}
                     alt={post.title}
-                    className="w-full h-44 object-cover bg-slate-100"
+                    className="w-full h-44 object-cover bg-neutral-100"
                   />
                 )}
                 <div className="p-5 space-y-2 flex-1 flex flex-col">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#0e4b5d]">
+                  <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#0e4b5d]">
                     {post.category}
                   </span>
-                  <h2 className="text-base font-extrabold text-slate-900 m-0 leading-snug">
+                  <h2 className="text-base font-extrabold uppercase tracking-[0.02em] text-neutral-950 m-0 leading-snug">
                     {post.title}
                   </h2>
-                  {post.summary && (
-                    <p className="text-xs text-slate-600 line-clamp-3 m-0 flex-1">{post.summary}</p>
-                  )}
                 </div>
               </Link>
             ))}

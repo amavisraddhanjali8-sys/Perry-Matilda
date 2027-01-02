@@ -48,8 +48,7 @@ export default function ShowcaseHeroSlideshow({
   slides,
   slideshowSpeedMs,
   ariaLabel,
-  eyebrowText,
-  hideSubheadline = false,
+  hideSubheadline = true,
   backLink,
   adminManageTo,
   adminManageLabel = "Manage Slideshow",
@@ -182,10 +181,10 @@ export default function ShowcaseHeroSlideshow({
               {backLink && (
                 <Link
                   to={backLink.to}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold backdrop-blur-sm border transition-colors whitespace-nowrap no-underline ${
+                  className={`inline-flex items-center gap-1.5 rounded-none px-3.5 py-2 text-[11px] font-extrabold uppercase tracking-[0.12em] border transition-colors whitespace-nowrap no-underline ${
                     isLightBackdrop
-                      ? "bg-slate-900/10 hover:bg-slate-900/15 text-slate-900 border-slate-900/20"
-                      : "bg-white/20 hover:bg-white/30 text-white border-white/30"
+                      ? "bg-white text-neutral-950 border-neutral-900 hover:bg-neutral-950 hover:text-white"
+                      : "bg-white/95 text-neutral-950 border-white hover:bg-neutral-950 hover:text-white"
                   }`}
                 >
                   <LeftOutlined className="text-[10px]" />
@@ -197,7 +196,7 @@ export default function ShowcaseHeroSlideshow({
             {isOperatorRole(user?.role) && adminManageTo && (
               <Link
                 to={adminManageTo}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-white/95 hover:bg-white text-neutral-900 px-3.5 py-1.5 text-xs font-semibold shadow-sm border border-slate-200/80 transition-colors whitespace-nowrap no-underline"
+                className="inline-flex items-center gap-1.5 rounded-none bg-white hover:bg-neutral-950 hover:text-white text-neutral-950 px-3.5 py-2 text-[11px] font-extrabold uppercase tracking-[0.12em] border border-neutral-900 transition-colors whitespace-nowrap no-underline"
               >
                 {adminManageLabel} ({(speedMs / 1000).toFixed(1)}s)
               </Link>
@@ -205,29 +204,21 @@ export default function ShowcaseHeroSlideshow({
           </div>
         )}
 
-        {/* Centered Dynamic Slide Headline & Subtitle */}
+        {/* Centered Dynamic Slide Headline */}
         <div
-          className={`relative z-10 max-w-3xl mx-auto px-4 sm:px-6 text-center flex flex-col justify-center ${
+          className={`relative z-10 max-w-4xl mx-auto px-4 sm:px-6 text-center flex flex-col justify-center ${
             hideSubheadline
-              ? "min-h-[84px] sm:min-h-[104px]"
-              : "min-h-[128px] sm:min-h-[154px]"
+              ? "min-h-[76px] sm:min-h-[96px]"
+              : "min-h-[110px] sm:min-h-[132px]"
           }`}
         >
-          {eyebrowText && (
-            <div
-              style={{ color: theme.subheadlineColor }}
-              className="text-[11px] font-semibold tracking-[0.18em] uppercase opacity-90 mb-1.5"
-            >
-              {eyebrowText}
-            </div>
-          )}
           <AnimatePresence mode="wait">
             <motion.div
               key={currentSlide.id}
-              initial={{ opacity: 0, y: 14 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
             >
               <h1
                 style={{
@@ -235,21 +226,10 @@ export default function ShowcaseHeroSlideshow({
                   textWrap: "balance",
                   color: theme.headlineColor,
                 }}
-                className="text-[32px] sm:text-[44px] lg:text-[52px] font-semibold tracking-tight leading-[1.12]"
+                className="text-2xl sm:text-4xl lg:text-[44px] font-extrabold uppercase tracking-[0.04em] leading-[1.12]"
               >
                 {currentSlide.headline}
               </h1>
-              {!hideSubheadline && currentSlide.subheadline?.trim() && (
-                <p
-                  style={{
-                    textWrap: "balance",
-                    color: theme.subheadlineColor,
-                  }}
-                  className="mt-2.5 text-[13.5px] sm:text-[15.5px] leading-relaxed max-w-[560px] mx-auto font-normal"
-                >
-                  {currentSlide.subheadline}
-                </p>
-              )}
             </motion.div>
           </AnimatePresence>
         </div>
@@ -291,7 +271,7 @@ export default function ShowcaseHeroSlideshow({
                 type="button"
                 onClick={handlePrev}
                 aria-label="Previous slide"
-                className="absolute left-3 sm:left-6 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-white/85 hover:bg-white text-[#14171A] border border-white/70 shadow-sm backdrop-blur-sm flex items-center justify-center cursor-pointer transition-transform hover:scale-105"
+                className="absolute left-3 sm:left-6 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-none bg-white/95 hover:bg-neutral-950 hover:text-white text-neutral-950 border border-neutral-900 flex items-center justify-center cursor-pointer transition-colors"
               >
                 <LeftOutlined className="text-xs" />
               </button>
@@ -299,7 +279,7 @@ export default function ShowcaseHeroSlideshow({
                 type="button"
                 onClick={handleNext}
                 aria-label="Next slide"
-                className="absolute right-3 sm:right-6 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-white/85 hover:bg-white text-[#14171A] border border-white/70 shadow-sm backdrop-blur-sm flex items-center justify-center cursor-pointer transition-transform hover:scale-105"
+                className="absolute right-3 sm:right-6 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-none bg-white/95 hover:bg-neutral-950 hover:text-white text-neutral-950 border border-neutral-900 flex items-center justify-center cursor-pointer transition-colors"
               >
                 <RightOutlined className="text-xs" />
               </button>
@@ -308,7 +288,7 @@ export default function ShowcaseHeroSlideshow({
                 <div
                   role="tablist"
                   aria-label={`${ariaLabel} slide selector`}
-                  className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/85 backdrop-blur-sm border border-white/80 shadow-xs"
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-none bg-white/90 border border-neutral-200"
                 >
                   {activeSlides.map((slide, idx) => {
                     const isActive = idx === safeIndex;
@@ -320,10 +300,10 @@ export default function ShowcaseHeroSlideshow({
                         aria-selected={isActive}
                         aria-label={`Slide ${idx + 1}: ${slide.headline}`}
                         onClick={() => setCurrentIndex(idx)}
-                        className={`h-2 rounded-full transition-all cursor-pointer ${
+                        className={`h-1.5 rounded-none transition-all cursor-pointer ${
                           isActive
-                            ? "w-7 bg-[#14171A]"
-                            : "w-2 bg-[#14171A]/25 hover:bg-[#14171A]/50"
+                            ? "w-7 bg-neutral-950"
+                            : "w-2 bg-neutral-400 hover:bg-neutral-700"
                         }`}
                       />
                     );
@@ -331,7 +311,7 @@ export default function ShowcaseHeroSlideshow({
                 </div>
 
                 {!isPaused && (
-                  <div className="w-24 h-0.5 rounded-full bg-slate-900/10 overflow-hidden">
+                  <div className="w-24 h-0.5 rounded-none bg-slate-900/10 overflow-hidden">
                     <motion.div
                       key={`${safeIndex}-${speedMs}`}
                       initial={{ scaleX: 0 }}

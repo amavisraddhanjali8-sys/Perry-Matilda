@@ -779,23 +779,39 @@ export async function loadSeasonalEffectsRulesFromDb(): Promise<SeasonalEffectRu
       .from(seasonalEffectsRules)
       .orderBy(desc(seasonalEffectsRules.priority), asc(seasonalEffectsRules.id));
     if (rows.length === 0) return null;
-    return rows.map((r) => ({
-      id: r.ruleKey,
-      name: r.name,
-      seasonType: r.seasonType as SeasonalEffectRule["seasonType"],
-      description: r.description,
-      enabled: r.enabled,
-      activationMode: r.activationMode as SeasonalEffectRule["activationMode"],
-      startAt: r.startAt.toISOString(),
-      endAt: r.endAt.toISOString(),
-      dailyStartTime: r.dailyStartTime || undefined,
-      dailyEndTime: r.dailyEndTime || undefined,
-      priority: r.priority,
-      motion: r.motionConfig as unknown as SeasonalEffectRule["motion"],
-      headerRibbon: r.headerRibbon as unknown as SeasonalEffectRule["headerRibbon"],
-      footerRibbon: r.footerRibbon as unknown as SeasonalEffectRule["footerRibbon"],
-      updatedAt: r.updatedAt.toISOString(),
-    }));
+    return rows.map((r) => {
+      const rawMotion = (r.motionConfig || {}) as Record<string, unknown>;
+      const meta = (rawMotion._scheduleMeta || {}) as {
+        calendarMotionId?: string;
+        scheduledDates?: string[];
+        repeatYearly?: boolean;
+      };
+      const cleanMotion = { ...rawMotion };
+      delete cleanMotion._scheduleMeta;
+      return {
+        id: r.ruleKey,
+        name: r.name,
+        seasonType: r.seasonType as SeasonalEffectRule["seasonType"],
+        calendarMotionId:
+          typeof meta.calendarMotionId === "string" && meta.calendarMotionId.trim()
+            ? meta.calendarMotionId.trim()
+            : undefined,
+        description: r.description,
+        enabled: r.enabled,
+        activationMode: r.activationMode as SeasonalEffectRule["activationMode"],
+        startAt: r.startAt.toISOString(),
+        endAt: r.endAt.toISOString(),
+        scheduledDates: Array.isArray(meta.scheduledDates) ? meta.scheduledDates : [],
+        repeatYearly: Boolean(meta.repeatYearly),
+        dailyStartTime: r.dailyStartTime || undefined,
+        dailyEndTime: r.dailyEndTime || undefined,
+        priority: r.priority,
+        motion: cleanMotion as unknown as SeasonalEffectRule["motion"],
+        headerRibbon: r.headerRibbon as unknown as SeasonalEffectRule["headerRibbon"],
+        footerRibbon: r.footerRibbon as unknown as SeasonalEffectRule["footerRibbon"],
+        updatedAt: r.updatedAt.toISOString(),
+      };
+    });
   } catch (err) {
     markDatabaseOffline(err);
     return null;
@@ -813,6 +829,14 @@ export async function syncSeasonalEffectsRulesToDb(
     for (const rule of rules) {
       const startAt = Number.isNaN(Date.parse(rule.startAt)) ? new Date() : new Date(rule.startAt);
       const endAt = Number.isNaN(Date.parse(rule.endAt)) ? new Date() : new Date(rule.endAt);
+      const storedMotionConfig: Record<string, unknown> = {
+        ...((rule.motion || {}) as unknown as Record<string, unknown>),
+        _scheduleMeta: {
+          calendarMotionId: rule.calendarMotionId || undefined,
+          scheduledDates: Array.isArray(rule.scheduledDates) ? rule.scheduledDates : [],
+          repeatYearly: Boolean(rule.repeatYearly),
+        },
+      };
       await db
         .insert(seasonalEffectsRules)
         .values({
@@ -827,7 +851,7 @@ export async function syncSeasonalEffectsRulesToDb(
           dailyStartTime: rule.dailyStartTime || "",
           dailyEndTime: rule.dailyEndTime || "",
           priority: Number(rule.priority) || 10,
-          motionConfig: (rule.motion || {}) as unknown as Record<string, unknown>,
+          motionConfig: storedMotionConfig,
           headerRibbon: (rule.headerRibbon || {}) as unknown as Record<string, unknown>,
           footerRibbon: (rule.footerRibbon || {}) as unknown as Record<string, unknown>,
           updatedByUserId: updatedByUserId ?? null,
@@ -845,7 +869,7 @@ export async function syncSeasonalEffectsRulesToDb(
             dailyStartTime: rule.dailyStartTime || "",
             dailyEndTime: rule.dailyEndTime || "",
             priority: Number(rule.priority) || 10,
-            motionConfig: (rule.motion || {}) as unknown as Record<string, unknown>,
+            motionConfig: storedMotionConfig,
             headerRibbon: (rule.headerRibbon || {}) as unknown as Record<string, unknown>,
             footerRibbon: (rule.footerRibbon || {}) as unknown as Record<string, unknown>,
             updatedByUserId: updatedByUserId ?? null,

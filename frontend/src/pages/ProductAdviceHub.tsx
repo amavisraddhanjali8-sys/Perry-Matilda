@@ -1,29 +1,52 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
+  ArrowLeft,
+  Bell,
   Box,
+  Building2,
+  Calculator,
   Calendar,
   CheckCircle2,
   Compass,
   FileCode2,
+  FileDown,
   FileText,
   Heart,
   Layers,
+  LayoutGrid,
+  MapPin,
+  MessageSquareWarning,
   PackageCheck,
   Palette,
+  Quote,
   Scale,
   Search,
-  ShoppingBag,
   SlidersHorizontal,
   Sparkles,
+  Star,
   Upload,
+  Video,
   Wrench,
+  X,
+  type LucideIcon,
 } from "lucide-react";
 import PageMetadata from "../components/PageMetadata";
 import RoomPlan3DPreview from "../components/advice/RoomPlan3DPreview";
 import CompatibilityCheckerPanel from "../components/advice/CompatibilityCheckerPanel";
 import BundleConfigPanel from "../components/advice/BundleConfigPanel";
 import { AvailabilityBadge, SourceTimingMeta } from "../components/advice/WorkflowBadges";
+import HubFeatureCard from "../components/ui/HubFeatureCard";
+import CustomerComplaintsPanel from "../components/customers/CustomerComplaintsPanel";
+import CustomerReviewsPanel from "../components/customers/CustomerReviewsPanel";
+import MajorProjectsShowcasePanel from "../components/customers/MajorProjectsShowcasePanel";
+import CustomerTestimonialsPanel from "../components/customers/CustomerTestimonialsPanel";
+import {
+  CUSTOMER_HUB_CARDS,
+  CUSTOMER_HUB_FILTERS,
+  searchHubCards,
+  type CustomerCardCategory,
+} from "../../../shared/hubCardConfig";
 import { useAuth } from "../Context/AuthContext";
 import { useFurniture } from "../Context/useFurniture";
 import {
@@ -64,6 +87,10 @@ import {
 } from "../../../shared/adviceSourcingHelpers";
 
 const TABS = [
+  { key: "complaints", label: "Complaints & Care", icon: MessageSquareWarning },
+  { key: "reviews", label: "Customer Reviews", icon: Star },
+  { key: "major-projects", label: "Major Projects", icon: Building2 },
+  { key: "testimonials", label: "Testimonials", icon: Quote },
   { key: "consultation", label: "Remote consult", icon: Compass },
   { key: "compare", label: "Compare finishes", icon: Scale },
   { key: "samples", label: "Sample loan", icon: Palette },
@@ -78,6 +105,25 @@ const TABS = [
   { key: "studio", label: "Studio visit", icon: Calendar },
 ] as const;
 
+const CUSTOMER_CARD_ICON_MAP: Record<string, LucideIcon> = {
+  MessageSquareWarning,
+  Star,
+  Building2,
+  Quote,
+  Video,
+  Palette,
+  Sparkles,
+  LayoutGrid,
+  Layers,
+  Box,
+  Calculator,
+  FileCode2,
+  Compass,
+  FileDown,
+  Bell,
+  MapPin,
+};
+
 type TabKey = (typeof TABS)[number]["key"];
 
 export default function ProductAdviceHub() {
@@ -86,8 +132,27 @@ export default function ProductAdviceHub() {
   const { isLoggedIn, user } = useAuth();
   const { wishlist, setIsWishlistOpen, formatPrice } = useFurniture();
 
-  const activeTab: TabKey =
-    TABS.some((t) => t.key === tab) ? (tab as TabKey) : "consultation";
+  const hasSelectedTab = Boolean(tab && TABS.some((t) => t.key === tab));
+  const activeTab: TabKey = hasSelectedTab ? (tab as TabKey) : "complaints";
+  const [categoryFilter, setCategoryFilter] = useState<"all" | CustomerCardCategory>("all");
+  const [cardSearch, setCardSearch] = useState("");
+  const visibleCards = searchHubCards(CUSTOMER_HUB_CARDS, categoryFilter, cardSearch);
+  const activeCardSpec =
+    CUSTOMER_HUB_CARDS.find((c) => c.key === activeTab) || CUSTOMER_HUB_CARDS[0];
+
+  const handleSelectCustomerCard = (key: string) => {
+    setNotice("");
+    setErrorMsg("");
+    navigate(`/customers/${key}`);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleCardSearchSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (visibleCards.length > 0) {
+      handleSelectCustomerCard(visibleCards[0].key);
+    }
+  };
 
   const [catalog, setCatalog] = useState<CatalogSummaryItem[]>([]);
   const [myAdvice, setMyAdvice] = useState<ProductAdviceRequestRecord[]>([]);
@@ -410,88 +475,179 @@ export default function ProductAdviceHub() {
   const stylingSubtotal = stylingItems.reduce((sum, i) => sum + (i.priceUsd || 0), 0);
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-900">
+    <div className="min-h-screen bg-[#f8f9fa] text-neutral-950">
       <PageMetadata
-        title="Product Advice & Discovery | Perry Matilda"
-        description="Remote room consultation, finish comparisons, sample reservations, 3D room plans, fixture compatibility checks, and studio visits."
+        title="Customers Hub — Care, Reviews, Major Projects & Design Advice | Perry Matilda"
+        description="Log customer complaints with encrypted evidence, publish verified reviews, explore major client projects & testimonials, and use interactive furniture planning tools."
       />
 
-      <section className="bg-[#0c3c4b] text-white border-b border-[#092e3a]">
-        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-8 sm:py-11">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-            <div className="max-w-2xl space-y-2.5">
-              <p className="text-xs font-bold uppercase tracking-widest text-cyan-200 m-0">
-                Product Advice & Discovery
-              </p>
-              <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight m-0 text-white">
-                Plan, compare, and verify before you order
-              </h1>
-              <p className="text-sm text-slate-200 m-0 leading-relaxed">
-                Choose a goal below, enter only the details that matter, review real catalog data and
-                checks, then save, reserve, or send to our advisors.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2.5">
-              <button
-                type="button"
-                onClick={() => setIsWishlistOpen(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-semibold cursor-pointer"
+      <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pt-6 pb-12 space-y-6">
+        {!hasSelectedTab ? (
+          <>
+            {/* Top Filter + Direct Card Search Bar */}
+            <section
+              aria-label="Customer categories and search"
+              className="flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+            >
+              <div
+                className="flex flex-wrap items-center gap-1.5"
+                role="tablist"
+                aria-label="Filter customer tools"
               >
-                <Heart className="w-3.5 h-3.5 text-cyan-200" />
-                Wishlist ({wishlist.length})
-              </button>
-              <Link
-                to="/sourcing"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#00A88F] hover:bg-[#008f7a] text-white text-xs font-bold no-underline"
-              >
-                <ShoppingBag className="w-3.5 h-3.5" />
-                Sourcing & Trade
-              </Link>
-            </div>
-          </div>
+                {CUSTOMER_HUB_FILTERS.map((f) => {
+                  const active = categoryFilter === f.id;
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setCategoryFilter(f.id)}
+                      className={`px-4 py-2 rounded-none text-[11px] font-extrabold uppercase tracking-[0.12em] transition-colors cursor-pointer whitespace-nowrap shrink-0 border ${
+                        active
+                          ? "bg-neutral-950 text-white border-neutral-950"
+                          : "bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950 hover:text-neutral-950"
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  );
+                })}
+              </div>
 
-          {/* Goal selector tabs */}
-          <div className="mt-7 flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Product advice tools">
-            {TABS.map((t) => {
-              const Icon = t.icon;
-              const active = activeTab === t.key;
-              return (
-                <button
-                  key={t.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    setNotice("");
-                    setErrorMsg("");
-                    navigate(`/advice/${t.key}`);
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap border transition-colors cursor-pointer shrink-0 ${
-                    active
-                      ? "bg-white text-[#0c3c4b] border-white shadow-xs"
-                      : "bg-white/10 text-white border-white/15 hover:bg-white/20"
-                  }`}
+              <div className="flex flex-wrap items-center gap-2">
+                <form
+                  onSubmit={handleCardSearchSubmit}
+                  className="relative flex-1 sm:flex-initial sm:w-64"
                 >
-                  <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{t.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </section>
+                  <Search
+                    className="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    value={cardSearch}
+                    onChange={(e) => setCardSearch(e.target.value)}
+                    placeholder="Find a card..."
+                    aria-label="Search customer cards"
+                    className="w-full h-9 pl-9 pr-8 rounded-none bg-white border border-neutral-300 focus:border-neutral-950 focus:outline-none text-xs font-medium text-neutral-900 placeholder-neutral-400"
+                  />
+                  {cardSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setCardSearch("")}
+                      aria-label="Clear card search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-700 p-0.5 cursor-pointer bg-transparent border-0"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </form>
 
-      <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-8 space-y-6">
+                <button
+                  type="button"
+                  onClick={() => setIsWishlistOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-none bg-white hover:bg-neutral-950 border border-neutral-900 text-neutral-950 hover:text-white text-[11px] font-extrabold uppercase tracking-[0.12em] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                >
+                  <Heart className="w-3.5 h-3.5" />
+                  WISHLIST ({wishlist.length})
+                </button>
+                <Link
+                  to="/services"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-none !bg-neutral-950 hover:!bg-[#0e4b5d] border border-neutral-950 hover:border-[#0e4b5d] !text-white text-[11px] font-extrabold uppercase tracking-[0.12em] no-underline whitespace-nowrap shrink-0 transition-colors"
+                >
+                  <Calendar className="w-3.5 h-3.5" />
+                  SERVICES
+                </Link>
+              </div>
+            </section>
+
+            {/* Glossy 3D Live-Effect Card Grid (cards open their own page) */}
+            {visibleCards.length === 0 ? (
+              <div className="rounded-none bg-white border border-neutral-200 py-14 px-6 text-center space-y-3">
+                <p className="m-0 text-sm font-bold text-neutral-700">No matching cards</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCardSearch("");
+                    setCategoryFilter("all");
+                  }}
+                  className="px-5 py-2.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] cursor-pointer border-0 transition-colors"
+                >
+                  SHOW ALL
+                </button>
+              </div>
+            ) : (
+              <section
+                aria-label="Customer hub cards"
+                className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"
+              >
+                {visibleCards.map((card) => {
+                  const CardIcon = CUSTOMER_CARD_ICON_MAP[card.iconName] || Compass;
+                  return (
+                    <HubFeatureCard
+                      key={card.key}
+                      line1={card.line1}
+                      line2={card.line2}
+                      cta={card.cta}
+                      palette={card.palette}
+                      effect={card.effect}
+                      icon={CardIcon}
+                      onClick={() => handleSelectCustomerCard(card.key)}
+                    />
+                  );
+                })}
+              </section>
+            )}
+          </>
+        ) : (
+          /* Dedicated Form / Tool Page for Selected Card */
+          <div id="customer-workspace" className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 pb-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => navigate("/customers")}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-none bg-white border border-neutral-900 hover:bg-neutral-950 text-[11px] font-extrabold uppercase tracking-[0.12em] text-neutral-950 hover:text-white cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  CUSTOMERS
+                </button>
+                <h1 className="m-0 text-lg sm:text-2xl font-extrabold uppercase tracking-[0.04em] text-neutral-950 truncate">
+                  {activeCardSpec.line1} {activeCardSpec.line2}
+                </h1>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsWishlistOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-none bg-white hover:bg-neutral-950 border border-neutral-900 text-neutral-950 hover:text-white text-[11px] font-extrabold uppercase tracking-[0.12em] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                >
+                  <Heart className="w-3.5 h-3.5" />
+                  WISHLIST ({wishlist.length})
+                </button>
+              </div>
+            </div>
+
         {notice && (
-          <div role="status" className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm flex items-center gap-2">
+          <div role="status" className="p-3.5 rounded-none bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>{notice}</span>
           </div>
         )}
         {errorMsg && (
-          <div role="alert" className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-sm">
+          <div role="alert" className="p-3.5 rounded-none bg-rose-50 border border-rose-200 text-rose-800 text-sm">
             {errorMsg}
           </div>
+        )}
+
+        {/* Flagship Customer Experience Panels */}
+        {activeTab === "complaints" && <CustomerComplaintsPanel />}
+        {activeTab === "reviews" && <CustomerReviewsPanel />}
+        {activeTab === "major-projects" && <MajorProjectsShowcasePanel />}
+        {activeTab === "testimonials" && (
+          <CustomerTestimonialsPanel onWriteReview={() => navigate("/customers/reviews")} />
         )}
 
         {/* 1. Remote Consultation */}
@@ -1073,6 +1229,8 @@ export default function ProductAdviceHub() {
                 ))
               )}
             </div>
+          </div>
+        )}
           </div>
         )}
       </div>

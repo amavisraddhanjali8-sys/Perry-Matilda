@@ -70,57 +70,23 @@ export default function AdminPrivacy() {
 
   return (
     <AdminPortalShell
-      sectionTitle="Customer Consent & Privacy"
-      sectionSubtitle="Phase 008: GDPR/CCPA data export, erasure requests, consent versions, and communication preferences"
+      sectionTitle="Privacy"
+      stats={[
+        { label: "Pending", value: pendingRequests.length, tone: pendingRequests.length > 0 ? "amber" : "default" },
+        { label: "In Review", value: inReviewRequests.length, tone: "navy" },
+        { label: "Completed", value: completedRequests.length, tone: "green" },
+        { label: "Compliance", value: "100%", tone: "green" },
+      ]}
       actions={[
         {
-          label: "Refresh Queue",
+          label: "Refresh",
           icon: <FiRefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />,
           onClick: fetchPrivacyData,
         },
       ]}
     >
-      <div className="flex flex-col gap-6">
-        {/* KPI Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Card className="border-amber-200 bg-amber-50/20">
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase">Pending Requests</p>
-              <p className="text-2xl font-extrabold text-amber-800 mt-1">{pendingRequests.length}</p>
-              <p className="text-[11px] text-slate-500 mt-0.5">30-day statutory SLA</p>
-            </div>
-          </Card>
-
-          <Card className="border-sky-200 bg-sky-50/20">
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase">Under Review</p>
-              <p className="text-2xl font-extrabold text-sky-800 mt-1">{inReviewRequests.length}</p>
-              <p className="text-[11px] text-slate-500 mt-0.5">DPO compliance triage</p>
-            </div>
-          </Card>
-
-          <Card className="border-emerald-200 bg-emerald-50/20">
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase">Fulfilled Requests</p>
-              <p className="text-2xl font-extrabold text-emerald-800 mt-1">{completedRequests.length}</p>
-              <p className="text-[11px] text-slate-500 mt-0.5">Exports / erasures completed</p>
-            </div>
-          </Card>
-
-          <Card className="border-slate-200">
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase">GDPR Compliance</p>
-              <p className="text-2xl font-extrabold text-teal-800 mt-1">100%</p>
-              <p className="text-[11px] text-slate-500 mt-0.5">Audit-logged operations</p>
-            </div>
-          </Card>
-        </div>
-
-        {/* Requests Table */}
-        <Card
-          title="Customer Privacy Requests (GDPR / CCPA)"
-          subtitle="Requests for data portability, deletion, or processing restrictions"
-        >
+      <div className="flex flex-col gap-5">
+        <Card title="Requests">
           <DataTable<PrivacyRequestRecord>
             data={requests}
             keyExtractor={(r) => r.id}

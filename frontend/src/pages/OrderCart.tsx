@@ -968,56 +968,48 @@ function OrderCart() {
       />
 
       {/* Top Header Strip */}
-      <header className="w-full border-b border-slate-100 bg-[#f6f7f9]">
-        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-8 sm:py-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-teal-800 m-0">
-              Showroom Bag &amp; Trade Checkout
-            </p>
-            <h1 className="mt-1.5 text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight m-0">
-              Your Shopping &amp; Quotation Cart
-            </h1>
-            <p className="mt-1.5 text-sm text-slate-600 m-0">
-              Review curated showroom pieces, fine-tune custom specifications, and apply active promotions.
-            </p>
-          </div>
+      <header className="w-full border-b border-neutral-200 bg-[#f6f7f9]">
+        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-7 sm:py-9 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <h1 className="text-xl sm:text-2xl lg:text-[28px] font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">
+            SHOPPING &amp; QUOTATION CART
+          </h1>
 
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={() => setIsWishlistOpen(true)}
-              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:border-[#0e4b5d] text-xs font-semibold text-slate-800 cursor-pointer transition-colors"
+              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-none border border-neutral-900 bg-white hover:bg-neutral-950 hover:text-white text-[11px] font-extrabold uppercase tracking-[0.12em] text-neutral-950 cursor-pointer transition-colors"
             >
               <FiHeart className="text-[#c85a32]" />
-              <span>Wishlist ({wishlist.length})</span>
+              <span>WISHLIST ({wishlist.length})</span>
             </button>
 
             <button
               type="button"
               onClick={() => setIsSavedCartsModalOpen(true)}
-              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:border-[#0e4b5d] text-xs font-semibold text-slate-800 cursor-pointer transition-colors"
+              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-none border border-neutral-900 bg-white hover:bg-neutral-950 hover:text-white text-[11px] font-extrabold uppercase tracking-[0.12em] text-neutral-950 cursor-pointer transition-colors"
             >
-              <FiSave className="text-[#0e4b5d]" />
-              <span>Saved Carts ({savedCarts.length})</span>
+              <FiSave />
+              <span>SAVED CARTS ({savedCarts.length})</span>
             </button>
 
             {!isEmptyAll && (
               <button
                 type="button"
                 onClick={saveCartForLater}
-                className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:border-[#0e4b5d] text-xs font-semibold text-slate-800 cursor-pointer transition-colors"
+                className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-none border border-neutral-900 bg-white hover:bg-neutral-950 hover:text-white text-[11px] font-extrabold uppercase tracking-[0.12em] text-neutral-950 cursor-pointer transition-colors"
               >
                 <FiSave />
-                <span>Save Snapshot</span>
+                <span>SAVE SNAPSHOT</span>
               </button>
             )}
 
             <Link
               to="/shop"
-              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs font-semibold no-underline transition-colors"
+              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-5 py-2 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] border border-neutral-950 hover:border-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] no-underline transition-colors"
             >
               <FiShoppingBag />
-              <span>Continue Shopping</span>
+              <span>CONTINUE SHOPPING</span>
             </Link>
           </div>
         </div>
@@ -1026,14 +1018,14 @@ function OrderCart() {
       <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-8 space-y-6">
         {/* Order Confirmation Banner(s) */}
         {(confirmedFurnishOrder || confirmedArchOrder) && (
-          <div className="rounded-3xl bg-gradient-to-br from-[#0c3c4b] to-[#082a35] text-white p-6 flex flex-wrap items-center justify-between gap-4 shadow-lg">
+          <div className="rounded-none bg-neutral-950 text-white p-6 flex flex-wrap items-center justify-between gap-4 border border-neutral-900">
             <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-white/15 flex items-center justify-center text-teal-200 shrink-0">
+              <div className="w-11 h-11 rounded-none bg-white/15 flex items-center justify-center text-teal-200 shrink-0">
                 <FiCheckCircle className="text-xl" />
               </div>
               <div>
-                <div className="text-xs font-bold uppercase tracking-wider text-teal-200">
-                  Order Confirmed
+                <div className="text-xs font-extrabold uppercase tracking-[0.14em] text-teal-200">
+                  ORDER CONFIRMED
                 </div>
                 <div className="text-base font-bold text-white mt-0.5 tabular-nums">
                   Reference: {confirmedFurnishOrder || confirmedArchOrder}
@@ -1042,47 +1034,47 @@ function OrderCart() {
             </div>
             <Link
               to="/shop"
-              className="px-5 py-2.5 rounded-xl bg-white text-[#0e4b5d] text-xs font-bold no-underline hover:bg-teal-50 transition-colors"
+              className="px-5 py-2.5 rounded-none bg-white text-neutral-950 border border-white text-[11px] font-extrabold uppercase tracking-[0.14em] no-underline hover:bg-[#0e4b5d] hover:text-white hover:border-[#0e4b5d] transition-colors"
             >
-              Browse More Pieces
+              BROWSE MORE PIECES
             </Link>
           </div>
         )}
 
         {/* Active Promotions Banner */}
         {activePromotions.length > 0 && (
-          <div className="rounded-2xl border border-teal-800/15 bg-[#fff6ee] px-5 py-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-900">
+          <div className="rounded-none border border-neutral-200 bg-[#fff6ee] px-5 py-4 flex flex-wrap items-center justify-between gap-3 text-xs text-neutral-950">
             <div className="flex items-center gap-2.5">
               <FiPercent className="text-[#c85a32] text-base shrink-0" />
               <div>
-                <span className="font-bold text-slate-900">
+                <span className="font-extrabold uppercase tracking-[0.06em] text-neutral-950">
                   {activePromotions[0].name}:{" "}
                 </span>
-                <span className="text-slate-700">{activePromotions[0].description}</span>
+                <span className="text-neutral-700">{activePromotions[0].description}</span>
               </div>
             </div>
-            <span className="text-xs font-bold text-[#c85a32]">
-              Use code FURNISH30
+            <span className="text-xs font-extrabold uppercase tracking-[0.1em] text-[#c85a32]">
+              CODE: FURNISH30
             </span>
           </div>
         )}
 
         {isEmptyAll ? (
-          <div className="rounded-3xl border border-slate-100 bg-[#f6f7f9] p-12 sm:p-16 text-center space-y-5">
+          <div className="rounded-none border border-neutral-200 bg-[#f6f7f9] p-12 sm:p-16 text-center space-y-5">
             <Empty description="Your shopping bag and quotation cart are empty" />
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
               <Link
                 to="/shop"
-                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs sm:text-sm font-semibold no-underline transition-colors"
+                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] border border-neutral-950 hover:border-[#0e4b5d] text-white text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.14em] no-underline transition-colors"
               >
-                <span>Shop Curated Furnishings</span>
+                <span>SHOP CURATED FURNISHINGS</span>
                 <FiArrowRight />
               </Link>
               <Link
                 to="/products"
-                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl border border-slate-200 bg-white hover:border-[#0e4b5d] text-slate-900 text-xs sm:text-sm font-semibold no-underline transition-colors"
+                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-none border border-neutral-900 bg-white hover:bg-neutral-950 hover:text-white text-neutral-950 text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.14em] no-underline transition-colors"
               >
-                <span>Explore Architectural Systems</span>
+                <span>EXPLORE ARCHITECTURAL SYSTEMS</span>
               </Link>
             </div>
           </div>
@@ -1093,23 +1085,18 @@ function OrderCart() {
               <section aria-label="Showroom Furnishings Bag" className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div className="lg:col-span-2 space-y-4">
                   <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-xs font-bold uppercase tracking-[0.16em] text-teal-800 m-0">
-                        Showroom Bag
-                      </p>
-                      <h2 className="text-xl font-extrabold text-slate-900 m-0 mt-0.5">
-                        Curated Furnishings ({furnishCart.reduce((a, b) => a + b.quantity, 0)} items)
-                      </h2>
-                    </div>
+                    <h2 className="text-lg sm:text-xl font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">
+                      CURATED FURNISHINGS ({furnishCart.reduce((a, b) => a + b.quantity, 0)})
+                    </h2>
                     <button
                       type="button"
                       onClick={() => {
                         clearFurnishCart();
                         message.info("Showroom bag cleared");
                       }}
-                      className="text-xs font-semibold text-red-600 hover:underline bg-transparent border-0 cursor-pointer"
+                      className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-red-600 hover:underline bg-transparent border-0 cursor-pointer"
                     >
-                      Clear Bag
+                      CLEAR BAG
                     </button>
                   </div>
 
@@ -1120,11 +1107,11 @@ function OrderCart() {
                     return (
                       <article
                         key={`${item.product.id}-${item.selectedColor}`}
-                        className="rounded-3xl border border-slate-100 bg-white p-5 flex flex-col sm:flex-row gap-5 shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)]"
+                        className="rounded-none border border-neutral-200 bg-white p-5 flex flex-col sm:flex-row gap-5"
                       >
                         <Link
                           to={`/product/${item.product.id}`}
-                          className="w-full sm:w-40 aspect-square rounded-2xl bg-[#f6f7f9] overflow-hidden shrink-0 block"
+                          className="w-full sm:w-40 aspect-square rounded-none bg-[#f6f7f9] overflow-hidden shrink-0 block"
                         >
                           <img
                             src={item.product.image}
@@ -1168,8 +1155,8 @@ function OrderCart() {
                             </div>
                           </div>
 
-                          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
-                            <div className="flex items-center gap-1.5 bg-[#f6f7f9] rounded-xl p-1">
+                          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-neutral-200">
+                            <div className="flex items-center gap-1.5 bg-[#f6f7f9] border border-neutral-200 rounded-none p-1">
                               <button
                                 type="button"
                                 aria-label="Decrease quantity"
@@ -1180,11 +1167,11 @@ function OrderCart() {
                                     item.quantity - 1
                                   )
                                 }
-                                className="w-8 h-8 flex items-center justify-center rounded-lg bg-white hover:bg-slate-100 border-0 cursor-pointer text-slate-700 text-xs"
+                                className="w-8 h-8 flex items-center justify-center rounded-none bg-white hover:bg-neutral-100 border-0 cursor-pointer text-neutral-800 text-xs"
                               >
                                 <FiMinus />
                               </button>
-                              <span className="w-8 text-center font-bold text-xs tabular-nums text-slate-900">
+                              <span className="w-8 text-center font-bold text-xs tabular-nums text-neutral-950">
                                 {item.quantity}
                               </span>
                               <button
@@ -1197,7 +1184,7 @@ function OrderCart() {
                                     item.quantity + 1
                                   )
                                 }
-                                className="w-8 h-8 flex items-center justify-center rounded-lg bg-white hover:bg-slate-100 border-0 cursor-pointer text-slate-700 text-xs"
+                                className="w-8 h-8 flex items-center justify-center rounded-none bg-white hover:bg-neutral-100 border-0 cursor-pointer text-neutral-800 text-xs"
                               >
                                 <FiPlus />
                               </button>
@@ -1208,10 +1195,10 @@ function OrderCart() {
                               onClick={() =>
                                 removeFurnishFromCart(item.product.id, item.selectedColor)
                               }
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-red-200 bg-red-50/70 hover:bg-red-100 text-xs font-semibold text-red-700 cursor-pointer transition-colors"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none border border-red-300 bg-white hover:bg-red-600 hover:text-white text-[11px] font-extrabold uppercase tracking-[0.1em] text-red-700 cursor-pointer transition-colors"
                             >
                               <FiTrash2 />
-                              <span>Remove</span>
+                              <span>REMOVE</span>
                             </button>
                           </div>
                         </div>
@@ -1222,9 +1209,9 @@ function OrderCart() {
 
                 {/* Showroom Summary Card */}
                 <div className="space-y-4">
-                  <div className="rounded-3xl border border-slate-100 bg-[#f6f7f9] p-6 space-y-4">
-                    <h3 className="text-base font-extrabold text-slate-900 m-0 border-b border-slate-200/80 pb-3">
-                      Showroom Order Summary (LKR)
+                  <div className="rounded-none border border-neutral-200 bg-[#f6f7f9] p-6 space-y-4">
+                    <h3 className="text-sm font-extrabold uppercase tracking-[0.06em] text-neutral-950 m-0 border-b border-neutral-200 pb-3">
+                      SHOWROOM ORDER SUMMARY (LKR)
                     </h3>
 
                     <div className="space-y-2.5 text-xs">
@@ -1293,7 +1280,7 @@ function OrderCart() {
 
                     {/* Claimed Wallet Vouchers Chips */}
                     {furnishPromoResult.claimedWalletPromos.length > 0 && (
-                      <div className="rounded-xl bg-indigo-50/70 border border-indigo-200 p-2.5 space-y-1.5">
+                      <div className="rounded-none bg-indigo-50/70 border border-indigo-200 p-2.5 space-y-1.5">
                         <span className="text-[10px] font-black uppercase tracking-wider text-indigo-900 block">
                           Claimed Wallet Vouchers
                         </span>
@@ -1314,12 +1301,12 @@ function OrderCart() {
                                     // ignore
                                   }
                                 }}
-                                className={`px-2 py-1 rounded-lg text-[10px] font-bold border cursor-pointer transition-all ${
+                                className={`px-2 py-1 rounded-none text-[10px] font-extrabold uppercase tracking-[0.06em] border cursor-pointer transition-all ${
                                   isSelected
-                                    ? "bg-indigo-700 text-white border-indigo-700"
+                                    ? "bg-neutral-950 text-white border-neutral-950"
                                     : cw.eligible
-                                    ? "bg-white text-indigo-900 border-indigo-200 hover:bg-indigo-100"
-                                    : "bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed"
+                                    ? "bg-white text-indigo-900 border-indigo-200 hover:border-neutral-950"
+                                    : "bg-neutral-100 text-neutral-400 border-neutral-200 cursor-not-allowed"
                                 }`}
                                 title={cw.ineligibleReason || `Save ${formatLkr(cw.discountLkr)}`}
                               >
@@ -1333,41 +1320,41 @@ function OrderCart() {
                     )}
 
                     {/* Coupon Bar */}
-                    <div className="pt-2 border-t border-slate-200/80 space-y-2">
-                      <label className="text-xs font-semibold text-slate-700 block">
-                        Claim / Apply Promo Card (e.g. FURNISH30)
+                    <div className="pt-2 border-t border-neutral-200 space-y-2">
+                      <label className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-neutral-700 block">
+                        PROMO CODE (E.G. FURNISH30)
                       </label>
                       <div className="flex gap-2">
                         <Input
                           placeholder="e.g. FURNISH30, FABRIC15K"
                           value={couponCode}
                           onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-                          prefix={<FiTag className="text-slate-400" />}
-                          className="font-mono text-xs uppercase rounded-xl"
+                          prefix={<FiTag className="text-neutral-400" />}
+                          className="font-mono text-xs uppercase rounded-none"
                         />
                         <button
                           type="button"
                           onClick={handleApplyCoupon}
                           disabled={couponLoading}
-                          className="px-4 py-1.5 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs font-semibold border-0 cursor-pointer disabled:opacity-50"
+                          className="px-4 py-1.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.12em] border-0 cursor-pointer disabled:opacity-50"
                         >
-                          {couponLoading ? "..." : isLoggedIn ? "Apply" : "Claim"}
+                          {couponLoading ? "..." : isLoggedIn ? "APPLY" : "CLAIM"}
                         </button>
                       </div>
                       {!isLoggedIn && (
-                        <div className="flex items-center justify-between gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-1.5 text-[11px] text-amber-900">
+                        <div className="flex items-center justify-between gap-2 rounded-none bg-amber-50 border border-amber-200 px-3 py-1.5 text-[11px] text-amber-900">
                           <span>Guest: Auto promos apply free. Sign in to claim vouchers.</span>
                           <button
                             type="button"
                             onClick={() => navigate("/profile-login?redirect=%2Fordercart")}
-                            className="font-bold text-[#0e4b5d] underline bg-transparent border-0 cursor-pointer shrink-0"
+                            className="font-extrabold uppercase tracking-[0.08em] text-neutral-950 underline bg-transparent border-0 cursor-pointer shrink-0"
                           >
-                            Sign In
+                            SIGN IN
                           </button>
                         </div>
                       )}
                       {(furnishPromoResult.activeClaimedPromo || appliedCoupon) && (
-                        <div className="flex items-center justify-between text-xs text-emerald-700 bg-emerald-50 px-2.5 py-1.5 rounded-xl border border-emerald-200">
+                        <div className="flex items-center justify-between text-xs text-emerald-700 bg-emerald-50 px-2.5 py-1.5 rounded-none border border-emerald-200">
                           <span>
                             ✓ {furnishPromoResult.activeClaimedPromo?.offer.code || appliedCoupon?.code} active
                           </span>
@@ -1388,9 +1375,9 @@ function OrderCart() {
                     <button
                       type="button"
                       onClick={() => setIsFurnishCheckoutOpen(true)}
-                      className="w-full min-h-[48px] rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-sm font-semibold border-0 cursor-pointer shadow-sm transition-colors flex items-center justify-center gap-2"
+                      className="w-full min-h-[48px] rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.14em] border-0 cursor-pointer transition-colors flex items-center justify-center gap-2"
                     >
-                      <span>Checkout Showroom Pieces ({formatLkr(furnishTotalLkr)})</span>
+                      <span>CHECKOUT SHOWROOM ({formatLkr(furnishTotalLkr)})</span>
                       <FiArrowRight />
                     </button>
                   </div>
@@ -1409,20 +1396,15 @@ function OrderCart() {
                 {/* Left 2 cols: Architectural Item Cards */}
                 <div className="lg:col-span-2 space-y-4">
                   <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-xs font-bold uppercase tracking-[0.16em] text-teal-800 m-0">
-                        Made-to-Order Fabrication
-                      </p>
-                      <h2 className="text-xl font-extrabold text-slate-900 m-0 mt-0.5">
-                        Architectural Systems ({cardDetails.length})
-                      </h2>
-                    </div>
+                    <h2 className="text-lg sm:text-xl font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">
+                      ARCHITECTURAL SYSTEMS ({cardDetails.length})
+                    </h2>
                     <button
                       type="button"
                       onClick={clearCart}
-                      className="text-xs font-semibold text-red-600 hover:underline bg-transparent border-0 cursor-pointer"
+                      className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-red-600 hover:underline bg-transparent border-0 cursor-pointer"
                     >
-                      Clear Quote List
+                      CLEAR QUOTE LIST
                     </button>
                   </div>
 
@@ -1442,11 +1424,11 @@ function OrderCart() {
                     return (
                       <article
                         key={design.DesignID}
-                        className="rounded-3xl border border-slate-100 bg-white p-5 flex flex-col md:flex-row gap-5 shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)]"
+                        className="rounded-none border border-neutral-200 bg-white p-5 flex flex-col md:flex-row gap-5"
                       >
                         <Link
                           to={`/product/${design.DesignID}`}
-                          className="w-full md:w-44 aspect-[4/3] rounded-2xl bg-[#f6f7f9] overflow-hidden shrink-0 block"
+                          className="w-full md:w-44 aspect-[4/3] rounded-none bg-[#f6f7f9] overflow-hidden shrink-0 block"
                         >
                           <img
                             src={design.Design_Image?.[0] || "/assets/products/door.jpg"}
@@ -1487,9 +1469,9 @@ function OrderCart() {
                             </p>
                           </div>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-100 text-xs">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-neutral-200 text-xs">
                             <div>
-                              <label className="text-[11px] font-semibold text-slate-500 block mb-1">
+                              <label className="text-[11px] font-semibold text-neutral-600 block mb-1">
                                 Glazing Specification:
                               </label>
                               <select
@@ -1497,7 +1479,7 @@ function OrderCart() {
                                 onChange={(e) =>
                                   updateItemConfig(design.DesignID, { glazing: e.target.value })
                                 }
-                                className="w-full rounded-xl border border-slate-200 bg-[#f6f7f9] px-2.5 py-1.5 text-xs text-slate-800 font-medium"
+                                className="w-full rounded-none border border-neutral-300 bg-[#f6f7f9] px-2.5 py-1.5 text-xs text-neutral-900 font-medium"
                               >
                                 {GLAZING_OPTIONS.map((opt) => (
                                   <option key={opt.value} value={opt.value}>
@@ -1508,7 +1490,7 @@ function OrderCart() {
                             </div>
 
                             <div>
-                              <label className="text-[11px] font-semibold text-slate-500 block mb-1">
+                              <label className="text-[11px] font-semibold text-neutral-600 block mb-1">
                                 Aluminium Finish Profile:
                               </label>
                               <select
@@ -1516,7 +1498,7 @@ function OrderCart() {
                                 onChange={(e) =>
                                   updateItemConfig(design.DesignID, { finish: e.target.value })
                                 }
-                                className="w-full rounded-xl border border-slate-200 bg-[#f6f7f9] px-2.5 py-1.5 text-xs text-slate-800 font-medium"
+                                className="w-full rounded-none border border-neutral-300 bg-[#f6f7f9] px-2.5 py-1.5 text-xs text-neutral-900 font-medium"
                               >
                                 {FINISH_OPTIONS.map((opt) => (
                                   <option key={opt.value} value={opt.value}>
@@ -1527,23 +1509,23 @@ function OrderCart() {
                             </div>
                           </div>
 
-                          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
-                            <div className="flex items-center gap-1.5 bg-[#f6f7f9] rounded-xl p-1">
+                          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-neutral-200">
+                            <div className="flex items-center gap-1.5 bg-[#f6f7f9] border border-neutral-200 rounded-none p-1">
                               <button
                                 type="button"
                                 onClick={() => updateQuantity(design.DesignID, -1)}
-                                className="w-8 h-8 flex items-center justify-center rounded-lg bg-white hover:bg-slate-100 border-0 cursor-pointer text-slate-700 text-xs"
+                                className="w-8 h-8 flex items-center justify-center rounded-none bg-white hover:bg-neutral-100 border-0 cursor-pointer text-neutral-800 text-xs"
                                 title="Decrease quantity"
                               >
                                 <FiMinus />
                               </button>
-                              <span className="w-8 text-center font-bold text-xs tabular-nums text-slate-900">
+                              <span className="w-8 text-center font-bold text-xs tabular-nums text-neutral-950">
                                 {cfg.quantity}
                               </span>
                               <button
                                 type="button"
                                 onClick={() => updateQuantity(design.DesignID, 1)}
-                                className="w-8 h-8 flex items-center justify-center rounded-lg bg-white hover:bg-slate-100 border-0 cursor-pointer text-slate-700 text-xs"
+                                className="w-8 h-8 flex items-center justify-center rounded-none bg-white hover:bg-neutral-100 border-0 cursor-pointer text-neutral-800 text-xs"
                                 title="Increase quantity"
                               >
                                 <FiPlus />
@@ -1554,19 +1536,19 @@ function OrderCart() {
                               <button
                                 type="button"
                                 onClick={() => openOfferDialog(design)}
-                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-[#c85a32]/30 bg-[#fff6ee] hover:bg-orange-100/70 text-xs font-semibold text-[#c85a32] cursor-pointer transition-colors"
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-none border border-neutral-900 bg-white hover:bg-neutral-950 hover:text-white text-[11px] font-extrabold uppercase tracking-[0.1em] text-neutral-950 cursor-pointer transition-colors"
                               >
                                 <FiTag />
-                                <span>Make an Offer</span>
+                                <span>MAKE AN OFFER</span>
                               </button>
 
                               <button
                                 type="button"
                                 onClick={() => removeDesign(design.DesignID)}
-                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-xs font-semibold text-red-700 cursor-pointer transition-colors"
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-none border border-red-300 bg-white hover:bg-red-600 hover:text-white text-[11px] font-extrabold uppercase tracking-[0.1em] text-red-700 cursor-pointer transition-colors"
                               >
                                 <FiTrash2 />
-                                <span>Remove</span>
+                                <span>REMOVE</span>
                               </button>
                             </div>
                           </div>
@@ -1578,9 +1560,9 @@ function OrderCart() {
 
                 {/* Right col: Architectural Summary */}
                 <div className="space-y-5">
-                  <div className="rounded-3xl border border-slate-100 bg-[#f6f7f9] p-6 space-y-4">
-                    <h3 className="text-base font-extrabold text-slate-900 m-0 border-b border-slate-200/80 pb-3">
-                      Quotation Financial Summary
+                  <div className="rounded-none border border-neutral-200 bg-[#f6f7f9] p-6 space-y-4">
+                    <h3 className="text-sm font-extrabold uppercase tracking-[0.06em] text-neutral-950 m-0 border-b border-neutral-200 pb-3">
+                      QUOTATION FINANCIAL SUMMARY
                     </h3>
 
                     <div className="space-y-2.5 text-xs">
@@ -1609,7 +1591,7 @@ function OrderCart() {
                         </div>
                       )}
 
-                      <div className="border-t border-slate-200/80 pt-3 flex justify-between items-baseline">
+                      <div className="border-t border-neutral-200 pt-3 flex justify-between items-baseline">
                         <span className="text-sm font-bold text-slate-900">
                           Total Contract Value:
                         </span>
@@ -1619,7 +1601,7 @@ function OrderCart() {
                       </div>
                     </div>
 
-                    <div className="rounded-2xl bg-gradient-to-br from-[#0c3c4b] to-[#082a35] text-white p-4 space-y-1.5 text-xs">
+                    <div className="rounded-none bg-neutral-950 text-white p-4 space-y-1.5 text-xs">
                       <div className="flex justify-between font-bold">
                         <span>Required Advance (30%):</span>
                         <span className="text-teal-200 tabular-nums font-extrabold">
@@ -1635,9 +1617,9 @@ function OrderCart() {
                     </div>
 
                     {furnishCart.length === 0 && (
-                      <div className="pt-2 border-t border-slate-200/80 space-y-2">
-                        <label className="text-xs font-semibold text-slate-700 block">
-                          Have a Promotional Coupon?
+                      <div className="pt-2 border-t border-neutral-200 space-y-2">
+                        <label className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-neutral-700 block">
+                          PROMO CODE
                         </label>
                         <div className="flex gap-2">
                           <Input
@@ -1646,20 +1628,20 @@ function OrderCart() {
                             onChange={(e) =>
                               setCouponCode(e.target.value.toUpperCase())
                             }
-                            prefix={<FiTag className="text-slate-400" />}
-                            className="font-mono text-xs uppercase rounded-xl"
+                            prefix={<FiTag className="text-neutral-400" />}
+                            className="font-mono text-xs uppercase rounded-none"
                           />
                           <button
                             type="button"
                             onClick={handleApplyCoupon}
                             disabled={couponLoading}
-                            className="px-4 py-1.5 rounded-xl bg-[#0e4b5d] text-white text-xs font-semibold border-0 cursor-pointer hover:bg-[#09323e] disabled:opacity-50"
+                            className="px-4 py-1.5 rounded-none bg-neutral-950 text-white text-[11px] font-extrabold uppercase tracking-[0.12em] border-0 cursor-pointer hover:bg-[#0e4b5d] disabled:opacity-50"
                           >
-                            {couponLoading ? "..." : "Apply"}
+                            {couponLoading ? "..." : "APPLY"}
                           </button>
                         </div>
                         {appliedCoupon && (
-                          <div className="flex items-center justify-between text-xs text-emerald-700 bg-emerald-50 px-2.5 py-1.5 rounded-xl border border-emerald-200">
+                          <div className="flex items-center justify-between text-xs text-emerald-700 bg-emerald-50 px-2.5 py-1.5 rounded-none border border-emerald-200">
                             <span>✓ {appliedCoupon.code} applied</span>
                             <button
                               type="button"
@@ -1676,13 +1658,13 @@ function OrderCart() {
                     <button
                       type="button"
                       onClick={openCheckoutDialog}
-                      className="w-full min-h-[48px] rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-sm font-semibold border-0 cursor-pointer shadow-sm transition-colors flex items-center justify-center gap-2"
+                      className="w-full min-h-[48px] rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.14em] border-0 cursor-pointer transition-colors flex items-center justify-center gap-2"
                     >
-                      <span>Proceed to Commercial Checkout</span>
+                      <span>PROCEED TO COMMERCIAL CHECKOUT</span>
                       <FiArrowRight />
                     </button>
 
-                    <div className="pt-2 flex items-center justify-around text-[11px] text-slate-500 border-t border-slate-200/70">
+                    <div className="pt-2 flex items-center justify-around text-[11px] text-neutral-600 border-t border-neutral-200">
                       <span className="flex items-center gap-1">
                         <FiShield className="text-[#0e4b5d]" /> ISO 9001
                       </span>

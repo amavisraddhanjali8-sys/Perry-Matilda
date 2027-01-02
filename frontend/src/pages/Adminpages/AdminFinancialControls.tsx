@@ -221,82 +221,44 @@ export default function AdminFinancialControls() {
 
   return (
     <AdminPortalShell
-      sectionTitle="Financial Controls & Order Management"
-      sectionSubtitle="Stage F (Phases 051-060): Orders, payment abstraction, bank slips, advances, installments, invoices & append-only reconciliation"
+      sectionTitle="Finance"
+      stats={[
+        { label: "Collected", value: fmtMoney(reconciliation?.totalCollected ?? 0, "LKR"), tone: "navy" },
+        { label: "Deposits", value: fmtMoney(reconciliation?.totalDeposits ?? 0, "LKR") },
+        { label: "Receivables", value: fmtMoney(reconciliation?.totalOutstandingBalances ?? 0, "LKR"), tone: "amber" },
+        { label: "Net", value: fmtMoney(reconciliation?.netCashFlow ?? 0, "LKR"), tone: "green" },
+      ]}
       actions={[
         {
-          label: "Refresh Ledger",
+          label: "Refresh",
           icon: <FiRefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />,
           onClick: fetchFinanceData,
         },
       ]}
     >
-      <div className="flex flex-col gap-6">
-        {/* KPI Financial Overview Cards (real values only, zero when empty) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Card className="border-teal-200 bg-teal-50/20">
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase">Total Collected</p>
-              <p className="text-2xl font-extrabold text-teal-800 mt-1">
-                {fmtMoney(reconciliation?.totalCollected ?? 0, "LKR")}
-              </p>
-              <p className="text-[11px] text-slate-500 mt-0.5">Authoritative ledger inflows</p>
-            </div>
-          </Card>
-
-          <Card className="border-sky-200 bg-sky-50/20">
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase">Advance Deposits</p>
-              <p className="text-2xl font-extrabold text-sky-800 mt-1">
-                {fmtMoney(reconciliation?.totalDeposits ?? 0, "LKR")}
-              </p>
-              <p className="text-[11px] text-slate-500 mt-0.5">Preorders & custom fabrication</p>
-            </div>
-          </Card>
-
-          <Card className="border-amber-200 bg-amber-50/20">
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase">Outstanding Receivables</p>
-              <p className="text-2xl font-extrabold text-amber-800 mt-1">
-                {fmtMoney(reconciliation?.totalOutstandingBalances ?? 0, "LKR")}
-              </p>
-              <p className="text-[11px] text-slate-500 mt-0.5">Balance due on milestones</p>
-            </div>
-          </Card>
-
-          <Card className="border-emerald-200 bg-emerald-50/20">
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase">Net Reconciliation</p>
-              <p className="text-2xl font-extrabold text-emerald-800 mt-1">
-                {fmtMoney(reconciliation?.netCashFlow ?? 0, "LKR")}
-              </p>
-              <p className="text-[11px] text-slate-500 mt-0.5">Append-only verified ledger</p>
-            </div>
-          </Card>
-        </div>
-
-        {/* Tab Controls */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-2 border-b border-slate-200 text-xs">
+      <div className="flex flex-col gap-5">
+        <div className="flex flex-wrap items-center gap-1.5 pb-2 border-b border-neutral-200">
           {[
-            { key: "orders", label: "Enterprise Orders (051)", icon: FiFileText },
-            { key: "gateways", label: "Payment Abstraction & Events (052/053)", icon: FiCreditCard },
-            { key: "bankTransfers", label: "Bank Transfer Slips (054)", icon: FiActivity },
-            { key: "preorders", label: "Advance Payments (055)", icon: FiClock },
-            { key: "installments", label: "Installments & Milestones (056/057)", icon: FiLayers },
-            { key: "invoices", label: "Invoices & Versions (058)", icon: FiDollarSign },
-            { key: "refunds", label: "Refunds & Cancellations (059)", icon: FiAlertTriangle },
-            { key: "ledger", label: "Append-Only Ledger (060)", icon: FiArchive },
+            { key: "orders", label: "Orders", icon: FiFileText },
+            { key: "gateways", label: "Payments", icon: FiCreditCard },
+            { key: "bankTransfers", label: "Bank Slips", icon: FiActivity },
+            { key: "preorders", label: "Advances", icon: FiClock },
+            { key: "installments", label: "Installments", icon: FiLayers },
+            { key: "invoices", label: "Invoices", icon: FiDollarSign },
+            { key: "refunds", label: "Refunds", icon: FiAlertTriangle },
+            { key: "ledger", label: "Ledger", icon: FiArchive },
           ].map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.key;
             return (
               <button
                 key={tab.key}
+                type="button"
                 onClick={() => setActiveTab(tab.key as typeof activeTab)}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg font-medium whitespace-nowrap transition-colors ${
+                className={`no-btn-fx flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider whitespace-nowrap border cursor-pointer ${
                   active
-                    ? "bg-slate-900 text-white shadow-sm"
-                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+                    ? "bg-[#111] text-white border-[#111]"
+                    : "bg-white text-neutral-600 border-neutral-200 hover:border-[#111] hover:text-[#111]"
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -306,12 +268,8 @@ export default function AdminFinancialControls() {
           })}
         </div>
 
-        {/* TAB 1: ENTERPRISE ORDERS */}
         {activeTab === "orders" && (
-          <Card
-            title="Enterprise Order Management Engine (Phase 051)"
-            subtitle="Ready-stock products, custom furniture, advance orders, corporate projects, bulk purchases, and service orders"
-          >
+          <Card title="Orders">
             <DataTable<EnterpriseOrderRecord>
               data={orders}
               keyExtractor={(o) => o.id}

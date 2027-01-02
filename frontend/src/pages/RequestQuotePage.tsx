@@ -292,39 +292,29 @@ export default function RequestQuotePage() {
       </header>
 
       <section className={styles.intro}>
-        <h1>Submit a New Client Order or Request for Quotation</h1>
-        <p>
-          Use this form to submit a new client order or request for quotation
-          (RFQ). Please provide client details, project requirements, and upload
-          any relevant drawings, sketches, or images. You may also include
-          initial project estimation data if available.
-        </p>
+        <h1 className="text-2xl sm:text-3xl font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">
+          REQUEST FOR QUOTATION
+        </h1>
       </section>
 
       {!isLoggedIn ? (
         <section
           data-testid="rfq-signup-gate"
-          className="max-w-xl mx-auto my-8 rounded-3xl bg-white border border-slate-200 shadow-sm p-8 text-center space-y-4"
+          className="max-w-xl mx-auto my-8 rounded-none bg-white border border-neutral-200 p-8 text-center space-y-5"
         >
-          <div className="inline-flex items-center px-3 py-1 rounded-full bg-orange-50 text-[#E55309] text-xs font-bold uppercase tracking-wider">
-            Customer Account Required
-          </div>
-          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 m-0">
-            Sign Up to Request a Quotation
+          <h2 className="text-xl sm:text-2xl font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">
+            SIGN UP TO REQUEST A QUOTATION
           </h2>
-          <p className="text-sm text-slate-600 leading-relaxed m-0">
-            To submit a Request for Quotation (RFQ), upload CAD drawings, and track pricing updates &amp; site visits in your Customer Portal, please create a free customer account first.
-          </p>
           <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
             <Link
               to={buildSignupRedirectUrl(`${location.pathname}${location.search}`, "rfq", "signup")}
-              className="px-6 py-3 rounded-xl bg-[#FF6B1E] hover:bg-[#F25D10] text-white text-sm font-semibold no-underline shadow-sm transition-colors"
+              className="px-6 py-3 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] border border-neutral-950 hover:border-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] no-underline transition-colors"
             >
-              Sign Up for Customer Account
+              Sign Up
             </Link>
             <Link
               to={buildSignupRedirectUrl(`${location.pathname}${location.search}`, "rfq", "login")}
-              className="px-5 py-3 rounded-xl border border-slate-200 bg-white hover:border-[#22577A] text-sm font-semibold text-[#22577A] no-underline transition-colors"
+              className="px-6 py-3 rounded-none border border-neutral-900 bg-white hover:bg-neutral-950 hover:text-white text-[11px] font-extrabold uppercase tracking-[0.14em] text-neutral-950 no-underline transition-colors"
             >
               Sign In
             </Link>
@@ -353,7 +343,7 @@ export default function RequestQuotePage() {
                   .getElementById(sec.id)
                   ?.scrollIntoView({ behavior: "smooth", block: "start" })
               }
-              className="shrink-0 min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#22577A] text-xs font-semibold text-slate-700 hover:text-[#22577A] whitespace-nowrap cursor-pointer transition-colors"
+              className="shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-none border border-neutral-300 bg-white hover:border-neutral-950 hover:bg-neutral-950 hover:text-white text-[11px] font-extrabold uppercase tracking-[0.1em] text-neutral-800 whitespace-nowrap cursor-pointer transition-colors"
             >
               {sec.label}
             </button>
@@ -741,13 +731,17 @@ export default function RequestQuotePage() {
           </div>
         </section>
 
-        <div className={styles.actions}>
-          <button type="submit" className="submit-btn-red" disabled={isSubmitting}>
-            {isSubmitting ? "Submitting..." : "Submit"}
+        <div className="flex flex-wrap items-center gap-3 pt-2">
+          <button
+            type="submit"
+            className="px-7 py-3 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] border border-neutral-950 hover:border-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] cursor-pointer transition-colors disabled:opacity-50"
+            disabled={isSubmitting}
+          >
+            {isSubmitting ? "Submitting..." : "Submit RFQ"}
           </button>
           <button
             type="button"
-            className={styles.secondaryBtn}
+            className="px-6 py-3 rounded-none border border-neutral-900 bg-white hover:bg-neutral-950 hover:text-white text-neutral-950 text-[11px] font-extrabold uppercase tracking-[0.14em] cursor-pointer transition-colors disabled:opacity-50"
             onClick={resetForm}
             disabled={isSubmitting}
           >

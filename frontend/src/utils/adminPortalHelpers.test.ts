@@ -25,7 +25,7 @@ describe("adminPortalHelpers", () => {
   it("maps sub-routes to the right top-bar navigation tab key", () => {
     assert.equal(getActiveAdminNavKey("/admin-home"), "overview");
     assert.equal(getActiveAdminNavKey("/ManageAllAdmins"), "overview");
-    assert.equal(getActiveAdminNavKey("/DesignAdded"), "designs");
+    assert.equal(getActiveAdminNavKey("/DesignAdded"), "add-design");
     assert.equal(getActiveAdminNavKey("/ViewAllDesigns"), "designs");
     assert.equal(getActiveAdminNavKey("/ProductCategoriesAdmin"), "categories");
     assert.equal(getActiveAdminNavKey("/CustomerManager"), "customers");
@@ -41,27 +41,27 @@ describe("adminPortalHelpers", () => {
 
   it("returns accurate breadcrumb metadata for admin pages", () => {
     const ordersMeta = getAdminBreadcrumb("/OrdermanageAdmin");
-    assert.equal(ordersMeta.parent, "Orders");
+    assert.equal(ordersMeta.parent, "Sales");
     assert.equal(ordersMeta.current, "Orders");
 
     const catMeta = getAdminBreadcrumb("/ProductCategoriesAdmin");
-    assert.equal(catMeta.parent, "Categories");
+    assert.equal(catMeta.parent, "Catalog");
     assert.equal(catMeta.current, "Categories");
 
     const cmsMeta = getAdminBreadcrumb("/EditVisionMission?tab=clients");
-    assert.equal(cmsMeta.parent, "About");
+    assert.equal(cmsMeta.parent, "Catalog");
     assert.equal(cmsMeta.current, "About");
 
     const adsMeta = getAdminBreadcrumb("/PageAdsAdmin");
-    assert.equal(adsMeta.parent, "Ads");
+    assert.equal(adsMeta.parent, "Marketing");
     assert.equal(adsMeta.current, "Ads");
 
     const blogsMeta = getAdminBreadcrumb("/BlogsAdmin");
-    assert.equal(blogsMeta.parent, "Blogs");
+    assert.equal(blogsMeta.parent, "Catalog");
     assert.equal(blogsMeta.current, "Blogs");
 
     const securityMeta = getAdminBreadcrumb("/AdminSecurity");
-    assert.equal(securityMeta.parent, "Security");
+    assert.equal(securityMeta.parent, "System");
     assert.equal(securityMeta.current, "Security");
   });
 

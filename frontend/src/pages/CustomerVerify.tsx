@@ -84,25 +84,29 @@ function CustomerVerify() {
   };
 
   return (
-    <div className="flex-1 flex items-center justify-center bg-slate-50 px-4 py-12">
-      <div className="w-full max-w-md p-6 sm:p-8 bg-white rounded-2xl shadow-md border border-slate-200/80 space-y-4 text-center">
+    <div className="flex-1 flex items-center justify-center bg-[#f8f9fa] px-4 py-14">
+      <div className="w-full max-w-md p-6 sm:p-8 bg-white rounded-none border border-neutral-200 space-y-5 text-center">
         <div className="flex justify-center">
           {status === "success" ? (
-            <CheckCircleFilled className="text-4xl text-emerald-500" />
+            <CheckCircleFilled className="text-4xl text-emerald-600" />
           ) : status === "error" ? (
-            <CloseCircleFilled className="text-4xl text-red-500" />
+            <CloseCircleFilled className="text-4xl text-red-600" />
           ) : (
-            <SafetyCertificateOutlined className="text-4xl text-[#22577A]" />
+            <SafetyCertificateOutlined className="text-4xl text-[#0e4b5d]" />
           )}
         </div>
 
-        <h1 className="text-xl font-bold text-slate-900">Email Verification</h1>
-        <p className="text-xs text-slate-600">{statusMessage}</p>
+        <div className="space-y-1">
+          <h1 className="text-lg font-extrabold uppercase tracking-[0.06em] text-neutral-950 m-0">
+            Email Verification
+          </h1>
+          <p className="text-xs text-neutral-500 m-0">{statusMessage}</p>
+        </div>
 
         {!tokenParam && status !== "success" && (
-          <form onSubmit={handleManualVerify} className="space-y-3 text-left pt-2">
+          <form onSubmit={handleManualVerify} className="space-y-4 text-left pt-2">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-[11px] font-extrabold uppercase tracking-[0.1em] text-neutral-700 mb-1.5">
                 Account Email
               </label>
               <Input
@@ -111,10 +115,11 @@ function CustomerVerify() {
                 onChange={(e) => setEmailInput(e.target.value)}
                 placeholder="you@company.com"
                 size="large"
+                className="!rounded-none !border-neutral-300"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-[11px] font-extrabold uppercase tracking-[0.1em] text-neutral-700 mb-1.5">
                 6-Digit Verification Code
               </label>
               <Input
@@ -123,7 +128,7 @@ function CustomerVerify() {
                 onChange={(e) => setCodeInput(e.target.value.replace(/\D/g, ""))}
                 placeholder="000000"
                 size="large"
-                className="font-mono text-center tracking-widest"
+                className="!rounded-none !border-neutral-300 font-mono text-center tracking-widest tabular-nums"
               />
             </div>
             <Button
@@ -132,7 +137,7 @@ function CustomerVerify() {
               loading={submitting}
               block
               size="large"
-              style={{ background: "#22577A", borderColor: "#22577A" }}
+              className="!rounded-none !bg-neutral-950 hover:!bg-[#0e4b5d] !border-neutral-950 !text-[11px] !font-extrabold !uppercase !tracking-[0.12em] !h-11"
             >
               Verify Email
             </Button>

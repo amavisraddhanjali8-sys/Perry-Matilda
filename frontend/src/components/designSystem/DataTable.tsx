@@ -26,10 +26,10 @@ export function DataTable<T>({
   data,
   keyExtractor,
   searchable = true,
-  searchPlaceholder = "Search records...",
+  searchPlaceholder = "Search",
   searchFilter,
   pageSize = 10,
-  emptyMessage = "No records found matching criteria.",
+  emptyMessage = "Empty",
   actionsSlot,
 }: DataTableProps<T>) {
   const [search, setSearch] = useState("");
@@ -50,8 +50,8 @@ export function DataTable<T>({
       {(searchable || actionsSlot) && (
         <div className="flex items-center justify-between gap-3 flex-wrap">
           {searchable && (
-            <div className="relative min-w-[240px] max-w-sm flex-1">
-              <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4 pointer-events-none" />
+            <div className="relative min-w-[220px] max-w-sm flex-1">
+              <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 w-3.5 h-3.5 pointer-events-none" />
               <input
                 type="text"
                 value={search}
@@ -60,7 +60,7 @@ export function DataTable<T>({
                   setPage(1);
                 }}
                 placeholder={searchPlaceholder}
-                className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-all"
+                className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-neutral-300 rounded-none focus:outline-none focus:border-neutral-900 transition-colors"
               />
             </div>
           )}
@@ -68,14 +68,14 @@ export function DataTable<T>({
         </div>
       )}
 
-      <div className="border border-slate-200 rounded-xl overflow-x-auto bg-white shadow-2xs">
+      <div className="border border-neutral-200 rounded-none overflow-x-auto bg-white">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
-            <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider text-[11px]">
+            <tr className="bg-neutral-50 border-b border-neutral-200 text-neutral-600 font-bold uppercase tracking-[0.06em] text-[10px]">
               {columns.map((col) => (
                 <th
                   key={col.key}
-                  className={`px-4 py-3 ${
+                  className={`px-3.5 py-2.5 ${
                     col.align === "center" ? "text-center" : col.align === "right" ? "text-right" : "text-left"
                   } ${col.className || ""}`}
                 >
@@ -84,20 +84,20 @@ export function DataTable<T>({
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-neutral-100">
             {pageItems.length === 0 ? (
               <tr>
-                <td colSpan={columns.length} className="px-4 py-8 text-center text-slate-400">
+                <td colSpan={columns.length} className="px-4 py-8 text-center text-neutral-400">
                   {emptyMessage}
                 </td>
               </tr>
             ) : (
               pageItems.map((item, idx) => (
-                <tr key={keyExtractor(item, idx)} className="hover:bg-slate-50/60 transition-colors">
+                <tr key={keyExtractor(item, idx)} className="hover:bg-neutral-50 transition-colors">
                   {columns.map((col) => (
                     <td
                       key={col.key}
-                      className={`px-4 py-3 text-slate-700 ${
+                      className={`px-3.5 py-2.5 text-neutral-800 ${
                         col.align === "center"
                           ? "text-center"
                           : col.align === "right"
@@ -120,35 +120,31 @@ export function DataTable<T>({
       </div>
 
       {totalPages > 1 && (
-        <div className="flex items-center justify-between text-xs text-slate-500 px-1 py-1">
-          <div>
-            Showing <span className="font-semibold text-slate-700">{startIdx + 1}</span> to{" "}
-            <span className="font-semibold text-slate-700">
-              {Math.min(startIdx + pageSize, filtered.length)}
-            </span>{" "}
-            of <span className="font-semibold text-slate-700">{filtered.length}</span> records
+        <div className="flex items-center justify-between text-xs text-neutral-500 px-1 py-1">
+          <div className="tabular-nums">
+            {startIdx + 1}–{Math.min(startIdx + pageSize, filtered.length)} / {filtered.length}
           </div>
           <div className="flex items-center gap-1">
             <button
               type="button"
               disabled={currentPage <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-              aria-label="Previous page"
+              className="no-btn-fx p-1.5 rounded-none border border-neutral-200 text-neutral-600 hover:bg-neutral-50 disabled:opacity-40 cursor-pointer"
+              aria-label="Previous"
             >
-              <FiChevronLeft className="w-4 h-4" />
+              <FiChevronLeft className="w-3.5 h-3.5" />
             </button>
-            <span className="px-2 font-medium">
-              Page {currentPage} of {totalPages}
+            <span className="px-2 font-semibold tabular-nums">
+              {currentPage} / {totalPages}
             </span>
             <button
               type="button"
               disabled={currentPage >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-              aria-label="Next page"
+              className="no-btn-fx p-1.5 rounded-none border border-neutral-200 text-neutral-600 hover:bg-neutral-50 disabled:opacity-40 cursor-pointer"
+              aria-label="Next"
             >
-              <FiChevronRight className="w-4 h-4" />
+              <FiChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>

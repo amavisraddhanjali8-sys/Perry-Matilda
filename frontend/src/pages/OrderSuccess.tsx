@@ -123,36 +123,36 @@ export default function OrderSuccess() {
         noIndex
       />
 
-      <div className="max-w-2xl mx-auto bg-white rounded-3xl border border-slate-200/80 p-8 sm:p-12 shadow-sm text-center space-y-8">
+      <div className="max-w-2xl mx-auto bg-white rounded-none border border-neutral-200 p-8 sm:p-12 text-center space-y-8">
         {loading && (
           <div className="py-12 space-y-3 text-slate-500">
-            <FiLoader className="text-3xl mx-auto animate-spin text-[#0e4b5d]" />
+            <FiLoader className="text-3xl mx-auto animate-spin text-neutral-950" />
             <p className="text-sm font-medium m-0">Loading saved order receipt...</p>
           </div>
         )}
 
         {!loading && errorMsg && (
           <div className="py-8 space-y-5">
-            <div className="w-16 h-16 rounded-full bg-amber-50 border-4 border-amber-100 flex items-center justify-center mx-auto text-amber-700">
+            <div className="w-16 h-16 rounded-none bg-amber-50 border border-amber-200 flex items-center justify-center mx-auto text-amber-700">
               <FiAlertCircle className="text-3xl" />
             </div>
             <div className="space-y-2">
-              <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight m-0">
+              <h1 className="text-2xl font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">
                 Receipt Not Found
               </h1>
-              <p className="text-sm text-slate-600 max-w-md mx-auto m-0">{errorMsg}</p>
+              <p className="text-sm text-neutral-600 max-w-md mx-auto m-0">{errorMsg}</p>
             </div>
             <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
               <Link
                 to="/track-order"
-                className="px-6 py-3 rounded-xl bg-[#0e4b5d] text-white font-bold text-sm inline-flex items-center justify-center gap-2 no-underline"
+                className="px-6 py-3 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] border border-neutral-950 hover:border-[#0e4b5d] text-white font-extrabold text-[11px] uppercase tracking-[0.14em] inline-flex items-center justify-center gap-2 no-underline transition-colors"
               >
                 <FiTruck />
                 <span>Track an Order</span>
               </Link>
               <Link
                 to="/shop"
-                className="px-6 py-3 rounded-xl border border-slate-200 text-slate-800 font-bold text-sm inline-flex items-center justify-center gap-2 no-underline"
+                className="px-6 py-3 rounded-none border border-neutral-900 bg-white hover:bg-neutral-950 hover:text-white text-neutral-950 font-extrabold text-[11px] uppercase tracking-[0.14em] inline-flex items-center justify-center gap-2 no-underline transition-colors"
               >
                 <FiShoppingBag />
                 <span>Return to Shop</span>
@@ -163,23 +163,17 @@ export default function OrderSuccess() {
 
         {!loading && order && (
           <>
-            <div className="w-20 h-20 rounded-full bg-teal-50 border-4 border-teal-100 flex items-center justify-center mx-auto text-[#00A88F] shadow-sm">
-              <FiCheckCircle className="text-4xl" />
+            <div className="w-16 h-16 rounded-none bg-teal-50 border border-teal-200 flex items-center justify-center mx-auto text-[#00A88F]">
+              <FiCheckCircle className="text-3xl" />
             </div>
 
-            <div className="space-y-2">
-              <span className="text-xs font-bold uppercase tracking-widest text-[#0e4b5d]">
-                Order Saved
-              </span>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight m-0">
-                Thank You for Your Order
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">
+                ORDER CONFIRMED
               </h1>
-              <p className="text-sm text-slate-500 max-w-md mx-auto leading-relaxed m-0">
-                Your order reference has been saved with Perry Matilda. Keep the number below to check live status updates at any time.
-              </p>
             </div>
 
-            <div className="inline-flex items-center gap-3 px-5 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-sm font-semibold text-slate-800">
+            <div className="inline-flex items-center gap-3 px-5 py-3 rounded-none bg-neutral-50 border border-neutral-200 text-sm font-semibold text-neutral-900">
               <span className="text-slate-500 text-xs uppercase font-bold tracking-wider">
                 Order Number:
               </span>
@@ -196,7 +190,7 @@ export default function OrderSuccess() {
               </button>
             </div>
 
-            <div className="rounded-2xl bg-[#f8fafc] border border-slate-100 p-5 text-left space-y-3 text-xs sm:text-sm">
+            <div className="rounded-none bg-[#f8fafc] border border-neutral-200 p-5 text-left space-y-3 text-xs sm:text-sm">
               <div className="flex items-center justify-between pb-3 border-b border-slate-200/60">
                 <div className="flex items-center gap-2 text-slate-700">
                   <FiShield className="text-[#0e4b5d]" />
@@ -274,7 +268,7 @@ export default function OrderSuccess() {
             <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
               <Link
                 to={`/track-order/${encodeURIComponent(order.orderNumber)}`}
-                className="px-7 py-3.5 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white font-bold text-sm inline-flex items-center justify-center gap-2 no-underline transition-colors shadow-sm"
+                className="px-7 py-3.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] border border-neutral-950 hover:border-[#0e4b5d] text-white font-extrabold text-[11px] uppercase tracking-[0.14em] inline-flex items-center justify-center gap-2 no-underline transition-colors"
               >
                 <FiTruck />
                 <span>Track Your Order</span>
@@ -282,7 +276,7 @@ export default function OrderSuccess() {
               </Link>
               <Link
                 to="/shop"
-                className="px-7 py-3.5 rounded-xl border border-slate-200 hover:border-slate-300 bg-white text-slate-800 font-bold text-sm inline-flex items-center justify-center gap-2 no-underline transition-colors"
+                className="px-7 py-3.5 rounded-none border border-neutral-900 hover:bg-neutral-950 hover:text-white bg-white text-neutral-950 font-extrabold text-[11px] uppercase tracking-[0.14em] inline-flex items-center justify-center gap-2 no-underline transition-colors"
               >
                 <FiShoppingBag />
                 <span>Continue Shopping</span>

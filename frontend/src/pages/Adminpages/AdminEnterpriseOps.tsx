@@ -215,11 +215,10 @@ export default function AdminEnterpriseOps() {
 
   return (
     <AdminPortalShell
-      sectionTitle="Enterprise Expansion, Security & Production Operations"
-      sectionSubtitle="Phases 096–100 & Parts 05–08: B2B Wholesale, 13-Pillar Validation, Staging/Prod Ops, Pilot 20 Cohort & 15-Area Control Center"
+      sectionTitle="Enterprise"
       actions={[
         {
-          label: runningValidation ? "Auditing..." : "Run 13-Pillar Audit",
+          label: runningValidation ? "Auditing..." : "Audit",
           onClick: handleRunSystemValidation,
         },
         {
@@ -233,12 +232,12 @@ export default function AdminEnterpriseOps() {
         items={[
           {
             key: "b2b",
-            label: `B2B & Wholesale (${corpAccounts.length})`,
+            label: `B2B (${corpAccounts.length})`,
             children: (
-              <div className="space-y-6">
-                <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
-                  <h3 className="text-sm font-bold text-slate-900 m-0">
-                    Corporate Memberships &amp; Trade Credit Limits
+              <div className="space-y-5">
+                <div className="bg-white border border-neutral-200 p-4 space-y-3">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#111] m-0">
+                    Corporate Accounts
                   </h3>
                   <Table
                     loading={loading}

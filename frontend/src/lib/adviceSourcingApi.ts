@@ -10,10 +10,13 @@ import type {
   CommercialOfferType,
   CompatibilityCheckInput,
   CompatibilityCheckRecord,
+  CustomRequirementRfqItem,
+  LinkedProductRfqItem,
   MaterialSampleReservationRecord,
   ProductAdviceRequestRecord,
   ProductComparisonRecord,
   ProductConfigurationRecord,
+  RequestedServiceRfqItem,
   RoomPlanItemPlacement,
   RoomPlanVersionRecord,
   SkuSubstitutionReviewRecord,
@@ -134,6 +137,18 @@ export async function uploadAdviceRoomPhoto(file: File): Promise<string> {
   const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
   if (!res.ok || !data.url) {
     throw new Error(data.error || "Unable to upload image.");
+  }
+  return data.url;
+}
+
+export async function uploadSupplierRequirementImage(file: File): Promise<string> {
+  const fd = new FormData();
+  fd.append("file", file);
+  fd.append("entityScope", "supplier_rfq_custom_requirement");
+  const res = await authFetch("/api/upload", { method: "POST", body: fd });
+  const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
+  if (!res.ok || !data.url) {
+    throw new Error(data.error || "Unable to upload requirement image.");
   }
   return data.url;
 }
@@ -278,6 +293,9 @@ export const createSourcingRequest = async (payload: {
   requiredByDate?: string;
   currency?: string;
   boqItems?: BoqLineItem[];
+  linkedProducts?: LinkedProductRfqItem[];
+  requestedServices?: RequestedServiceRfqItem[];
+  customRequirements?: CustomRequirementRfqItem[];
   details?: Record<string, unknown>;
   status?: "DRAFT" | "SUBMITTED";
 }) => {
@@ -290,6 +308,33 @@ export const createSourcingRequest = async (payload: {
   }
   return res;
 };
+
+export const updateSourcingRequest = (
+  idOrRef: string | number,
+  payload: {
+    requestType?: SourcingRequestType;
+    title?: string;
+    contactName?: string;
+    contactEmail?: string;
+    contactPhone?: string;
+    projectSite?: string;
+    requiredByDate?: string;
+    currency?: string;
+    boqItems?: BoqLineItem[];
+    linkedProducts?: LinkedProductRfqItem[];
+    requestedServices?: RequestedServiceRfqItem[];
+    customRequirements?: CustomRequirementRfqItem[];
+    notes?: string;
+    status?: "DRAFT" | "SUBMITTED";
+  }
+) =>
+  apiJson<SourcingRequestRecord>(
+    `/api/v1/sourcing/requests/${encodeURIComponent(String(idOrRef))}`,
+    {
+      method: "PATCH",
+      body: payload,
+    }
+  );
 
 export const acceptSourcingQuote = (quoteId: number) =>
   apiJson<SourcingQuoteVersionRecord>(`/api/v1/sourcing/quotes/${quoteId}/accept`, {
@@ -395,6 +440,17 @@ export const adminUpdateAdviceStatus = (idOrRef: string | number, status: Advice
     `/api/v1/admin/advice/requests/${encodeURIComponent(String(idOrRef))}/status`,
     { method: "PATCH", body: { status, note } }
   );
+
+export const adminMarkSourcingRequestViewed = (idOrRef: string | number) =>
+  apiJson<{
+    request: SourcingRequestRecord;
+    quotes: SourcingQuoteVersionRecord[];
+    substitutions: SkuSubstitutionReviewRecord[];
+    newlyLocked: boolean;
+  }>(`/api/v1/admin/sourcing/requests/${encodeURIComponent(String(idOrRef))}/mark-viewed`, {
+    method: "POST",
+    body: {},
+  });
 
 export const adminUpdateSourcingStatus = (
   idOrRef: string | number,

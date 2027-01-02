@@ -3,15 +3,14 @@ import { App as AntdApp } from "antd";
 import {
   FiCheckCircle,
   FiXCircle,
-  FiClock,
-  FiShield,
-  FiUserCheck,
   FiRefreshCw,
   FiSend,
 } from "react-icons/fi";
 import AdminPortalShell from "../../components/AdminPortalShell";
 import AdApprovalQueuePanel, { AD_APPROVALS_UPDATED_EVENT } from "../../components/AdApprovalQueuePanel";
 import ProductDesignApprovalsPanel from "../../components/ProductDesignApprovalsPanel";
+import { useAuth } from "../../Context/AuthContext";
+import { isAdminPublisherRole } from "../../../../shared/roleHelpers";
 import { authFetch } from "../../utils/adminPortalHelpers";
 import { Badge, Button, Card, DataTable, Modal } from "../../components/designSystem";
 import { formatLkr, LKR_RATE_PER_USD } from "../../../../shared/currencyHelpers";
@@ -23,25 +22,35 @@ import type {
 
 export default function AdminApprovals() {
   const { message } = AntdApp.useApp();
-  const [activeTab, setActiveTab] = useState<"pending" | "ad-approvals" | "product-designs" | "history" | "rules" | "trigger">("pending");
+  const { user } = useAuth();
+  const isAdmin = isAdminPublisherRole(user?.role);
+
+  const [activeTab, setActiveTab] = useState<
+    "pending" | "ad-approvals" | "product-designs" | "history" | "rules" | "trigger"
+  >(isAdmin ? "pending" : "product-designs");
   const [requests, setRequests] = useState<ApprovalRequest[]>([]);
   const [rules, setRules] = useState<ApprovalRule[]>([]);
   const [pendingAdApprovalsCount, setPendingAdApprovalsCount] = useState(0);
   const [loading, setLoading] = useState(false);
 
-  // Decision Modal State
   const [selectedReq, setSelectedReq] = useState<ApprovalRequest | null>(null);
   const [decisionType, setDecisionType] = useState<"APPROVED" | "REJECTED">("APPROVED");
   const [decisionComment, setDecisionComment] = useState("");
   const [submittingDecision, setSubmittingDecision] = useState(false);
 
-  // Trigger test action state
   const [testActionType, setTestActionType] = useState<ApprovalActionType>("LARGE_REFUND");
   const [testAmount, setTestAmount] = useState<number>(Math.round(1250 * LKR_RATE_PER_USD));
-  const [testReason, setTestReason] = useState("Customer requested partial reimbursement for field replacement glass panel");
+  const [testReason, setTestReason] = useState("Field replacement refund");
   const [triggering, setTriggering] = useState(false);
 
+  useEffect(() => {
+    if (!isAdmin && activeTab !== "product-designs") {
+      setActiveTab("product-designs");
+    }
+  }, [isAdmin, activeTab]);
+
   const fetchApprovalData = useCallback(async () => {
+    if (!isAdmin) return;
     try {
       setLoading(true);
       const [reqsRes, rulesRes, adRes] = await Promise.all([
@@ -63,13 +72,14 @@ export default function AdminApprovals() {
         setPendingAdApprovalsCount(Number(d.pendingCount || 0));
       }
     } catch {
-      message.error("Failed to load approval queues from server");
+      message.error("Load failed");
     } finally {
       setLoading(false);
     }
-  }, [message]);
+  }, [isAdmin, message]);
 
   useEffect(() => {
+    if (!isAdmin) return;
     void fetchApprovalData();
     const handleAdRefresh = () => {
       void fetchApprovalData();
@@ -78,7 +88,7 @@ export default function AdminApprovals() {
     return () => {
       window.removeEventListener(AD_APPROVALS_UPDATED_EVENT, handleAdRefresh);
     };
-  }, [fetchApprovalData]);
+  }, [isAdmin, fetchApprovalData]);
 
   const handleDecisionSubmit = async () => {
     if (!selectedReq) return;
@@ -95,16 +105,16 @@ export default function AdminApprovals() {
 
       const data = await res.json();
       if (!res.ok) {
-        message.error(data.message || "Failed to submit decision");
+        message.error(data.message || "Action failed");
         return;
       }
 
-      message.success(data.message || `Request ${decisionType.toLowerCase()} successfully`);
+      message.success(decisionType === "APPROVED" ? "Approved" : "Rejected");
       setSelectedReq(null);
       setDecisionComment("");
-      fetchApprovalData();
+      void fetchApprovalData();
     } catch {
-      message.error("Network error while submitting secondary approval decision");
+      message.error("Network error");
     } finally {
       setSubmittingDecision(false);
     }
@@ -134,7 +144,7 @@ export default function AdminApprovals() {
         endpoint = "/api/v1/inventory/write-offs";
         payload = {
           sku: "ALU-6063-T6",
-          itemName: "Extruded Window Frame Profiles",
+          itemName: "Window Frame Profiles",
           quantity: 45,
           estimatedValue: baseAmount,
           reason: testReason,
@@ -149,16 +159,16 @@ export default function AdminApprovals() {
       const data = await res.json();
 
       if (res.status === 202) {
-        message.warning(`Four-Eyes Protection Triggered: ${data.message}`);
+        message.warning("Queued for review");
         setActiveTab("pending");
-        fetchApprovalData();
+        void fetchApprovalData();
       } else if (res.ok) {
-        message.success(data.message || "Action processed directly (under threshold)");
+        message.success("Processed");
       } else {
-        message.error(data.message || "Action failed");
+        message.error(data.message || "Failed");
       }
     } catch {
-      message.error("Error dispatching test action");
+      message.error("Network error");
     } finally {
       setTriggering(false);
     }
@@ -166,178 +176,72 @@ export default function AdminApprovals() {
 
   const pendingRequests = requests.filter((r) => r.status === "PENDING_APPROVAL");
   const historyRequests = requests.filter((r) => r.status !== "PENDING_APPROVAL");
+  const approvedCount = historyRequests.filter((r) => r.status === "APPROVED").length;
 
   return (
     <AdminPortalShell
-      sectionTitle="Administrative Approvals"
-      sectionSubtitle="Secondary four-eyes authorization for high-risk actions (Section 3.6)"
-      actions={[
-        {
-          label: "Refresh Queue",
-          icon: <FiRefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />,
-          onClick: fetchApprovalData,
-        },
-      ]}
+      sectionTitle="Approvals"
+      stats={
+        isAdmin
+          ? [
+              { label: "Pending", value: pendingRequests.length, tone: pendingRequests.length > 0 ? "amber" : "default" },
+              { label: "Ads Queue", value: pendingAdApprovalsCount, tone: pendingAdApprovalsCount > 0 ? "amber" : "default" },
+              { label: "Approved", value: approvedCount, tone: "green" },
+              { label: "Rules", value: rules.length, tone: "navy" },
+            ]
+          : undefined
+      }
+      actions={
+        isAdmin
+          ? [
+              {
+                label: "Refresh",
+                icon: <FiRefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />,
+                onClick: () => void fetchApprovalData(),
+              },
+            ]
+          : []
+      }
     >
-      <div className="flex flex-col gap-6">
-        {/* KPI Summary Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Card className="border-amber-200 bg-amber-50/20">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs font-medium text-slate-500 uppercase">Pending Approvals</p>
-                <p className="text-2xl font-extrabold text-amber-700 mt-1">{pendingRequests.length}</p>
-                <p className="text-[11px] text-slate-500 mt-0.5">Require secondary sign-off</p>
-              </div>
-              <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center text-amber-600">
-                <FiClock className="w-5 h-5" />
-              </div>
-            </div>
-          </Card>
-
-          <Card className="border-emerald-200 bg-emerald-50/20">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs font-medium text-slate-500 uppercase">Approved Actions</p>
-                <p className="text-2xl font-extrabold text-emerald-700 mt-1">
-                  {historyRequests.filter((r) => r.status === "APPROVED").length}
-                </p>
-                <p className="text-[11px] text-slate-500 mt-0.5">Dual-verified operations</p>
-              </div>
-              <div className="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-600">
-                <FiCheckCircle className="w-5 h-5" />
-              </div>
-            </div>
-          </Card>
-
-          <Card className="border-slate-200">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs font-medium text-slate-500 uppercase">Active Policy Rules</p>
-                <p className="text-2xl font-extrabold text-slate-800 mt-1">{rules.length}</p>
-                <p className="text-[11px] text-slate-500 mt-0.5">Automated gating controls</p>
-              </div>
-              <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-600">
-                <FiShield className="w-5 h-5" />
-              </div>
-            </div>
-          </Card>
-
-          <Card className="border-teal-200 bg-teal-50/20">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs font-medium text-slate-500 uppercase">Four-Eyes Enforcement</p>
-                <p className="text-2xl font-extrabold text-teal-800 mt-1">100%</p>
-                <p className="text-[11px] text-slate-500 mt-0.5">Self-approval strictly blocked</p>
-              </div>
-              <div className="w-10 h-10 rounded-xl bg-teal-100 flex items-center justify-center text-teal-700">
-                <FiUserCheck className="w-5 h-5" />
-              </div>
-            </div>
-          </Card>
-        </div>
-
-        {/* Tab Navigation */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab("pending")}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 ${
-              activeTab === "pending"
-                ? "bg-amber-100 text-amber-900"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
-            }`}
-          >
-            <span>Four-Eyes Review</span>
-            <span className="px-1.5 py-0.2 bg-white rounded-full text-[10px] font-bold text-amber-800">
-              {pendingRequests.length}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("ad-approvals")}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 ${
-              activeTab === "ad-approvals"
-                ? "bg-[#0e4b5d] text-white"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
-            }`}
-          >
-            <span>Ads, Banners &amp; Ribbon</span>
-            <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-                activeTab === "ad-approvals"
-                  ? "bg-white/20 text-white"
-                  : pendingAdApprovalsCount > 0
-                  ? "bg-amber-100 text-amber-800"
-                  : "bg-slate-100 text-slate-600"
-              }`}
-            >
-              {pendingAdApprovalsCount}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("product-designs")}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 ${
-              activeTab === "product-designs"
-                ? "bg-[#0e4b5d] text-white shadow-xs"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
-            }`}
-          >
-            <span>🎨 Product Designs &amp; Delegation</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("history")}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-              activeTab === "history"
-                ? "bg-slate-800 text-white"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
-            }`}
-          >
-            Decision History
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("rules")}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-              activeTab === "rules"
-                ? "bg-slate-800 text-white"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
-            }`}
-          >
-            Policy Rules &amp; Thresholds
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("trigger")}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-              activeTab === "trigger"
-                ? "bg-slate-800 text-white"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
-            }`}
-          >
-            Test Action Dispatch
-          </button>
-        </div>
-
-        {/* TAB: PRODUCT PAGE DESIGNS & APPROVAL DELEGATION */}
-        {activeTab === "product-designs" && (
-          <ProductDesignApprovalsPanel />
+      <div className="flex flex-col gap-5">
+        {isAdmin && (
+          <div className="flex flex-wrap items-center gap-1.5 border-b border-neutral-200 pb-2">
+            {[
+              { id: "pending" as const, label: `Pending (${pendingRequests.length})` },
+              { id: "ad-approvals" as const, label: `Ads (${pendingAdApprovalsCount})` },
+              { id: "product-designs" as const, label: "Designs" },
+              { id: "history" as const, label: "History" },
+              { id: "rules" as const, label: "Rules" },
+              { id: "trigger" as const, label: "Test" },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`no-btn-fx px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider cursor-pointer border ${
+                  activeTab === tab.id
+                    ? "bg-[#111] text-white border-[#111]"
+                    : "bg-white text-neutral-600 border-neutral-200 hover:border-[#111] hover:text-[#111]"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         )}
 
-        {/* TAB: ADS, BANNERS & RIBBON APPROVAL QUEUE */}
-        {activeTab === "ad-approvals" && (
+        {activeTab === "product-designs" && <ProductDesignApprovalsPanel />}
+
+        {isAdmin && activeTab === "ad-approvals" && (
           <AdApprovalQueuePanel onApproved={() => void fetchApprovalData()} />
         )}
 
-        {/* TAB 1: PENDING APPROVALS */}
-        {activeTab === "pending" && (
-          <Card title="Pending Administrative Review Queue" subtitle="Actions halted pending dual administrative authorization">
+        {isAdmin && activeTab === "pending" && (
+          <Card title="Pending">
             <DataTable<ApprovalRequest>
               data={pendingRequests}
               keyExtractor={(r) => r.id}
-              emptyMessage="No pending approval requests. All high-risk transactions are clear."
+              emptyMessage="Empty"
               searchFilter={(r, q) =>
                 r.requestNumber.toLowerCase().includes(q) ||
                 r.title.toLowerCase().includes(q) ||
@@ -347,35 +251,25 @@ export default function AdminApprovals() {
               columns={[
                 {
                   key: "requestNumber",
-                  header: "Request ID",
+                  header: "ID",
                   render: (r) => (
-                    <div>
-                      <span className="font-mono font-bold text-slate-900">{r.requestNumber}</span>
-                      <div className="text-[11px] text-slate-400 mt-0.5">
-                        {new Date(r.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                      </div>
-                    </div>
+                    <span className="font-mono font-bold text-[#111]">{r.requestNumber}</span>
                   ),
                 },
                 {
                   key: "actionType",
-                  header: "Action Category",
+                  header: "Type",
                   render: (r) => (
-                    <Badge tone="warning" dot>
-                      {r.actionType.replace(/_/g, " ")}
-                    </Badge>
+                    <Badge tone="warning">{r.actionType.replace(/_/g, " ")}</Badge>
                   ),
                 },
                 {
                   key: "title",
-                  header: "Action Details & Reason",
+                  header: "Details",
                   render: (r) => (
                     <div className="max-w-md">
-                      <p className="font-medium text-slate-900">{r.title}</p>
-                      <p className="text-[11px] text-slate-500 mt-0.5 italic">"{r.businessReason}"</p>
-                      <div className="text-[11px] text-slate-400 mt-1 font-mono">
-                        Requester: {r.requestedByEmail}
-                      </div>
+                      <div className="font-semibold text-[#111]">{r.title}</div>
+                      <div className="text-[11px] text-neutral-500 font-mono">{r.requestedByEmail}</div>
                     </div>
                   ),
                 },
@@ -384,16 +278,16 @@ export default function AdminApprovals() {
                   header: "Threshold",
                   align: "right",
                   render: (r) => (
-                    <div className="font-semibold text-slate-800">
+                    <span className="font-semibold text-[#111] tabular-nums">
                       {r.thresholdAmount === 0
                         ? "Mandatory"
                         : formatLkr(Math.round(r.thresholdAmount * LKR_RATE_PER_USD))}
-                    </div>
+                    </span>
                   ),
                 },
                 {
                   key: "actions",
-                  header: "Four-Eyes Decision",
+                  header: "Action",
                   align: "center",
                   render: (r) => (
                     <div className="flex items-center justify-center gap-1.5">
@@ -429,13 +323,12 @@ export default function AdminApprovals() {
           </Card>
         )}
 
-        {/* TAB 2: DECISION HISTORY */}
-        {activeTab === "history" && (
-          <Card title="Approval History & Audit Trail" subtitle="Permanent record of two-person administrative decisions">
+        {isAdmin && activeTab === "history" && (
+          <Card title="History">
             <DataTable<ApprovalRequest>
               data={historyRequests}
               keyExtractor={(r) => r.id}
-              emptyMessage="No historical approval records yet."
+              emptyMessage="Empty"
               searchFilter={(r, q) =>
                 r.requestNumber.toLowerCase().includes(q) ||
                 r.title.toLowerCase().includes(q) ||
@@ -444,43 +337,34 @@ export default function AdminApprovals() {
               columns={[
                 {
                   key: "requestNumber",
-                  header: "Request ID",
-                  render: (r) => <span className="font-mono font-bold text-slate-900">{r.requestNumber}</span>,
+                  header: "ID",
+                  render: (r) => <span className="font-mono font-bold text-[#111]">{r.requestNumber}</span>,
                 },
                 {
                   key: "actionType",
-                  header: "Action Type",
+                  header: "Type",
                   render: (r) => <Badge tone="neutral">{r.actionType.replace(/_/g, " ")}</Badge>,
                 },
                 {
                   key: "status",
-                  header: "Outcome",
+                  header: "Status",
                   render: (r) => (
-                    <Badge tone={r.status === "APPROVED" ? "success" : "danger"} dot>
-                      {r.status}
-                    </Badge>
+                    <Badge tone={r.status === "APPROVED" ? "success" : "danger"}>{r.status}</Badge>
                   ),
                 },
                 {
                   key: "decision",
-                  header: "Decision Details",
+                  header: "By",
                   render: (r) => (
-                    <div className="text-xs">
-                      <p className="text-slate-800 font-medium">
-                        By: <span className="text-slate-900">{r.approvedByEmail || "Super Admin"}</span>
-                      </p>
-                      <p className="text-[11px] text-slate-500 mt-0.5">
-                        Comment: {r.approvalComment || r.rejectionReason || "None provided"}
-                      </p>
-                    </div>
+                    <span className="text-xs text-neutral-700">{r.approvedByEmail || "Admin"}</span>
                   ),
                 },
                 {
                   key: "decisionAt",
-                  header: "Timestamp",
+                  header: "Date",
                   align: "right",
                   render: (r) => (
-                    <span className="text-slate-500 text-[11px]">
+                    <span className="text-neutral-500 text-[11px]">
                       {r.decisionAt ? new Date(r.decisionAt).toLocaleString() : "—"}
                     </span>
                   ),
@@ -490,37 +374,33 @@ export default function AdminApprovals() {
           </Card>
         )}
 
-        {/* TAB 3: POLICY RULES */}
-        {activeTab === "rules" && (
-          <Card title="Administrative Gating Rules (Section 3.6)" subtitle="Configured threshold levels requiring secondary approval">
+        {isAdmin && activeTab === "rules" && (
+          <Card title="Rules">
             <DataTable<ApprovalRule>
               data={rules}
               keyExtractor={(rule) => rule.id}
               columns={[
                 {
                   key: "actionType",
-                  header: "High-Risk Action",
+                  header: "Action",
                   render: (rule) => (
-                    <div>
-                      <span className="font-semibold text-slate-900">{rule.title}</span>
-                      <div className="text-[11px] font-mono text-slate-400 mt-0.5">{rule.actionType}</div>
-                    </div>
+                    <span className="font-semibold text-[#111]">{rule.title}</span>
                   ),
                 },
                 {
                   key: "thresholdAmount",
-                  header: "Gating Threshold",
+                  header: "Threshold",
                   render: (rule) => (
-                    <span className="font-bold text-slate-800">
+                    <span className="font-bold text-[#111] tabular-nums">
                       {rule.thresholdAmount === 0
-                        ? "Any amount (Mandatory 100%)"
-                        : `≥ ${formatLkr(Math.round(rule.thresholdAmount * LKR_RATE_PER_USD))}`}
+                        ? "Mandatory"
+                        : formatLkr(Math.round(rule.thresholdAmount * LKR_RATE_PER_USD))}
                     </span>
                   ),
                 },
                 {
                   key: "requiredApproverRoles",
-                  header: "Required Roles",
+                  header: "Roles",
                   render: (rule) => (
                     <div className="flex gap-1 flex-wrap">
                       {rule.requiredApproverRoles.map((r) => (
@@ -531,81 +411,59 @@ export default function AdminApprovals() {
                     </div>
                   ),
                 },
-                {
-                  key: "description",
-                  header: "Policy Rationale",
-                  render: (rule) => <span className="text-xs text-slate-600">{rule.description}</span>,
-                },
               ]}
             />
           </Card>
         )}
 
-        {/* TAB 4: TEST TRIGGER */}
-        {activeTab === "trigger" && (
-          <Card
-            title="Simulate High-Risk Action"
-            subtitle="Trigger a financial or operational operation to verify four-eyes gating"
-          >
-            <form onSubmit={handleTriggerTest} className="max-w-xl flex flex-col gap-4">
+        {isAdmin && activeTab === "trigger" && (
+          <Card title="Test Action">
+            <form onSubmit={handleTriggerTest} className="max-w-lg flex flex-col gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  High-Risk Action Type
+                <label className="block text-[11px] font-bold uppercase text-neutral-600 mb-1">
+                  Action
                 </label>
                 <select
                   value={testActionType}
                   onChange={(e) => setTestActionType(e.target.value as ApprovalActionType)}
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-200 bg-white focus:ring-2 focus:ring-teal-500/20"
+                  className="w-full text-xs p-2 border border-neutral-300 bg-white"
                 >
-                  <option value="LARGE_REFUND">
-                    Large Refund (Threshold: {formatLkr(Math.round(500 * LKR_RATE_PER_USD))})
-                  </option>
-                  <option value="SUPPLIER_BANK_CHANGE">Supplier Bank Change (Mandatory approval)</option>
-                  <option value="INVENTORY_WRITE_OFF">
-                    Inventory Stock Write-Off (Threshold: {formatLkr(Math.round(400 * LKR_RATE_PER_USD))})
-                  </option>
+                  <option value="LARGE_REFUND">Large Refund</option>
+                  <option value="SUPPLIER_BANK_CHANGE">Supplier Bank Change</option>
+                  <option value="INVENTORY_WRITE_OFF">Stock Write-Off</option>
                 </select>
               </div>
 
               {testActionType !== "SUPPLIER_BANK_CHANGE" && (
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Transaction Amount (LKR)
+                  <label className="block text-[11px] font-bold uppercase text-neutral-600 mb-1">
+                    Amount (LKR)
                   </label>
                   <input
                     type="number"
                     value={testAmount}
                     onChange={(e) => setTestAmount(Number(e.target.value))}
-                    className="w-full text-xs p-2.5 rounded-xl border border-slate-200 bg-white focus:ring-2 focus:ring-teal-500/20"
-                    placeholder="Enter amount in LKR"
+                    className="w-full text-xs p-2 border border-neutral-300 bg-white"
                   />
-                  <p className="text-[11px] text-slate-400 mt-1">
-                    Tip: Set amount ≥ {formatLkr(Math.round(500 * LKR_RATE_PER_USD))} to trigger secondary review.
-                  </p>
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Business Justification
+                <label className="block text-[11px] font-bold uppercase text-neutral-600 mb-1">
+                  Note
                 </label>
                 <textarea
-                  rows={3}
+                  rows={2}
                   value={testReason}
                   onChange={(e) => setTestReason(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-200 bg-white focus:ring-2 focus:ring-teal-500/20"
+                  className="w-full text-xs p-2 border border-neutral-300 bg-white"
                   required
                 />
               </div>
 
               <div>
-                <Button
-                  type="submit"
-                  variant="primary"
-                  loading={triggering}
-                  icon={<FiSend />}
-                >
-                  Dispatch High-Risk Operation
+                <Button type="submit" variant="primary" loading={triggering} icon={<FiSend />}>
+                  Submit
                 </Button>
               </div>
             </form>
@@ -613,16 +471,10 @@ export default function AdminApprovals() {
         )}
       </div>
 
-      {/* Decision Modal */}
       <Modal
         open={Boolean(selectedReq)}
         onClose={() => setSelectedReq(null)}
-        title={
-          decisionType === "APPROVED"
-            ? `Authorize Action: ${selectedReq?.requestNumber}`
-            : `Reject Action: ${selectedReq?.requestNumber}`
-        }
-        subtitle={`Action category: ${selectedReq?.actionType.replace(/_/g, " ")}`}
+        title={decisionType === "APPROVED" ? `Approve ${selectedReq?.requestNumber}` : `Reject ${selectedReq?.requestNumber}`}
         footer={
           <>
             <Button variant="outline" onClick={() => setSelectedReq(null)}>
@@ -633,34 +485,29 @@ export default function AdminApprovals() {
               loading={submittingDecision}
               onClick={handleDecisionSubmit}
             >
-              Confirm {decisionType === "APPROVED" ? "Authorization" : "Rejection"}
+              {decisionType === "APPROVED" ? "Approve" : "Reject"}
             </Button>
           </>
         }
       >
-        <div className="flex flex-col gap-4">
-          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs">
-            <div className="font-semibold text-slate-900">{selectedReq?.title}</div>
-            <div className="text-slate-600 mt-1">Reason: {selectedReq?.businessReason}</div>
-            <div className="text-slate-500 mt-1 font-mono text-[11px]">
-              Requested by: {selectedReq?.requestedByEmail}
+        <div className="flex flex-col gap-3">
+          <div className="p-3 bg-neutral-50 border border-neutral-200 text-xs">
+            <div className="font-bold text-[#111]">{selectedReq?.title}</div>
+            <div className="text-neutral-500 mt-1 font-mono text-[11px]">
+              {selectedReq?.requestedByEmail}
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Secondary Approver Signature / Comment
+            <label className="block text-[11px] font-bold uppercase text-neutral-600 mb-1">
+              Note
             </label>
             <textarea
-              rows={3}
+              rows={2}
               value={decisionComment}
               onChange={(e) => setDecisionComment(e.target.value)}
-              placeholder={
-                decisionType === "APPROVED"
-                  ? "Enter authorization comments or financial ledger reference..."
-                  : "Provide specific rationale for rejecting this operation..."
-              }
-              className="w-full text-xs p-2.5 rounded-xl border border-slate-200 bg-white focus:ring-2 focus:ring-teal-500/20"
+              placeholder="Note"
+              className="w-full text-xs p-2 border border-neutral-300 bg-white"
             />
           </div>
         </div>
@@ -668,3 +515,4 @@ export default function AdminApprovals() {
     </AdminPortalShell>
   );
 }
+

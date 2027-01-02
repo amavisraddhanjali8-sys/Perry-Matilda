@@ -29,21 +29,16 @@ export default function FurnishProductGrid() {
   const displayProducts = filtered.slice(0, 12);
 
   return (
-    <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 py-6 sm:py-10">
-      {/* Section Header with Room Tabs and Currency Switcher */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 sm:gap-4 mb-5 sm:mb-6">
-        <div>
-          <span className="text-[10px] sm:text-xs font-bold text-teal-800 uppercase tracking-widest">
-            Curated Showroom Collection
-          </span>
-          <h2 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight mt-0.5 m-0">
-            Featured Showroom Pieces
-          </h2>
-        </div>
+    <section className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 py-8 sm:py-12">
+      {/* Clean Editorial Header with Room Tabs */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
+        <h2 className="text-2xl sm:text-3xl lg:text-[32px] font-extrabold tracking-[0.04em] text-neutral-950 uppercase leading-tight m-0 text-balance">
+          SHOWROOM PIECES
+        </h2>
 
         <div className="flex flex-wrap items-center gap-2">
           {/* Room Category Tabs */}
-          <div className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar pb-1 pt-1">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 pt-1">
             {ROOM_TABS.map((tab) => {
               const isActive = selectedRoom === tab.id;
               return (
@@ -51,10 +46,10 @@ export default function FurnishProductGrid() {
                   key={tab.id}
                   type="button"
                   onClick={() => setSelectedRoom(tab.id)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                  className={`px-3.5 py-2 rounded-none text-[11px] font-extrabold uppercase tracking-[0.12em] border transition-colors whitespace-nowrap cursor-pointer ${
                     isActive
-                      ? "bg-[#0e4b5d] text-white shadow-xs"
-                      : "bg-slate-100 text-slate-600 hover:bg-slate-200/80 hover:text-slate-900"
+                      ? "bg-neutral-950 text-white border-neutral-950"
+                      : "bg-white text-neutral-700 border-neutral-200 hover:border-neutral-950 hover:text-neutral-950"
                   }`}
                 >
                   {tab.label}
@@ -63,18 +58,17 @@ export default function FurnishProductGrid() {
             })}
           </div>
 
-          {/* Quick Currency Selector in Header */}
-          <div className="hidden sm:flex items-center gap-1 pl-2 border-l border-slate-200">
-            <span className="text-[10px] font-bold text-slate-400 uppercase">Currency:</span>
+          {/* Quick Currency Selector */}
+          <div className="hidden sm:flex items-center pl-2 border-l border-neutral-200">
             <select
               value={currency}
               onChange={(e) => setCurrency(e.target.value as typeof currency)}
-              className="text-xs font-extrabold text-[#0e4b5d] bg-slate-100 border border-slate-200 rounded-lg px-2 py-1 cursor-pointer focus:outline-none"
+              className="text-[11px] font-extrabold uppercase tracking-[0.1em] text-neutral-950 bg-white border border-neutral-300 rounded-none px-2.5 py-2 cursor-pointer focus:outline-none focus:border-neutral-950"
               aria-label="Change currency"
             >
               {SUPPORTED_CURRENCY_CODES.map((c) => (
                 <option key={c} value={c}>
-                  {c} {c === "LKR" ? "(Default)" : ""}
+                  {c}
                 </option>
               ))}
             </select>

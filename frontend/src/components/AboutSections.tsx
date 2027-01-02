@@ -968,7 +968,7 @@ export function ClientFeedbackSection({
               <button
                 type="button"
                 onClick={onOpenReviewModal}
-                className="self-start sm:self-end px-5 py-2.5 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs font-semibold cursor-pointer border-0 shadow-sm transition-colors whitespace-nowrap shrink-0"
+                className="self-start sm:self-end px-6 py-2.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white border border-neutral-950 hover:border-[#0e4b5d] text-[11px] font-extrabold uppercase tracking-[0.14em] cursor-pointer transition-colors whitespace-nowrap shrink-0"
               >
                 Share Your Review
               </button>
@@ -987,10 +987,10 @@ export function ClientFeedbackSection({
                   animate="center"
                   exit="exit"
                   transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
-                  className="relative z-10 w-full rounded-3xl bg-gradient-to-br from-[#0c3c4b] to-[#082a35] text-white overflow-hidden shadow-xl"
+                  className="relative z-10 w-full rounded-none bg-gradient-to-br from-[#0c3c4b] to-[#082a35] text-white overflow-hidden"
                 >
                   <div className="p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-center">
-                    <div className="lg:col-span-4 aspect-[4/3] rounded-2xl overflow-hidden bg-slate-900/50">
+                    <div className="lg:col-span-4 aspect-[4/3] rounded-none overflow-hidden bg-slate-900/50">
                       <ImageWithFallback
                         src={featured.image}
                         alt={featured.project}
@@ -1016,7 +1016,7 @@ export function ClientFeedbackSection({
                               type="button"
                               aria-label="Previous feedback"
                               onClick={handlePrev}
-                              className="w-9 h-9 rounded-xl border border-white/20 bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer transition-colors"
+                              className="w-9 h-9 rounded-none border border-white/30 bg-white/10 hover:bg-white hover:text-neutral-950 text-white flex items-center justify-center cursor-pointer transition-colors"
                             >
                               <LeftOutlined className="text-xs" />
                             </button>
@@ -1024,7 +1024,7 @@ export function ClientFeedbackSection({
                               type="button"
                               aria-label="Next feedback"
                               onClick={handleNext}
-                              className="w-9 h-9 rounded-xl border border-white/20 bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer transition-colors"
+                              className="w-9 h-9 rounded-none border border-white/30 bg-white/10 hover:bg-white hover:text-neutral-950 text-white flex items-center justify-center cursor-pointer transition-colors"
                             >
                               <RightOutlined className="text-xs" />
                             </button>
@@ -1084,10 +1084,10 @@ export function ClientFeedbackSection({
                   onClick={() => handleSelectIndex(idx)}
                   whileHover={{ y: -3 }}
                   transition={{ duration: 0.2 }}
-                  className={`text-left rounded-2xl p-4 sm:p-5 border transition-all cursor-pointer ${
+                  className={`text-left rounded-none p-4 sm:p-5 border transition-all cursor-pointer ${
                     isSelected
-                      ? "bg-[#f6f7f9] border-[#0e4b5d] shadow-xs"
-                      : "bg-white border-slate-200 hover:border-slate-300"
+                      ? "bg-[#f6f7f9] border-neutral-950"
+                      : "bg-white border-neutral-200 hover:border-neutral-400"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 text-xs text-amber-500">

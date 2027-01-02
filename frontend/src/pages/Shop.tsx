@@ -315,37 +315,29 @@ export default function Shop() {
         ogImage="/assets/products/hero-showroom.jpg"
       />
 
-      {/* TOP HEADER & PROMO STRIP (Minimal, Clean) */}
-      <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 pt-4 sm:pt-6">
-        <div className="bg-[#0e4b5d] text-white rounded-md p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 border border-[#0e4b5d]">
-          <div>
-            <span className="text-[10px] font-bold text-teal-300 uppercase tracking-widest">
-              Showroom Seating Catalog
-            </span>
-            <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight mt-0.5 m-0">
-              Shop Chairs &amp; Sofas
-            </h1>
-            <p className="text-xs text-teal-100/80 mt-1 mb-0">
-              Curated lounge chairs, accent seating &amp; bespoke sofas — request a quotation on any piece or check out eligible items directly.
-            </p>
-          </div>
+      {/* TOP EDITORIAL HEADER */}
+      <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 pt-6 sm:pt-8">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-neutral-200">
+          <h1 className="text-2xl sm:text-3xl lg:text-[32px] font-extrabold tracking-[0.04em] text-neutral-950 uppercase leading-tight m-0">
+            SHOP
+          </h1>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             {promoLead && (
-              <div className="flex items-center gap-2 bg-white/10 px-3 py-1.5 rounded-md border border-white/15 text-xs text-amber-300">
-                <FiTag className="text-xs" />
-                <span className="font-bold">{promoLead.name}</span>
-                <span className="bg-amber-400 text-slate-900 font-extrabold px-1.5 py-0.2 rounded-sm text-[10px]">
+              <div className="flex items-center gap-2 bg-neutral-100 px-3 py-2 rounded-none border border-neutral-200 text-xs text-neutral-900">
+                <FiTag className="text-xs text-neutral-700" />
+                <span className="font-bold uppercase tracking-wider text-[11px]">{promoLead.name}</span>
+                <span className="bg-neutral-950 text-white font-mono font-extrabold px-2 py-0.5 rounded-none text-[10px] tracking-widest">
                   FURNISH30
                 </span>
               </div>
             )}
             <Link
               to="/OrderCart"
-              className="px-3.5 py-2 rounded-md bg-white text-slate-900 hover:bg-teal-50 text-xs font-bold inline-flex items-center gap-1.5 no-underline transition-colors shrink-0"
+              className="min-h-[40px] px-5 py-2 rounded-none bg-neutral-950 text-white border border-neutral-950 hover:bg-[#0e4b5d] hover:border-[#0e4b5d] text-[11px] font-extrabold uppercase tracking-[0.14em] inline-flex items-center gap-2 no-underline transition-colors shrink-0"
             >
               <FiShoppingBag className="text-xs" />
-              <span>Quote Cart</span>
+              <span>QUOTE CART</span>
             </Link>
           </div>
         </div>
@@ -354,29 +346,28 @@ export default function Shop() {
       {/* COUPON PARAM BANNER (EM-104 / EM-118 — F17) */}
       {searchParams.get("coupon") && (
         <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 pt-3">
-          <div className="bg-teal-50 border border-teal-200 rounded-md px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="bg-teal-50 border border-teal-200 rounded-none px-4 py-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs sm:text-sm text-teal-900">
               <FiTag className="text-teal-700 shrink-0" />
               <span>
                 Promo code{" "}
-                <strong className="font-mono bg-white px-2 py-0.5 rounded border border-teal-200 text-teal-900">
+                <strong className="font-mono bg-white px-2 py-0.5 rounded-none border border-teal-200 text-teal-900">
                   {searchParams.get("coupon")?.trim().toUpperCase()}
-                </strong>{" "}
-                is ready to apply at checkout.
+                </strong>
               </span>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <Link
                 to={`/checkout?coupon=${encodeURIComponent(searchParams.get("coupon")?.trim().toUpperCase() || "")}`}
-                className="px-3 py-1.5 rounded-md bg-[#0e4b5d] text-white text-xs font-bold no-underline hover:bg-[#0b3c4b] transition-colors"
+                className="px-4 py-2 rounded-none bg-neutral-950 text-white text-[11px] font-extrabold uppercase tracking-[0.14em] no-underline hover:bg-[#0e4b5d] transition-colors"
               >
-                Apply at Checkout
+                APPLY AT CHECKOUT
               </Link>
               <Link
                 to="/deals"
-                className="px-3 py-1.5 rounded-md bg-white text-teal-900 border border-teal-200 text-xs font-bold no-underline hover:bg-teal-100 transition-colors"
+                className="px-4 py-2 rounded-none bg-white text-neutral-950 border border-neutral-900 text-[11px] font-extrabold uppercase tracking-[0.14em] no-underline hover:bg-neutral-950 hover:text-white transition-colors"
               >
-                View Deals
+                VIEW DEALS
               </Link>
             </div>
           </div>
@@ -385,11 +376,11 @@ export default function Shop() {
 
       {/* TOP SEARCH & ENHANCED FILTER BAR */}
       <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 pt-4 pb-2">
-        <div className="bg-white rounded-md border border-slate-200/90 p-3 sm:p-4 space-y-3 shadow-xs">
+        <div className="bg-white rounded-none border border-neutral-200 p-3 sm:p-4 space-y-3">
           {/* Top Search Input */}
           <div className="flex flex-col sm:flex-row items-stretch gap-2.5">
             <div className="relative flex-1">
-              <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
+              <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400 text-sm" />
               <input
                 type="text"
                 value={searchQuery}
@@ -397,9 +388,9 @@ export default function Shop() {
                   setSearchQuery(e.target.value);
                   updateQueryParam("q", e.target.value.trim() || null);
                 }}
-                placeholder="Search chairs and sofas by title, style, upholstery, or room..."
+                placeholder="Search chairs and sofas..."
                 aria-label="Search chairs and sofas"
-                className="w-full h-10 pl-9 pr-8 rounded-md bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#0e4b5d] focus:outline-none transition-colors"
+                className="w-full h-10 pl-9 pr-8 rounded-none bg-neutral-50 border border-neutral-300 text-xs sm:text-sm text-neutral-950 placeholder:text-neutral-400 focus:bg-white focus:border-neutral-950 focus:outline-none transition-colors"
               />
               {searchQuery && (
                 <button
@@ -408,7 +399,7 @@ export default function Shop() {
                     setSearchQuery("");
                     updateQueryParam("q", null);
                   }}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-900 cursor-pointer"
                   aria-label="Clear search"
                 >
                   <FiX className="text-sm" />
@@ -440,10 +431,10 @@ export default function Shop() {
                       subCategorySlug: "all",
                     })
                   }
-                  className={`px-3 py-2 rounded-md text-xs font-bold cursor-pointer transition-colors whitespace-nowrap border ${
+                  className={`px-3.5 py-2 rounded-none text-[11px] font-extrabold uppercase tracking-[0.12em] cursor-pointer transition-colors whitespace-nowrap border ${
                     filters.categorySlug === tab.id
-                      ? "bg-[#0e4b5d] text-white border-[#0e4b5d]"
-                      : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                      ? "bg-neutral-950 text-white border-neutral-950"
+                      : "bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950 hover:text-neutral-950"
                   }`}
                 >
                   {tab.label}
@@ -455,17 +446,17 @@ export default function Shop() {
             <button
               type="button"
               onClick={() => setMobileFiltersOpen(true)}
-              className="lg:hidden h-10 px-3 rounded-md bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+              className="lg:hidden h-10 px-4 rounded-none bg-white border border-neutral-900 text-[11px] font-extrabold uppercase tracking-[0.12em] text-neutral-950 flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
             >
               <FiFilter className="text-xs" />
-              <span>Filters {activeFiltersCount > 0 ? `(${activeFiltersCount})` : ""}</span>
+              <span>FILTERS {activeFiltersCount > 0 ? `(${activeFiltersCount})` : ""}</span>
             </button>
           </div>
 
-          {/* Secondary Controls Bar: Amazon-style Result Count, View Toggle, Filters, Sorter */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 text-xs text-slate-700">
+          {/* Secondary Controls Bar: Result Count, View Toggle, Filters, Sorter */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-neutral-100 text-xs text-neutral-700">
             <div className="flex items-center gap-2">
-              <span className="font-bold text-slate-900 tabular-nums">
+              <span className="font-bold text-neutral-900 tabular-nums">
                 {filteredItems.length === 0 ? "0" : `1–${filteredItems.length}`} of {allPlatformItems.length} results
               </span>
               {searchQuery.trim() && (
@@ -476,33 +467,33 @@ export default function Shop() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {/* Grid vs List View Toggle (Screenshots 17-19) */}
-              <div className="inline-flex rounded-md border border-slate-200 overflow-hidden bg-slate-50">
+              {/* Grid vs List View Toggle */}
+              <div className="inline-flex rounded-none border border-neutral-300 overflow-hidden bg-white">
                 <button
                   type="button"
                   onClick={() => setViewLayout("grid")}
-                  className={`px-2.5 py-1 text-xs font-semibold flex items-center gap-1 cursor-pointer border-0 ${
+                  className={`px-3 py-1.5 text-[11px] font-extrabold uppercase tracking-wider flex items-center gap-1 cursor-pointer border-0 ${
                     viewLayout === "grid"
-                      ? "bg-[#0e4b5d] text-white"
-                      : "bg-transparent text-slate-600 hover:bg-white"
+                      ? "bg-neutral-950 text-white"
+                      : "bg-transparent text-neutral-600 hover:bg-neutral-100"
                   }`}
                   title="6-per-row grid view"
                 >
                   <FiGrid className="text-xs" />
-                  <span>Grid</span>
+                  <span>GRID</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setViewLayout("horizontal")}
-                  className={`px-2.5 py-1 text-xs font-semibold flex items-center gap-1 cursor-pointer border-0 ${
+                  className={`px-3 py-1.5 text-[11px] font-extrabold uppercase tracking-wider flex items-center gap-1 cursor-pointer border-0 border-l border-neutral-300 ${
                     viewLayout === "horizontal"
-                      ? "bg-[#0e4b5d] text-white"
-                      : "bg-transparent text-slate-600 hover:bg-white"
+                      ? "bg-neutral-950 text-white"
+                      : "bg-transparent text-neutral-600 hover:bg-neutral-100"
                   }`}
                   title="Detailed list view"
                 >
                   <FiList className="text-xs" />
-                  <span>List</span>
+                  <span>LIST</span>
                 </button>
               </div>
 
@@ -510,15 +501,15 @@ export default function Shop() {
               <button
                 type="button"
                 onClick={() => setShowDesktopSidebar((prev) => !prev)}
-                className={`hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold transition-colors cursor-pointer border ${
+                className={`hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none text-[11px] font-extrabold uppercase tracking-wider transition-colors cursor-pointer border ${
                   showDesktopSidebar
-                    ? "bg-[#0e4b5d] text-white border-[#0e4b5d]"
-                    : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
+                    ? "bg-neutral-950 text-white border-neutral-950"
+                    : "bg-white text-neutral-800 border-neutral-300 hover:border-neutral-950"
                 }`}
                 title={showDesktopSidebar ? "Hide filter sidebar for full 6-column width" : "Open filter sidebar"}
               >
                 <FiFilter className="text-xs" />
-                <span>{showDesktopSidebar ? "Hide Filters" : "Filters"}</span>
+                <span>{showDesktopSidebar ? "HIDE FILTERS" : "FILTERS"}</span>
               </button>
 
               {/* Admin Card Colors Customizer Button */}
@@ -526,26 +517,26 @@ export default function Shop() {
                 <button
                   type="button"
                   onClick={() => setCardColorModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-none border border-teal-300 bg-teal-50 hover:bg-teal-100 text-xs font-bold text-[#0e4b5d] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none border border-neutral-900 bg-white hover:bg-neutral-950 hover:text-white text-[11px] font-extrabold uppercase tracking-wider text-neutral-950 cursor-pointer transition-colors"
                   title="Customize product card and badge colors"
                 >
                   <FiSliders className="text-xs" />
-                  <span>Card Colors</span>
+                  <span>CARD COLORS</span>
                 </button>
               )}
 
               {/* Card Size Selector */}
               <div className="hidden sm:flex items-center gap-1">
-                <span className="text-[11px] font-bold text-slate-400 uppercase">Size:</span>
+                <span className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">Size:</span>
                 {(["compact", "default", "large"] as const).map((sz) => (
                   <button
                     key={sz}
                     type="button"
                     onClick={() => setCardSize(sz)}
-                    className={`px-2 py-1 rounded-md text-[11px] font-bold capitalize transition-colors cursor-pointer border ${
+                    className={`px-2.5 py-1 rounded-none text-[10px] font-extrabold uppercase tracking-wider transition-colors cursor-pointer border ${
                       cardSize === sz
-                        ? "bg-slate-900 text-white border-slate-900"
-                        : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                        ? "bg-neutral-950 text-white border-neutral-950"
+                        : "bg-white text-neutral-600 border-neutral-300 hover:border-neutral-950"
                     }`}
                   >
                     {sz}
@@ -555,12 +546,12 @@ export default function Shop() {
 
               {/* Currency Selector */}
               <div className="flex items-center gap-1">
-                <span className="text-[11px] font-bold text-slate-400 uppercase">Curr:</span>
+                <span className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">Curr:</span>
                 <select
                   value={currency}
                   onChange={(e) => setCurrency(e.target.value as typeof currency)}
                   aria-label="Currency selection"
-                  className="h-8 px-2 rounded-md bg-white border border-slate-200 text-xs font-bold text-[#0e4b5d] cursor-pointer focus:outline-none"
+                  className="h-8 px-2 rounded-none bg-white border border-neutral-300 text-xs font-bold text-neutral-950 cursor-pointer focus:border-neutral-950 focus:outline-none"
                 >
                   {SUPPORTED_CURRENCY_CODES.map((c) => (
                     <option key={c} value={c}>
@@ -572,12 +563,12 @@ export default function Shop() {
 
               {/* Sorter */}
               <div className="flex items-center gap-1">
-                <span className="text-[11px] font-bold text-slate-400 uppercase">Sort:</span>
+                <span className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">Sort:</span>
                 <select
                   value={sortOrder}
                   onChange={(e) => setSortOrder(e.target.value as typeof sortOrder)}
                   aria-label="Sort products"
-                  className="h-8 px-2 rounded-md bg-white border border-slate-200 text-xs font-bold text-slate-800 cursor-pointer focus:outline-none"
+                  className="h-8 px-2 rounded-none bg-white border border-neutral-300 text-xs font-bold text-neutral-950 cursor-pointer focus:border-neutral-950 focus:outline-none"
                 >
                   <option value="featured">Featured</option>
                   <option value="price-asc">Price: Low to High</option>
@@ -591,10 +582,10 @@ export default function Shop() {
                 <button
                   type="button"
                   onClick={handleResetAllFilters}
-                  className="h-8 px-2.5 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                  className="h-8 px-3 rounded-none border border-neutral-900 bg-white hover:bg-neutral-950 hover:text-white text-neutral-950 text-[11px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1 cursor-pointer transition-colors"
                 >
                   <FiRotateCcw className="text-[10px]" />
-                  <span>Reset</span>
+                  <span>RESET</span>
                 </button>
               )}
             </div>
@@ -722,19 +713,16 @@ export default function Shop() {
           {/* MAIN PRODUCT GRID (Right or Full 8-column width) */}
           <div className={`col-span-12 ${showDesktopSidebar ? "lg:col-span-9" : "lg:col-span-12"} space-y-4`}>
             {filteredItems.length === 0 ? (
-              <div className="bg-white rounded-md border border-slate-200 p-12 text-center space-y-3">
-                <h3 className="text-base font-bold text-slate-800 m-0">
-                  No products matched your criteria
+              <div className="bg-white rounded-none border border-neutral-200 p-12 text-center space-y-4">
+                <h3 className="text-base font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">
+                  NO MATCHING PRODUCTS
                 </h3>
-                <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                  Try clearing the search query or adjusting category filters.
-                </p>
                 <button
                   type="button"
                   onClick={handleResetAllFilters}
-                  className="px-4 py-2 rounded-md bg-[#0e4b5d] text-white text-xs font-bold cursor-pointer"
+                  className="px-6 py-2.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] cursor-pointer border-0 transition-colors"
                 >
-                  Reset All Filters
+                  RESET FILTERS
                 </button>
               </div>
             ) : viewLayout === "horizontal" ? (
@@ -777,12 +765,12 @@ export default function Shop() {
             className="w-full max-w-xs sm:max-w-sm bg-white h-full overflow-y-auto p-4 space-y-4 flex flex-col justify-between"
           >
             <div>
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <span className="font-bold text-sm text-slate-900">Filters</span>
+              <div className="flex items-center justify-between pb-3 border-b border-neutral-200">
+                <span className="font-extrabold text-sm uppercase tracking-[0.08em] text-neutral-950">FILTERS</span>
                 <button
                   type="button"
                   onClick={() => setMobileFiltersOpen(false)}
-                  className="w-7 h-7 rounded-md bg-slate-100 flex items-center justify-center text-slate-600"
+                  className="w-8 h-8 rounded-none border border-neutral-300 bg-white hover:bg-neutral-950 hover:text-white flex items-center justify-center text-neutral-900 cursor-pointer"
                 >
                   ✕
                 </button>
@@ -803,9 +791,9 @@ export default function Shop() {
             <button
               type="button"
               onClick={() => setMobileFiltersOpen(false)}
-              className="w-full py-2.5 rounded-md bg-[#0e4b5d] text-white text-xs font-bold"
+              className="w-full py-3 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.16em] border-0 cursor-pointer transition-colors"
             >
-              Show {filteredItems.length} Products
+              SHOW {filteredItems.length} PRODUCTS
             </button>
           </div>
         </div>

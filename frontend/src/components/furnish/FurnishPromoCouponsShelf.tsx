@@ -10,7 +10,6 @@ import {
   FiUser,
   FiArrowRight,
   FiX,
-  FiAward,
   FiEdit2,
   FiPlus,
   FiTrash2,
@@ -290,26 +289,17 @@ export default function FurnishPromoCouponsShelf() {
   return (
     <section
       aria-label="Automatic Promotions and Claimable Vouchers"
-      className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 py-6 sm:py-8"
+      className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 py-8 sm:py-12"
     >
-      {/* Header & Filter Strip */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 mb-5">
-        <div>
-          <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-[#0e4b5d] uppercase">
-            <FiAward className="text-amber-500" />
-            <span>Promotions &amp; Discount Tickets (All Prices in LKR)</span>
-          </div>
-          <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight m-0 mt-0.5">
-            Active Discount Tickets &amp; Wallet Vouchers
-          </h2>
-          <p className="text-xs text-slate-600 m-0 mt-0.5">
-            Click <strong>VIEW</strong> to inspect the full voucher ticket or <strong>REDEEM</strong> to claim and apply directly to your bag.
-          </p>
-        </div>
+      {/* Clean Editorial Header & Filter Strip */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
+        <h2 className="text-2xl sm:text-3xl lg:text-[32px] font-extrabold tracking-[0.04em] text-neutral-950 uppercase leading-tight m-0 text-balance">
+          DISCOUNT TICKETS
+        </h2>
 
         {/* Filter Tabs & Operator Controls */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200/80 text-xs">
+          <div className="flex items-center gap-1.5 text-xs">
             {[
               { id: "all" as const, label: `All (${isOperator ? promoCards.length : activeCards.length})` },
               { id: "automatic" as const, label: `Auto (${automaticOffers.length})` },
@@ -323,10 +313,10 @@ export default function FurnishPromoCouponsShelf() {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveFilter(tab.id)}
-                className={`px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer border-0 ${
+                className={`px-3.5 py-2 rounded-none text-[11px] font-extrabold uppercase tracking-[0.12em] border transition-colors cursor-pointer whitespace-nowrap ${
                   activeFilter === tab.id
-                    ? "bg-white text-slate-900 shadow-xs font-bold"
-                    : "bg-transparent text-slate-600 hover:text-slate-900"
+                    ? "bg-neutral-950 text-white border-neutral-950"
+                    : "bg-white text-neutral-700 border-neutral-200 hover:border-neutral-950 hover:text-neutral-950"
                 }`}
               >
                 {tab.label}
@@ -338,10 +328,10 @@ export default function FurnishPromoCouponsShelf() {
             <button
               type="button"
               onClick={() => setIsCartOpen(true)}
-              className="px-3 py-1.5 rounded-xl bg-[#0e4b5d] hover:bg-[#082a35] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors border-0"
+              className="px-4 py-2 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.12em] inline-flex items-center gap-1.5 cursor-pointer transition-colors border border-neutral-950"
             >
               <FiShoppingBag className="text-xs" />
-              <span>Open Bag ({cartCount})</span>
+              <span>Bag ({cartCount})</span>
             </button>
           )}
 
@@ -353,10 +343,10 @@ export default function FurnishPromoCouponsShelf() {
                 setEditorInitialSection("details");
                 setPromoEditorOpen(true);
               }}
-              className="px-3 py-1.5 rounded-xl border border-teal-300 bg-teal-50 hover:bg-teal-100 text-[#0e4b5d] text-xs font-bold flex items-center gap-1 cursor-pointer"
+              className="px-4 py-2 rounded-none border border-neutral-900 bg-white hover:bg-neutral-950 hover:text-white text-neutral-950 text-[11px] font-extrabold uppercase tracking-[0.12em] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               <FiPlus className="text-xs" />
-              <span>Add Promo Card</span>
+              <span>Add Card</span>
             </button>
           )}
         </div>
@@ -364,12 +354,10 @@ export default function FurnishPromoCouponsShelf() {
 
       {/* Account / Wallet Status Strip */}
       {!isLoggedIn ? (
-        <div className="mb-5 px-4 py-2.5 rounded-2xl bg-amber-50/90 border border-amber-200 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs text-amber-950">
-            <FiLock className="text-amber-700 shrink-0" />
-            <span>
-              <strong>Guest Visitor:</strong> Automatic discount tickets apply immediately. Sign in to redeem claimable vouchers into your wallet.
-            </span>
+        <div className="mb-5 px-4 py-2.5 rounded-none bg-neutral-50 border border-neutral-200 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-semibold text-neutral-800">
+            <FiLock className="text-neutral-700 shrink-0" />
+            <span>Sign in to save claimable vouchers to your wallet</span>
           </div>
           <button
             type="button"
@@ -377,21 +365,21 @@ export default function FurnishPromoCouponsShelf() {
               setTargetOffer(claimableOffers[0] || activeCards[0] || null);
               setAuthModalOpen(true);
             }}
-            className="px-3 py-1.5 rounded-lg bg-[#0e4b5d] hover:bg-[#082a35] text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer border-0"
+            className="px-4 py-2 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] inline-flex items-center gap-1.5 cursor-pointer border-0 transition-colors"
           >
             <FiUser className="text-[11px]" />
-            <span>Sign In to Claim</span>
+            <span>Sign In</span>
           </button>
         </div>
       ) : (
-        <div className="mb-5 px-4 py-2 rounded-2xl bg-emerald-50/85 border border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2 text-emerald-950">
-            <FiCheck className="text-emerald-700 stroke-[3] shrink-0" />
+        <div className="mb-5 px-4 py-2.5 rounded-none bg-neutral-50 border border-neutral-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-neutral-900">
+            <FiCheck className="text-[#0e4b5d] stroke-[3] shrink-0" />
             <span>
-              Signed in as <strong>{user?.name || user?.email}</strong> ·{" "}
+              <strong>{user?.name || user?.email}</strong> ·{" "}
               {claimedCodes.length > 0
-                ? `${claimedCodes.length} claimed voucher(s) active (${claimedCodes.join(", ")})`
-                : "Automatic promos active · Click REDEEM on any ticket below"}
+                ? `${claimedCodes.length} active (${claimedCodes.join(", ")})`
+                : "Automatic promos active"}
             </span>
           </div>
           {claimedCodes.length > 0 && (

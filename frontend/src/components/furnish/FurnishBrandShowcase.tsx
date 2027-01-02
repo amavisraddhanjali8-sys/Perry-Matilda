@@ -479,15 +479,12 @@ export default function FurnishBrandShowcase() {
       data-brands-ribbon-speed={clampRibbonSpeed(ribbonSpeed, DEFAULT_PARTNERS_RIBBON_SPEED)}
       className="w-full bg-[#f8fafc] border-y border-slate-200/75 py-10 sm:py-14"
     >
-      <div className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 mb-7 sm:mb-9">
-        <span className="text-[10px] sm:text-xs font-bold text-teal-800 uppercase tracking-widest">
-          Curated Makers &amp; Partners
-        </span>
+      <div className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 mb-7 sm:mb-9">
         <h2
           id="home-brands-heading"
-          className="text-xl sm:text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight mt-0.5 m-0 text-balance"
+          className="text-2xl sm:text-3xl lg:text-[32px] font-extrabold tracking-[0.04em] text-neutral-950 uppercase leading-tight m-0 text-balance"
         >
-          Brands We Sell
+          BRANDS WE SELL
         </h2>
       </div>
 

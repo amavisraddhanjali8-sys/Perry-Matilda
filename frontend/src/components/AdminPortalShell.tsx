@@ -1,29 +1,33 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { App as AntdApp, ConfigProvider, Drawer, Modal } from "antd";
 import {
+  FiArchive,
   FiBookOpen,
   FiBriefcase,
+  FiCheckCircle,
+  FiChevronDown,
+  FiCpu,
   FiExternalLink,
   FiFolder,
   FiGrid,
   FiImage,
   FiKey,
   FiLayers,
+  FiLock,
   FiLogOut,
+  FiMail,
   FiMenu,
   FiMessageCircle,
   FiMessageSquare,
+  FiPlus,
+  FiSettings,
   FiShield,
   FiShoppingBag,
   FiSliders,
-  FiUsers,
-  FiCheckCircle,
-  FiCpu,
-  FiArchive,
-  FiLock,
-  FiMail,
   FiSun,
+  FiUser,
+  FiUsers,
 } from "react-icons/fi";
 import AxiosConfig from "../Context/AxiosConfig";
 import { useAuth } from "../Context/AuthContext";
@@ -31,10 +35,14 @@ import Notification from "../pages/Adminpages/Notification";
 import BrandLogo from "./BrandLogo";
 import PasswordReset from "./PasswordReset";
 import {
-  ADMIN_NAV_ITEMS,
   getActiveAdminNavKey,
   getAdminBreadcrumb,
 } from "../utils/adminPortalHelpers";
+import {
+  getAuthorizedNavItemsForRole,
+  getHeaderNavStructureForRole,
+  getRolePortalMeta,
+} from "../../../shared/rolePortalConfig";
 import { detectHorizontalSwipe } from "../utils/touchGestureHelpers";
 
 export interface AdminSummaryStats {
@@ -64,7 +72,7 @@ export interface ShellActionButton {
 export interface ShellStatItem {
   label: string;
   value: string | number;
-  tone?: "default" | "green" | "red" | "navy";
+  tone?: "default" | "green" | "red" | "navy" | "amber";
 }
 
 interface AdminPortalShellProps {
@@ -104,6 +112,7 @@ interface AdminPortalShellProps {
 const NAV_ICONS: Record<string, React.ReactNode> = {
   overview: <FiGrid className="text-[13px]" />,
   designs: <FiLayers className="text-[13px]" />,
+  "add-design": <FiPlus className="text-[13px]" />,
   categories: <FiFolder className="text-[13px]" />,
   customers: <FiUsers className="text-[13px]" />,
   orders: <FiShoppingBag className="text-[13px]" />,
@@ -131,6 +140,8 @@ const NAV_ICONS: Record<string, React.ReactNode> = {
   "care-projects": <FiShield className="text-[13px]" />,
   "operations-hub": <FiGrid className="text-[13px]" />,
   "seasonal-effects": <FiSun className="text-[13px]" />,
+  account: <FiUser className="text-[13px]" />,
+  settings: <FiSettings className="text-[13px]" />,
 };
 
 const DEFAULT_AVATAR = "/assets/about/director.jpg";
@@ -158,7 +169,9 @@ export default function AdminPortalShell({
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
-  const drawerTouchRef = React.useRef<{ x: number; y: number; time: number } | null>(null);
+  const [openGroupKey, setOpenGroupKey] = useState<string | null>(null);
+  const navBarRef = useRef<HTMLDivElement | null>(null);
+  const drawerTouchRef = useRef<{ x: number; y: number; time: number } | null>(null);
   const [summary, setSummary] = useState<AdminSummaryStats>({
     admins: 0,
     designs: 0,
@@ -172,6 +185,32 @@ export default function AdminPortalShell({
     feedbacks: 0,
     unreadNotifications: 0,
   });
+
+  const roleMeta = getRolePortalMeta(user?.role);
+  const { directItems, groups } = getHeaderNavStructureForRole(user?.role);
+  const authorizedNavItems = getAuthorizedNavItemsForRole(user?.role);
+
+  useEffect(() => {
+    setOpenGroupKey(null);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!openGroupKey) return;
+    const handleOutside = (evt: MouseEvent) => {
+      if (navBarRef.current && !navBarRef.current.contains(evt.target as Node)) {
+        setOpenGroupKey(null);
+      }
+    };
+    const handleEsc = (evt: KeyboardEvent) => {
+      if (evt.key === "Escape") setOpenGroupKey(null);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEsc);
+    };
+  }, [openGroupKey]);
 
   useEffect(() => {
     let active = true;
@@ -192,7 +231,7 @@ export default function AdminPortalShell({
   const activeNavKey = getActiveAdminNavKey(location.pathname);
   const breadcrumb = getAdminBreadcrumb(location.pathname);
 
-  const adminName = user?.name || "Admin";
+  const adminName = user?.name || roleMeta.badgeLabel;
   const adminPhoto = contextAvatar || user?.logo || DEFAULT_AVATAR;
 
   const handleLogout = async () => {
@@ -208,7 +247,6 @@ export default function AdminPortalShell({
 
   const resolvedTitle = sectionTitle || breadcrumb.title;
 
-  // Resolve clean stat strip without duplicate KPI cards or hero banner clutter
   const resolvedStats: ShellStatItem[] = (() => {
     if (stats && stats.length > 0) return stats;
     if (bannerLeftLines && bannerLeftLines.length > 0) {
@@ -221,6 +259,35 @@ export default function AdminPortalShell({
       }
       return mapped.slice(0, 4);
     }
+    if (roleMeta.role === "product_manager") {
+      return [
+        { label: "Designs", value: summary.designs },
+        { label: "Categories", value: summary.categories ?? 0 },
+        { label: "Alerts", value: summary.unreadNotifications },
+      ];
+    }
+    if (roleMeta.role === "catalogue_manager") {
+      return [
+        { label: "Categories", value: summary.categories ?? 0 },
+        { label: "Designs", value: summary.designs },
+        { label: "Projects", value: summary.projects },
+        { label: "Alerts", value: summary.unreadNotifications },
+      ];
+    }
+    if (roleMeta.role === "advertising_manager") {
+      return [
+        { label: "Role", value: "Advertising" },
+        { label: "Alerts", value: summary.unreadNotifications },
+      ];
+    }
+    if (roleMeta.role === "staff") {
+      return [
+        { label: "Orders", value: summary.orders },
+        { label: "Pending", value: summary.pendingOrders, tone: summary.pendingOrders > 0 ? "navy" : "green" },
+        { label: "Customers", value: summary.customers },
+        { label: "Feedback", value: summary.feedbacks },
+      ];
+    }
     return [
       { label: "Admins", value: summary.admins },
       { label: "Designs", value: summary.designs },
@@ -229,7 +296,6 @@ export default function AdminPortalShell({
     ];
   })();
 
-  // Consolidate and deduplicate workspace header actions cleanly
   const resolvedPrimary = primaryAction || headerAction || railPrimaryAction;
   const rawSecondary: ShellActionButton[] = actions
     ? actions
@@ -261,49 +327,72 @@ export default function AdminPortalShell({
     <ConfigProvider
       theme={{
         token: {
-          colorPrimary: "#22577A",
-          colorLink: "#3393B8",
-          borderRadius: 10,
+          colorPrimary: roleMeta.accentHex,
+          colorLink: "#0e4b5d",
+          borderRadius: 0,
+          borderRadiusLG: 0,
+          borderRadiusSM: 0,
           fontFamily: "'Inter', system-ui, sans-serif",
         },
       }}
     >
       <AntdApp>
         <div className="min-h-screen bg-[#F5F7FA] text-[#14171A] flex flex-col">
-          {/* 2-Tier Admin Portal Header: Top Logo/Utility Bar + Dedicated Nav Bar */}
-          <header className="sticky top-0 z-40 bg-white border-b border-slate-200">
-            {/* Tier 1: Company Logo (Left Corner) + Utility Controls (Right) */}
-            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-[68px] flex items-center justify-between gap-3">
+          {/* 2-Tier Sharp Architectural Header */}
+          <header className="sticky top-0 z-40 bg-white border-b border-neutral-200">
+            {/* Tier 1: Logo + Role Badge + Utility Controls */}
+            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-[64px] flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 shrink-0 min-w-0">
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(true)}
                   aria-label="Menu"
-                  className="lg:hidden w-10 h-10 rounded-lg border border-slate-200 bg-white flex items-center justify-center text-slate-700 cursor-pointer shrink-0"
+                  className="no-btn-fx lg:hidden w-9 h-9 rounded-none border border-neutral-300 bg-white flex items-center justify-center text-neutral-800 cursor-pointer shrink-0"
                 >
-                  <FiMenu className="text-[18px]" />
+                  <FiMenu className="text-[17px]" />
                 </button>
 
                 <Link
                   to="/admin-home"
-                  aria-label="Admin Overview"
+                  aria-label="Portal Overview"
                   className="flex items-center no-underline shrink-0"
                 >
-                  <BrandLogo className="h-12 sm:h-[54px] w-auto block" />
+                  <BrandLogo className="h-11 sm:h-[48px] w-auto block" />
                 </Link>
+
+                <span
+                  className="hidden sm:inline-flex items-center gap-1.5 h-6 px-2.5 border border-neutral-200 bg-neutral-50 text-[10px] font-extrabold uppercase tracking-[0.12em] text-neutral-800"
+                  data-testid="portal-role-badge"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="w-1.5 h-1.5 shrink-0"
+                    style={{ backgroundColor: roleMeta.accentHex }}
+                  />
+                  <span>{roleMeta.badgeLabel}</span>
+                </span>
               </div>
 
               {/* Right Utility Bar */}
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <Notification />
 
                 <Link
                   to="/"
                   title="Store"
                   aria-label="Store"
-                  className="w-9 h-9 rounded-full bg-slate-50 border border-slate-200 hover:border-[#22577A] hover:bg-white text-slate-600 hover:text-[#22577A] flex items-center justify-center transition-colors no-underline"
+                  className="w-9 h-9 rounded-none bg-white border border-neutral-200 hover:border-neutral-900 text-neutral-700 hover:text-neutral-950 flex items-center justify-center transition-colors no-underline"
                 >
                   <FiExternalLink className="text-[14px]" />
+                </Link>
+
+                <Link
+                  to="/AdminSettings"
+                  title="Settings"
+                  aria-label="Settings"
+                  className="w-9 h-9 rounded-none bg-white border border-neutral-200 hover:border-neutral-900 text-neutral-700 hover:text-neutral-950 flex items-center justify-center transition-colors no-underline"
+                >
+                  <FiSettings className="text-[14px]" />
                 </Link>
 
                 <button
@@ -311,25 +400,33 @@ export default function AdminPortalShell({
                   onClick={() => setResetOpen(true)}
                   title="Password"
                   aria-label="Password"
-                  className="hidden sm:flex w-9 h-9 rounded-full bg-slate-50 border border-slate-200 hover:border-[#22577A] hover:bg-white text-slate-600 hover:text-[#22577A] items-center justify-center transition-colors cursor-pointer"
+                  className="no-btn-fx hidden sm:flex w-9 h-9 rounded-none bg-white border border-neutral-200 hover:border-neutral-900 text-neutral-700 hover:text-neutral-950 items-center justify-center transition-colors cursor-pointer"
                 >
                   <FiKey className="text-[14px]" />
                 </button>
 
-                <div className="h-5 w-px bg-slate-200 mx-0.5 hidden sm:block" />
-
-                <img
-                  src={adminPhoto}
-                  alt={adminName}
-                  referrerPolicy="no-referrer"
-                  className="w-8 h-8 rounded-full object-cover border border-slate-200 bg-slate-100 shrink-0"
-                />
+                <Link
+                  to="/AdminAccount"
+                  title="Account"
+                  aria-label="Account"
+                  className="inline-flex items-center gap-2 h-9 px-2.5 rounded-none border border-neutral-200 bg-white hover:border-neutral-900 transition-colors no-underline shrink-0"
+                >
+                  <img
+                    src={adminPhoto}
+                    alt={adminName}
+                    referrerPolicy="no-referrer"
+                    className="w-6 h-6 rounded-none object-cover border border-neutral-200 bg-neutral-100 block"
+                  />
+                  <span className="hidden md:inline text-xs font-bold text-neutral-800 max-w-[165px] truncate">
+                    {adminName}
+                  </span>
+                </Link>
 
                 <button
                   type="button"
                   onClick={handleLogout}
                   aria-label="Logout"
-                  className="inline-flex items-center justify-center gap-1.5 h-9 px-2.5 rounded-lg border border-slate-200 bg-white hover:border-[#E60000] hover:text-[#E60000] text-xs font-semibold text-slate-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="no-btn-fx inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-none border border-neutral-300 bg-white hover:border-[#E60000] hover:text-[#E60000] text-[11px] font-extrabold uppercase tracking-[0.1em] text-neutral-800 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <FiLogOut className="text-[13px]" />
                   <span className="hidden sm:inline">Logout</span>
@@ -337,46 +434,103 @@ export default function AdminPortalShell({
               </div>
             </div>
 
-            {/* Tier 2: Dedicated Secondary Admin Navigation Bar */}
-            <div className="hidden lg:block border-t border-slate-200/80 bg-slate-50/85">
+            {/* Tier 2: Role-Scoped Non-Overflowing Navigation Bar */}
+            <div ref={navBarRef} className="hidden lg:block border-t border-neutral-200 bg-neutral-50">
               <nav
-                aria-label="Admin Navigation"
-                className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-6 xl:px-8 h-11 flex items-center justify-between gap-0.5 xl:gap-1 overflow-x-auto no-scrollbar"
+                aria-label="Portal Navigation"
+                className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-11 flex items-center gap-1"
               >
-                {ADMIN_NAV_ITEMS.map((item) => {
+                {directItems.map((item) => {
                   const isActive = activeNavKey === item.key;
                   return (
                     <Link
                       key={item.key}
                       to={item.path}
-                      className={`relative h-11 inline-flex items-center gap-1 xl:gap-1.5 px-1.5 xl:px-2.5 text-[11.5px] xl:text-[12.5px] whitespace-nowrap shrink-0 no-underline transition-colors ${
+                      className={`relative h-11 inline-flex items-center gap-1.5 px-3 text-xs whitespace-nowrap shrink-0 no-underline transition-colors ${
                         isActive
-                          ? "text-[#22577A] font-semibold bg-white/90"
-                          : "text-slate-600 font-medium hover:text-[#22577A] hover:bg-white/60"
+                          ? "text-neutral-950 font-bold bg-white"
+                          : "text-neutral-600 font-semibold hover:text-neutral-950 hover:bg-white/70"
                       }`}
                     >
-                      <span className={isActive ? "text-[#22577A]" : "text-slate-400"}>
+                      <span style={isActive ? { color: roleMeta.accentHex } : undefined} className={isActive ? "" : "text-neutral-400"}>
                         {NAV_ICONS[item.key]}
                       </span>
                       <span>{item.label}</span>
                       {isActive && (
                         <span
                           aria-hidden="true"
-                          className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#22577A]"
+                          className="absolute bottom-0 left-0 right-0 h-[2px]"
+                          style={{ backgroundColor: roleMeta.accentHex }}
                         />
                       )}
                     </Link>
+                  );
+                })}
+
+                {groups.map((group) => {
+                  const isOpen = openGroupKey === group.key;
+                  const hasActiveChild = group.items.some((i) => i.key === activeNavKey);
+                  return (
+                    <div key={group.key} className="relative h-11 flex items-center">
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        onClick={() => setOpenGroupKey((prev) => (prev === group.key ? null : group.key))}
+                        className={`no-btn-fx relative h-11 inline-flex items-center gap-1.5 px-3 text-xs whitespace-nowrap cursor-pointer border-0 transition-colors ${
+                          hasActiveChild || isOpen
+                            ? "text-neutral-950 font-bold bg-white"
+                            : "text-neutral-600 font-semibold hover:text-neutral-950 hover:bg-white/70 bg-transparent"
+                        }`}
+                      >
+                        <span>{group.label}</span>
+                        <FiChevronDown
+                          className={`text-[12px] transition-transform ${isOpen ? "rotate-180" : ""}`}
+                        />
+                        {hasActiveChild && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute bottom-0 left-0 right-0 h-[2px]"
+                            style={{ backgroundColor: roleMeta.accentHex }}
+                          />
+                        )}
+                      </button>
+
+                      {isOpen && (
+                        <div className="absolute left-0 top-full mt-px min-w-[180px] bg-white border border-neutral-200 shadow-md z-50 py-1">
+                          {group.items.map((sub) => {
+                            const subActive = activeNavKey === sub.key;
+                            return (
+                              <Link
+                                key={sub.key}
+                                to={sub.path}
+                                onClick={() => setOpenGroupKey(null)}
+                                className={`flex items-center gap-2 px-3.5 py-2 text-xs no-underline transition-colors ${
+                                  subActive
+                                    ? "bg-neutral-100 text-neutral-950 font-bold"
+                                    : "text-neutral-700 font-medium hover:bg-neutral-50 hover:text-neutral-950"
+                                }`}
+                              >
+                                <span className={subActive ? "text-neutral-900" : "text-neutral-400"}>
+                                  {NAV_ICONS[sub.key]}
+                                </span>
+                                <span>{sub.label}</span>
+                              </Link>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
                   );
                 })}
               </nav>
             </div>
           </header>
 
-          {/* Single-Column Full-Width Admin Workspace */}
-          <main className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 space-y-5">
-            {/* Workspace Header Row: 1-Word Title + Deduplicated 1-Word Actions */}
+          {/* Single-Column Full-Width Workspace */}
+          <main className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-5 flex-1 space-y-4">
+            {/* Workspace Header Row */}
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 m-0">
+              <h1 className="text-lg sm:text-xl font-extrabold uppercase tracking-[0.05em] text-neutral-950 m-0">
                 {resolvedTitle}
               </h1>
 
@@ -388,7 +542,7 @@ export default function AdminPortalShell({
                       type="button"
                       onClick={action.onClick}
                       disabled={action.disabled || action.loading}
-                      className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-white border border-slate-200 hover:border-[#22577A] text-xs font-semibold text-slate-700 hover:text-[#22577A] transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                      className="no-btn-fx inline-flex items-center gap-1.5 h-9 px-3.5 rounded-none bg-white border border-neutral-900 hover:bg-neutral-950 hover:text-white text-[11px] font-extrabold uppercase tracking-[0.1em] text-neutral-950 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
                     >
                       {action.icon}
                       <span>{action.loading ? "..." : action.label}</span>
@@ -401,7 +555,7 @@ export default function AdminPortalShell({
                       data-testid={resolvedPrimary.testId}
                       onClick={resolvedPrimary.onClick}
                       disabled={resolvedPrimary.disabled || resolvedPrimary.loading}
-                      className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-[#22577A] hover:bg-[#19435E] border border-[#22577A] text-xs font-semibold text-white transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                      className="no-btn-fx inline-flex items-center gap-1.5 h-9 px-4 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] border border-neutral-950 hover:border-[#0e4b5d] text-[11px] font-extrabold uppercase tracking-[0.1em] text-white transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
                     >
                       {resolvedPrimary.icon}
                       <span>{resolvedPrimary.loading ? "..." : resolvedPrimary.label}</span>
@@ -411,10 +565,10 @@ export default function AdminPortalShell({
               )}
             </div>
 
-            {/* Clean Hairline Summary Metrics Strip */}
+            {/* Hairline Metrics Strip */}
             {resolvedStats.length > 0 && (
               <div
-                className={`grid ${statGridCols} bg-white border border-slate-200 rounded-xl divide-y sm:divide-y-0 sm:divide-x divide-slate-200 overflow-hidden`}
+                className={`grid ${statGridCols} bg-white border border-neutral-200 rounded-none divide-y sm:divide-y-0 sm:divide-x divide-neutral-200 overflow-hidden`}
               >
                 {resolvedStats.map((stat) => {
                   const valueToneClass =
@@ -422,12 +576,14 @@ export default function AdminPortalShell({
                       ? "text-emerald-700"
                       : stat.tone === "red"
                       ? "text-[#E60000]"
+                      : stat.tone === "amber"
+                      ? "text-amber-700"
                       : stat.tone === "navy"
                       ? "text-[#22577A]"
-                      : "text-slate-900";
+                      : "text-neutral-950";
                   return (
-                    <div key={stat.label} className="px-4 py-3">
-                      <div className="text-[11px] font-medium text-slate-500">
+                    <div key={stat.label} className="px-4 py-2.5">
+                      <div className="text-[10px] font-extrabold uppercase tracking-[0.1em] text-neutral-500">
                         {stat.label}
                       </div>
                       <div
@@ -442,15 +598,20 @@ export default function AdminPortalShell({
             )}
 
             {/* Flat Workspace Surface */}
-            <section className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 min-w-0">
+            <section className="bg-white rounded-none border border-neutral-200 p-4 sm:p-5 min-w-0">
               {children}
             </section>
           </main>
 
-          {/* Mobile Drawer Navigation */}
+          {/* Mobile Drawer Navigation (Role-Scoped) */}
           <Drawer
             title={
-              <BrandLogo className="h-10 w-auto block" />
+              <div className="flex items-center gap-2">
+                <BrandLogo className="h-9 w-auto block" />
+                <span className="text-[10px] font-extrabold uppercase tracking-[0.1em] px-2 py-0.5 border border-neutral-200 bg-neutral-50 text-neutral-700">
+                  {roleMeta.badgeLabel}
+                </span>
+              </div>
             }
             placement="left"
             open={mobileMenuOpen}
@@ -480,18 +641,18 @@ export default function AdminPortalShell({
                 }
               }}
             >
-              <div className="space-y-1">
-                {ADMIN_NAV_ITEMS.map((item) => {
+              <div className="space-y-0.5">
+                {authorizedNavItems.map((item) => {
                   const isActive = activeNavKey === item.key;
                   return (
                     <Link
                       key={item.key}
                       to={item.path}
                       onClick={() => setMobileMenuOpen(false)}
-                      className={`flex items-center gap-3 px-3 py-2.5 min-h-[42px] rounded-lg text-sm font-medium no-underline transition-colors ${
+                      className={`flex items-center gap-2.5 px-3 py-2.5 min-h-[40px] rounded-none text-xs font-bold uppercase tracking-[0.06em] no-underline transition-colors ${
                         isActive
-                          ? "bg-[#22577A] text-white font-semibold"
-                          : "text-slate-700 hover:bg-slate-100"
+                          ? "bg-neutral-950 text-white"
+                          : "text-neutral-700 hover:bg-neutral-100"
                       }`}
                     >
                       <span>{NAV_ICONS[item.key]}</span>
@@ -501,14 +662,14 @@ export default function AdminPortalShell({
                 })}
               </div>
 
-              <div className="mt-5 pt-4 border-t border-slate-200 space-y-2">
+              <div className="mt-5 pt-4 border-t border-neutral-200 space-y-2">
                 <button
                   type="button"
                   onClick={() => {
                     setMobileMenuOpen(false);
                     setResetOpen(true);
                   }}
-                  className="w-full min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer bg-white"
+                  className="no-btn-fx w-full min-h-[38px] flex items-center gap-2 px-3 py-2 rounded-none border border-neutral-300 text-xs font-bold uppercase tracking-[0.06em] text-neutral-800 cursor-pointer bg-white"
                 >
                   <FiKey />
                   <span>Password</span>
@@ -516,7 +677,7 @@ export default function AdminPortalShell({
                 <Link
                   to="/"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="w-full min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 no-underline bg-white"
+                  className="w-full min-h-[38px] flex items-center gap-2 px-3 py-2 rounded-none border border-neutral-300 text-xs font-bold uppercase tracking-[0.06em] text-neutral-800 no-underline bg-white"
                 >
                   <FiExternalLink />
                   <span>Store</span>
@@ -524,7 +685,7 @@ export default function AdminPortalShell({
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="w-full min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg bg-[#E60000] text-white text-xs font-semibold cursor-pointer border-0"
+                  className="no-btn-fx w-full min-h-[38px] flex items-center gap-2 px-3 py-2 rounded-none bg-[#E60000] text-white text-xs font-bold uppercase tracking-[0.06em] cursor-pointer border-0"
                 >
                   <FiLogOut />
                   <span>Logout</span>
@@ -535,7 +696,7 @@ export default function AdminPortalShell({
 
           {/* Global Password Reset Modal */}
           <Modal
-            title={<span className="font-bold text-slate-900">Password</span>}
+            title={<span className="font-extrabold uppercase tracking-[0.06em] text-sm text-neutral-950">Password</span>}
             open={resetOpen}
             onCancel={() => setResetOpen(false)}
             footer={null}

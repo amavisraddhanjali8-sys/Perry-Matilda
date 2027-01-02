@@ -102,7 +102,7 @@ export const createPool = () => {
       database: process.env.SQL_DB_NAME,
       ...(ssl !== undefined ? { ssl } : {}),
       max,
-      connectionTimeoutMillis: 25000,
+      connectionTimeoutMillis: parseInt(process.env.SQL_CONNECT_TIMEOUT_MS || "5000", 10) || 5000,
     });
 
     global._postgresPool.on("error", (err) => {

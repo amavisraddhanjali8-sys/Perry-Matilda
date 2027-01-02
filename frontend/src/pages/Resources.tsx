@@ -149,7 +149,7 @@ export default function Resources() {
                     draggable={false}
                     tabIndex={isPrimarySequence ? undefined : -1}
                     aria-label={`Download ${doc.title} (${doc.format}, ${doc.fileSize})`}
-                    className="group relative block w-[290px] sm:w-[335px] h-[235px] rounded-2xl overflow-hidden border border-slate-200 bg-slate-900 shadow-xs hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3393B8] no-underline text-base leading-normal transition-all"
+                    className="group relative block w-[290px] sm:w-[335px] h-[235px] rounded-none overflow-hidden border border-neutral-200 bg-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-950 no-underline text-base leading-normal transition-all"
                   >
                     <img
                       src={doc.image}
@@ -164,7 +164,7 @@ export default function Resources() {
                     />
                     <div
                       aria-hidden="true"
-                      className="absolute top-3.5 right-3.5 w-9 h-9 rounded-full bg-white/95 text-[#22577A] flex items-center justify-center shadow-sm group-hover:bg-[#22577A] group-hover:text-white transition-colors"
+                      className="absolute top-3.5 right-3.5 w-9 h-9 rounded-none bg-white text-neutral-950 flex items-center justify-center group-hover:bg-neutral-950 group-hover:text-white transition-colors"
                     >
                       <FiDownload className="text-sm" />
                     </div>
@@ -212,7 +212,7 @@ export default function Resources() {
                 <div className="flex justify-center -mt-4 mb-6 sm:mt-0 sm:mb-0 sm:absolute sm:top-0 sm:right-0">
                   <Link
                     to="/PortalsAdmin"
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:border-[#22577A] text-xs font-semibold text-[#22577A] no-underline shadow-xs transition-colors"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-none border border-neutral-900 bg-white hover:bg-neutral-950 hover:text-white text-[11px] font-extrabold uppercase tracking-[0.12em] text-neutral-950 no-underline transition-colors"
                   >
                     <FiSliders className="text-xs" />
                     <span>Manage Portals</span>
@@ -241,7 +241,7 @@ export default function Resources() {
                     />
                     <div
                       aria-hidden="true"
-                      className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-white/90 text-[#22577A] flex items-center justify-center shadow-sm group-hover:bg-[#22577A] group-hover:text-white transition-colors"
+                      className="absolute top-3.5 right-3.5 w-8 h-8 rounded-none bg-white text-neutral-950 flex items-center justify-center group-hover:bg-neutral-950 group-hover:text-white transition-colors"
                     >
                       {portal.isExternal ? (
                         <FiArrowUpRight className="text-sm" />
@@ -250,25 +250,20 @@ export default function Resources() {
                       )}
                     </div>
                     <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5 text-white">
-                      <span className="inline-block text-[11px] font-semibold uppercase tracking-wider text-sky-300">
+                      <span className="inline-block text-[10px] font-bold uppercase tracking-[0.14em] text-sky-300">
                         {portal.category}
                       </span>
                       <h3
                         style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
-                        className="mt-0.5 text-base sm:text-lg font-bold text-white leading-snug m-0"
+                        className="mt-0.5 text-base sm:text-lg font-extrabold uppercase tracking-[0.02em] text-white leading-snug m-0"
                       >
                         {portal.name}
                       </h3>
-                      {portal.summary && (
-                        <p className="mt-1 text-xs text-slate-200/90 m-0 line-clamp-1">
-                          {portal.summary}
-                        </p>
-                      )}
                     </div>
                   </>
                 );
 
-                const sharedClassName = `group relative overflow-hidden rounded-2xl border border-slate-200/90 bg-slate-900 shadow-xs hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3393B8] transition-all block no-underline ${spanClass}`;
+                const sharedClassName = `group relative overflow-hidden rounded-none border border-neutral-200 bg-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-950 transition-all block no-underline ${spanClass}`;
 
                 return portal.isExternal ? (
                   <a
@@ -321,10 +316,10 @@ export default function Resources() {
                   type="button"
                   onClick={() => setActiveStepCode(item.code)}
                   aria-pressed={isActive}
-                  className={`shrink-0 min-h-[44px] inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-semibold whitespace-nowrap cursor-pointer transition-all ${
+                  className={`shrink-0 min-h-[40px] inline-flex items-center gap-2 px-4 py-2 rounded-none border text-[11px] font-extrabold uppercase tracking-[0.12em] whitespace-nowrap cursor-pointer transition-all ${
                     isActive
-                      ? "bg-gradient-to-r from-[#22577A] to-[#3393B8] text-white border-transparent shadow-xs"
-                      : "bg-[#F8FAFC] text-slate-700 border-slate-200 hover:border-[#3393B8]"
+                      ? "bg-neutral-950 text-white border-neutral-950"
+                      : "bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950 hover:text-neutral-950"
                   }`}
                 >
                   <span className="tabular-nums font-bold">{item.code}</span>
@@ -352,7 +347,7 @@ export default function Resources() {
                     <div
                       aria-hidden="true"
                       className={`absolute -left-2.5 right-1/2 top-1/2 -translate-y-1/2 h-[2px] transition-colors duration-300 ${
-                        leftActive ? "bg-[#3393B8]" : "bg-slate-200"
+                        leftActive ? "bg-neutral-950" : "bg-neutral-200"
                       }`}
                     />
                   )}
@@ -361,8 +356,8 @@ export default function Resources() {
                       aria-hidden="true"
                       className={`absolute left-1/2 -right-2.5 top-1/2 -translate-y-1/2 h-[2px] transition-colors duration-300 ${
                         rightActive
-                          ? "bg-gradient-to-r from-[#22577A] to-[#3393B8]"
-                          : "bg-slate-200"
+                          ? "bg-neutral-950"
+                          : "bg-neutral-200"
                       }`}
                     />
                   )}
@@ -371,12 +366,12 @@ export default function Resources() {
                     onClick={() => setActiveStepCode(item.code)}
                     aria-pressed={isActive}
                     aria-label={`${item.stepLabel}: ${item.title}`}
-                    className={`relative z-10 w-8 h-8 rounded-full text-xs font-bold tabular-nums flex items-center justify-center transition-all cursor-pointer border ${
+                    className={`relative z-10 w-8 h-8 rounded-none text-xs font-extrabold tabular-nums flex items-center justify-center transition-all cursor-pointer border ${
                       isActive
-                        ? "bg-gradient-to-r from-[#22577A] to-[#3393B8] text-white border-transparent shadow-sm scale-110"
+                        ? "bg-neutral-950 text-white border-neutral-950"
                         : isCompleted
-                        ? "bg-[#22577A] text-white border-[#22577A]"
-                        : "bg-white text-[#22577A] border-slate-300 hover:border-[#3393B8]"
+                        ? "bg-[#0e4b5d] text-white border-[#0e4b5d]"
+                        : "bg-white text-neutral-950 border-neutral-300 hover:border-neutral-950"
                     }`}
                   >
                     {item.code}
@@ -398,16 +393,16 @@ export default function Resources() {
                 <div
                   key={item.code}
                   data-step-active={isActive ? "true" : "false"}
-                  className={`rounded-2xl border p-5 flex flex-col justify-between transition-all duration-200 ${
+                  className={`rounded-none border p-5 flex flex-col justify-between transition-all duration-200 ${
                     isActive
-                      ? "bg-white border-[#3393B8] shadow-[0_14px_34px_-22px_rgba(34,87,122,0.28)]"
-                      : "bg-[#F8FAFC] border-slate-200 hover:border-slate-300 hover:bg-white"
+                      ? "bg-white border-neutral-950"
+                      : "bg-[#F8FAFC] border-neutral-200 hover:border-neutral-400 hover:bg-white"
                   }`}
                 >
                   <button
                     type="button"
                     onClick={() => setActiveStepCode(item.code)}
-                    className="text-left bg-transparent border-0 p-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3393B8] rounded-lg"
+                    className="text-left bg-transparent border-0 p-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-950"
                   >
                     <div className="flex items-center gap-2 text-xs font-semibold tabular-nums">
                       <span
@@ -483,7 +478,7 @@ export default function Resources() {
               return (
                 <div
                   key={faq.id}
-                  className="rounded-2xl border border-slate-200 bg-white overflow-hidden"
+                  className="rounded-none border border-neutral-200 bg-white overflow-hidden"
                 >
                   <button
                     type="button"
@@ -499,7 +494,7 @@ export default function Resources() {
                     </span>
                     <FiChevronDown
                       className={`text-slate-500 shrink-0 transition-transform duration-200 ${
-                        isOpen ? "rotate-180 text-[#22577A]" : ""
+                        isOpen ? "rotate-180 text-neutral-950" : ""
                       }`}
                     />
                   </button>
@@ -513,19 +508,14 @@ export default function Resources() {
             })}
           </div>
 
-          <div className="mt-8 rounded-2xl border border-slate-200 bg-[#F8FAFC] p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div>
-              <h3 className="text-sm font-bold text-[#14171A] m-0">
-                Need project-specific technical advice?
-              </h3>
-              <p className="text-xs text-[#5F6672] mt-0.5 mb-0">
-                Connect directly with our engineering and estimation desk.
-              </p>
-            </div>
+          <div className="mt-8 rounded-none border border-neutral-200 bg-[#F8FAFC] p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <h3 className="text-base font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">
+              NEED TECHNICAL ADVICE?
+            </h3>
             <div className="flex flex-wrap items-center gap-2.5">
               <Link
                 to="/contact"
-                className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:border-[#22577A] text-xs font-semibold text-[#14171A] no-underline"
+                className="px-5 py-2.5 rounded-none border border-neutral-900 bg-white hover:bg-neutral-950 hover:text-white text-[11px] font-extrabold uppercase tracking-[0.14em] text-neutral-950 no-underline transition-colors"
               >
                 Contact Desks
               </Link>

@@ -1,9 +1,23 @@
-import { useEffect, useState, useMemo, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowRight, Bookmark, FileText, Search, ShieldCheck, X } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowUpDown,
+  Bookmark,
+  Check,
+  ChevronDown,
+  FileText,
+  Filter,
+  RotateCcw,
+  Search,
+  ShieldCheck,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 import PageMetadata from "../components/PageMetadata";
 import ServiceCard from "../components/services/ServiceCard";
 import { RequestStatusBadge } from "../components/services/ServiceStatusBadge";
+import ServicesHeroMediaBanner from "../components/services/ServicesHeroMediaBanner";
 import { useAuth } from "../Context/AuthContext";
 import {
   fetchServiceCatalog,
@@ -16,28 +30,66 @@ import {
   type ServiceDivisionCode,
 } from "../../../shared/formEngine/types";
 import type { ServiceDefinitionRecord } from "../../../shared/serviceCentreHelpers";
+import {
+  SERVICE_REQUIREMENT_FILTERS,
+  extractUniqueCategories,
+  filterAndSortServices,
+  type ServiceRequirementType,
+  type ServiceSortMode,
+} from "../../../shared/serviceDiscoveryHelpers";
+import {
+  filterSimpleServiceList,
+  getCompactServiceLabel,
+} from "../../../shared/serviceSearchListHelpers";
 
 export default function ServicesCentre() {
   const { isLoggedIn } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const initialCategory = (searchParams.get("category") || "ALL").toUpperCase();
+  const initialDivision = (searchParams.get("division") || searchParams.get("category") || "ALL").toUpperCase();
   const initialQuery = searchParams.get("q") || "";
 
   const [services, setServices] = useState<ServiceDefinitionRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
   const [query, setQuery] = useState(initialQuery);
-  const [activeCategory, setActiveCategory] = useState<string>(initialCategory);
+  const [activeDivision, setActiveDivision] = useState<string>(initialDivision);
+  const [activeServiceCategory, setActiveServiceCategory] = useState<string>("ALL");
+  const [requirementType, setRequirementType] = useState<ServiceRequirementType>("ALL");
+  const [sortBy, setSortBy] = useState<ServiceSortMode>("RECOMMENDED");
   const [resumeRefInput, setResumeRefInput] = useState("");
   const [savedDrafts] = useState<SavedServiceDraftRef[]>(() => readSavedServiceDrafts());
+  const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
+  const [searchListOpen, setSearchListOpen] = useState(false);
+  const [highlightedIdx, setHighlightedIdx] = useState(-1);
+  const searchBoxRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!filterDrawerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFilterDrawerOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [filterDrawerOpen]);
+
+  useEffect(() => {
+    if (!searchListOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+        setSearchListOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [searchListOpen]);
 
   useEffect(() => {
     let alive = true;
     setLoading(true);
     setErrorMsg("");
-    fetchServiceCatalog({ q: query })
+    fetchServiceCatalog({})
       .then((list) => {
         if (alive) setServices(list);
       })
@@ -52,21 +104,44 @@ export default function ServicesCentre() {
     return () => {
       alive = false;
     };
-  }, [query, activeCategory]);
+  }, []);
 
-  const handleCategoryChange = (cat: string) => {
-    setActiveCategory(cat);
+  const handleDivisionChange = (divCode: string) => {
+    setActiveDivision(divCode);
     const next = new URLSearchParams(searchParams);
-    if (cat === "ALL") next.delete("category");
-    else next.set("category", cat);
+    if (divCode === "ALL") {
+      next.delete("division");
+      next.delete("category");
+    } else {
+      next.set("division", divCode);
+    }
     setSearchParams(next, { replace: true });
   };
 
   const handleSearchSubmit = (e: FormEvent) => {
     e.preventDefault();
+    setSearchListOpen(false);
     const next = new URLSearchParams(searchParams);
     if (query.trim()) next.set("q", query.trim());
     else next.delete("q");
+    setSearchParams(next, { replace: true });
+  };
+
+  const handleSelectServiceOption = (service: ServiceDefinitionRecord) => {
+    const label = getCompactServiceLabel(service.title);
+    setQuery(label);
+    setSearchListOpen(false);
+    setHighlightedIdx(-1);
+    const next = new URLSearchParams(searchParams);
+    next.set("q", label);
+    setSearchParams(next, { replace: true });
+  };
+
+  const handleClearSearch = () => {
+    setQuery("");
+    setHighlightedIdx(-1);
+    const next = new URLSearchParams(searchParams);
+    next.delete("q");
     setSearchParams(next, { replace: true });
   };
 
@@ -77,9 +152,18 @@ export default function ServicesCentre() {
     navigate(`/services/status/${encodeURIComponent(code)}`);
   };
 
+  const resetAllFilters = () => {
+    setQuery("");
+    setActiveDivision("ALL");
+    setActiveServiceCategory("ALL");
+    setRequirementType("ALL");
+    setSortBy("RECOMMENDED");
+    setSearchParams({}, { replace: true });
+  };
+
   const divisionTabs = useMemo(
     () => [
-      { code: "ALL", label: "All", hubRoute: undefined as string | undefined },
+      { code: "ALL", label: "All Divisions", hubRoute: undefined as string | undefined },
       ...SERVICE_DIVISION_CODES.map((code: ServiceDivisionCode) => ({
         code,
         label: SERVICE_DIVISIONS[code].shortLabel,
@@ -89,148 +173,263 @@ export default function ServicesCentre() {
     []
   );
 
-  const visibleServices = useMemo(() => {
-    if (activeCategory === "ALL") return services;
-    return services.filter((svc) => (svc.divisionCode || "").toUpperCase() === activeCategory);
-  }, [services, activeCategory]);
+  const uniqueCategories = useMemo(() => extractUniqueCategories(services), [services]);
+
+  const visibleServices = useMemo(
+    () =>
+      filterAndSortServices(services, {
+        division: activeDivision,
+        category: activeServiceCategory,
+        requirementType,
+        query,
+        sortBy,
+      }),
+    [services, activeDivision, activeServiceCategory, requirementType, query, sortBy]
+  );
+
+  const searchSuggestions = useMemo(
+    () => filterSimpleServiceList(services, query),
+    [services, query]
+  );
+
+  const handleSearchKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (!searchListOpen && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      setSearchListOpen(true);
+      setHighlightedIdx(0);
+      return;
+    }
+    if (!searchListOpen) return;
+    if (e.key === "Escape") {
+      setSearchListOpen(false);
+      setHighlightedIdx(-1);
+      return;
+    }
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (searchSuggestions.length === 0) return;
+      setHighlightedIdx((prev) => (prev + 1) % searchSuggestions.length);
+      return;
+    }
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (searchSuggestions.length === 0) return;
+      setHighlightedIdx((prev) =>
+        prev <= 0 ? searchSuggestions.length - 1 : prev - 1
+      );
+      return;
+    }
+    if (e.key === "Enter" && highlightedIdx >= 0 && searchSuggestions[highlightedIdx]) {
+      e.preventDefault();
+      handleSelectServiceOption(searchSuggestions[highlightedIdx]);
+    }
+  };
 
   const activeDivisionMeta =
-    activeCategory !== "ALL" && activeCategory in SERVICE_DIVISIONS
-      ? SERVICE_DIVISIONS[activeCategory as ServiceDivisionCode]
+    activeDivision !== "ALL" && activeDivision in SERVICE_DIVISIONS
+      ? SERVICE_DIVISIONS[activeDivision as ServiceDivisionCode]
       : null;
+
+  const activeFilterCount =
+    (activeDivision !== "ALL" ? 1 : 0) +
+    (activeServiceCategory !== "ALL" ? 1 : 0) +
+    (requirementType !== "ALL" ? 1 : 0) +
+    (sortBy !== "RECOMMENDED" ? 1 : 0) +
+    (query.trim() ? 1 : 0);
+
+  const hasActiveFilters = activeFilterCount > 0;
 
   return (
     <div className="min-h-screen bg-[#f8fafc] text-slate-900">
       <PageMetadata
         title="Service Centre | Perry Matilda"
-        description="Book measuring, room layout advice, re-upholstery, assembly, repairs, and care services with clear progress tracking."
+        description="Filter and book measuring, space layout design, bespoke fabrication, upholstery, repair, and installation services with Google Calendar & Gmail sync."
       />
 
-      {/* Hero Banner matching storefront colors */}
-      <section className="bg-[#0c3c4b] text-white border-b border-[#092e3a]">
-        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-10 sm:py-14">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8">
-            <div className="max-w-2xl space-y-2">
-              <p className="text-xs font-bold uppercase tracking-widest text-cyan-200 m-0">
-                Service Centre
-              </p>
-              <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight m-0 text-white">
-                How can we help?
-              </h1>
+      {/* Full-bleed Services Centre Hero Media Slideshow (Images & Videos) */}
+      <ServicesHeroMediaBanner>
+        <div className="flex flex-col justify-between gap-6">
+          <div>
+            <h1 className="text-3xl sm:text-4xl lg:text-[44px] font-extrabold uppercase tracking-[0.04em] leading-[1.08] m-0 text-white text-balance drop-shadow-[0_2px_12px_rgba(0,0,0,0.45)]">
+              SERVICES CENTRE
+            </h1>
+          </div>
+
+          {/* Search & Reference Lookup */}
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div ref={searchBoxRef} className="md:col-span-2 relative z-30">
+                <form
+                  onSubmit={handleSearchSubmit}
+                  className="flex items-center bg-white rounded-none p-1"
+                  role="search"
+                  aria-label="Search services"
+                >
+                  <div className="relative flex-1 flex items-center">
+                    <Search className="w-4 h-4 text-neutral-400 ml-3 shrink-0" aria-hidden="true" />
+                    <input
+                      type="text"
+                      role="combobox"
+                      aria-autocomplete="list"
+                      aria-expanded={searchListOpen}
+                      aria-controls="services-search-listbox"
+                      value={query}
+                      onFocus={() => setSearchListOpen(true)}
+                      onClick={() => setSearchListOpen(true)}
+                      onChange={(e) => {
+                        setQuery(e.target.value);
+                        setSearchListOpen(true);
+                        setHighlightedIdx(-1);
+                      }}
+                      onKeyDown={handleSearchKeyDown}
+                      placeholder="Search service..."
+                      className="w-full px-3 py-2 text-sm text-neutral-950 placeholder-neutral-400 bg-transparent border-0 focus:outline-none"
+                    />
+                    {query && (
+                      <button
+                        type="button"
+                        aria-label="Clear search"
+                        onClick={handleClearSearch}
+                        className="p-1.5 text-neutral-400 hover:text-neutral-700 cursor-pointer border-0 bg-transparent"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      aria-label={searchListOpen ? "Hide service list" : "Show service list"}
+                      onClick={() => setSearchListOpen((open) => !open)}
+                      className="p-1.5 mr-1 text-neutral-500 hover:text-neutral-950 cursor-pointer border-0 bg-transparent transition-transform"
+                    >
+                      <ChevronDown
+                        className={`w-4 h-4 transition-transform duration-150 ${
+                          searchListOpen ? "rotate-180" : ""
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </div>
+                  <button
+                    type="submit"
+                    className="px-5 py-2.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] cursor-pointer transition-colors whitespace-nowrap shrink-0 border-0"
+                  >
+                    SEARCH
+                  </button>
+                </form>
+
+                {searchListOpen && (
+                  <div
+                    id="services-search-listbox"
+                    role="listbox"
+                    aria-label="Select a service"
+                    className="absolute left-0 right-0 top-full mt-1 z-50 bg-white border border-neutral-300 shadow-xl max-h-72 overflow-y-auto py-1"
+                  >
+                    {query.trim() && (
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={false}
+                        onClick={() => {
+                          handleClearSearch();
+                          setSearchListOpen(false);
+                        }}
+                        className="w-full px-3.5 py-2 text-left text-xs font-medium text-neutral-500 hover:bg-neutral-100 hover:text-neutral-950 bg-white border-0 border-b border-neutral-100 cursor-pointer transition-colors"
+                      >
+                        All Services
+                      </button>
+                    )}
+                    {searchSuggestions.length === 0 ? (
+                      <div className="px-3.5 py-2.5 text-xs text-neutral-500">
+                        No services found
+                      </div>
+                    ) : (
+                      searchSuggestions.map((service, idx) => {
+                        const compactLabel = getCompactServiceLabel(service.title);
+                        const isHighlighted = idx === highlightedIdx;
+                        const isSelected =
+                          query.trim().toLowerCase() === compactLabel.toLowerCase() ||
+                          query.trim().toLowerCase() === service.title.toLowerCase();
+                        return (
+                          <button
+                            key={service.slug}
+                            type="button"
+                            role="option"
+                            aria-selected={isSelected}
+                            onMouseEnter={() => setHighlightedIdx(idx)}
+                            onClick={() => handleSelectServiceOption(service)}
+                            className={`w-full px-3.5 py-2 text-left text-xs border-0 flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                              isHighlighted
+                                ? "bg-neutral-950 text-white font-semibold"
+                                : isSelected
+                                  ? "bg-neutral-100 text-neutral-950 font-semibold"
+                                  : "bg-white text-neutral-800 font-medium hover:bg-neutral-100"
+                            }`}
+                          >
+                            <span className="truncate">{compactLabel}</span>
+                            {isSelected && (
+                              <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            )}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <form
+                onSubmit={handleResumeLookup}
+                className="flex items-center bg-neutral-950/65 backdrop-blur-sm border border-white/30 rounded-none p-1"
+                aria-label="Find request by reference code"
+              >
+                <input
+                  type="text"
+                  value={resumeRefInput}
+                  onChange={(e) => setResumeRefInput(e.target.value)}
+                  placeholder="Ref (SRQ-...)"
+                  className="flex-1 min-w-0 px-3 py-2 text-xs text-white placeholder-white/65 bg-transparent border-0 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="px-3.5 py-2.5 rounded-none bg-white text-neutral-950 hover:bg-neutral-200 text-[11px] font-extrabold uppercase tracking-[0.12em] cursor-pointer transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 border-0"
+                >
+                  <span>TRACK</span>
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </form>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <div className="flex flex-wrap items-center gap-2.5">
               <Link
                 to="/services/status"
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs sm:text-sm font-semibold no-underline transition-colors"
+                className="inline-flex items-center gap-2 min-h-[42px] px-5 py-2 rounded-none !bg-neutral-950/60 hover:!bg-white hover:!text-neutral-950 border border-white !text-white text-[11px] font-extrabold uppercase tracking-[0.14em] no-underline transition-colors whitespace-nowrap shrink-0"
               >
-                <FileText className="w-4 h-4 text-cyan-200" aria-hidden="true" />
-                <span>Check request status</span>
+                <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>REQUEST STATUS</span>
               </Link>
               <Link
                 to={isLoggedIn ? "/services/my-requests" : "/profile-login?redirect=%2Fservices%2Fmy-requests"}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#00A88F] hover:bg-[#008f7a] text-white text-xs sm:text-sm font-bold no-underline transition-colors"
+                className="inline-flex items-center gap-2 min-h-[42px] px-5 py-2 rounded-none !bg-white hover:!bg-[#0e4b5d] hover:!text-white !text-neutral-950 text-[11px] font-extrabold uppercase tracking-[0.14em] no-underline transition-colors whitespace-nowrap shrink-0"
               >
-                <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-                <span>{isLoggedIn ? "My requests" : "Sign in for history"}</span>
+                <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{isLoggedIn ? "MY REQUESTS" : "SIGN IN"}</span>
               </Link>
             </div>
           </div>
-
-          {/* Search & Resume Bar */}
-          <div className="mt-8 grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <form
-              onSubmit={handleSearchSubmit}
-              className="lg:col-span-2 flex items-center bg-white rounded-2xl p-1.5 shadow-sm"
-              role="search"
-              aria-label="Search services"
-            >
-              <div className="relative flex-1 flex items-center">
-                <Search className="w-4 h-4 text-slate-400 ml-3 shrink-0" aria-hidden="true" />
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search services (e.g. measuring, sofa, repair, cleaning)..."
-                  className="w-full px-3 py-2 text-sm text-slate-900 placeholder-slate-400 bg-transparent border-0 focus:outline-none"
-                />
-                {query && (
-                  <button
-                    type="button"
-                    aria-label="Clear search"
-                    onClick={() => setQuery("")}
-                    className="p-1.5 text-slate-400 hover:text-slate-600 cursor-pointer border-0 bg-transparent"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-              <button
-                type="submit"
-                className="px-5 py-2.5 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs sm:text-sm font-bold cursor-pointer transition-colors shrink-0"
-              >
-                Search
-              </button>
-            </form>
-
-            <form
-              onSubmit={handleResumeLookup}
-              className="flex items-center bg-white/10 border border-white/20 rounded-2xl p-1.5"
-              aria-label="Find request by reference code"
-            >
-              <input
-                type="text"
-                value={resumeRefInput}
-                onChange={(e) => setResumeRefInput(e.target.value)}
-                placeholder="Reference (e.g. SRQ-...)"
-                className="flex-1 min-w-0 px-3 py-2 text-sm text-white placeholder-cyan-100/70 bg-transparent border-0 focus:outline-none"
-              />
-              <button
-                type="submit"
-                className="px-3.5 py-2 rounded-xl bg-white text-[#0c3c4b] hover:bg-cyan-50 text-xs font-bold cursor-pointer transition-colors inline-flex items-center gap-1 shrink-0"
-              >
-                <span>Open</span>
-                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-            </form>
-          </div>
         </div>
-      </section>
+      </ServicesHeroMediaBanner>
 
-      <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-8 sm:py-10 space-y-8">
-        {/* Connected Hubs */}
-        <section aria-label="Service hubs" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {[
-            { to: "/advice", title: "Advice & Samples" },
-            { to: "/sourcing", title: "Trade & RFQ" },
-            { to: "/support", title: "Claims & Support" },
-            { to: "/my-projects", title: "My Projects" },
-          ].map((hub) => (
-            <Link
-              key={hub.to}
-              to={hub.to}
-              className="bg-white rounded-2xl border border-slate-200 hover:border-[#0e4b5d]/60 px-4 py-3.5 flex items-center justify-between gap-2 no-underline transition-colors"
-            >
-              <span className="text-sm font-bold text-slate-900">{hub.title}</span>
-              <ArrowRight className="w-4 h-4 text-[#0e4b5d] shrink-0" aria-hidden="true" />
-            </Link>
-          ))}
-        </section>
-
+      <div className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 py-6 sm:py-8 space-y-6">
         {/* Saved Drafts on This Device */}
         {savedDrafts.length > 0 && (
           <section
             aria-label="Saved requests on this device"
-            className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3"
+            className="bg-white rounded-none border border-neutral-200 p-5 space-y-3"
           >
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <Bookmark className="w-4 h-4 text-[#0e4b5d]" aria-hidden="true" />
-                <h2 className="text-sm font-bold text-slate-900 m-0">
-                  Saved on this device
-                </h2>
-              </div>
-              <span className="text-xs text-slate-500">Pick up where you left off</span>
+            <div className="flex items-center gap-2">
+              <Bookmark className="w-4 h-4 text-neutral-900" aria-hidden="true" />
+              <h2 className="text-sm font-extrabold uppercase tracking-[0.08em] text-neutral-950 m-0">
+                SAVED DRAFTS
+              </h2>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
               {savedDrafts.slice(0, 6).map((draft) => (
@@ -241,13 +440,13 @@ export default function ServicesCentre() {
                       ? `/services/requests/${encodeURIComponent(draft.referenceCode)}/edit`
                       : `/services/status/${encodeURIComponent(draft.referenceCode)}`
                   }
-                  className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 hover:border-[#0e4b5d]/50 hover:bg-slate-50 no-underline transition-colors"
+                  className="flex items-center justify-between gap-3 p-3 rounded-none border border-neutral-200 hover:border-neutral-950 hover:bg-neutral-50 no-underline transition-colors"
                 >
                   <div className="min-w-0">
-                    <div className="text-xs font-mono font-bold text-[#0e4b5d]">
+                    <div className="text-xs font-mono font-bold text-neutral-950">
                       {draft.referenceCode}
                     </div>
-                    <div className="text-xs font-semibold text-slate-800 truncate mt-0.5">
+                    <div className="text-xs font-semibold text-neutral-700 truncate mt-0.5">
                       {draft.serviceTitle}
                     </div>
                   </div>
@@ -258,48 +457,44 @@ export default function ServicesCentre() {
           </section>
         )}
 
-        {/* 7-Division Filters */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div
-            className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
-            role="group"
-            aria-label="Filter services by division"
-          >
-            {divisionTabs.map((tab) => {
-              const active = activeCategory === tab.code;
-              return (
-                <button
-                  key={tab.code}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => handleCategoryChange(tab.code)}
-                  className={`shrink-0 whitespace-nowrap px-4 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0e4b5d] ${
-                    active
-                      ? "bg-[#0e4b5d] text-white border-[#0e4b5d]"
-                      : "bg-white text-slate-700 border-slate-200 hover:border-[#0e4b5d]/40 hover:bg-slate-50"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-          {activeDivisionMeta?.hubRoute && (
-            <Link
-              to={activeDivisionMeta.hubRoute}
-              className="shrink-0 inline-flex items-center gap-1.5 text-xs font-bold text-[#0e4b5d] hover:underline no-underline"
-            >
-              <span>{activeDivisionMeta.hubLabel || activeDivisionMeta.label}</span>
-              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-            </Link>
+        {/* Right-Aligned Filter Trigger Bar */}
+        <div className="flex flex-wrap items-center justify-end gap-2.5">
+          {hasActiveFilters && (
+            <>
+              <span className="text-xs text-neutral-600 tabular-nums mr-auto">
+                Showing <strong className="text-neutral-950">{visibleServices.length}</strong> of{" "}
+                <strong className="text-neutral-950">{services.length}</strong> services
+              </span>
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-none border border-neutral-300 bg-white hover:border-neutral-950 text-[11px] font-extrabold uppercase tracking-[0.12em] text-neutral-800 cursor-pointer transition-colors"
+              >
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Reset</span>
+              </button>
+            </>
           )}
+
+          <button
+            type="button"
+            onClick={() => setFilterDrawerOpen(true)}
+            aria-expanded={filterDrawerOpen}
+            aria-controls="services-filter-drawer"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white border border-neutral-950 hover:border-[#0e4b5d] text-[11px] font-extrabold uppercase tracking-[0.14em] cursor-pointer transition-colors whitespace-nowrap"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>
+              Set Up Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
+            </span>
+          </button>
         </div>
 
         {/* Service Cards Grid */}
         {errorMsg && (
           <div
             role="alert"
-            className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-sm"
+            className="p-4 rounded-none bg-rose-50 border border-rose-200 text-rose-800 text-sm"
           >
             {errorMsg}
           </div>
@@ -310,44 +505,218 @@ export default function ServicesCentre() {
             {Array.from({ length: 6 }).map((_, i) => (
               <div
                 key={i}
-                className="h-[218px] rounded-[22px] bg-white border border-slate-200 animate-pulse p-6"
+                className="h-[238px] rounded-none bg-white border border-neutral-200 animate-pulse p-6"
               />
             ))}
           </div>
         ) : visibleServices.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-3">
-            <h2 className="text-base font-bold text-slate-900 m-0">
-              {activeDivisionMeta?.hubLabel || "No matching services"}
+          <div className="bg-white rounded-none border border-neutral-200 p-10 text-center space-y-4">
+            <h2 className="text-base font-extrabold uppercase tracking-[0.06em] text-neutral-950 m-0">
+              NO MATCHING SERVICES
             </h2>
-            <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
               {activeDivisionMeta?.hubRoute && (
                 <Link
                   to={activeDivisionMeta.hubRoute}
-                  className="px-4 py-2 rounded-xl bg-[#0e4b5d] text-white text-xs font-bold no-underline"
+                  className="px-5 py-2.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] no-underline transition-colors"
                 >
                   {activeDivisionMeta.hubLabel}
                 </Link>
               )}
               <button
                 type="button"
-                onClick={() => {
-                  setQuery("");
-                  handleCategoryChange("ALL");
-                }}
-                className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold cursor-pointer"
+                onClick={resetAllFilters}
+                className="px-5 py-2.5 rounded-none border border-neutral-900 bg-white hover:bg-neutral-950 hover:text-white text-neutral-950 text-[11px] font-extrabold uppercase tracking-[0.14em] cursor-pointer transition-colors"
               >
-                Show all
+                SHOW ALL SERVICES
               </button>
             </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
             {visibleServices.map((service) => (
-              <ServiceCard key={service.slug} service={service} />
+              <ServiceCard
+                key={service.slug}
+                service={service}
+                onQuickFilterCategory={(cat) => setActiveServiceCategory(cat)}
+              />
             ))}
           </div>
         )}
       </div>
+
+      {/* Right-Side Slide-Over Filter Drawer */}
+      {filterDrawerOpen && (
+        <div
+          id="services-filter-drawer"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Set Up Filters"
+          className="fixed inset-0 z-[1100] flex justify-end"
+        >
+          {/* Backdrop */}
+          <div
+            aria-hidden="true"
+            onClick={() => setFilterDrawerOpen(false)}
+            className="fixed inset-0 bg-neutral-950/55 backdrop-blur-[1px]"
+          />
+
+          {/* Drawer Panel */}
+          <div className="relative z-10 w-full max-w-[430px] h-full bg-white border-l border-neutral-200 flex flex-col justify-between shadow-2xl">
+            {/* Drawer Header */}
+            <div className="px-6 py-5 border-b border-neutral-200 flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-extrabold uppercase tracking-[0.06em] text-neutral-950 m-0">
+                  SET UP FILTERS
+                </h2>
+                <p className="text-xs text-neutral-500 m-0 mt-0.5 tabular-nums">
+                  Showing <strong className="text-neutral-950">{visibleServices.length}</strong> of{" "}
+                  <strong className="text-neutral-950">{services.length}</strong> services
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFilterDrawerOpen(false)}
+                aria-label="Close filters"
+                className="w-9 h-9 rounded-none border border-neutral-300 bg-white hover:bg-neutral-950 hover:text-white hover:border-neutral-950 text-neutral-900 inline-flex items-center justify-center cursor-pointer transition-colors"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            {/* Drawer Body */}
+            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+              {/* Service Division */}
+              <div className="space-y-2.5">
+                <div className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-neutral-600">
+                  Division
+                </div>
+                <div
+                  className="flex flex-wrap gap-1.5"
+                  role="group"
+                  aria-label="Filter by division"
+                >
+                  {divisionTabs.map((tab) => {
+                    const active = activeDivision === tab.code;
+                    return (
+                      <button
+                        key={tab.code}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => handleDivisionChange(tab.code)}
+                        className={`px-3 py-2 rounded-none text-[11px] font-extrabold uppercase tracking-[0.1em] border transition-colors cursor-pointer ${
+                          active
+                            ? "bg-neutral-950 text-white border-neutral-950"
+                            : "bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950 hover:text-neutral-950"
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Service Type */}
+              <div className="space-y-2.5 pt-4 border-t border-neutral-100">
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.12em] text-neutral-600">
+                  <Filter className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Service Type</span>
+                </div>
+                <div
+                  className="flex flex-wrap gap-1.5"
+                  role="group"
+                  aria-label="Filter by requirement type"
+                >
+                  {SERVICE_REQUIREMENT_FILTERS.map((item) => {
+                    const active = requirementType === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setRequirementType(item.id)}
+                        className={`px-3 py-2 rounded-none text-[11px] font-extrabold uppercase tracking-[0.1em] transition-colors cursor-pointer border ${
+                          active
+                            ? "bg-neutral-950 text-white border-neutral-950"
+                            : "bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950"
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Category Select */}
+              {uniqueCategories.length > 0 && (
+                <div className="space-y-2 pt-4 border-t border-neutral-100">
+                  <label
+                    htmlFor="service-category-select"
+                    className="block text-[11px] font-extrabold uppercase tracking-[0.12em] text-neutral-600"
+                  >
+                    Category
+                  </label>
+                  <select
+                    id="service-category-select"
+                    value={activeServiceCategory}
+                    onChange={(e) => setActiveServiceCategory(e.target.value)}
+                    className="w-full rounded-none border border-neutral-300 bg-white px-3 py-2.5 text-xs font-bold text-neutral-950 focus:outline-none focus:border-neutral-950"
+                  >
+                    <option value="ALL">All Categories ({services.length})</option>
+                    {uniqueCategories.map((cat) => (
+                      <option key={cat.code} value={cat.code}>
+                        {cat.label} ({cat.count})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* Sort By */}
+              <div className="space-y-2 pt-4 border-t border-neutral-100">
+                <label
+                  htmlFor="service-sort-select"
+                  className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.12em] text-neutral-600"
+                >
+                  <ArrowUpDown className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Sort By</span>
+                </label>
+                <select
+                  id="service-sort-select"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as ServiceSortMode)}
+                  className="w-full rounded-none border border-neutral-300 bg-white px-3 py-2.5 text-xs font-bold text-neutral-950 focus:outline-none focus:border-neutral-950"
+                >
+                  <option value="RECOMMENDED">Recommended</option>
+                  <option value="SHORTEST">Shortest Duration</option>
+                  <option value="TITLE_ASC">Alphabetical (A–Z)</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Drawer Footer */}
+            <div className="px-6 py-4 border-t border-neutral-200 bg-neutral-50 flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                disabled={!hasActiveFilters}
+                className="px-4 py-2.5 rounded-none border border-neutral-300 bg-white hover:border-neutral-950 text-[11px] font-extrabold uppercase tracking-[0.12em] text-neutral-800 cursor-pointer disabled:opacity-40 transition-colors"
+              >
+                Reset
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterDrawerOpen(false)}
+                className="flex-1 px-5 py-2.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] cursor-pointer border-0 transition-colors"
+              >
+                Show {visibleServices.length} Services
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

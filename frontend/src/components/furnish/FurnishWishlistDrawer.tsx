@@ -240,7 +240,7 @@ export default function FurnishWishlistDrawer() {
         className="w-full max-w-lg bg-white h-full shadow-2xl flex flex-col justify-between overflow-hidden animate-slideInRight"
       >
         {/* Top Header */}
-        <div className="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white z-10">
+        <div className="px-5 sm:px-6 py-4 border-b border-neutral-200 flex items-center justify-between bg-white z-10">
           <div className="flex items-center gap-2">
             {currentStep !== "wishlist" && currentStep !== "confirmed" && (
               <button
@@ -249,26 +249,21 @@ export default function FurnishWishlistDrawer() {
                   if (currentStep === "payment") setCurrentStep("delivery");
                   else if (currentStep === "delivery") setCurrentStep("wishlist");
                 }}
-                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center mr-1 cursor-pointer transition-colors"
+                className="w-8 h-8 rounded-none border border-neutral-200 bg-white hover:bg-neutral-950 hover:text-white text-neutral-950 flex items-center justify-center mr-1 cursor-pointer transition-colors"
               >
                 <FiArrowLeft className="text-sm" />
               </button>
             )}
-            <FiHeart className="text-xl text-[#c85a32] fill-current" />
-            <div>
-              <h3 className="text-base sm:text-lg font-extrabold text-slate-900 leading-tight">
-                {currentStep === "wishlist"
-                  ? `Saved Favorites (${totalCount})`
-                  : currentStep === "delivery"
-                    ? "Delivery & Contact"
-                    : currentStep === "payment"
-                      ? "Payment Method"
-                      : "Order Confirmed!"}
-              </h3>
-              <span className="text-[10px] font-bold text-teal-800 uppercase tracking-widest block">
-                Currency: {currency} (Default LKR)
-              </span>
-            </div>
+            <FiHeart className="text-lg text-[#c85a32] fill-current" />
+            <h3 className="text-sm font-extrabold uppercase tracking-[0.08em] text-neutral-950 m-0">
+              {currentStep === "wishlist"
+                ? `SAVED FAVORITES (${totalCount})`
+                : currentStep === "delivery"
+                  ? "DELIVERY DETAILS"
+                  : currentStep === "payment"
+                    ? "PAYMENT METHOD"
+                    : "ORDER CONFIRMED"}
+            </h3>
           </div>
 
           <div className="flex items-center gap-2">
@@ -276,7 +271,7 @@ export default function FurnishWishlistDrawer() {
             <select
               value={currency}
               onChange={(e) => setCurrency(e.target.value as typeof currency)}
-              className="text-xs font-black text-[#0e4b5d] bg-slate-100 border border-slate-200 rounded-lg px-2 py-1 cursor-pointer focus:outline-none"
+              className="text-xs font-extrabold text-neutral-950 bg-white border border-neutral-300 rounded-none px-2 py-1 cursor-pointer focus:outline-none"
               aria-label="Wishlist Currency"
             >
               {SUPPORTED_CURRENCY_CODES.map((c) => (
@@ -289,7 +284,7 @@ export default function FurnishWishlistDrawer() {
             <button
               type="button"
               onClick={() => setIsWishlistOpen(false)}
-              className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
+              className="w-8 h-8 rounded-none border border-neutral-200 bg-white hover:bg-neutral-950 hover:text-white text-neutral-950 flex items-center justify-center transition-colors cursor-pointer"
               aria-label="Close wishlist"
             >
               <FiX className="text-base" />
@@ -316,9 +311,9 @@ export default function FurnishWishlistDrawer() {
                       setIsWishlistOpen(false);
                       navigate("/shop");
                     }}
-                    className="mt-2 px-5 py-2.5 rounded-full bg-[#0e4b5d] text-white text-xs font-bold cursor-pointer"
+                    className="mt-2 px-6 py-2.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] cursor-pointer transition-colors"
                   >
-                    Browse Showroom Catalog
+                    Browse Catalog
                   </button>
                 </div>
               ) : (
@@ -530,7 +525,7 @@ export default function FurnishWishlistDrawer() {
                   <button
                     type="button"
                     onClick={() => setCurrentStep("delivery")}
-                    className="w-full py-3.5 px-4 rounded-2xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow-lg transition-all"
+                    className="w-full py-3.5 px-4 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] flex items-center justify-center gap-2 cursor-pointer transition-colors"
                   >
                     <span>Proceed to Checkout</span>
                     <FiArrowRight />
@@ -667,7 +662,7 @@ export default function FurnishWishlistDrawer() {
               <button
                 type="button"
                 onClick={() => setCurrentStep("payment")}
-                className="py-3 px-6 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-md transition-colors"
+                className="py-3 px-6 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <span>Continue to Payment</span>
                 <FiArrowRight />
@@ -775,13 +770,13 @@ export default function FurnishWishlistDrawer() {
               type="button"
               disabled={isSubmittingOrder}
               onClick={handlePlaceOrder}
-              className="w-full py-3.5 px-4 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow-lg disabled:opacity-60 transition-all"
+              className="w-full py-3.5 px-4 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 transition-colors"
             >
               {isSubmittingOrder ? (
                 <span>Saving Order...</span>
               ) : (
                 <>
-                  <FiCheck className="text-base" />
+                  <FiCheck className="text-sm" />
                   <span>Place Order ({formatPrice(cumulativeTotal)} Due)</span>
                 </>
               )}
@@ -792,23 +787,15 @@ export default function FurnishWishlistDrawer() {
         {/* STEP 4: ORDER CONFIRMED */}
         {currentStep === "confirmed" && (
           <div className="flex-1 overflow-y-auto p-6 text-center space-y-5 flex flex-col items-center justify-center">
-            <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-3xl mx-auto shadow-inner">
+            <div className="w-16 h-16 rounded-none bg-emerald-100 text-emerald-700 flex items-center justify-center text-3xl mx-auto">
               <FiCheck />
             </div>
 
-            <div>
-              <span className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full">
-                Order Received Successfully
-              </span>
-              <h3 className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-2">
-                Thank You For Your Order!
-              </h3>
-              <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-                We have registered your order. Our master artisan coordinator will contact you via WhatsApp / phone for dispatch scheduling.
-              </p>
-            </div>
+            <h3 className="text-xl font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">
+              ORDER CONFIRMED
+            </h3>
 
-            <div className="w-full p-4 rounded-2xl bg-slate-50 border border-slate-200 text-left text-xs space-y-2">
+            <div className="w-full p-4 rounded-none bg-neutral-50 border border-neutral-200 text-left text-xs space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-slate-500">Order Reference:</span>
                 <span className="font-mono font-bold text-slate-900">{confirmedOrderId}</span>
@@ -840,7 +827,7 @@ export default function FurnishWishlistDrawer() {
                   setCurrentStep("wishlist");
                   navigate(`/track-order/${encodeURIComponent(ref)}`);
                 }}
-                className="flex-1 py-2.5 px-4 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="flex-1 py-2.5 px-4 rounded-none border border-neutral-900 bg-white hover:bg-neutral-950 hover:text-white text-neutral-950 text-[11px] font-extrabold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
               >
                 <FiPrinter />
                 <span>Track Order</span>
@@ -853,7 +840,7 @@ export default function FurnishWishlistDrawer() {
                   setCurrentStep("wishlist");
                   navigate("/shop");
                 }}
-                className="flex-1 py-2.5 px-4 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="flex-1 py-2.5 px-4 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
               >
                 <span>Continue Shopping</span>
                 <FiArrowRight />

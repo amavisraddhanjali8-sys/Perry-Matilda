@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  decryptPrivateBuffer,
+  encryptPrivateBuffer,
+  inspectDocumentSecurity,
   resolveSafeStoragePath,
   sanitizeDisplayFileName,
   sniffAllowedFileType,
@@ -25,6 +28,34 @@ test("sniffAllowedFileType validates magic bytes and blocks spoofed HTML/SVG", (
   assert.equal(sniffAllowedFileType(pdfHeader), "application/pdf");
   assert.equal(sniffAllowedFileType(svgSpoof), null);
   assert.equal(sniffAllowedFileType(htmlSpoof), null);
+});
+
+test("inspectDocumentSecurity blocks active PDF triggers and image script polyglots", () => {
+  const cleanPdf = Buffer.from("%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF");
+  const cleanPng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x01]);
+  const pdfWithJs = Buffer.from("%PDF-1.7\n<< /OpenAction << /S /JavaScript /JS (app.alert(1)) >> >>");
+  const jpgPolyglot = Buffer.concat([
+    Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+    Buffer.from("comment <script>alert(1)</script>"),
+  ]);
+
+  assert.equal(inspectDocumentSecurity(cleanPdf, "application/pdf").ok, true);
+  assert.equal(inspectDocumentSecurity(cleanPng, "image/png").ok, true);
+  assert.equal(inspectDocumentSecurity(pdfWithJs, "application/pdf").ok, false);
+  assert.equal(inspectDocumentSecurity(jpgPolyglot, "image/jpeg").ok, false);
+});
+
+test("encryptPrivateBuffer and decryptPrivateBuffer round-trip cleanly with AES-256-GCM", () => {
+  const original = Buffer.from("%PDF-1.7\nConfidential Supplier Compliance Certificate\n");
+  const encrypted = encryptPrivateBuffer(original);
+  assert.notEqual(encrypted.toString("utf8"), original.toString("utf8"));
+  assert.ok(encrypted.subarray(0, 6).toString("ascii") === "PMENC1");
+  const decrypted = decryptPrivateBuffer(encrypted);
+  assert.deepEqual(decrypted, original);
+
+  // Legacy plaintext compatibility
+  const legacyPlaintext = Buffer.from("legacy-unencrypted-payload");
+  assert.deepEqual(decryptPrivateBuffer(legacyPlaintext), legacyPlaintext);
 });
 
 test("resolveSafeStoragePath blocks path traversal attempts", () => {

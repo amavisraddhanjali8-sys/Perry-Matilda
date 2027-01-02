@@ -953,3 +953,68 @@ export function buildAuditLogsCsv(rows: AuditLogCsvRow[]): string {
   }
   return `\uFEFF${lines.join("\r\n")}\r\n`;
 }
+
+// ============================================================================
+// HTML ESCAPING & STRICT CORS ORIGIN ALLOWLIST
+// ============================================================================
+export function escapeHtml(raw: unknown): string {
+  return String(raw ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function normalizeOriginString(raw: string): string | null {
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return parsed.origin.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+export function isAllowedCorsOrigin(
+  origin: string | undefined,
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  // Allow same-origin / non-browser requests that omit the Origin header
+  if (!origin) return true;
+
+  const normalized = normalizeOriginString(origin);
+  if (!normalized) return false;
+
+  const allowedSet = new Set<string>();
+  const rawConfigured = [
+    env.APP_URL || "",
+    env.FRONTEND_URL || "",
+    ...(env.CORS_ALLOWED_ORIGINS || "").split(","),
+  ];
+  for (const entry of rawConfigured) {
+    const norm = normalizeOriginString(entry);
+    if (norm) allowedSet.add(norm);
+  }
+  if (allowedSet.has(normalized)) return true;
+
+  try {
+    const parsed = new URL(normalized);
+    const host = parsed.hostname.toLowerCase();
+
+    // Permit local development origins
+    if (host === "localhost" || host === "127.0.0.1") {
+      return parsed.protocol === "http:" || parsed.protocol === "https:";
+    }
+
+    // Permit hosted preview subdomains over HTTPS only
+    if (parsed.protocol === "https:" && host.endsWith(".run.app")) {
+      return true;
+    }
+  } catch {
+    return false;
+  }
+
+  return false;
+}
+

@@ -37,7 +37,9 @@ export function isAdminEmail(identifier: string): boolean {
  * Resolves the post-authentication route based on the signed-in role.
  */
 export function resolvePostAuthRoute(role: AuthRole): string {
-  return isOperatorRole(role) ? "/admin-home" : "/profile";
+  if (isOperatorRole(role)) return "/admin-home";
+  if (role === "vendor") return "/suppliers";
+  return "/profile";
 }
 
 /**

@@ -14,10 +14,8 @@ interface AboutTaglineHeadingProps {
 }
 
 export default function AboutTaglineHeading({
-  kicker,
   heading,
-  tagline,
-  align = "center",
+  align = "left",
   editTab,
   editLabel = "Edit Section",
   compact = false,
@@ -27,62 +25,38 @@ export default function AboutTaglineHeading({
 
   return (
     <motion.div
-      initial={{ opacity: 0.85, y: 14 }}
+      initial={{ opacity: 0.9, y: 10 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: "some" }}
-      transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+      transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
       className={`relative ${compact ? "mb-4" : "mb-6 sm:mb-8"} ${
-        isCentered ? "text-center mx-auto max-w-2xl" : "text-left"
+        isCentered ? "text-center mx-auto" : "text-left"
       }`}
     >
-      {(kicker || (isOperatorRole(user?.role) && editTab)) && (
-        <div
-          className={`flex items-center gap-3 mb-2 ${
-            isCentered ? "justify-center" : "justify-between flex-wrap"
-          }`}
-        >
-          {kicker && (
-            <span className="text-xs font-bold tracking-[0.18em] uppercase text-teal-800">
-              {kicker}
-            </span>
-          )}
-          {isOperatorRole(user?.role) && editTab && (
-            <Link
-              to={`/EditVisionMission?tab=${editTab}`}
-              className="text-xs font-semibold text-[#0e4b5d] hover:text-[#09323e] border border-slate-200 bg-white rounded-xl px-3 py-1 transition-colors whitespace-nowrap no-underline"
-            >
-              {editLabel}
-            </Link>
-          )}
-        </div>
-      )}
-
-      <div className={`flex flex-col ${isCentered ? "items-center" : "items-start"}`}>
+      <div
+        className={`flex items-center gap-4 flex-wrap ${
+          isCentered ? "justify-center" : "justify-between"
+        }`}
+      >
         <h2
           style={{
             fontFamily: "'Plus Jakarta Sans', sans-serif",
             textWrap: "balance",
           }}
-          className="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight leading-tight m-0"
+          className="text-xl sm:text-2xl lg:text-[28px] font-extrabold text-neutral-950 uppercase tracking-[0.04em] leading-tight m-0"
         >
           {heading}
         </h2>
-        <div
-          aria-hidden="true"
-          className="mt-2.5 h-1 w-14 rounded-full bg-gradient-to-r from-[#0e4b5d] to-[#c85a32]"
-        />
-      </div>
 
-      {tagline && (
-        <p
-          style={{ textWrap: "balance" }}
-          className={`mt-3 text-sm sm:text-base leading-relaxed text-slate-600 font-normal ${
-            isCentered ? "mx-auto max-w-xl" : "max-w-xl"
-          }`}
-        >
-          {tagline}
-        </p>
-      )}
+        {isOperatorRole(user?.role) && editTab && (
+          <Link
+            to={`/EditVisionMission?tab=${editTab}`}
+            className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-neutral-950 hover:bg-neutral-950 hover:text-white border border-neutral-900 bg-white rounded-none px-3.5 py-2 transition-colors whitespace-nowrap no-underline"
+          >
+            {editLabel}
+          </Link>
+        )}
+      </div>
     </motion.div>
   );
 }

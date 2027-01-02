@@ -6,6 +6,7 @@ import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
 import multer from "multer";
+import { resolveSelfRegistrationRole } from "../shared/visitorAccessHelpers.ts";
 import {
   DEFAULT_ABOUT_SECTIONS,
   DEFAULT_CLIENTS,
@@ -135,6 +136,11 @@ import {
   type HomeServicesCmsPayload,
 } from "../shared/homeServicesHelpers.ts";
 import {
+  DEFAULT_SERVICES_HERO_CMS,
+  normalizeServicesHeroCms,
+  type ServicesHeroSlidesCmsPayload,
+} from "../shared/servicesHeroSlidesHelpers.ts";
+import {
   DEFAULT_HOME_FEATURED_PRODUCTS_CMS,
   deleteHomeAccessoryRibbonItem,
   normalizeHomeFeaturedProductsCms,
@@ -169,6 +175,13 @@ import {
   normalizeTopRibbonItem,
   type TopRibbonCmsPayload,
 } from "../shared/topRibbonHelpers.ts";
+import {
+  DEFAULT_DEALS_BANNER_CMS,
+  deleteDealsBanner,
+  normalizeDealsBannerCms,
+  upsertDealsBanner,
+  type DealsBannerCmsPayload,
+} from "../shared/dealsBannerHelpers.ts";
 import { isAdminPublisherRole } from "../shared/roleHelpers.ts";
 import {
   approveAdApprovalSubmission,
@@ -338,10 +351,12 @@ import {
   classifyAccountStatus,
   decryptSecret,
   encryptSecret,
+  escapeHtml,
   generateAdminSecretKey,
   generateCaptchaChallenge,
   generateTotpSecret,
   hashPassword,
+  isAllowedCorsOrigin,
   issueSignedToken,
   maskAdminSecretKey,
   normalizeCaptchaAnswer,
@@ -357,7 +372,11 @@ import {
 } from "./utils/securityHelpers.ts";
 import { isOperatorRole, normalizeUserRole, type UserRole } from "../shared/roleHelpers.ts";
 import { validateProjectImageInput } from "../shared/projectValidation.ts";
-import { enterpriseSecurityHeaders, wafAndDdosProtection } from "./middleware/wafSecurity.ts";
+import {
+  assertSafePublicUrlWithDns,
+  enterpriseSecurityHeaders,
+  wafAndDdosProtection,
+} from "./middleware/wafSecurity.ts";
 import { v1Router } from "./routes/v1FoundationRoutes.ts";
 import { v1CommerceRouter } from "./routes/v1CommerceRoutes.ts";
 import { v1LifecycleCrmRouter } from "./routes/v1LifecycleCrmRoutes.ts";
@@ -405,7 +424,13 @@ app.disable("x-powered-by");
 // Enterprise security headers and WAF inspection
 app.use(enterpriseSecurityHeaders);
 app.use(cors({
-  origin: true,
+  origin: (origin, callback) => {
+    if (isAllowedCorsOrigin(origin)) {
+      callback(null, true);
+      return;
+    }
+    callback(null, false);
+  },
   credentials: true,
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "X-Step-Token", "X-Operator-Name", "X-Resume-Token", "X-Request-Id", "Idempotency-Key"],
@@ -693,12 +718,14 @@ async function syncFromBloggerSource(targetUrl: string, blogId = "", apiKey = ""
     const jsonUrl = buildBloggerFeedUrl(targetUrl, 25);
     if (!jsonUrl) {
       throw new Error(
-        "Please enter a valid Blogger.com URL (e.g. https://yourblog.blogspot.com)."
+        "Please enter a valid public Blogger.com URL (e.g. https://yourblog.blogspot.com)."
       );
     }
+    await assertSafePublicUrlWithDns(jsonUrl);
 
     const feedRes = await fetch(jsonUrl, {
       signal: AbortSignal.timeout(8000),
+      redirect: "error",
       headers: {
         Accept: "application/json, application/atom+xml, text/xml;q=0.9",
         "User-Agent": "Innovista-Blog-Sync/1.0",
@@ -719,8 +746,13 @@ async function syncFromBloggerSource(targetUrl: string, blogId = "", apiKey = ""
       }
     } else {
       const atomUrl = buildBloggerAtomUrl(targetUrl, 25);
+      if (!atomUrl) {
+        throw new Error("Invalid Blogger feed URL.");
+      }
+      await assertSafePublicUrlWithDns(atomUrl);
       const atomRes = await fetch(atomUrl, {
         signal: AbortSignal.timeout(8000),
+        redirect: "error",
         headers: { Accept: "application/atom+xml, text/xml" },
       });
       if (!atomRes.ok) {
@@ -956,6 +988,7 @@ function mapCustomerUserToLegacy(u: DbUserRow) {
     Email_Verified: Boolean(u.emailVerified),
     Account_Status: (u.accountStatus as "ACTIVE" | "SUSPENDED") || "ACTIVE",
     Purchase_Goods: u.purchaseGoods || [],
+    role: u.role || "customer",
     createdAt: u.createdAt,
   };
 }
@@ -2100,9 +2133,12 @@ app.post("/api/auth/firebase-session", requireAuth, async (req: AuthRequest, res
   if (!req.user) {
     return res.status(401).json({ error: "Unauthorized" });
   }
+  const requestedPortalRole = isOperatorRole(req.user.role)
+    ? req.user.role
+    : resolveSelfRegistrationRole(req.body?.preferredAccountType || req.user.role);
   const dbUser = await getOrCreateUser(req.user.uid, req.user.email, {
     name: req.user.name,
-    role: req.user.role,
+    role: requestedPortalRole,
     emailVerified: req.user.emailVerified,
   });
   const classification = classifyAccountStatus(dbUser);
@@ -2898,7 +2934,13 @@ app.post("/auth/ResetPassword", authRateLimiter, async (req: Request, res: Respo
       return res.status(400).json({ message: pwCheck.error });
     }
     const challenge = await getSecurityChallenge(sha256Hex(token).slice(0, 32));
-    if (!challenge || challenge.purpose !== "PASSWORD_RESET" || challenge.consumed || new Date(challenge.expiresAt).getTime() < Date.now()) {
+    if (
+      !challenge ||
+      challenge.purpose !== "PASSWORD_RESET" ||
+      challenge.consumed ||
+      challenge.answerHash !== sha256Hex(token) ||
+      new Date(challenge.expiresAt).getTime() < Date.now()
+    ) {
       return res.status(400).json({ message: "Password reset token is invalid or expired." });
     }
     const targetUser = challenge.userId ? await findUserById(challenge.userId) : null;
@@ -2922,7 +2964,6 @@ app.post("/auth/ResetPassword", authRateLimiter, async (req: Request, res: Respo
     return res.status(400).json({ message: "Please provide a valid email address." });
   }
   const user = await findUserByEmail(email);
-  let resetPreview: { token: string; expiresInMinutes: number; note: string } | undefined;
   if (user) {
     const resetToken = randomBytes(24).toString("hex");
     await createSecurityChallenge({
@@ -2940,6 +2981,7 @@ app.post("/auth/ResetPassword", authRateLimiter, async (req: Request, res: Respo
     let emailDispatched = false;
     if (resendApiKey) {
       try {
+        const safeRecipientName = escapeHtml(user.name || "Customer");
         const resp = await fetch("https://api.resend.com/emails", {
           method: "POST",
           headers: {
@@ -2950,7 +2992,7 @@ app.post("/auth/ResetPassword", authRateLimiter, async (req: Request, res: Respo
             from: fromAddress,
             to: [user.email],
             subject: "Reset your account password",
-            html: `<p>Hello ${user.name},</p><p>Your password reset token is: <strong>${resetToken}</strong></p><p>This token expires in 30 minutes.</p>`,
+            html: `<p>Hello ${safeRecipientName},</p><p>Your password reset token is: <strong>${escapeHtml(resetToken)}</strong></p><p>This token expires in 30 minutes.</p>`,
           }),
         });
         emailDispatched = resp.ok;
@@ -2959,27 +3001,20 @@ app.post("/auth/ResetPassword", authRateLimiter, async (req: Request, res: Respo
       }
     }
 
-    if (!emailDispatched) {
-      resetPreview = {
-        token: resetToken,
-        expiresInMinutes: 30,
-        note: "Mail service is not configured in this environment; enter the recovery token below to reset your password.",
-      };
-    }
-
     await recordAuditEvent(req, {
       targetUserId: user.id,
       targetIdentifier: user.email,
       action: "PASSWORD_RESET_REQUESTED",
       category: "AUTH",
-      status: "SUCCESS",
+      status: emailDispatched ? "SUCCESS" : "WARNING",
       severity: "INFO",
-      details: `Password recovery requested for ${user.email}.`,
+      details: emailDispatched
+        ? `Password recovery email dispatched for ${user.email}.`
+        : `Password recovery requested for ${user.email} (mail delivery unconfigured; token withheld from HTTP response).`,
     });
   }
   return res.json({
-    message: "If an account exists for that email, password recovery instructions have been issued.",
-    ...(resetPreview ? { resetPreview } : {}),
+    message: "If an account exists for that email, password recovery instructions have been dispatched to the registered email address.",
   });
 });
 
@@ -3017,6 +3052,56 @@ app.post("/api/auth/change-password", requireAuth, async (req: AuthRequest, res:
   }
 });
 
+app.patch("/api/auth/profile", requireAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    if (!req.user?.userId) return res.status(401).json({ message: "Authentication required." });
+    const user = await findUserById(req.user.userId);
+    if (!user) return res.status(404).json({ message: "User not found." });
+
+    const nextName =
+      typeof req.body?.name === "string" ? req.body.name.trim().slice(0, 120) : undefined;
+    const nextPhone =
+      typeof req.body?.phone === "string" ? req.body.phone.trim().slice(0, 40) : undefined;
+    const nextCompany =
+      typeof req.body?.company === "string" ? req.body.company.trim().slice(0, 120) : undefined;
+
+    if (nextName !== undefined && nextName.length < 2) {
+      return res.status(400).json({ message: "Name must be at least 2 characters." });
+    }
+
+    const updated = await updateUserAccount(user.id, {
+      ...(nextName !== undefined ? { name: nextName } : {}),
+      ...(nextPhone !== undefined ? { phone: nextPhone } : {}),
+      ...(nextCompany !== undefined ? { company: nextCompany } : {}),
+    });
+
+    await recordAuditEvent(req, {
+      targetUserId: user.id,
+      targetIdentifier: user.email,
+      action: "PROFILE_UPDATED",
+      category: "AUTH",
+      status: "SUCCESS",
+      severity: "INFO",
+      details: `${user.email} updated account profile.`,
+    });
+
+    return res.json({
+      message: "Profile updated.",
+      user: {
+        id: updated?.id ?? user.id,
+        name: updated?.name ?? nextName ?? user.name,
+        email: updated?.email ?? user.email,
+        role: updated?.role ?? user.role,
+        phone: updated?.phone ?? nextPhone ?? user.phone ?? "",
+        company: updated?.company ?? nextCompany ?? user.company ?? "",
+        totpEnabled: Boolean(updated?.totpEnabled ?? user.totpEnabled),
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
+  }
+});
+
 app.post("/auth/forgot-password", authRateLimiter, async (req: Request, res: Response) => {
   const email = (req.body?.email || "").toString().trim().toLowerCase();
   if (!email) {
@@ -3039,17 +3124,40 @@ app.post("/auth/forgot-password", authRateLimiter, async (req: Request, res: Res
 
 app.get("/admin/summary", requireAdminOrStaff, async (_req: AuthRequest, res: Response) => {
   try {
-    const [admins, allDesigns, allCustomers, allOrders, allProjects, allFeedbacks, allNotifs, auditRows] =
-      await Promise.all([
-        getAdminAndStaffUsers(),
-        listProducts(),
-        getCustomerUsers(),
-        listOrders(),
-        listProjects(),
-        listFeedbacks(),
-        listNotifications(),
-        listAuditLogs({ limit: 500 }),
-      ]);
+    const [
+      admins,
+      allDesigns,
+      allCategories,
+      unifiedStore,
+      allCustomers,
+      allOrders,
+      allProjects,
+      allFeedbacks,
+      allNotifs,
+      auditRows,
+    ] = await Promise.all([
+      getAdminAndStaffUsers(),
+      listProducts(),
+      listCategories(),
+      listUnifiedProductsStore(),
+      getCustomerUsers(),
+      listOrders(),
+      listProjects(),
+      listFeedbacks(),
+      listNotifications(),
+      listAuditLogs({ limit: 500 }),
+    ]);
+
+    const deletedIds = new Set((unifiedStore.deletedIds || []).map((id) => id.toLowerCase()));
+    const unifiedCatalog = listAllUnifiedProducts(FURNITURE_CATALOG, allDesigns).filter(
+      (p) => !deletedIds.has(p.id.toLowerCase())
+    );
+    const unifiedIds = new Set(unifiedCatalog.map((p) => p.id.toLowerCase()));
+    for (const [k, v] of Object.entries(unifiedStore.items || {})) {
+      if (!deletedIds.has(k.toLowerCase()) && v?.title) {
+        unifiedIds.add(k.toLowerCase());
+      }
+    }
 
     const pendingOrders = allOrders.filter((o) => o.Order_Status === "PENDING").length;
     const completedOrders = allOrders.filter((o) => o.Order_Status === "COMPLETED").length;
@@ -3062,7 +3170,8 @@ app.get("/admin/summary", requireAdminOrStaff, async (_req: AuthRequest, res: Re
 
     return res.json({
       admins: admins.length,
-      designs: allDesigns.length,
+      designs: Math.max(allDesigns.length, unifiedIds.size),
+      categories: allCategories.length,
       customers: allCustomers.length,
       verifiedCustomers,
       suspendedCustomers,
@@ -3764,6 +3873,7 @@ app.post("/customer/Customer_register", strictLoginRateLimiter, optionalAuth, as
       return res.status(409).json({ message: "That username is already taken." });
     }
 
+    const registrationRole = resolveSelfRegistrationRole(b.accountType || b.portal || b.role);
     const created = await createUserAccount({
       name,
       username: username || null,
@@ -3772,8 +3882,8 @@ app.post("/customer/Customer_register", strictLoginRateLimiter, optionalAuth, as
       company: String(b.Cus_CompanyName || b.company || "").trim(),
       avatarUrl: String(b.Cus_Logo || "/assets/logos/client-zenith.svg"),
       passwordHash: hashPassword(password),
-      role: "customer",
-      // Newly signed-up customers can sign in and browse right away as Unverified Clients;
+      role: registrationRole,
+      // Newly signed-up clients and suppliers can sign in and browse right away;
       // admins can verify or suspend the account from Customer Manager.
       isVerified: isAdminCreator && typeof b.Verify_State === "boolean" ? b.Verify_State : false,
       emailVerified: false,
@@ -3796,15 +3906,19 @@ app.post("/customer/Customer_register", strictLoginRateLimiter, optionalAuth, as
     await recordAuditEvent(req, {
       actorUserId: isAdminCreator ? req.user?.userId : created.id,
       actorEmail: isAdminCreator ? req.user?.email : created.email,
-      actorRole: isAdminCreator ? req.user?.role : "customer",
+      actorRole: isAdminCreator ? req.user?.role : registrationRole,
       targetUserId: created.id,
       targetIdentifier: created.email,
-      action: isAdminCreator ? "ADMIN_CREATED_CUSTOMER" : "CUSTOMER_SIGNUP",
+      action: isAdminCreator
+        ? "ADMIN_CREATED_CUSTOMER"
+        : registrationRole === "vendor"
+        ? "SUPPLIER_SIGNUP"
+        : "CUSTOMER_SIGNUP",
       category: "AUTH",
       status: "SUCCESS",
       severity: "INFO",
       accountClassification: classification.statusCode,
-      details: `Client account created (${classification.accountTypeLabel}).`,
+      details: `${registrationRole === "vendor" ? "Supplier" : "Client"} account created (${classification.accountTypeLabel}).`,
     });
 
     return res.status(201).json({
@@ -4089,8 +4203,11 @@ app.post("/order/createOrder", publicSubmissionRateLimiter, optionalAuth, async 
     if (!Client_Name || !Client_Email) {
       return res.status(400).json({ message: "Client_Name and Client_Email are required." });
     }
+    const safeOrderStatus = isOperatorRole(req.user?.role)
+      ? String(Order_Status || "PENDING")
+      : "PENDING";
     const created = await createOrderRecord({
-      Order_Status,
+      Order_Status: safeOrderStatus,
       Client_Name,
       Client_Email,
       Client_Number,
@@ -4883,13 +5000,39 @@ app.get("/api/services/warranties", requireAuth, async (req: AuthRequest, res: R
   }
 });
 
-app.get("/api/services/warranties/:code", async (req: Request, res: Response) => {
+app.get("/api/services/warranties/:code", optionalAuth, async (req: AuthRequest, res: Response) => {
   try {
-    const code = req.params.code;
+    const code = String(req.params.code || "").trim();
     const all = await listWarranties();
     const found = all.find((w) => w.warrantyCode === code);
     if (!found) return res.status(404).json({ message: "Warranty certificate not found." });
-    return res.json({ data: found });
+
+    const isPrivileged =
+      isOperatorRole(req.user?.role) ||
+      (Boolean(req.user?.userId) && Number(found.customerUserId) === Number(req.user?.userId)) ||
+      (Boolean(req.user?.email) &&
+        String((found as unknown as Record<string, unknown>).customerEmail || "").toLowerCase() ===
+          String(req.user?.email || "").toLowerCase());
+
+    if (isPrivileged) {
+      return res.json({ data: found });
+    }
+
+    // Public verification returns certificate status & coverage only (no personal contact PII)
+    const publicSafeFields: Record<string, unknown> = {
+      ...(found as unknown as Record<string, unknown>),
+    };
+    for (const piiKey of [
+      "customerEmail",
+      "customerPhone",
+      "customerAddress",
+      "clientEmail",
+      "clientPhone",
+      "customerName",
+    ]) {
+      delete publicSafeFields[piiKey];
+    }
+    return res.json({ data: publicSafeFields });
   } catch (err) {
     return res.status(500).json({ message: getSafeErrorMessage(err) });
   }
@@ -4926,6 +5069,28 @@ app.post(
           .json({ message: "clientName, email, and projectTitle are required." });
       }
       const files = Array.isArray(req.files) ? req.files : [];
+      for (const file of files) {
+        const ext = path.extname(file.originalname || "").toLowerCase();
+        if (!CHATBOT_ALLOWED_UPLOAD_EXT.has(ext)) {
+          files.forEach((f) => safeUnlinkUploadedFile(f.path));
+          return res.status(400).json({
+            message: `Unsupported attachment file type: ${ext || "unknown"}.`,
+          });
+        }
+        if (file.size > MAX_FILE_UPLOAD_BYTES) {
+          files.forEach((f) => safeUnlinkUploadedFile(f.path));
+          return res.status(413).json({
+            message: "Each RFQ attachment must be 5 MB or smaller.",
+          });
+        }
+        if (!verifyUploadedFileSignature(file.path, ext)) {
+          files.forEach((f) => safeUnlinkUploadedFile(f.path));
+          return res.status(400).json({
+            message: "Uploaded attachment content failed security signature verification.",
+          });
+        }
+      }
+
       const attachmentEntries: Array<{
         url: string;
         fileName: string;
@@ -4956,7 +5121,11 @@ app.post(
       }
 
       const saved = await createRfqRecord(
-        { ...body, customerUserId: req.user?.userId ? String(req.user.userId) : body.customerUserId || "" },
+        {
+          ...body,
+          // Derive customerUserId exclusively from verified session identity (never client body)
+          customerUserId: req.user?.userId ? String(req.user.userId) : "",
+        },
         attachmentEntries
       );
       await recordAuditEvent(req, {
@@ -5937,6 +6106,159 @@ app.delete("/ads/cms/:pageKey/ads/:adId", requireAdminOrStaff, async (req: AuthR
     allPages: nextCms,
   });
 });
+
+// ============================================================================
+// DEALS TICKET BANNER CAROUSEL CMS ROUTES (Multi-banner gradient + video)
+// ============================================================================
+app.get("/api/deals-banners", async (_req: Request, res: Response) => {
+  try {
+    const raw = await getCmsDoc<DealsBannerCmsPayload>(
+      "deals_banners_cms",
+      DEFAULT_DEALS_BANNER_CMS
+    );
+    const data = normalizeDealsBannerCms(raw, DEFAULT_DEALS_BANNER_CMS);
+    return res.json({ data, ...data });
+  } catch (err) {
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
+  }
+});
+
+app.put("/api/deals-banners", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const currentRaw = await getCmsDoc<DealsBannerCmsPayload>(
+      "deals_banners_cms",
+      DEFAULT_DEALS_BANNER_CMS
+    );
+    const current = normalizeDealsBannerCms(currentRaw, DEFAULT_DEALS_BANNER_CMS);
+    const next = normalizeDealsBannerCms(
+      {
+        ...(req.body || {}),
+        updatedAt: new Date().toISOString(),
+        updatedBy: req.user?.email || req.user?.name || "admin",
+      },
+      current
+    );
+    await setCmsDoc("deals_banners_cms", next as unknown as Record<string, unknown>);
+    await createAuditLog({
+      eventId: `EVT-DEALS-BANNER-${Date.now()}`,
+      actorEmail: req.user?.email || "admin",
+      actorRole: req.user?.role || "admin",
+      action: "DEALS_BANNERS_UPDATED",
+      category: "MARKETING",
+      status: "SUCCESS",
+      severity: "INFO",
+      details: `Published Deals Ticket Banner Carousel (${next.banners.filter((b) => b.isActive).length}/${next.banners.length} active, transition: ${next.transitionStyle})`,
+    }).catch(() => null);
+    return res.json({
+      message: "Deals banners published live",
+      data: next,
+      ...next,
+    });
+  } catch (err) {
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
+  }
+});
+
+// ============================================================================
+// SERVICES CENTRE HERO IMAGE & VIDEO SLIDESHOW CMS ROUTES
+// ============================================================================
+app.get("/api/services-hero-slides", async (_req: Request, res: Response) => {
+  try {
+    const raw = await getCmsDoc<ServicesHeroSlidesCmsPayload>(
+      "services_hero_slides_cms",
+      DEFAULT_SERVICES_HERO_CMS
+    );
+    const data = normalizeServicesHeroCms(raw, DEFAULT_SERVICES_HERO_CMS);
+    return res.json({ data, ...data });
+  } catch (err) {
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
+  }
+});
+
+app.put(
+  "/api/services-hero-slides",
+  requireAdminOrStaff,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const currentRaw = await getCmsDoc<ServicesHeroSlidesCmsPayload>(
+        "services_hero_slides_cms",
+        DEFAULT_SERVICES_HERO_CMS
+      );
+      const current = normalizeServicesHeroCms(currentRaw, DEFAULT_SERVICES_HERO_CMS);
+      const next = normalizeServicesHeroCms(
+        {
+          ...(req.body || {}),
+          updatedAt: new Date().toISOString(),
+          updatedBy: req.user?.email || req.user?.name || "admin",
+        },
+        current
+      );
+      await setCmsDoc(
+        "services_hero_slides_cms",
+        next as unknown as Record<string, unknown>
+      );
+      await createAuditLog({
+        eventId: `EVT-SRV-HERO-${Date.now()}`,
+        actorEmail: req.user?.email || "admin",
+        actorRole: req.user?.role || "admin",
+        action: "SERVICES_HERO_SLIDES_UPDATED",
+        category: "MARKETING",
+        status: "SUCCESS",
+        severity: "INFO",
+        details: `Updated Services Centre hero slideshow (${next.slides.filter((s) => s.isActive).length}/${next.slides.length} active, transition: ${next.transitionStyle})`,
+      }).catch(() => null);
+      return res.json({
+        message: "Services Centre slideshow published live",
+        data: next,
+        ...next,
+      });
+    } catch (err) {
+      return res.status(500).json({ message: getSafeErrorMessage(err) });
+    }
+  }
+);
+
+app.post("/api/deals-banners/items", requireAdminOrStaff, async (req: AuthRequest, res: Response) => {
+  try {
+    const currentRaw = await getCmsDoc<DealsBannerCmsPayload>(
+      "deals_banners_cms",
+      DEFAULT_DEALS_BANNER_CMS
+    );
+    const current = normalizeDealsBannerCms(currentRaw, DEFAULT_DEALS_BANNER_CMS);
+    const next = {
+      ...upsertDealsBanner(current, req.body || {}),
+      updatedAt: new Date().toISOString(),
+      updatedBy: req.user?.email || req.user?.name || "admin",
+    };
+    await setCmsDoc("deals_banners_cms", next as unknown as Record<string, unknown>);
+    return res.status(201).json({ message: "Banner added", data: next, ...next });
+  } catch (err) {
+    return res.status(500).json({ message: getSafeErrorMessage(err) });
+  }
+});
+
+app.delete(
+  "/api/deals-banners/items/:bannerId",
+  requireAdminOrStaff,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const currentRaw = await getCmsDoc<DealsBannerCmsPayload>(
+        "deals_banners_cms",
+        DEFAULT_DEALS_BANNER_CMS
+      );
+      const current = normalizeDealsBannerCms(currentRaw, DEFAULT_DEALS_BANNER_CMS);
+      const next = {
+        ...deleteDealsBanner(current, String(req.params.bannerId || "")),
+        updatedAt: new Date().toISOString(),
+        updatedBy: req.user?.email || req.user?.name || "admin",
+      };
+      await setCmsDoc("deals_banners_cms", next as unknown as Record<string, unknown>);
+      return res.json({ message: "Banner removed", data: next, ...next });
+    } catch (err) {
+      return res.status(500).json({ message: getSafeErrorMessage(err) });
+    }
+  }
+);
 
 // ============================================================================
 // TOP NAVBAR PROMOTION & SERVICE RIBBON CMS ROUTES
@@ -8843,9 +9165,23 @@ async function buildSeoHtml(rawHtml: string, req: Request): Promise<string> {
   }
 }
 
+async function buildSeoHtmlWithTimeout(
+  rawHtml: string,
+  req: Request,
+  timeoutMs = 1500
+): Promise<string> {
+  return Promise.race([
+    buildSeoHtml(rawHtml, req),
+    new Promise<string>((resolve) => {
+      const timer = setTimeout(() => resolve(rawHtml), timeoutMs);
+      timer.unref?.();
+    }),
+  ]);
+}
+
 async function startServer() {
   const httpServer = http.createServer(app);
-  const disableHmr = process.env.DISABLE_HMR === "true";
+  const disableHmr = process.env.ENABLE_HMR !== "true";
   let viteServer: { close: () => Promise<void> } | null = null;
 
   httpServer.on("error", (err) => {
@@ -8873,30 +9209,40 @@ async function startServer() {
           });
         }
         const template = fs.readFileSync(indexPath, "utf-8");
-        const html = await buildSeoHtml(template, req);
+        const html = await buildSeoHtmlWithTimeout(template, req);
         res.status(200).set({ "Content-Type": "text/html" }).end(html);
       } catch (err) {
         next(err);
       }
     });
   } else {
-    const viteReadyPromise = (async () => {
-      const { createServer: createViteServer } = await import("vite");
-      const vite = await createViteServer({
-        configFile: path.resolve(rootDir, "vite.config.ts"),
-        server: {
-          middlewareMode: true,
-          hmr: disableHmr ? false : { server: httpServer },
-        },
-        appType: "spa",
-      });
-      viteServer = vite;
-      return vite;
-    })();
+    app.use(express.static(path.resolve(rootDir, "public")));
+    let viteReadyPromise: Promise<import("vite").ViteDevServer> | null = null;
+    const ensureViteServer = () => {
+      if (!viteReadyPromise) {
+        viteReadyPromise = (async () => {
+          const { createServer: createViteServer } = await import("vite");
+          const vite = await createViteServer({
+            configFile: path.resolve(rootDir, "vite.config.ts"),
+            server: {
+              middlewareMode: true,
+              hmr: disableHmr ? false : { server: httpServer },
+            },
+            appType: "spa",
+          });
+          viteServer = vite;
+          return vite;
+        })();
+        viteReadyPromise.catch((err) => {
+          console.error("Failed to initialize Vite middleware:", err);
+          viteReadyPromise = null;
+        });
+      }
+      return viteReadyPromise;
+    };
 
-    viteReadyPromise.catch((err) => {
-      console.error("Failed to initialize Vite middleware:", err);
-      process.exit(1);
+    httpServer.once("listening", () => {
+      void ensureViteServer();
     });
 
     app.use(async (req: Request, res: Response, next: NextFunction) => {
@@ -8916,11 +9262,11 @@ async function startServer() {
         return next();
       }
       try {
-        const vite = await viteReadyPromise;
+        const vite = await ensureViteServer();
         const indexPath = path.resolve(rootDir, "frontend", "index.html");
         const template = fs.readFileSync(indexPath, "utf-8");
         const transformed = await vite.transformIndexHtml(req.originalUrl, template);
-        const html = await buildSeoHtml(transformed, req);
+        const html = await buildSeoHtmlWithTimeout(transformed, req);
         res.status(200).set({ "Content-Type": "text/html" }).end(html);
       } catch (err) {
         next(err);
@@ -8932,7 +9278,7 @@ async function startServer() {
         return next();
       }
       try {
-        const vite = await viteReadyPromise;
+        const vite = await ensureViteServer();
         return vite.middlewares(req, res, next);
       } catch (err) {
         return next(err);

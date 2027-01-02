@@ -122,105 +122,105 @@ export default function BentoTilesAdminPanel() {
     <div className="space-y-6">
       {msgContextHolder}
 
-      {/* Control Banner */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-lg font-bold text-slate-900 m-0">
-              Craft Bento Tiles &amp; Showcase Promotions
-            </h2>
-            <Tag color={isAdmin ? "blue" : "purple"} className="font-semibold">
-              {isAdmin ? "Admin Publisher" : "Advertising Manager"}
-            </Tag>
-          </div>
-          <p className="text-xs text-slate-500 mt-1 max-w-xl">
-            Configure tiles, reduce corner radius for sleek modern aesthetics, change background colors and gradients, attach motion effects, add promotional banners with CTA buttons, and configure sliding announcement ribbons.
-          </p>
+      {/* Control Bar */}
+      <div className="bg-white border border-neutral-200 rounded-none p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <h2 className="text-xs font-extrabold uppercase tracking-[0.06em] text-neutral-900 m-0">
+            Showcase
+          </h2>
+          <Tag color={isAdmin ? "blue" : "gold"} className="m-0 font-semibold">
+            {isAdmin ? "Direct" : "Approval"}
+          </Tag>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <Popconfirm
-            title="Reset tiles to original showroom defaults?"
+            title="Reset?"
             onConfirm={handleResetDefaults}
             okText="Reset"
             cancelText="Cancel"
           >
-            <Button icon={<FiRefreshCw />} danger disabled={saving}>
-              Reset Defaults
+            <Button size="small" icon={<FiRefreshCw />} danger disabled={saving}>
+              Reset
             </Button>
           </Popconfirm>
 
           <Button
+            size="small"
             icon={<FiSliders />}
             onClick={() => setEditorModalOpen(true)}
-            className="font-medium"
           >
-            Detailed Tile Customizer
+            Customize
           </Button>
 
           {!isAdmin && (
             <Button
+              size="small"
               onClick={() => handleSave(true)}
               loading={saving}
-              className="bg-purple-600 text-white hover:bg-purple-700 border-none font-semibold"
+              type="primary"
+              style={{ background: "#0e4b5d", borderColor: "#0e4b5d" }}
             >
-              Submit for Approval
+              Submit
             </Button>
           )}
 
-          <Button
-            type="primary"
-            onClick={() => handleSave(false)}
-            loading={saving}
-            className="bg-[#0e4b5d] hover:bg-[#093542] text-white font-bold"
-          >
-            {isAdmin ? "Save & Publish Live" : "Publish Changes"}
-          </Button>
+          {isAdmin && (
+            <Button
+              size="small"
+              type="primary"
+              onClick={() => handleSave(false)}
+              loading={saving}
+              style={{ background: "#0e4b5d", borderColor: "#0e4b5d" }}
+            >
+              Publish
+            </Button>
+          )}
         </div>
       </div>
 
-      {/* Global Section & Corner Radius Settings */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs">
-        <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
-          <span className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+      {/* Settings */}
+      <div className="bg-white border border-neutral-200 rounded-none p-4">
+        <div className="flex items-center justify-between mb-3 pb-2.5 border-b border-neutral-200">
+          <span className="text-xs font-extrabold text-neutral-800 uppercase tracking-[0.06em] flex items-center gap-1.5">
             <FiZap className="text-teal-600" />
-            Global Section Header &amp; Reduced Component Radius
+            Header
           </span>
-          <span className="text-xs text-slate-500 font-mono">
-            Active: <strong>{config.cornerRadius}</strong> ({radiusClasses.container})
+          <span className="text-[11px] text-neutral-500 font-mono">
+            {config.cornerRadius} ({radiusClasses.container})
           </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
-            <label className="text-xs font-medium text-slate-600 block mb-1">
-              Section Tag / Category Label
+            <label className="text-xs font-bold text-neutral-700 block mb-1">
+              Tag
             </label>
             <Input
               value={config.sectionTag}
               onChange={(e) =>
                 setConfig((prev) => ({ ...prev, sectionTag: e.target.value }))
               }
-              placeholder="e.g. CATEGORIES & COLLECTIONS"
+              placeholder="CATEGORIES"
             />
           </div>
 
           <div>
-            <label className="text-xs font-medium text-slate-600 block mb-1">
-              Section Main Heading
+            <label className="text-xs font-bold text-neutral-700 block mb-1">
+              Title
             </label>
             <Input
               value={config.sectionTitle}
               onChange={(e) =>
                 setConfig((prev) => ({ ...prev, sectionTitle: e.target.value }))
               }
-              placeholder="e.g. Shop by Specialty Craft"
+              placeholder="Title"
             />
           </div>
 
           <div>
-            <label className="text-xs font-medium text-slate-600 block mb-1">
-              Corner Radius of All Components (Reduce or Adjust)
+            <label className="text-xs font-bold text-neutral-700 block mb-1">
+              Radius
             </label>
             <Select
               value={config.cornerRadius}
@@ -229,33 +229,32 @@ export default function BentoTilesAdminPanel() {
               }
               className="w-full"
               options={[
-                { value: "sm", label: "Sharp & Crisp (6px · rounded-md)" },
-                { value: "md", label: "Sleek Compact (10px · rounded-lg)" },
-                { value: "lg", label: "Refined Modern (14px · rounded-xl) [Default Reduced]" },
-                { value: "xl", label: "Soft Architectural (16px · rounded-2xl)" },
-                { value: "2xl", label: "Gentle Rounded (20px · rounded-2xl)" },
-                { value: "none", label: "Square Box (0px · rounded-none)" },
-                { value: "3xl", label: "Bulky Rounded (24px · rounded-3xl)" },
+                { value: "none", label: "None (0px)" },
+                { value: "sm", label: "Small (6px)" },
+                { value: "md", label: "Medium (10px)" },
+                { value: "lg", label: "Large (14px)" },
+                { value: "xl", label: "XL (16px)" },
+                { value: "2xl", label: "2XL (20px)" },
+                { value: "3xl", label: "3XL (24px)" },
               ]}
             />
           </div>
         </div>
       </div>
 
-      {/* Tiles Management Grid Overview */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs">
-        <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
-          <span className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+      {/* Tiles */}
+      <div className="bg-white border border-neutral-200 rounded-none p-4">
+        <div className="flex items-center justify-between mb-3 pb-2.5 border-b border-neutral-200">
+          <span className="text-xs font-extrabold text-neutral-800 uppercase tracking-[0.06em] flex items-center gap-1.5">
             <FiEye className="text-teal-600" />
-            Configured Tiles ({config.tiles.length}) &amp; Motion / Ribbon FX
+            Tiles ({config.tiles.length})
           </span>
           <Button
             size="small"
             icon={<FiPlus />}
             onClick={() => setEditorModalOpen(true)}
-            className="text-xs font-medium"
           >
-            Add / Customize Tiles
+            Edit Tiles
           </Button>
         </div>
 

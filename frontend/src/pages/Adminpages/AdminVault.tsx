@@ -120,11 +120,16 @@ export default function AdminVault() {
 
   return (
     <AdminPortalShell
-      sectionTitle="Document & Blueprint Vault"
-      sectionSubtitle="Phase 009: Centralized repository separating public showroom media from private blueprints & invoices"
+      sectionTitle="Vault"
+      stats={[
+        { label: "Files", value: documents.length, tone: "navy" },
+        { label: "Drawings", value: documents.filter((d) => d.documentCategory === "DESIGN_DRAWING").length },
+        { label: "Warranties", value: documents.filter((d) => d.documentCategory === "WARRANTY_DOCUMENT").length },
+        { label: "Private", value: documents.filter((d) => d.visibility !== "PUBLIC").length },
+      ]}
       actions={[
         {
-          label: "Upload Document",
+          label: "Upload",
           icon: <FiUploadCloud className="w-3.5 h-3.5" />,
           onClick: () => setUploadModalOpen(true),
         },
@@ -135,78 +140,36 @@ export default function AdminVault() {
         },
       ]}
     >
-      <div className="flex flex-col gap-6">
-        {/* KPI Summary */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Card className="border-teal-200 bg-teal-50/20">
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase">Total Vault Files</p>
-              <p className="text-2xl font-extrabold text-teal-800 mt-1">{documents.length}</p>
-              <p className="text-[11px] text-slate-500 mt-0.5">SHA-256 integrity verified</p>
-            </div>
-          </Card>
-
-          <Card className="border-sky-200 bg-sky-50/20">
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase">CAD & Drawings</p>
-              <p className="text-2xl font-extrabold text-sky-800 mt-1">
-                {documents.filter((d) => d.documentCategory === "DESIGN_DRAWING").length}
-              </p>
-              <p className="text-[11px] text-slate-500 mt-0.5">Architectural technical files</p>
-            </div>
-          </Card>
-
-          <Card className="border-amber-200 bg-amber-50/20">
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase">Warranties & Certificates</p>
-              <p className="text-2xl font-extrabold text-amber-800 mt-1">
-                {documents.filter((d) => d.documentCategory === "WARRANTY_DOCUMENT").length}
-              </p>
-              <p className="text-[11px] text-slate-500 mt-0.5">10-year glazing guarantees</p>
-            </div>
-          </Card>
-
-          <Card className="border-slate-200">
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase">Private Access Files</p>
-              <p className="text-2xl font-extrabold text-slate-800 mt-1">
-                {documents.filter((d) => d.visibility !== "PUBLIC").length}
-              </p>
-              <p className="text-[11px] text-slate-500 mt-0.5">Gated by authentication</p>
-            </div>
-          </Card>
-        </div>
-
-        {/* Filter Bar */}
-        <div className="flex items-center gap-3 flex-wrap bg-slate-50 p-3 rounded-xl border border-slate-200">
+      <div className="flex flex-col gap-5">
+        <div className="flex items-center gap-3 flex-wrap bg-neutral-50 p-3 border border-neutral-200">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-slate-600">Category:</span>
+            <span className="text-[11px] font-bold uppercase text-neutral-500">Category</span>
             <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
-              className="text-xs p-1.5 rounded-lg border border-slate-200 bg-white"
+              className="text-xs p-1.5 border border-neutral-300 bg-white"
             >
-              <option value="ALL">All Categories</option>
-              <option value="DESIGN_DRAWING">CAD Design Drawings</option>
-              <option value="WARRANTY_DOCUMENT">Warranty Certificates</option>
-              <option value="CUSTOMER_INVOICE">Tax Invoices</option>
-              <option value="PAYMENT_EVIDENCE">Payment Evidence</option>
-              <option value="SUPPLIER_DOCUMENT">Supplier Mill Certs</option>
-              <option value="PRODUCT_IMAGE">Showroom Media</option>
+              <option value="ALL">All</option>
+              <option value="DESIGN_DRAWING">Drawings</option>
+              <option value="WARRANTY_DOCUMENT">Warranties</option>
+              <option value="CUSTOMER_INVOICE">Invoices</option>
+              <option value="PAYMENT_EVIDENCE">Payments</option>
+              <option value="SUPPLIER_DOCUMENT">Suppliers</option>
+              <option value="PRODUCT_IMAGE">Media</option>
             </select>
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-slate-600">Visibility:</span>
+            <span className="text-[11px] font-bold uppercase text-neutral-500">Scope</span>
             <select
               value={visibilityFilter}
               onChange={(e) => setVisibilityFilter(e.target.value)}
-              className="text-xs p-1.5 rounded-lg border border-slate-200 bg-white"
+              className="text-xs p-1.5 border border-neutral-300 bg-white"
             >
-              <option value="ALL">All Scopes</option>
+              <option value="ALL">All</option>
               <option value="PUBLIC">Public</option>
-              <option value="PRIVATE_CUSTOMER">Private (Customer)</option>
-              <option value="PRIVATE_ADMIN">Private (Admin Only)</option>
+              <option value="PRIVATE_CUSTOMER">Customer</option>
+              <option value="PRIVATE_ADMIN">Admin</option>
             </select>
           </div>
         </div>

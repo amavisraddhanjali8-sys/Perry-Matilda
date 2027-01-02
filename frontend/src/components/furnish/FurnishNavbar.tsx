@@ -1,4 +1,11 @@
-import { useState, type FormEvent, useRef, useEffect } from "react";
+import {
+  useState,
+  useMemo,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  useRef,
+  useEffect,
+} from "react";
 import { NavLink, useLocation, useNavigate, Link } from "react-router-dom";
 import {
   FiSearch,
@@ -10,6 +17,7 @@ import {
   FiArrowRight,
   FiTruck,
   FiChevronDown,
+  FiChevronRight,
   FiZap,
   FiGrid,
   FiPhone,
@@ -24,43 +32,27 @@ import BrandLogo from "../BrandLogo";
 import TopPromoRibbon from "./TopPromoRibbon";
 import { SUPPORTED_CURRENCY_CODES } from "../../../../shared/currencyHelpers";
 import { buildDeliveryArrivalLabel } from "../../../../shared/locationPricingHelpers";
-
-const DEPARTMENTS = [
-  {
-    name: "Living Room & Sofas",
-    path: "/shop?category=sofa",
-    count: "Curated Suites",
-    desc: "Sculptural curved seating, bespoke sectionals, and lounge sofas",
-  },
-  {
-    name: "Ergonomic & Accent Chairs",
-    path: "/shop?category=chair",
-    count: "Signature Pieces",
-    desc: "Irul wood armchairs, swivel velvet chairs, and designer loungers",
-  },
-  {
-    name: "Promotional Deals",
-    path: "/deals",
-    count: "Up to 30% Off",
-    desc: "Claimable discount tickets, seasonal vouchers, and highlighted seating",
-  },
-  {
-    name: "Request Custom Quotation",
-    path: "/request-quote",
-    count: "Bespoke Fabrics",
-    desc: "Custom upholstery swatches, dimensions, and studio trade orders",
-  },
-];
-
-const PREDICTIVE_SUGGESTIONS = [
-  { title: "Bespoke Curved Teal Lounge Sofa", category: "Sofas", link: "/shop?q=sofa" },
-  { title: "Minimalist Irul Wood Accent Chair", category: "Chairs", link: "/shop?q=chair" },
-  { title: "Malik Bouclé Lounge Chair", category: "Chairs", link: "/shop?q=malik" },
-  { title: "Promotional Seating Deals & Vouchers", category: "Deals", link: "/deals" },
-];
+import { getPrimaryNavLinks } from "../../../../shared/visitorAccessHelpers";
+import {
+  DEFAULT_SERVICE_DEFINITIONS,
+  type ServiceDefinitionRecord,
+} from "../../../../shared/serviceCentreHelpers";
+import { fetchServiceCatalog } from "../../lib/serviceCentreApi";
+import {
+  buildGlobalSearchGroups,
+  filterGlobalSearchGroups,
+  isSearchGroupExpanded,
+  type GlobalSearchGroupKey,
+  type GlobalSearchListItem,
+} from "../../../../shared/globalSearchListHelpers";
 
 export default function FurnishNavbar() {
   const {
+    products,
+    designProducts,
+    categories,
+    promotions,
+    campaigns,
     cartCount,
     cartSubtotal,
     formatPrice,
@@ -85,9 +77,26 @@ export default function FurnishNavbar() {
   const navigate = useNavigate();
   const location = useLocation();
 
+  const liveCategories = useMemo(
+    () =>
+      [...categories]
+        .filter((c) => c.isActive !== false)
+        .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)),
+    [categories]
+  );
+
+  const [serviceItems, setServiceItems] = useState<ServiceDefinitionRecord[]>(
+    () => DEFAULT_SERVICE_DEFINITIONS
+  );
   const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const [expandedSearchGroups, setExpandedSearchGroups] = useState<
+    Partial<Record<GlobalSearchGroupKey, boolean>>
+  >({ categories: true });
+  const [highlightedSearchIdx, setHighlightedSearchIdx] = useState(-1);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [departmentsMenuOpen, setDepartmentsMenuOpen] = useState(false);
+  const [categoriesMenuOpen, setCategoriesMenuOpen] = useState(false);
+  const [activeHoverCategorySlug, setActiveHoverCategorySlug] = useState<string>("");
+  const [mobileExpandedCats, setMobileExpandedCats] = useState<Record<string, boolean>>({});
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [searchCategory, setSearchCategory] = useState("all");
   const [manualCityInput, setManualCityInput] = useState("");
@@ -96,8 +105,32 @@ export default function FurnishNavbar() {
 
   const searchContainerRef = useRef<HTMLDivElement>(null);
   const accountRef = useRef<HTMLDivElement>(null);
+  const categoriesMenuRef = useRef<HTMLDivElement>(null);
 
-  // Close dropdowns on outside click
+  useEffect(() => {
+    let alive = true;
+    fetchServiceCatalog()
+      .then((list) => {
+        if (alive && Array.isArray(list) && list.length > 0) {
+          setServiceItems(list);
+        }
+      })
+      .catch(() => {
+        // Keep built-in service catalog list available offline
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const activeDropdownCategory = useMemo(() => {
+    if (liveCategories.length === 0) return null;
+    return (
+      liveCategories.find((c) => c.slug === activeHoverCategorySlug) || liveCategories[0]
+    );
+  }, [liveCategories, activeHoverCategorySlug]);
+
+  // Close dropdowns on outside click or Escape key
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (
@@ -109,40 +142,148 @@ export default function FurnishNavbar() {
       if (accountRef.current && !accountRef.current.contains(e.target as Node)) {
         setAccountMenuOpen(false);
       }
+      if (
+        categoriesMenuRef.current &&
+        !categoriesMenuRef.current.contains(e.target as Node)
+      ) {
+        setCategoriesMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setCategoriesMenuOpen(false);
+        setAccountMenuOpen(false);
+        setIsSearchFocused(false);
+      }
     };
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, []);
 
-  const navLinks = [
-    { label: "Home", to: "/" },
-    { label: "Shop", to: "/shop" },
-    { label: "Categories", to: "/categories" },
-    { label: "Services", to: "/services" },
-    { label: "Advice", to: "/advice" },
-    { label: "Trade", to: "/sourcing" },
-    { label: "Journal", to: "/blogs" },
-    { label: "Deals", to: "/deals", badge: "HOT" },
-  ];
+  const navLinks = useMemo(
+    () => getPrimaryNavLinks(isLoggedIn, user?.role),
+    [isLoggedIn, user?.role]
+  );
+
+  const allSearchGroups = useMemo(
+    () =>
+      buildGlobalSearchGroups({
+        categories: liveCategories,
+        products,
+        designProducts,
+        services: serviceItems,
+        campaigns,
+        promotions,
+        isLoggedIn,
+      }),
+    [liveCategories, products, designProducts, serviceItems, campaigns, promotions, isLoggedIn]
+  );
+
+  const filteredSearchGroups = useMemo(
+    () => filterGlobalSearchGroups(allSearchGroups, searchQuery, searchCategory),
+    [allSearchGroups, searchQuery, searchCategory]
+  );
+
+  const visibleSelectableItems = useMemo(() => {
+    const flat: GlobalSearchListItem[] = [];
+    for (const group of filteredSearchGroups) {
+      if (isSearchGroupExpanded(group.key, expandedSearchGroups, searchQuery, searchCategory)) {
+        flat.push(...group.items);
+      }
+    }
+    return flat;
+  }, [filteredSearchGroups, expandedSearchGroups, searchQuery, searchCategory]);
+
+  const toggleSearchGroup = (groupKey: GlobalSearchGroupKey) => {
+    setExpandedSearchGroups((prev) => ({
+      ...prev,
+      [groupKey]: !prev[groupKey],
+    }));
+    setHighlightedSearchIdx(-1);
+  };
+
+  const handleSelectSearchItem = (item: GlobalSearchListItem) => {
+    setSearchQuery(item.label);
+    setIsSearchFocused(false);
+    setMobileMenuOpen(false);
+    setHighlightedSearchIdx(-1);
+    navigate(item.to);
+  };
+
+  const handleSearchKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (!isSearchFocused) {
+        setIsSearchFocused(true);
+        return;
+      }
+      if (visibleSelectableItems.length > 0) {
+        setHighlightedSearchIdx((prev) =>
+          prev < visibleSelectableItems.length - 1 ? prev + 1 : 0
+        );
+      }
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (visibleSelectableItems.length > 0) {
+        setHighlightedSearchIdx((prev) =>
+          prev > 0 ? prev - 1 : visibleSelectableItems.length - 1
+        );
+      }
+    } else if (e.key === "Enter" && isSearchFocused && highlightedSearchIdx >= 0) {
+      const chosen = visibleSelectableItems[highlightedSearchIdx];
+      if (chosen) {
+        e.preventDefault();
+        handleSelectSearchItem(chosen);
+      }
+    } else if (e.key === "Escape") {
+      setIsSearchFocused(false);
+      setHighlightedSearchIdx(-1);
+    }
+  };
 
   const handleSearchSubmit = (e: FormEvent) => {
     e.preventDefault();
     const trimmed = searchQuery.trim();
     setIsSearchFocused(false);
-    const params = new URLSearchParams();
-    if (trimmed) params.set("q", trimmed);
-    if (searchCategory && searchCategory !== "all") {
-      if (searchCategory === "architectural") {
-        navigate(trimmed ? `/categories?q=${encodeURIComponent(trimmed)}` : "/categories");
+    setMobileMenuOpen(false);
+    setHighlightedSearchIdx(-1);
+
+    if (trimmed) {
+      const exactMatch = filteredSearchGroups
+        .flatMap((g) => g.items)
+        .find((item) => item.label.toLowerCase() === trimmed.toLowerCase());
+      if (exactMatch) {
+        navigate(exactMatch.to);
         return;
       }
-      const catMap: Record<string, string> = {
-        sofas: "sofa",
-        chairs: "chair",
-        tables: "table",
-        lighting: "lamp",
-      };
-      params.set("category", catMap[searchCategory] || searchCategory);
+    }
+
+    if (searchCategory === "services") {
+      navigate(trimmed ? `/services?q=${encodeURIComponent(trimmed)}` : "/services");
+      return;
+    }
+    if (searchCategory === "deals") {
+      navigate("/deals");
+      return;
+    }
+    if (searchCategory === "categories") {
+      navigate("/categories");
+      return;
+    }
+
+    const params = new URLSearchParams();
+    if (trimmed) params.set("q", trimmed);
+    if (
+      searchCategory &&
+      searchCategory !== "all" &&
+      searchCategory !== "products" &&
+      searchCategory !== "pages"
+    ) {
+      params.set("category", searchCategory);
     }
     const qs = params.toString();
     if (location.pathname === "/categories" || location.pathname === "/products") {
@@ -152,15 +293,9 @@ export default function FurnishNavbar() {
     }
   };
 
-  const filteredSuggestions = PREDICTIVE_SUGGESTIONS.filter((s) =>
-    !searchQuery.trim() ||
-    s.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    s.category.toLowerCase().includes(searchQuery.toLowerCase())
-  );
-
   return (
     <>
-      <header className="relative z-40 bg-white border-b border-slate-100 shadow-xs transition-all">
+      <header className="relative z-50 bg-white border-b border-slate-100 shadow-xs transition-all">
         {/* Marquee Top Promotional Ribbon */}
         <TopPromoRibbon />
 
@@ -253,107 +388,184 @@ export default function FurnishNavbar() {
             </button>
           </div>
 
-          {/* Central AI-Powered Search Bar with Predictive Dropdown (Matching Image 1 & 5) */}
+          {/* Global Search Bar with Simple All-Lists Dropdown */}
           <div
             ref={searchContainerRef}
             className="hidden md:flex flex-1 max-w-2xl relative"
           >
             <form
               onSubmit={handleSearchSubmit}
-              className="w-full h-11 rounded-2xl border border-slate-200 bg-[#f8fafc] hover:border-slate-300 focus-within:border-[#0e4b5d] focus-within:ring-2 focus-within:ring-[#0e4b5d]/10 flex items-center transition-all overflow-hidden"
+              className="w-full h-11 rounded-none border border-neutral-300 bg-white hover:border-neutral-500 focus-within:border-neutral-950 flex items-center transition-colors overflow-hidden"
             >
               <select
                 value={searchCategory}
-                onChange={(e) => setSearchCategory(e.target.value)}
-                className="h-full bg-slate-100/80 px-3 text-xs font-bold text-slate-700 border-r border-slate-200 focus:outline-none cursor-pointer shrink-0"
+                onChange={(e) => {
+                  setSearchCategory(e.target.value);
+                  setIsSearchFocused(true);
+                  setHighlightedSearchIdx(-1);
+                }}
+                aria-label="Filter search list"
+                data-testid="global-search-scope"
+                className="h-full bg-neutral-100 px-3 text-xs font-bold text-neutral-800 border-r border-neutral-300 focus:outline-none cursor-pointer shrink-0 max-w-[148px]"
               >
-                <option value="all">All Departments</option>
-                <option value="sofas">Sofas &amp; Lounges</option>
-                <option value="chairs">Chairs</option>
-                <option value="tables">Tables</option>
-                <option value="architectural">Architectural Systems</option>
-                <option value="lighting">Lighting</option>
+                <option value="all">All</option>
+                <option value="categories">Categories</option>
+                <option value="products">Products</option>
+                <option value="services">Services</option>
+                <option value="deals">Deals</option>
+                <option value="pages">Pages</option>
+                {liveCategories.length > 0 && (
+                  <optgroup label="Collections">
+                    {liveCategories.map((cat) => (
+                      <option key={cat.CategoryID || cat.slug} value={cat.slug}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
 
               <div className="relative flex-1 flex items-center">
-                <FiSearch className="absolute left-3.5 text-slate-400 text-sm" />
+                <FiSearch className="absolute left-3.5 text-neutral-400 text-sm pointer-events-none" />
                 <input
                   type="text"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded={isSearchFocused}
+                  aria-controls="global-search-listbox"
+                  data-testid="global-search-input"
                   value={searchQuery}
                   onFocus={() => setIsSearchFocused(true)}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search modern furniture, aluminium doors, partitions..."
-                  className="w-full h-full pl-9 pr-8 text-xs sm:text-sm bg-transparent text-slate-900 placeholder-slate-400 focus:outline-none"
+                  onClick={() => setIsSearchFocused(true)}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setIsSearchFocused(true);
+                    setHighlightedSearchIdx(-1);
+                  }}
+                  onKeyDown={handleSearchKeyDown}
+                  placeholder="Search all lists..."
+                  className="w-full h-full pl-9 pr-14 text-xs sm:text-sm bg-transparent text-neutral-950 placeholder-neutral-400 focus:outline-none"
                 />
                 {searchQuery && (
                   <button
                     type="button"
-                    onClick={() => setSearchQuery("")}
-                    className="absolute right-2 text-slate-400 hover:text-slate-600 text-xs p-1 cursor-pointer"
+                    aria-label="Clear search"
+                    onClick={() => {
+                      setSearchQuery("");
+                      setHighlightedSearchIdx(-1);
+                    }}
+                    className="no-btn-fx absolute right-8 text-neutral-400 hover:text-neutral-700 text-xs p-1 cursor-pointer bg-transparent border-0"
                   >
                     <FiX />
                   </button>
                 )}
+                <button
+                  type="button"
+                  aria-label={isSearchFocused ? "Hide search list" : "Show search list"}
+                  data-testid="global-search-toggle"
+                  onClick={() => setIsSearchFocused((open) => !open)}
+                  className="no-btn-fx absolute right-2 text-neutral-500 hover:text-neutral-950 p-1 cursor-pointer bg-transparent border-0"
+                >
+                  <FiChevronDown
+                    className={`text-sm transition-transform duration-150 ${
+                      isSearchFocused ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
               </div>
 
               <button
                 type="submit"
-                className="h-full px-5 bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                className="no-btn-fx h-full px-5 bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 border-0"
               >
                 <span>Search</span>
                 <FiArrowRight className="text-xs" />
               </button>
             </form>
 
-            {/* Predictive Search Suggestions Dropdown (Matching Image 5) */}
+            {/* Simple All-Lists Collapsible Dropdown */}
             {isSearchFocused && (
-              <div className="absolute top-12 left-0 right-0 z-50 bg-white rounded-2xl shadow-xl border border-slate-200 p-3 space-y-2 animate-fadeIn">
-                <div className="flex items-center justify-between px-2 pb-1 text-[11px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100">
-                  <span className="flex items-center gap-1">
-                    <FiZap className="text-teal-600" />
-                    <span>Predictive Search Suggestions</span>
-                  </span>
-                  <span>{filteredSuggestions.length} Results</span>
-                </div>
+              <div
+                id="global-search-listbox"
+                role="listbox"
+                aria-label="Search all lists"
+                data-testid="global-search-dropdown"
+                className="absolute top-full left-0 right-0 mt-1 z-50 bg-white rounded-none shadow-xl border border-neutral-300 max-h-[460px] overflow-y-auto divide-y divide-neutral-200"
+              >
+                {filteredSearchGroups.length === 0 ? (
+                  <div className="px-4 py-3 text-xs text-neutral-500">No matches</div>
+                ) : (
+                  (() => {
+                    let runningIndex = 0;
+                    return filteredSearchGroups.map((group) => {
+                      const expanded = isSearchGroupExpanded(
+                        group.key,
+                        expandedSearchGroups,
+                        searchQuery,
+                        searchCategory
+                      );
+                      const autoLocked =
+                        searchQuery.trim().length > 0 || searchCategory !== "all";
 
-                <div className="space-y-1">
-                  {filteredSuggestions.map((item, idx) => (
-                    <Link
-                      key={idx}
-                      to={item.link}
-                      onClick={() => {
-                        setSearchQuery(item.title);
-                        setIsSearchFocused(false);
-                      }}
-                      className="flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 text-xs no-underline text-slate-800 transition-colors"
-                    >
-                      <div className="flex items-center gap-2">
-                        <FiSearch className="text-slate-400 text-xs" />
-                        <span className="font-semibold">{item.title}</span>
-                      </div>
-                      <span className="text-[10px] uppercase font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded">
-                        {item.category}
-                      </span>
-                    </Link>
-                  ))}
-                </div>
+                      return (
+                        <div key={group.key}>
+                          <button
+                            type="button"
+                            data-testid={`global-search-group-${group.key}`}
+                            aria-expanded={expanded}
+                            onClick={() => {
+                              if (!autoLocked) {
+                                toggleSearchGroup(group.key);
+                              }
+                            }}
+                            className={`no-btn-fx w-full px-3.5 py-2.5 bg-neutral-50 hover:bg-neutral-100 flex items-center justify-between text-left border-0 transition-colors ${
+                              autoLocked ? "cursor-default" : "cursor-pointer"
+                            }`}
+                          >
+                            <span className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-neutral-800 flex items-center gap-2">
+                              <span>{group.label}</span>
+                              <span className="text-[10px] font-semibold text-neutral-400 tabular-nums">
+                                {group.items.length}
+                              </span>
+                            </span>
+                            <FiChevronDown
+                              className={`text-xs text-neutral-500 transition-transform duration-150 ${
+                                expanded ? "rotate-180" : ""
+                              }`}
+                            />
+                          </button>
 
-                <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between px-2 text-[11px]">
-                  <Link
-                    to="/deals"
-                    onClick={() => setIsSearchFocused(false)}
-                    className="text-[#0e4b5d] font-bold hover:underline no-underline"
-                  >
-                    View Flash Deals Collection →
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => setIsSearchFocused(false)}
-                    className="text-slate-400 hover:text-slate-600 cursor-pointer"
-                  >
-                    Close
-                  </button>
-                </div>
+                          {expanded && (
+                            <div className="py-1 bg-white">
+                              {group.items.map((item) => {
+                                const currentIdx = runningIndex;
+                                runningIndex += 1;
+                                const isHighlighted = currentIdx === highlightedSearchIdx;
+                                return (
+                                  <button
+                                    key={item.id}
+                                    type="button"
+                                    role="option"
+                                    aria-selected={isHighlighted}
+                                    onMouseEnter={() => setHighlightedSearchIdx(currentIdx)}
+                                    onClick={() => handleSelectSearchItem(item)}
+                                    className={`no-btn-fx w-full px-4 py-2 text-left text-xs border-0 flex items-center justify-between cursor-pointer transition-colors ${
+                                      isHighlighted
+                                        ? "bg-neutral-950 text-white font-semibold"
+                                        : "bg-white text-neutral-800 font-medium hover:bg-neutral-100 hover:text-neutral-950"
+                                    }`}
+                                  >
+                                    <span className="truncate">{item.label}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    });
+                  })()
+                )}
               </div>
             )}
           </div>
@@ -428,13 +640,23 @@ export default function FurnishNavbar() {
 
                   <div className="py-1">
                     <Link
-                      to={isLoggedIn ? "/profile" : "/profile-login"}
+                      to={isLoggedIn ? "/profile" : "/visitor-lounge"}
                       onClick={() => setAccountMenuOpen(false)}
                       className="flex items-center gap-2.5 px-4 py-2 text-slate-700 hover:bg-slate-50 no-underline font-semibold"
                     >
                       <FiUser className="text-slate-400" />
-                      <span>{isLoggedIn ? "User Account" : "Sign In / Register"}</span>
+                      <span>{isLoggedIn ? "User Account" : "Visitor Lounge (Client / Supplier)"}</span>
                     </Link>
+                    {!isLoggedIn && (
+                      <Link
+                        to="/profile-login"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="flex items-center gap-2.5 px-4 py-2 text-[#0c3c4b] hover:bg-slate-50 no-underline font-semibold"
+                      >
+                        <FiArrowRight className="text-[#00A88F]" />
+                        <span>Sign In / Register</span>
+                      </Link>
+                    )}
                     <Link
                       to="/track-order"
                       onClick={() => setAccountMenuOpen(false)}
@@ -496,65 +718,197 @@ export default function FurnishNavbar() {
         <div className="hidden md:block bg-[#0c3c4b] text-white">
           <div className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 h-11 flex items-center justify-between">
             <div className="flex items-center gap-6">
-              {/* All Departments Button */}
-              <div className="relative">
+              {/* Categories Dropdown Button (Live Categories & Subcategories) */}
+              <div
+                ref={categoriesMenuRef}
+                className="relative"
+                onMouseLeave={() => setCategoriesMenuOpen(false)}
+              >
                 <button
                   type="button"
-                  onClick={() => setDepartmentsMenuOpen(!departmentsMenuOpen)}
-                  className="h-11 px-5 bg-[#00A88F] hover:bg-[#008f7a] text-white font-extrabold text-xs uppercase tracking-wider flex items-center gap-2 cursor-pointer transition-colors shadow-xs"
+                  aria-expanded={categoriesMenuOpen}
+                  aria-haspopup="menu"
+                  onClick={() => setCategoriesMenuOpen((prev) => !prev)}
+                  onMouseEnter={() => {
+                    setCategoriesMenuOpen(true);
+                    if (!activeHoverCategorySlug && liveCategories[0]) {
+                      setActiveHoverCategorySlug(liveCategories[0].slug);
+                    }
+                  }}
+                  className="h-11 px-5 bg-[#00A88F] hover:bg-[#008f7a] text-white font-extrabold text-xs uppercase tracking-wider flex items-center gap-2 cursor-pointer transition-colors shadow-xs border-0"
                 >
                   <FiGrid className="text-sm" />
-                  <span>All Departments</span>
+                  <span>Categories</span>
                   <FiChevronDown
-                    className={`transition-transform ${
-                      departmentsMenuOpen ? "rotate-180" : ""
+                    className={`transition-transform duration-200 ${
+                      categoriesMenuOpen ? "rotate-180" : ""
                     }`}
                   />
                 </button>
 
-                {/* All Departments Mega Dropdown */}
-                {departmentsMenuOpen && (
+                {/* Live Categories & Subcategories Mega Dropdown */}
+                {categoriesMenuOpen && (
                   <div
-                    onMouseLeave={() => setDepartmentsMenuOpen(false)}
-                    className="absolute top-11 left-0 z-50 w-72 bg-white text-slate-900 rounded-b-2xl shadow-2xl border border-slate-200 py-3 animate-fadeIn"
+                    role="menu"
+                    aria-label="All categories and subcategories"
+                    className="absolute top-11 left-0 z-[60] w-[560px] max-w-[92vw] bg-white text-slate-900 rounded-b-2xl shadow-2xl border border-slate-200 overflow-hidden opacity-100"
                   >
-                    <div className="px-4 py-1.5 text-[10px] font-extrabold text-slate-400 uppercase tracking-widest border-b border-slate-100">
-                      Catalog Categories
-                    </div>
-                    {DEPARTMENTS.map((dept, i) => (
-                      <Link
-                        key={i}
-                        to={dept.path}
-                        onClick={() => setDepartmentsMenuOpen(false)}
-                        className="px-4 py-2.5 flex items-center justify-between hover:bg-slate-50 transition-colors no-underline group"
-                      >
-                        <div>
-                          <div className="text-xs font-bold text-slate-800 group-hover:text-[#0e4b5d]">
-                            {dept.name}
+                    {liveCategories.length === 0 ? (
+                      <div className="p-5 text-xs text-slate-500">
+                        No categories available yet.
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-12 min-h-[240px] max-h-[420px] bg-white">
+                        {/* Left Column: All Categories */}
+                        <div className="col-span-5 border-r border-slate-200 bg-[#f8fafc] py-2 overflow-y-auto">
+                          <div className="px-4 py-1.5 text-[10px] font-extrabold text-slate-500 uppercase tracking-widest">
+                            Categories
                           </div>
-                          <div className="text-[10px] text-slate-500 line-clamp-1">
-                            {dept.desc}
+                          {liveCategories.map((cat) => {
+                            const isActive =
+                              activeDropdownCategory?.slug === cat.slug;
+                            const subCount = (cat.subcategories || []).length;
+                            return (
+                              <Link
+                                key={cat.CategoryID || cat.slug}
+                                to={`/categories/${encodeURIComponent(cat.slug)}`}
+                                onMouseEnter={() =>
+                                  setActiveHoverCategorySlug(cat.slug)
+                                }
+                                onFocus={() =>
+                                  setActiveHoverCategorySlug(cat.slug)
+                                }
+                                onClick={() => setCategoriesMenuOpen(false)}
+                                className={`px-4 py-2.5 flex items-center justify-between gap-2 text-xs no-underline transition-colors ${
+                                  isActive
+                                    ? "bg-white !text-[#0c3c4b] font-bold shadow-2xs"
+                                    : "!text-slate-700 hover:bg-white/80 hover:!text-[#0c3c4b] font-semibold"
+                                }`}
+                              >
+                                <span className="truncate">{cat.name}</span>
+                                <span className="inline-flex items-center gap-1 shrink-0">
+                                  {subCount > 0 && (
+                                    <span
+                                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full tabular-nums ${
+                                        isActive
+                                          ? "bg-teal-50 text-[#0c3c4b]"
+                                          : "bg-slate-200/80 text-slate-600"
+                                      }`}
+                                    >
+                                      {subCount}
+                                    </span>
+                                  )}
+                                  <FiChevronRight
+                                    className={`text-xs ${
+                                      isActive
+                                        ? "text-[#00A88F]"
+                                        : "text-slate-400"
+                                    }`}
+                                  />
+                                </span>
+                              </Link>
+                            );
+                          })}
+                        </div>
+
+                        {/* Right Column: Subcategories for Active Category */}
+                        <div className="col-span-7 p-4 flex flex-col justify-between overflow-y-auto bg-white">
+                          {activeDropdownCategory && (
+                            <div className="space-y-3">
+                              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                                <Link
+                                  to={`/categories/${encodeURIComponent(
+                                    activeDropdownCategory.slug
+                                  )}`}
+                                  onClick={() => setCategoriesMenuOpen(false)}
+                                  className="text-sm font-extrabold !text-slate-900 hover:!text-[#0c3c4b] no-underline"
+                                >
+                                  {activeDropdownCategory.name}
+                                </Link>
+                                <Link
+                                  to={`/categories/${encodeURIComponent(
+                                    activeDropdownCategory.slug
+                                  )}`}
+                                  onClick={() => setCategoriesMenuOpen(false)}
+                                  className="text-[11px] font-bold !text-[#00A88F] hover:!text-[#0c3c4b] no-underline whitespace-nowrap"
+                                >
+                                  View all →
+                                </Link>
+                              </div>
+
+                              {(activeDropdownCategory.subcategories || [])
+                                .length > 0 ? (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                  {(
+                                    activeDropdownCategory.subcategories || []
+                                  ).map((sub) => (
+                                    <Link
+                                      key={sub.id || sub.slug}
+                                      to={`/categories/${encodeURIComponent(
+                                        activeDropdownCategory.slug
+                                      )}?sub=${encodeURIComponent(sub.slug)}`}
+                                      onClick={() =>
+                                        setCategoriesMenuOpen(false)
+                                      }
+                                      className="px-3 py-2 rounded-xl text-xs font-semibold !text-slate-700 hover:!text-[#0c3c4b] hover:bg-teal-50/80 transition-colors no-underline flex items-center justify-between gap-2 group"
+                                    >
+                                      <span className="truncate">
+                                        {sub.name}
+                                      </span>
+                                      <FiArrowRight className="text-[11px] text-slate-300 group-hover:text-[#00A88F] shrink-0 transition-colors" />
+                                    </Link>
+                                  ))}
+                                </div>
+                              ) : (
+                                <Link
+                                  to={`/categories/${encodeURIComponent(
+                                    activeDropdownCategory.slug
+                                  )}`}
+                                  onClick={() => setCategoriesMenuOpen(false)}
+                                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-teal-50 text-xs font-semibold !text-[#0c3c4b] no-underline transition-colors"
+                                >
+                                  <span>
+                                    Explore {activeDropdownCategory.name}
+                                  </span>
+                                  <FiArrowRight className="text-xs" />
+                                </Link>
+                              )}
+                            </div>
+                          )}
+
+                          <div className="pt-3 mt-4 border-t border-slate-100 flex items-center justify-between gap-3 text-[11px]">
+                            <Link
+                              to="/categories"
+                              onClick={() => setCategoriesMenuOpen(false)}
+                              className="font-bold !text-[#0c3c4b] hover:!text-[#00A88F] no-underline"
+                            >
+                              All Categories →
+                            </Link>
+                            <Link
+                              to="/shop"
+                              onClick={() => setCategoriesMenuOpen(false)}
+                              className="font-semibold !text-slate-600 hover:!text-slate-900 no-underline"
+                            >
+                              Shop Catalog
+                            </Link>
                           </div>
                         </div>
-                        <span className="text-[10px] font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded-full shrink-0">
-                          {dept.count}
-                        </span>
-                      </Link>
-                    ))}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
 
               {/* Primary Nav Links */}
-              <nav className="flex items-center gap-6 text-xs font-semibold text-white/90">
+              <nav className="flex items-center gap-6 text-xs font-semibold">
                 {navLinks.map((link) => (
                   <NavLink
                     key={link.label}
                     to={link.to}
                     end={link.to === "/"}
                     className={({ isActive }) =>
-                      `relative py-1 no-underline transition-colors whitespace-nowrap hover:text-white flex items-center gap-1.5 ${
-                        isActive ? "text-[#67E8F9] font-bold" : "text-white/80"
+                      `relative py-1 no-underline transition-colors whitespace-nowrap hover:!text-white flex items-center gap-1.5 ${
+                        isActive ? "!text-[#67E8F9] font-bold" : "!text-white/90"
                       }`
                     }
                   >
@@ -579,22 +933,148 @@ export default function FurnishNavbar() {
         {/* Mobile Navigation Drawer */}
         {mobileMenuOpen && (
           <div className="md:hidden border-t border-slate-100 bg-white px-6 py-5 space-y-4 shadow-lg animate-fadeIn">
-            {/* Mobile Search Bar */}
-            <form onSubmit={handleSearchSubmit} className="flex gap-2">
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search furniture, doors, glazing..."
-                className="w-full px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800"
-              />
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-xl bg-[#0e4b5d] text-white text-xs font-bold"
-              >
-                Go
-              </button>
-            </form>
+            {/* Mobile Search Bar with Simple All-Lists Dropdown */}
+            <div className="space-y-2">
+              <form onSubmit={handleSearchSubmit} className="flex gap-2">
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search all lists..."
+                  className="w-full px-3.5 py-2 rounded-none bg-white border border-neutral-300 text-xs text-neutral-900 focus:outline-none focus:border-neutral-950"
+                />
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-none bg-neutral-950 text-white text-[11px] font-extrabold uppercase tracking-[0.14em] border-0 cursor-pointer"
+                >
+                  Go
+                </button>
+              </form>
+
+              <div className="border border-neutral-200 bg-white max-h-64 overflow-y-auto divide-y divide-neutral-200">
+                {filteredSearchGroups.length === 0 ? (
+                  <div className="px-3 py-2 text-xs text-neutral-500">No matches</div>
+                ) : (
+                  filteredSearchGroups.map((group) => {
+                    const expanded = isSearchGroupExpanded(
+                      group.key,
+                      expandedSearchGroups,
+                      searchQuery,
+                      searchCategory
+                    );
+                    const autoLocked =
+                      searchQuery.trim().length > 0 || searchCategory !== "all";
+                    return (
+                      <div key={`mob-${group.key}`}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!autoLocked) toggleSearchGroup(group.key);
+                          }}
+                          className="no-btn-fx w-full px-3 py-2 bg-neutral-50 flex items-center justify-between text-left border-0 cursor-pointer"
+                        >
+                          <span className="text-[11px] font-extrabold uppercase tracking-[0.1em] text-neutral-800 flex items-center gap-1.5">
+                            <span>{group.label}</span>
+                            <span className="text-[10px] font-semibold text-neutral-400 tabular-nums">
+                              {group.items.length}
+                            </span>
+                          </span>
+                          <FiChevronDown
+                            className={`text-xs text-neutral-500 transition-transform ${
+                              expanded ? "rotate-180" : ""
+                            }`}
+                          />
+                        </button>
+                        {expanded && (
+                          <div className="py-0.5 bg-white">
+                            {group.items.map((item) => (
+                              <button
+                                key={`mob-${item.id}`}
+                                type="button"
+                                onClick={() => handleSelectSearchItem(item)}
+                                className="no-btn-fx w-full px-3.5 py-1.5 text-left text-xs font-medium text-neutral-800 hover:bg-neutral-100 bg-white border-0 cursor-pointer block truncate"
+                              >
+                                {item.label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            {/* Mobile Expandable Categories & Subcategories */}
+            {liveCategories.length > 0 && (
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-1.5">
+                <div className="flex items-center justify-between px-1 pb-1">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                    Categories
+                  </span>
+                  <Link
+                    to="/categories"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="text-[11px] font-bold text-[#0c3c4b] no-underline"
+                  >
+                    All →
+                  </Link>
+                </div>
+                {liveCategories.map((cat) => {
+                  const subs = cat.subcategories || [];
+                  const expanded = Boolean(mobileExpandedCats[cat.slug]);
+                  return (
+                    <div key={cat.CategoryID || cat.slug} className="space-y-1">
+                      <div className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-white border border-slate-100">
+                        <Link
+                          to={`/categories/${encodeURIComponent(cat.slug)}`}
+                          onClick={() => setMobileMenuOpen(false)}
+                          className="text-xs font-bold !text-slate-800 hover:!text-[#0c3c4b] no-underline flex-1 truncate"
+                        >
+                          {cat.name}
+                        </Link>
+                        {subs.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setMobileExpandedCats((prev) => ({
+                                ...prev,
+                                [cat.slug]: !prev[cat.slug],
+                              }))
+                            }
+                            aria-label={`Toggle ${cat.name} subcategories`}
+                            className="p-1 text-slate-500 hover:text-[#0c3c4b] cursor-pointer bg-transparent border-0"
+                          >
+                            <FiChevronDown
+                              className={`text-xs transition-transform ${
+                                expanded ? "rotate-180" : ""
+                              }`}
+                            />
+                          </button>
+                        )}
+                      </div>
+                      {expanded && subs.length > 0 && (
+                        <div className="pl-3 flex flex-wrap gap-1.5 pb-1">
+                          {subs.map((sub) => (
+                            <Link
+                              key={sub.id || sub.slug}
+                              to={`/categories/${encodeURIComponent(
+                                cat.slug
+                              )}?sub=${encodeURIComponent(sub.slug)}`}
+                              onClick={() => setMobileMenuOpen(false)}
+                              className="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-[11px] font-semibold !text-slate-700 hover:border-[#0c3c4b] hover:!text-[#0c3c4b] no-underline"
+                            >
+                              {sub.name}
+                            </Link>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
             <div className="space-y-2">
               {navLinks.map((link) => (
@@ -724,7 +1204,7 @@ export default function FurnishNavbar() {
                     "If location access is unavailable or blocked, prices automatically stay on General Price."
                   );
                 }}
-                className="w-full py-2.5 px-4 rounded-xl bg-[#00A88F] hover:bg-[#008f7a] text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                className="w-full py-2.5 px-4 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
               >
                 <FiNavigation />
                 <span>{locationDetecting ? "Detecting location..." : "Auto-detect my location"}</span>

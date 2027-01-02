@@ -100,11 +100,12 @@ export default function HomeTopPicksEditor({
         onCountChangeRef.current?.(normalized.selectedProductIds.length);
       }
 
-      const rawDesigns = Array.isArray(designsRes.data?.data)
-        ? designsRes.data.data
-        : Array.isArray(cmsRes.data?.designs)
-        ? cmsRes.data.designs
-        : null;
+      const rawDesigns =
+        Array.isArray(designsRes.data?.data) && designsRes.data.data.length > 0
+          ? designsRes.data.data
+          : Array.isArray(cmsRes.data?.designs) && cmsRes.data.designs.length > 0
+          ? cmsRes.data.designs
+          : null;
       if (rawDesigns && rawDesigns.length > 0) {
         setCatalogDesigns(rawDesigns.map((d) => normalizeDesignItem(d)));
       }
@@ -402,14 +403,14 @@ export default function HomeTopPicksEditor({
       {msgContextHolder}
 
       {/* Top Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
-        <h3 className="text-sm font-bold text-slate-900 m-0">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-none border border-neutral-200 bg-white p-4">
+        <h3 className="text-xs font-extrabold uppercase tracking-[0.08em] text-neutral-950 m-0">
           Products ({selectedDesigns.length}) · Accessories ({cms.accessoriesRibbonItems.length})
         </h3>
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:border-[#22577A] px-3 py-2 text-xs font-semibold text-[#22577A] no-underline transition-colors"
+            className="no-btn-fx inline-flex items-center gap-1.5 rounded-none border border-neutral-200 bg-white hover:border-neutral-900 px-3 py-1.5 text-xs font-bold text-neutral-800 no-underline transition-colors"
           >
             <FiEye className="text-xs" />
             <span>Preview</span>
@@ -417,7 +418,7 @@ export default function HomeTopPicksEditor({
           <button
             type="button"
             onClick={handleResetDefaults}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 px-3 py-2 text-xs font-semibold text-slate-600 cursor-pointer transition-colors"
+            className="no-btn-fx inline-flex items-center gap-1.5 rounded-none border border-neutral-200 bg-white hover:border-neutral-900 px-3 py-1.5 text-xs font-bold text-neutral-700 cursor-pointer transition-colors"
           >
             <FiRotateCcw className="text-xs" />
             <span>Reset</span>
@@ -426,7 +427,7 @@ export default function HomeTopPicksEditor({
             type="button"
             disabled={saving || loading}
             onClick={handleSaveAll}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#22577A] hover:bg-[#1a435f] px-4 py-2 text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
+            className="no-btn-fx inline-flex items-center gap-1.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] px-4 py-1.5 text-xs font-bold text-white cursor-pointer disabled:opacity-60 border-0 transition-colors"
           >
             <FiSave className="text-xs" />
             <span>{saving ? "Saving..." : "Save"}</span>
@@ -434,11 +435,11 @@ export default function HomeTopPicksEditor({
         </div>
       </div>
 
-      {/* SECTION 1: Selected Products on Home ("Our Top Picks") */}
-      <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-          <h4 className="text-sm font-bold text-slate-900 m-0">Products</h4>
-          <span className="text-xs font-semibold text-[#22577A] tabular-nums">
+      {/* SECTION 1: Selected Products on Home */}
+      <div className="rounded-none border border-neutral-200 bg-white p-4 sm:p-5 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-neutral-200">
+          <h4 className="text-xs font-extrabold uppercase tracking-[0.08em] text-neutral-950 m-0">Products</h4>
+          <span className="text-xs font-bold text-neutral-700 tabular-nums">
             {selectedDesigns.length} selected
           </span>
         </div>
@@ -460,7 +461,7 @@ export default function HomeTopPicksEditor({
                 setCms((prev) => ({ ...prev, heading: e.target.value }))
               }
               placeholder={DEFAULT_TOP_PICKS_HEADING}
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[#3393B8]"
+              className="w-full px-3 py-2 rounded-none border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[#3393B8]"
             />
           </div>
           <div>
@@ -478,7 +479,7 @@ export default function HomeTopPicksEditor({
                 setCms((prev) => ({ ...prev, subheading: e.target.value }))
               }
               placeholder={DEFAULT_TOP_PICKS_SUBHEADING}
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[#3393B8]"
+              className="w-full px-3 py-2 rounded-none border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[#3393B8]"
             />
           </div>
         </div>
@@ -511,10 +512,10 @@ export default function HomeTopPicksEditor({
               return (
                 <div
                   key={idKey}
-                  className="rounded-xl border border-slate-200 bg-slate-50/50 p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 items-center"
+                  className="rounded-none border border-slate-200 bg-slate-50/50 p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 items-center"
                 >
                   <div className="lg:col-span-2">
-                    <div className="relative aspect-[16/10] w-full rounded-lg overflow-hidden bg-slate-100 border border-slate-200">
+                    <div className="relative aspect-[16/10] w-full rounded-none overflow-hidden bg-slate-100 border border-slate-200">
                       <img
                         src={previewImg}
                         alt={design.Design_Name}
@@ -541,7 +542,7 @@ export default function HomeTopPicksEditor({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      <label className="inline-flex items-center gap-1 rounded-lg border border-[#3393B8]/40 bg-sky-50 hover:bg-sky-100 px-2.5 py-1 text-[11px] font-semibold text-[#22577A] cursor-pointer">
+                      <label className="inline-flex items-center gap-1 rounded-none border border-[#3393B8]/40 bg-sky-50 hover:bg-sky-100 px-2.5 py-1 text-[11px] font-semibold text-[#22577A] cursor-pointer">
                         <FiUpload className="text-[11px]" />
                         <span>
                           {uploadingProductId === idKey
@@ -572,7 +573,7 @@ export default function HomeTopPicksEditor({
                           )
                         }
                         placeholder={`Catalog photo: ${catalogDefaultImg}`}
-                        className="flex-1 min-w-[180px] px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-[11px] text-slate-800 focus:outline-none focus:border-[#3393B8]"
+                        className="flex-1 min-w-[180px] px-2.5 py-1 rounded-none border border-slate-200 bg-white text-[11px] text-slate-800 focus:outline-none focus:border-[#3393B8]"
                       />
                       {hasOverride && (
                         <button
@@ -584,7 +585,7 @@ export default function HomeTopPicksEditor({
                               `Restored default catalog photo for "${design.Design_Name}".`
                             )
                           }
-                          className="px-2 py-1 rounded-lg border border-slate-200 bg-white hover:border-slate-300 text-[11px] font-semibold text-slate-600 cursor-pointer"
+                          className="px-2 py-1 rounded-none border border-slate-200 bg-white hover:border-slate-300 text-[11px] font-semibold text-slate-600 cursor-pointer"
                         >
                           Reset
                         </button>
@@ -598,7 +599,7 @@ export default function HomeTopPicksEditor({
                       disabled={idx === 0}
                       aria-label={`Move ${design.Design_Name} Up`}
                       onClick={() => handleMoveSelectedProduct(idx, -1)}
-                      className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:border-[#22577A] disabled:opacity-40 flex items-center justify-center text-slate-700 cursor-pointer"
+                      className="w-8 h-8 rounded-none border border-slate-200 bg-white hover:border-[#22577A] disabled:opacity-40 flex items-center justify-center text-slate-700 cursor-pointer"
                     >
                       <FiArrowUp className="text-xs" />
                     </button>
@@ -607,7 +608,7 @@ export default function HomeTopPicksEditor({
                       disabled={idx === selectedDesigns.length - 1}
                       aria-label={`Move ${design.Design_Name} Down`}
                       onClick={() => handleMoveSelectedProduct(idx, 1)}
-                      className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:border-[#22577A] disabled:opacity-40 flex items-center justify-center text-slate-700 cursor-pointer"
+                      className="w-8 h-8 rounded-none border border-slate-200 bg-white hover:border-[#22577A] disabled:opacity-40 flex items-center justify-center text-slate-700 cursor-pointer"
                     >
                       <FiArrowDown className="text-xs" />
                     </button>
@@ -616,7 +617,7 @@ export default function HomeTopPicksEditor({
                       disabled={selectedDesigns.length <= 1}
                       aria-label={`Remove ${design.Design_Name} from Home`}
                       onClick={() => handleToggleProduct(design)}
-                      className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 disabled:opacity-40 text-xs font-semibold text-red-600 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 h-8 rounded-none border border-red-200 bg-red-50 hover:bg-red-100 disabled:opacity-40 text-xs font-semibold text-red-600 cursor-pointer"
                     >
                       <FiTrash2 className="text-xs" />
                       <span>Remove</span>
@@ -651,13 +652,13 @@ export default function HomeTopPicksEditor({
               return (
                 <div
                   key={idKey}
-                  className={`rounded-xl border p-3 flex items-center gap-3 transition-colors ${
+                  className={`rounded-none border p-3 flex items-center gap-3 transition-colors ${
                     isSelected
                       ? "border-[#3393B8] bg-sky-50/40"
                       : "border-slate-200 bg-white"
                   }`}
                 >
-                  <div className="w-16 h-12 rounded-lg overflow-hidden bg-slate-100 border border-slate-200 shrink-0">
+                  <div className="w-16 h-12 rounded-none overflow-hidden bg-slate-100 border border-slate-200 shrink-0">
                     <img
                       src={imgUrl}
                       alt={design.Design_Name}
@@ -681,7 +682,7 @@ export default function HomeTopPicksEditor({
                         : `Select ${design.Design_Name} for Home`
                     }
                     onClick={() => handleToggleProduct(design)}
-                    className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                    className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-none text-xs font-semibold cursor-pointer transition-colors ${
                       isSelected
                         ? "bg-[#22577A] text-white hover:bg-[#19435E]"
                         : "border border-slate-200 bg-white text-slate-700 hover:border-[#22577A]"
@@ -709,7 +710,7 @@ export default function HomeTopPicksEditor({
       {/* SECTION 2: Accessories Ribbon Slideshow (Below Top Picks) */}
       <div className="space-y-4">
         {/* Ribbon Settings Card */}
-        <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
+        <div className="rounded-none border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
             <h4 className="text-sm font-bold text-slate-900 m-0">Accessories</h4>
             <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
@@ -746,7 +747,7 @@ export default function HomeTopPicksEditor({
                   }))
                 }
                 placeholder={DEFAULT_ACCESSORIES_RIBBON_HEADING}
-                className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-900"
+                className="w-full px-3 py-1.5 rounded-none border border-slate-200 text-xs text-slate-900"
               />
             </div>
             <div>
@@ -767,7 +768,7 @@ export default function HomeTopPicksEditor({
                   }))
                 }
                 placeholder={DEFAULT_ACCESSORIES_RIBBON_SUBHEADING}
-                className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-900"
+                className="w-full px-3 py-1.5 rounded-none border border-slate-200 text-xs text-slate-900"
               />
             </div>
             <div>
@@ -804,7 +805,7 @@ export default function HomeTopPicksEditor({
           ref={accessoryFormRef}
           onSubmit={handleSubmitAccessory}
           data-testid="home-accessory-editor-form"
-          className={`rounded-xl border bg-white p-4 sm:p-5 space-y-4 transition-colors ${
+          className={`rounded-none border bg-white p-4 sm:p-5 space-y-4 transition-colors ${
             editingAccessoryId
               ? "border-[#22577A]"
               : "border-slate-200"
@@ -821,7 +822,7 @@ export default function HomeTopPicksEditor({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             {/* Image Preview & Upload */}
             <div className="lg:col-span-5 space-y-3">
-              <div className="relative aspect-[16/10] w-full rounded-xl overflow-hidden bg-slate-100 border border-slate-200">
+              <div className="relative aspect-[16/10] w-full rounded-none overflow-hidden bg-slate-100 border border-slate-200">
                 {draftAccImage ? (
                   <img
                     src={draftAccImage}
@@ -837,7 +838,7 @@ export default function HomeTopPicksEditor({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <label className="inline-flex items-center gap-1.5 rounded-xl border border-[#3393B8]/40 bg-sky-50 hover:bg-sky-100 px-3 py-2 text-xs font-semibold text-[#22577A] cursor-pointer transition-colors">
+                <label className="inline-flex items-center gap-1.5 rounded-none border border-[#3393B8]/40 bg-sky-50 hover:bg-sky-100 px-3 py-2 text-xs font-semibold text-[#22577A] cursor-pointer transition-colors">
                   <FiUpload className="text-xs" />
                   <span>
                     {uploadingAccessory ? "Uploading..." : "Upload"}
@@ -873,7 +874,7 @@ export default function HomeTopPicksEditor({
                   onChange={(e) => {
                     if (e.target.value) setDraftAccImage(e.target.value);
                   }}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 bg-white focus:outline-none focus:border-[#3393B8]"
+                  className="w-full px-3 py-2 rounded-none border border-slate-200 text-xs text-slate-800 bg-white focus:outline-none focus:border-[#3393B8]"
                 >
                   <option value="">Choose a preset accessory image...</option>
                   {HOME_ACCESSORY_IMAGE_PRESETS.map((preset) => (
@@ -900,7 +901,7 @@ export default function HomeTopPicksEditor({
                   value={draftAccImage}
                   onChange={(e) => setDraftAccImage(e.target.value)}
                   placeholder="/assets/products/door.jpg"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[#3393B8]"
+                  className="w-full px-3 py-2 rounded-none border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[#3393B8]"
                 />
               </div>
 
@@ -918,7 +919,7 @@ export default function HomeTopPicksEditor({
                     value={draftAccTitle}
                     onChange={(e) => setDraftAccTitle(e.target.value)}
                     placeholder="e.g. Matte Charcoal Lift Handle"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-[#3393B8]"
+                    className="w-full px-3 py-2 rounded-none border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-[#3393B8]"
                   />
                 </div>
                 <div>
@@ -934,7 +935,7 @@ export default function HomeTopPicksEditor({
                     value={draftAccSubtitle}
                     onChange={(e) => setDraftAccSubtitle(e.target.value)}
                     placeholder="e.g. INV-HND-01 · Powder Matte Black"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-[#3393B8]"
+                    className="w-full px-3 py-2 rounded-none border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-[#3393B8]"
                   />
                 </div>
               </div>
@@ -952,7 +953,7 @@ export default function HomeTopPicksEditor({
                   value={draftAccLink}
                   onChange={(e) => setDraftAccLink(e.target.value)}
                   placeholder="/products/1"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[#3393B8]"
+                  className="w-full px-3 py-2 rounded-none border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[#3393B8]"
                 />
               </div>
 
@@ -971,7 +972,7 @@ export default function HomeTopPicksEditor({
                     <button
                       type="button"
                       onClick={resetAccessoryDraftForm}
-                      className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 cursor-pointer hover:bg-slate-50"
+                      className="inline-flex items-center gap-1 rounded-none border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 cursor-pointer hover:bg-slate-50"
                     >
                       <FiX className="text-xs" />
                       <span>Cancel</span>
@@ -980,7 +981,7 @@ export default function HomeTopPicksEditor({
                   <button
                     type="submit"
                     disabled={saving}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#22577A] hover:bg-[#19435E] px-4 py-2 text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
+                    className="inline-flex items-center gap-1.5 rounded-none bg-[#22577A] hover:bg-[#19435E] px-4 py-2 text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
                   >
                     {editingAccessoryId ? (
                       <FiSave className="text-xs" />
@@ -1013,14 +1014,14 @@ export default function HomeTopPicksEditor({
             {cms.accessoriesRibbonItems.map((item, idx) => (
               <div
                 key={item.id}
-                className={`rounded-2xl border p-3.5 grid grid-cols-1 md:grid-cols-12 gap-4 items-center transition-colors ${
+                className={`rounded-none border p-3.5 grid grid-cols-1 md:grid-cols-12 gap-4 items-center transition-colors ${
                   item.active === false
                     ? "border-amber-200 bg-amber-50/35"
                     : "border-slate-200 bg-white"
                 }`}
               >
                 <div className="md:col-span-2">
-                  <div className="relative aspect-[16/10] w-full rounded-xl overflow-hidden bg-slate-100 border border-slate-200">
+                  <div className="relative aspect-[16/10] w-full rounded-none overflow-hidden bg-slate-100 border border-slate-200">
                     <img
                       src={item.image}
                       alt={item.title}
@@ -1054,7 +1055,7 @@ export default function HomeTopPicksEditor({
                     disabled={idx === 0}
                     aria-label={`Move Accessory ${idx + 1} Up`}
                     onClick={() => handleMoveAccessory(idx, -1)}
-                    className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:border-[#22577A] disabled:opacity-40 flex items-center justify-center text-slate-700 cursor-pointer"
+                    className="w-8 h-8 rounded-none border border-slate-200 bg-white hover:border-[#22577A] disabled:opacity-40 flex items-center justify-center text-slate-700 cursor-pointer"
                   >
                     <FiArrowUp className="text-xs" />
                   </button>
@@ -1063,14 +1064,14 @@ export default function HomeTopPicksEditor({
                     disabled={idx === cms.accessoriesRibbonItems.length - 1}
                     aria-label={`Move Accessory ${idx + 1} Down`}
                     onClick={() => handleMoveAccessory(idx, 1)}
-                    className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:border-[#22577A] disabled:opacity-40 flex items-center justify-center text-slate-700 cursor-pointer"
+                    className="w-8 h-8 rounded-none border border-slate-200 bg-white hover:border-[#22577A] disabled:opacity-40 flex items-center justify-center text-slate-700 cursor-pointer"
                   >
                     <FiArrowDown className="text-xs" />
                   </button>
                   <button
                     type="button"
                     onClick={() => handleToggleAccessoryActive(item.id)}
-                    className="px-2.5 h-8 rounded-lg border border-slate-200 bg-white hover:border-[#22577A] text-xs font-semibold text-slate-700 cursor-pointer"
+                    className="px-2.5 h-8 rounded-none border border-slate-200 bg-white hover:border-[#22577A] text-xs font-semibold text-slate-700 cursor-pointer"
                   >
                     {item.active === false ? "Show" : "Hide"}
                   </button>
@@ -1078,7 +1079,7 @@ export default function HomeTopPicksEditor({
                     type="button"
                     aria-label={`Edit Accessory ${idx + 1}: ${item.title}`}
                     onClick={() => handleStartEditAccessory(item)}
-                    className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-[#3393B8]/40 bg-sky-50 hover:bg-sky-100 text-xs font-semibold text-[#22577A] cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 h-8 rounded-none border border-[#3393B8]/40 bg-sky-50 hover:bg-sky-100 text-xs font-semibold text-[#22577A] cursor-pointer"
                   >
                     <FiEdit2 className="text-xs" />
                     <span>Edit</span>
@@ -1093,7 +1094,7 @@ export default function HomeTopPicksEditor({
                       type="button"
                       disabled={cms.accessoriesRibbonItems.length <= 1}
                       aria-label={`Delete Accessory ${idx + 1}: ${item.title}`}
-                      className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 disabled:opacity-40 text-xs font-semibold text-red-600 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 h-8 rounded-none border border-red-200 bg-red-50 hover:bg-red-100 disabled:opacity-40 text-xs font-semibold text-red-600 cursor-pointer"
                     >
                       <FiTrash2 className="text-xs" />
                       <span>Delete</span>

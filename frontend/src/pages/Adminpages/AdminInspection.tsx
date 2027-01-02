@@ -33,101 +33,43 @@ export default function AdminInspection() {
 
   return (
     <AdminPortalShell
-      sectionTitle="System Inspection & Architecture"
-      sectionSubtitle="Phase 001: Source code analysis, domain entities, dependencies, technical risks & migration sequence"
+      sectionTitle="Inspection"
+      stats={[
+        { label: "Status", value: "OK", tone: "green" },
+        { label: "Stack", value: "Full-Stack", tone: "navy" },
+        { label: "Modules", value: "10/10", tone: "green" },
+        { label: "Risks", value: report?.technicalRiskRegister.length || 3 },
+      ]}
       actions={[
         {
-          label: "Refresh Audit",
+          label: "Refresh",
           icon: <FiRefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />,
           onClick: fetchInspection,
         },
       ]}
     >
-      <div className="flex flex-col gap-6">
-        {/* KPI Summary */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Card className="border-teal-200 bg-teal-50/20">
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase">System Status</p>
-              <p className="text-2xl font-extrabold text-teal-800 mt-1">HEALTHY</p>
-              <p className="text-[11px] text-slate-500 mt-0.5">100% test pass rate</p>
-            </div>
-          </Card>
-
-          <Card className="border-sky-200 bg-sky-50/20">
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase">Architecture</p>
-              <p className="text-2xl font-extrabold text-sky-800 mt-1">Full-Stack</p>
-              <p className="text-[11px] text-slate-500 mt-0.5">Node 22 / Express / React 19</p>
-            </div>
-          </Card>
-
-          <Card className="border-emerald-200 bg-emerald-50/20">
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase">Stage A Foundation</p>
-              <p className="text-2xl font-extrabold text-emerald-800 mt-1">10 / 10</p>
-              <p className="text-[11px] text-slate-500 mt-0.5">Phases 001-010 active</p>
-            </div>
-          </Card>
-
-          <Card className="border-slate-200">
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase">Technical Risks</p>
-              <p className="text-2xl font-extrabold text-slate-800 mt-1">
-                {report?.technicalRiskRegister.length || 3}
-              </p>
-              <p className="text-[11px] text-slate-500 mt-0.5">Fully mitigated by controls</p>
-            </div>
-          </Card>
-        </div>
-
-        {/* Tab Navigation */}
-        <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab("features")}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-              activeTab === "features" ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-100"
-            }`}
-          >
-            Feature Inventory
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("missing")}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-              activeTab === "missing" ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-100"
-            }`}
-          >
-            Missing Functionality Register
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("architecture")}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-              activeTab === "architecture" ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-100"
-            }`}
-          >
-            Architecture & Database Domains
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("risks")}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-              activeTab === "risks" ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-100"
-            }`}
-          >
-            Technical Risk Register
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("sequence")}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-              activeTab === "sequence" ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-100"
-            }`}
-          >
-            Development Sequence (100 Phases)
-          </button>
+      <div className="flex flex-col gap-5">
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-neutral-200 pb-2">
+          {[
+            { id: "features" as const, label: "Features" },
+            { id: "missing" as const, label: "Gaps" },
+            { id: "architecture" as const, label: "Architecture" },
+            { id: "risks" as const, label: "Risks" },
+            { id: "sequence" as const, label: "Phases" },
+          ].map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setActiveTab(t.id)}
+              className={`no-btn-fx px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider cursor-pointer border ${
+                activeTab === t.id
+                  ? "bg-[#111] text-white border-[#111]"
+                  : "bg-white text-neutral-600 border-neutral-200 hover:border-[#111] hover:text-[#111]"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
         </div>
 
         {/* TAB 1: FEATURES */}

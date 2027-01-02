@@ -714,11 +714,9 @@ export async function adminRestoreFormVersion(slug: string, versionId: number) {
 }
 
 export async function fetchRequestMessages(idOrRef: string | number, resumeToken?: string) {
-  const headers: Record<string, string> = {};
-  if (resumeToken) headers["X-Resume-Token"] = resumeToken;
   const res = await apiJson<ServiceRequestMessageRecord[]>(
     `/api/v1/requests/${encodeURIComponent(String(idOrRef))}/messages`,
-    { headers }
+    { resumeToken }
   );
   return res.data;
 }
@@ -733,11 +731,9 @@ export async function postRequestMessage(
   },
   resumeToken?: string
 ) {
-  const headers: Record<string, string> = {};
-  if (resumeToken) headers["X-Resume-Token"] = resumeToken;
   const res = await apiJson<ServiceRequestMessageRecord>(
     `/api/v1/requests/${encodeURIComponent(String(idOrRef))}/messages`,
-    { method: "POST", body: payload, headers }
+    { method: "POST", body: payload, resumeToken }
   );
   return res.data;
 }

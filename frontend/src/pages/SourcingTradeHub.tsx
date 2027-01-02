@@ -1,20 +1,27 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
+  ArrowLeft,
+  Briefcase,
   Building2,
   CheckCircle2,
   Clock,
+  FileCheck2,
   FileSpreadsheet,
   Factory,
   GitCompare,
   Lock,
   Package,
-  Plus,
+  PackageCheck,
   RefreshCw,
+  Search,
   ShieldCheck,
   Sparkles,
   Tag,
-  Trash2,
+  UserPlus,
+  Wrench,
+  X,
+  type LucideIcon,
 } from "lucide-react";
 import PageMetadata from "../components/PageMetadata";
 import {
@@ -22,6 +29,15 @@ import {
   CommercialStatusBadge,
   SourceTimingMeta,
 } from "../components/advice/WorkflowBadges";
+import HubFeatureCard from "../components/ui/HubFeatureCard";
+import SupplierRegistrationPanel from "../components/suppliers/SupplierRegistrationPanel";
+import SupplierRfqQuotationWorkspace from "../components/suppliers/SupplierRfqQuotationWorkspace";
+import {
+  SUPPLIER_HUB_CARDS,
+  SUPPLIER_HUB_FILTERS,
+  searchHubCards,
+  type SupplierCardCategory,
+} from "../../../shared/hubCardConfig";
 import { useAuth } from "../Context/AuthContext";
 import {
   acceptSourcingQuote,
@@ -40,28 +56,42 @@ import {
   type B2bSummaryResponse,
   type LiveSupplierSummary,
 } from "../lib/adviceSourcingApi";
-import type {
-  BoqLineItem,
-  CatalogSummaryItem,
-  CommercialOfferRecord,
-  CommercialOfferType,
-  SkuSubstitutionReviewRecord,
-  SourcingQuoteVersionRecord,
-  SourcingRequestRecord,
-  SourcingRequestType,
-  StockHoldRecord,
-  SupplierOrderMilestoneRecord,
+import {
+  canSupplierEditSourcingRequest,
+  isSafeReferenceUrl,
+  type CatalogSummaryItem,
+  type CommercialOfferRecord,
+  type CommercialOfferType,
+  type SkuSubstitutionReviewRecord,
+  type SourcingQuoteVersionRecord,
+  type SourcingRequestRecord,
+  type SourcingRequestType,
+  type StockHoldRecord,
+  type SupplierOrderMilestoneRecord,
 } from "../../../shared/adviceSourcingHelpers";
 
 const TABS = [
+  { key: "register", label: "Register Supplier", icon: UserPlus },
   { key: "rfq", label: "Trade & BOQ RFQ", icon: FileSpreadsheet },
-  { key: "suppliers", label: "Supplier & special order", icon: Factory },
-  { key: "stock-hold", label: "Stock hold", icon: Clock },
-  { key: "substitutions", label: "SKU review & quotes", icon: GitCompare },
-  { key: "milestones", label: "Production milestones", icon: Package },
-  { key: "spares", label: "Spare parts & B2B", icon: RefreshCw },
-  { key: "offers", label: "Clearance & trade offers", icon: Tag },
+  { key: "suppliers", label: "Supplier & Special Order", icon: Factory },
+  { key: "stock-hold", label: "Stock Hold", icon: Clock },
+  { key: "substitutions", label: "SKU Review & Quotes", icon: GitCompare },
+  { key: "milestones", label: "Production Milestones", icon: Package },
+  { key: "spares", label: "Spare Parts & B2B", icon: RefreshCw },
+  { key: "offers", label: "Trade & Commercial Offers", icon: Tag },
 ] as const;
+
+const SUPPLIER_CARD_ICON_MAP: Record<string, LucideIcon> = {
+  UserPlus,
+  FileSpreadsheet,
+  Factory,
+  Clock,
+  RefreshCw,
+  PackageCheck,
+  Wrench,
+  FileCheck2,
+  Briefcase,
+};
 
 type TabKey = (typeof TABS)[number]["key"];
 
@@ -70,7 +100,31 @@ export default function SourcingTradeHub() {
   const navigate = useNavigate();
   const { isLoggedIn, user } = useAuth();
 
-  const activeTab: TabKey = TABS.some((t) => t.key === tab) ? (tab as TabKey) : "rfq";
+  const hasSelectedTab = Boolean(tab && TABS.some((t) => t.key === tab));
+  const activeTab: TabKey = hasSelectedTab ? (tab as TabKey) : "register";
+  const [categoryFilter, setCategoryFilter] = useState<"all" | SupplierCardCategory>("all");
+  const [cardSearch, setCardSearch] = useState("");
+  const visibleCards = searchHubCards(SUPPLIER_HUB_CARDS, categoryFilter, cardSearch);
+  const activeCardSpec =
+    SUPPLIER_HUB_CARDS.find((c) => c.key === activeTab) || SUPPLIER_HUB_CARDS[0];
+
+  const handleSelectSupplierCard = (key: string, routeTo?: string) => {
+    setNotice("");
+    setErrorMsg("");
+    if (routeTo) {
+      navigate(routeTo);
+      return;
+    }
+    navigate(`/suppliers/${key}`);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleCardSearchSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (visibleCards.length > 0) {
+      handleSelectSupplierCard(visibleCards[0].key, visibleCards[0].routeTo);
+    }
+  };
 
   const [catalog, setCatalog] = useState<CatalogSummaryItem[]>([]);
   const [suppliers, setSuppliers] = useState<LiveSupplierSummary[]>([]);
@@ -91,15 +145,8 @@ export default function SourcingTradeHub() {
   // Common contact
   const [contactName, setContactName] = useState(user?.name || "");
   const [contactEmail, setContactEmail] = useState(user?.email || "");
-  const [projectSite, setProjectSite] = useState("");
-  const [requiredByDate, setRequiredByDate] = useState("");
-
-  // RFQ / BOQ form
-  const [rfqType, setRfqType] = useState<SourcingRequestType>("BOQ_REQUEST");
-  const [rfqTitle, setRfqTitle] = useState("Hospitality Lobby Fit-Out BOQ");
-  const [boqItems, setBoqItems] = useState<BoqLineItem[]>([
-    { lineNo: 1, sku: "SOFA-TEAL-01", description: "Modular lobby lounge sofa", zone: "Lobby", unit: "pcs", quantity: 4, notes: "" },
-  ]);
+  const [projectSite] = useState("");
+  const [requiredByDate] = useState("");
 
   // Supplier / special order
   const [supType, setSupType] = useState<SourcingRequestType>("SUPPLIER_QUALIFICATION");
@@ -188,29 +235,6 @@ export default function SourcingTradeHub() {
   const showError = (err: unknown) => {
     setNotice("");
     setErrorMsg(err instanceof Error ? err.message : "Unable to complete request.");
-  };
-
-  const submitRfq = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      const created = await createSourcingRequest({
-        requestType: rfqType,
-        title: rfqTitle,
-        contactName: contactName || user?.name || "Trade Buyer",
-        contactEmail: contactEmail || user?.email || "buyer@example.com",
-        projectSite,
-        requiredByDate,
-        boqItems: boqItems.filter((i) => i.description.trim().length >= 2),
-      });
-      setMyRequests((prev) => [created, ...prev]);
-      setSelectedRef(created.referenceCode);
-      showSuccess(`Sourcing request submitted (${created.referenceCode}). Next: ${created.nextAction}`);
-    } catch (err) {
-      showError(err);
-    } finally {
-      setBusy(false);
-    }
   };
 
   const submitSupplierEnquiry = async (e: FormEvent) => {
@@ -334,66 +358,261 @@ export default function SourcingTradeHub() {
   return (
     <div className="min-h-screen bg-[#f8fafc] text-slate-900">
       <PageMetadata
-        title="Sourcing & Trade Hub | Perry Matilda"
-        description="Supplier qualification, BOQ and bulk RFQs, stock holds with expiry, SKU substitution approvals, milestones, and commercially reviewed offers."
+        title="Suppliers Hub — Onboarding, BOQ RFQs, Compliance & Trade Orders | Perry Matilda"
+        description="Register as an approved furniture & architectural supplier with encrypted compliance documents, submit BOQ RFQs, manage stock holds, SKU approvals, and trade offers."
       />
 
-      <section className="bg-[#0c3c4b] text-white border-b border-[#092e3a]">
-        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-8 sm:py-11">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-            <div className="max-w-2xl space-y-2.5">
-              <p className="text-xs font-bold uppercase tracking-widest text-cyan-200 m-0">
-                Sourcing & Trade Desk
-              </p>
-              <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight m-0 text-white">
-                Transparent quotes, verified holds, and controlled substitutions
-              </h1>
-              <p className="text-sm text-slate-200 m-0 leading-relaxed">
-                Every quote shows its source, timing, and expiry. No substitute SKU is accepted without
-                authorized customer approval, and no sponsored or private-label offer publishes without
-                commercial review.
-              </p>
-            </div>
-            <Link
-              to="/advice"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-semibold no-underline shrink-0"
+      <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pt-6 pb-12 space-y-6">
+        {!hasSelectedTab ? (
+          <>
+            {/* Top Filter + Direct Card Search Bar */}
+            <section
+              aria-label="Supplier categories and search"
+              className="flex flex-col lg:flex-row lg:items-center justify-between gap-3"
             >
-              <Sparkles className="w-4 h-4 text-cyan-200" />
-              Product Advice Hub
-            </Link>
-          </div>
+              <div
+                className="flex flex-wrap items-center gap-2"
+                role="tablist"
+                aria-label="Filter supplier workflows"
+              >
+                {SUPPLIER_HUB_FILTERS.map((f) => {
+                  const active = categoryFilter === f.id;
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setCategoryFilter(f.id)}
+                      className={`px-4 py-2 rounded-none text-[11px] font-extrabold uppercase tracking-[0.12em] transition-colors cursor-pointer whitespace-nowrap shrink-0 border ${
+                        active
+                          ? "bg-neutral-950 text-white border-neutral-950"
+                          : "bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950 hover:text-neutral-950"
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  );
+                })}
+              </div>
 
-          <div className="mt-7 flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Sourcing workflows">
-            {TABS.map((t) => {
-              const Icon = t.icon;
-              const active = activeTab === t.key;
-              return (
-                <button
-                  key={t.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    setNotice("");
-                    setErrorMsg("");
-                    navigate(`/sourcing/${t.key}`);
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap border cursor-pointer shrink-0 ${
-                    active
-                      ? "bg-white text-[#0c3c4b] border-white"
-                      : "bg-white/10 text-white border-white/15 hover:bg-white/20"
-                  }`}
+              <div className="flex flex-wrap items-center gap-2">
+                <form
+                  onSubmit={handleCardSearchSubmit}
+                  className="relative flex-1 sm:flex-initial sm:w-64"
                 >
-                  <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{t.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </section>
+                  <Search
+                    className="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    value={cardSearch}
+                    onChange={(e) => setCardSearch(e.target.value)}
+                    placeholder="Find a card..."
+                    aria-label="Search supplier cards"
+                    className="w-full h-9 pl-9 pr-8 rounded-none bg-white border border-neutral-300 focus:border-neutral-950 focus:outline-none text-xs font-medium text-neutral-900 placeholder-neutral-400"
+                  />
+                  {cardSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setCardSearch("")}
+                      aria-label="Clear card search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-700 p-0.5 cursor-pointer bg-transparent border-0"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </form>
 
-      <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-8 space-y-6">
+                <Link
+                  to="/partners"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-none bg-white hover:bg-neutral-950 border border-neutral-900 !text-neutral-950 hover:!text-white text-[11px] font-extrabold uppercase tracking-[0.12em] no-underline whitespace-nowrap shrink-0 transition-colors"
+                >
+                  <Building2 className="w-3.5 h-3.5" />
+                  PARTNER PORTAL
+                </Link>
+                <Link
+                  to="/customers"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-none !bg-neutral-950 hover:!bg-[#0e4b5d] border border-neutral-950 hover:border-[#0e4b5d] !text-white text-[11px] font-extrabold uppercase tracking-[0.12em] no-underline whitespace-nowrap shrink-0 transition-colors"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  CUSTOMERS
+                </Link>
+              </div>
+            </section>
+
+            {/* Glossy 3D Live-Effect 3x3 Card Grid (cards open their own page) */}
+            {visibleCards.length === 0 ? (
+              <div className="rounded-none bg-white border border-neutral-200 py-14 px-6 text-center space-y-3">
+                <p className="m-0 text-sm font-bold text-neutral-700">No matching cards</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCardSearch("");
+                    setCategoryFilter("all");
+                  }}
+                  className="px-5 py-2.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] cursor-pointer border-0 transition-colors"
+                >
+                  SHOW ALL
+                </button>
+              </div>
+            ) : (
+              <section
+                aria-label="Supplier hub cards"
+                className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"
+              >
+                {visibleCards.map((card) => {
+                  const CardIcon = SUPPLIER_CARD_ICON_MAP[card.iconName] || Factory;
+                  return (
+                    <HubFeatureCard
+                      key={card.key}
+                      line1={card.line1}
+                      line2={card.line2}
+                      cta={card.cta}
+                      palette={card.palette}
+                      effect={card.effect}
+                      icon={CardIcon}
+                      onClick={() => handleSelectSupplierCard(card.key, card.routeTo)}
+                    />
+                  );
+                })}
+              </section>
+            )}
+
+            {/* Logged-in Supplier Quick Portal List of RFQs & Quotations with Images */}
+            {isLoggedIn && myRequests.length > 0 && (
+              <section
+                aria-label="Your supplier RFQs and quotations"
+                className="bg-white rounded-none border border-neutral-200 p-5 space-y-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <FileSpreadsheet className="w-4 h-4 text-[#0c3c4b]" aria-hidden="true" />
+                    <h2 className="m-0 text-sm sm:text-base font-extrabold uppercase tracking-[0.04em] text-neutral-950">
+                      YOUR PORTAL RFQS &amp; QUOTATIONS ({myRequests.length})
+                    </h2>
+                  </div>
+                  <Link
+                    to="/suppliers/rfq"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-none !bg-neutral-950 hover:!bg-[#0e4b5d] !text-white text-[11px] font-extrabold uppercase tracking-[0.12em] no-underline transition-colors"
+                  >
+                    OPEN RFQ WORKSPACE
+                  </Link>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {myRequests.slice(0, 6).map((req) => {
+                    const editable = canSupplierEditSourcingRequest(req, false).allowed;
+                    const thumbs = [
+                      ...(req.linkedProducts || []).map((p) => ({
+                        src: p.image,
+                        label: p.name,
+                      })),
+                      ...(req.requestedServices || []).map((s) => ({
+                        src: s.image,
+                        label: s.title,
+                      })),
+                      ...(req.customRequirements || []).map((c) => ({
+                        src: c.imageUrl,
+                        label: c.title,
+                      })),
+                    ]
+                      .filter((t) => t.src && isSafeReferenceUrl(t.src))
+                      .slice(0, 4);
+
+                    return (
+                      <article
+                        key={req.id}
+                        className="rounded-xl border border-slate-200 p-3.5 space-y-2.5 flex flex-col justify-between bg-slate-50/40"
+                      >
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-[11px] font-bold text-[#0c3c4b]">
+                              {req.referenceCode}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                req.editLocked || req.adminViewedAt
+                                  ? "bg-rose-50 text-rose-800 border-rose-200"
+                                  : editable
+                                  ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                                  : "bg-slate-100 text-slate-600 border-slate-200"
+                              }`}
+                            >
+                              {req.editLocked || req.adminViewedAt
+                                ? "Locked · Admin Viewed"
+                                : editable
+                                ? req.status === "DRAFT"
+                                  ? "Draft · Editable"
+                                  : "Submitted · Re-Editable"
+                                : req.status}
+                            </span>
+                          </div>
+                          <div className="text-xs font-bold text-slate-900 line-clamp-1">
+                            {req.title}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {(req.linkedProducts || []).length} products ·{" "}
+                            {(req.requestedServices || []).length} services ·{" "}
+                            {(req.customRequirements || []).length} custom
+                          </div>
+                          {thumbs.length > 0 && (
+                            <div className="flex items-center gap-1.5 pt-1">
+                              {thumbs.map((t, i) => (
+                                <img
+                                  key={i}
+                                  src={t.src}
+                                  alt={t.label}
+                                  loading="lazy"
+                                  className="w-10 h-10 rounded-lg object-cover border border-slate-200"
+                                />
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        <Link
+                          to="/suppliers/rfq"
+                          className="text-xs font-bold !text-[#0c3c4b] hover:!text-[#00A88F] no-underline"
+                        >
+                          {editable ? "Edit / Manage →" : "View Locked RFQ →"}
+                        </Link>
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+          </>
+        ) : (
+          /* Dedicated Form / Workflow Page for Selected Card */
+          <div id="supplier-workspace" className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 pb-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => navigate("/suppliers")}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-none bg-white border border-neutral-900 hover:bg-neutral-950 text-[11px] font-extrabold uppercase tracking-[0.12em] text-neutral-950 hover:text-white cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  SUPPLIERS
+                </button>
+                <h1 className="m-0 text-lg sm:text-2xl font-extrabold uppercase tracking-[0.04em] text-neutral-950 truncate">
+                  {activeCardSpec.line1} {activeCardSpec.line2}
+                </h1>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Link
+                  to="/partners"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-none bg-white hover:bg-neutral-950 border border-neutral-900 !text-neutral-950 hover:!text-white text-[11px] font-extrabold uppercase tracking-[0.12em] no-underline whitespace-nowrap shrink-0 transition-colors"
+                >
+                  <Building2 className="w-3.5 h-3.5" />
+                  PARTNER PORTAL
+                </Link>
+              </div>
+            </div>
+
         {notice && (
           <div role="status" className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -406,131 +625,18 @@ export default function SourcingTradeHub() {
           </div>
         )}
 
-        {/* 1. Trade Bulk RFQ & Itemized BOQ */}
+        {/* 0. Supplier Registration & Compliance Onboarding */}
+        {activeTab === "register" && <SupplierRegistrationPanel />}
+
+        {/* 1. Supplier RFQ & Quotation Builder (Products, Services, Custom + Images + Edit/Re-Edit Lock) */}
         {activeTab === "rfq" && (
-          <form onSubmit={submitRfq} className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-base font-bold text-slate-900 m-0">Trade / bulk RFQ & itemized BOQ</h2>
-                <p className="text-xs text-slate-500 m-0">Prices, lead times, and availability remain unconfirmed until a versioned quote is issued.</p>
-              </div>
-              <select
-                value={rfqType}
-                onChange={(e) => setRfqType(e.target.value as SourcingRequestType)}
-                className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
-              >
-                <option value="BOQ_REQUEST">Itemized BOQ request</option>
-                <option value="TRADE_BULK_RFQ">Trade & bulk RFQ</option>
-                <option value="B2B_REPEAT_PROCUREMENT">B2B repeat procurement</option>
-              </select>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <label className="lg:col-span-2 block space-y-1">
-                <span className="text-xs font-semibold text-slate-700">Project / RFQ title</span>
-                <input required type="text" value={rfqTitle} onChange={(e) => setRfqTitle(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-xs font-semibold text-slate-700">Contact name</span>
-                <input required type="text" value={contactName} onChange={(e) => setContactName(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-xs font-semibold text-slate-700">Contact email</span>
-                <input required type="email" value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-              </label>
-              <label className="lg:col-span-2 block space-y-1">
-                <span className="text-xs font-semibold text-slate-700">Project site / delivery location</span>
-                <input type="text" value={projectSite} onChange={(e) => setProjectSite(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-xs font-semibold text-slate-700">Target delivery date</span>
-                <input type="date" value={requiredByDate} onChange={(e) => setRequiredByDate(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-              </label>
-            </div>
-
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 m-0">BOQ Line Items</h3>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setBoqItems((prev) => [
-                      ...prev,
-                      { lineNo: prev.length + 1, sku: "", description: "", zone: "General", unit: "pcs", quantity: 1, notes: "" },
-                    ])
-                  }
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold cursor-pointer border-0"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Add row
-                </button>
-              </div>
-              <div className="space-y-2 overflow-x-auto">
-                {boqItems.map((row, idx) => (
-                  <div key={idx} className="grid grid-cols-12 gap-2 min-w-[640px] items-center">
-                    <input
-                      type="text"
-                      placeholder="SKU"
-                      value={row.sku}
-                      onChange={(e) =>
-                        setBoqItems((prev) => prev.map((r, i) => (i === idx ? { ...r, sku: e.target.value } : r)))
-                      }
-                      className="col-span-2 px-2.5 py-2 rounded-lg border border-slate-300 text-xs font-mono"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Description *"
-                      required
-                      value={row.description}
-                      onChange={(e) =>
-                        setBoqItems((prev) => prev.map((r, i) => (i === idx ? { ...r, description: e.target.value } : r)))
-                      }
-                      className="col-span-4 px-2.5 py-2 rounded-lg border border-slate-300 text-xs"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Zone"
-                      value={row.zone}
-                      onChange={(e) =>
-                        setBoqItems((prev) => prev.map((r, i) => (i === idx ? { ...r, zone: e.target.value } : r)))
-                      }
-                      className="col-span-2 px-2.5 py-2 rounded-lg border border-slate-300 text-xs"
-                    />
-                    <input
-                      type="number"
-                      min={1}
-                      value={row.quantity}
-                      onChange={(e) =>
-                        setBoqItems((prev) =>
-                          prev.map((r, i) => (i === idx ? { ...r, quantity: Number(e.target.value) || 1 } : r))
-                        )
-                      }
-                      className="col-span-2 px-2.5 py-2 rounded-lg border border-slate-300 text-xs"
-                    />
-                    <input
-                      type="text"
-                      value={row.unit}
-                      onChange={(e) =>
-                        setBoqItems((prev) => prev.map((r, i) => (i === idx ? { ...r, unit: e.target.value } : r)))
-                      }
-                      className="col-span-1 px-2 py-2 rounded-lg border border-slate-300 text-xs"
-                    />
-                    <button
-                      type="button"
-                      aria-label="Remove line"
-                      onClick={() => setBoqItems((prev) => prev.filter((_, i) => i !== idx))}
-                      className="col-span-1 p-2 text-slate-400 hover:text-rose-600 bg-transparent border-0 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <button type="submit" disabled={busy} className="px-5 py-2.5 rounded-xl bg-[#0e4b5d] text-white text-sm font-bold cursor-pointer">
-              Submit RFQ / BOQ
-            </button>
-          </form>
+          <SupplierRfqQuotationWorkspace
+            initialCatalog={catalog}
+            onRequestsChange={(next) => {
+              setMyRequests(next);
+              if (next.length > 0 && !selectedRef) setSelectedRef(next[0].referenceCode);
+            }}
+          />
         )}
 
         {/* 2. Supplier Qualification, Sample Order & Special Order */}
@@ -573,18 +679,18 @@ export default function SourcingTradeHub() {
                   <textarea rows={3} value={supNotes} onChange={(e) => setSupNotes(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
                 </label>
               </div>
-              <button type="submit" disabled={busy} className="px-5 py-2.5 rounded-xl bg-[#0e4b5d] text-white text-sm font-bold cursor-pointer">
-                Submit sourcing enquiry
+              <button type="submit" disabled={busy} className="px-5 py-2.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] border-0 cursor-pointer transition-colors">
+                SUBMIT SOURCING ENQUIRY
               </button>
             </form>
 
-            <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
-              <h3 className="text-sm font-bold text-slate-900 m-0">Directory suppliers</h3>
+            <div className="lg:col-span-5 bg-white rounded-none border border-neutral-200 p-5 space-y-3">
+              <h3 className="text-sm font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">DIRECTORY SUPPLIERS</h3>
               {suppliers.length === 0 ? (
                 <p className="text-xs text-slate-500 m-0">No directory suppliers loaded yet.</p>
               ) : (
                 suppliers.slice(0, 8).map((s) => (
-                  <div key={s.id} className="p-3 rounded-xl border border-slate-200 text-xs space-y-0.5">
+                  <div key={s.id} className="p-3 rounded-none border border-neutral-200 text-xs space-y-0.5">
                     <div className="font-bold text-slate-900">{s.name}</div>
                     <div className="text-slate-500">{s.category} · Terms: {s.paymentTerms} · {s.approvalNote}</div>
                   </div>
@@ -597,12 +703,11 @@ export default function SourcingTradeHub() {
         {/* 3. Confirmed-Stock Reservation with Expiry */}
         {activeTab === "stock-hold" && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <form onSubmit={submitStockHold} className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
-              <h2 className="text-base font-bold text-slate-900 m-0">Confirmed-stock reservation with expiry</h2>
-              <p className="text-xs text-slate-500 m-0">Checks live catalog quantity only. Items without confirmed quantity enter pending confirmation — stock is never invented.</p>
+            <form onSubmit={submitStockHold} className="lg:col-span-6 bg-white rounded-none border border-neutral-200 p-6 space-y-4">
+              <h2 className="text-sm sm:text-base font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">CONFIRMED-STOCK RESERVATION</h2>
               <label className="block space-y-1">
                 <span className="text-xs font-semibold text-slate-700">Catalog SKU</span>
-                <select value={holdProductId} onChange={(e) => setHoldProductId(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                <select value={holdProductId} onChange={(e) => setHoldProductId(e.target.value)} className="w-full px-3 py-2 rounded-none border border-neutral-300 text-sm bg-white">
                   {catalog.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name} ({c.sku}) — {c.stockQty != null ? `${c.stockQty} in catalog` : "Unverified qty"}
@@ -613,11 +718,11 @@ export default function SourcingTradeHub() {
               <div className="grid grid-cols-2 gap-3">
                 <label className="block space-y-1">
                   <span className="text-xs font-semibold text-slate-700">Quantity</span>
-                  <input type="number" min={1} max={5000} value={holdQty} onChange={(e) => setHoldQty(Number(e.target.value) || 1)} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                  <input type="number" min={1} max={5000} value={holdQty} onChange={(e) => setHoldQty(Number(e.target.value) || 1)} className="w-full px-3 py-2 rounded-none border border-neutral-300 text-sm" />
                 </label>
                 <label className="block space-y-1">
                   <span className="text-xs font-semibold text-slate-700">Hold duration</span>
-                  <select value={holdHours} onChange={(e) => setHoldHours(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                  <select value={holdHours} onChange={(e) => setHoldHours(Number(e.target.value))} className="w-full px-3 py-2 rounded-none border border-neutral-300 text-sm bg-white">
                     <option value={24}>24 hours</option>
                     <option value={48}>48 hours</option>
                     <option value={72}>72 hours</option>
@@ -626,10 +731,10 @@ export default function SourcingTradeHub() {
               </div>
               <label className="block space-y-1">
                 <span className="text-xs font-semibold text-slate-700">Project note</span>
-                <input type="text" value={holdNotes} onChange={(e) => setHoldNotes(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                <input type="text" value={holdNotes} onChange={(e) => setHoldNotes(e.target.value)} className="w-full px-3 py-2 rounded-none border border-neutral-300 text-sm" />
               </label>
-              <button type="submit" disabled={busy} className="px-5 py-2.5 rounded-xl bg-[#0e4b5d] text-white text-sm font-bold cursor-pointer">
-                Request stock hold
+              <button type="submit" disabled={busy} className="px-5 py-2.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] border-0 cursor-pointer transition-colors">
+                REQUEST STOCK HOLD
               </button>
             </form>
 
@@ -838,15 +943,15 @@ export default function SourcingTradeHub() {
                   <input type="text" value={spareNotes} onChange={(e) => setSpareNotes(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
                 </label>
               </div>
-              <button type="submit" disabled={busy} className="px-5 py-2.5 rounded-xl bg-[#0e4b5d] text-white text-sm font-bold cursor-pointer">
-                Request spare part
+              <button type="submit" disabled={busy} className="px-5 py-2.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] border-0 cursor-pointer transition-colors">
+                REQUEST SPARE PART
               </button>
             </form>
 
-            <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-6 space-y-3">
+            <div className="lg:col-span-6 bg-white rounded-none border border-neutral-200 p-6 space-y-3">
               <div className="flex items-center gap-2">
                 <Building2 className="w-4 h-4 text-[#0e4b5d]" />
-                <h3 className="text-sm font-bold text-slate-900 m-0">B2B account & repeat procurement</h3>
+                <h3 className="text-sm font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">B2B ACCOUNT &amp; REPEAT PROCUREMENT</h3>
               </div>
               {!isLoggedIn ? (
                 <p className="text-xs text-slate-500 m-0">Sign in to view your private company trade account and reorder history.</p>
@@ -854,7 +959,7 @@ export default function SourcingTradeHub() {
                 <p className="text-xs text-slate-500 m-0">No linked B2B company account yet. Submit a supplier/trade enquiry to enroll.</p>
               ) : (
                 b2bSummary.companies.map((c) => (
-                  <div key={c.id} className="p-3.5 rounded-xl border border-slate-200 text-xs space-y-1">
+                  <div key={c.id} className="p-3.5 rounded-none border border-neutral-200 text-xs space-y-1">
                     <div className="flex justify-between gap-2 font-bold text-slate-900">
                       <span>{c.companyName}</span>
                       <span className="font-mono text-[#0e4b5d]">{c.accountCode}</span>
@@ -873,18 +978,15 @@ export default function SourcingTradeHub() {
             <div className="lg:col-span-7 space-y-3">
               <div className="flex items-center gap-2">
                 <Lock className="w-4 h-4 text-[#0e4b5d]" />
-                <h2 className="text-base font-bold text-slate-900 m-0">Approved clearance, sponsored & private-label offers</h2>
+                <h2 className="text-sm sm:text-base font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">APPROVED COMMERCIAL OFFERS</h2>
               </div>
-              <p className="text-xs text-slate-500 m-0">
-                Sponsored collections and private-label proposals publish only after commercial review approval.
-              </p>
               {offers.length === 0 ? (
-                <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500">
+                <div className="bg-white rounded-none border border-neutral-200 p-8 text-center text-xs text-neutral-500">
                   No commercially approved offers published yet.
                 </div>
               ) : (
                 offers.map((o) => (
-                  <div key={o.id} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2 text-xs">
+                  <div key={o.id} className="bg-white rounded-none border border-neutral-200 p-5 space-y-2 text-xs">
                     <div className="flex flex-wrap justify-between items-center gap-2">
                       <span className="font-bold text-sm text-slate-900">{o.title}</span>
                       <CommercialStatusBadge status={o.reviewStatus} />
@@ -901,27 +1003,28 @@ export default function SourcingTradeHub() {
               )}
             </div>
 
-            <form onSubmit={handleOfferProposal} className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 space-y-3 h-fit">
-              <h3 className="text-sm font-bold text-slate-900 m-0">Submit commercial offer proposal</h3>
-              <p className="text-[11px] text-slate-500 m-0">Enters commercial review queue before becoming visible publicly.</p>
-              <select value={offerType} onChange={(e) => setOfferType(e.target.value as CommercialOfferType)} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
+            <form onSubmit={handleOfferProposal} className="lg:col-span-5 bg-white rounded-none border border-neutral-200 p-5 space-y-3 h-fit">
+              <h3 className="text-sm font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">SUBMIT COMMERCIAL OFFER PROPOSAL</h3>
+              <select value={offerType} onChange={(e) => setOfferType(e.target.value as CommercialOfferType)} className="w-full px-3 py-2 rounded-none border border-neutral-300 text-xs bg-white">
                 <option value="SPONSORED_COLLECTION">Sponsored supplier collection</option>
                 <option value="PRIVATE_LABEL">Private-label proposal</option>
                 <option value="CLEARANCE">Negotiated clearance offer</option>
               </select>
-              <input required type="text" value={offerSupplier} onChange={(e) => setOfferSupplier(e.target.value)} placeholder="Supplier / brand name" className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-              <input required type="text" value={offerTitle} onChange={(e) => setOfferTitle(e.target.value)} placeholder="Offer title" className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-              <textarea required rows={3} value={offerSummary} onChange={(e) => setOfferSummary(e.target.value)} placeholder="Scope, specifications, packaging or clearance terms" className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+              <input required type="text" value={offerSupplier} onChange={(e) => setOfferSupplier(e.target.value)} placeholder="Supplier / brand name" className="w-full px-3 py-2 rounded-none border border-neutral-300 text-xs" />
+              <input required type="text" value={offerTitle} onChange={(e) => setOfferTitle(e.target.value)} placeholder="Offer title" className="w-full px-3 py-2 rounded-none border border-neutral-300 text-xs" />
+              <textarea required rows={3} value={offerSummary} onChange={(e) => setOfferSummary(e.target.value)} placeholder="Scope, specifications, packaging or clearance terms" className="w-full px-3 py-2 rounded-none border border-neutral-300 text-xs" />
               <div className="grid grid-cols-2 gap-2">
-                <input type="number" min={0} value={offerPrice} onChange={(e) => setOfferPrice(e.target.value)} placeholder="Price (optional)" className="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-                <input type="number" min={1} value={offerMoq} onChange={(e) => setOfferMoq(e.target.value)} placeholder="MOQ (optional)" className="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+                <input type="number" min={0} value={offerPrice} onChange={(e) => setOfferPrice(e.target.value)} placeholder="Price (optional)" className="px-3 py-2 rounded-none border border-neutral-300 text-xs" />
+                <input type="number" min={1} value={offerMoq} onChange={(e) => setOfferMoq(e.target.value)} placeholder="MOQ (optional)" className="px-3 py-2 rounded-none border border-neutral-300 text-xs" />
               </div>
-              <input required type="text" value={offerSource} onChange={(e) => setOfferSource(e.target.value)} placeholder="Source label" className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-              <input type="date" value={offerExpiry} onChange={(e) => setOfferExpiry(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-              <button type="submit" disabled={busy || !isLoggedIn} className="w-full py-2.5 rounded-xl bg-[#0e4b5d] disabled:opacity-50 text-white text-xs font-bold cursor-pointer">
-                {isLoggedIn ? "Submit for commercial review" : "Sign in to submit proposal"}
+              <input required type="text" value={offerSource} onChange={(e) => setOfferSource(e.target.value)} placeholder="Source label" className="w-full px-3 py-2 rounded-none border border-neutral-300 text-xs" />
+              <input type="date" value={offerExpiry} onChange={(e) => setOfferExpiry(e.target.value)} className="w-full px-3 py-2 rounded-none border border-neutral-300 text-xs" />
+              <button type="submit" disabled={busy || !isLoggedIn} className="w-full py-2.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] disabled:opacity-50 text-white text-[11px] font-extrabold uppercase tracking-[0.14em] border-0 cursor-pointer transition-colors">
+                {isLoggedIn ? "SUBMIT FOR COMMERCIAL REVIEW" : "SIGN IN TO SUBMIT PROPOSAL"}
               </button>
             </form>
+          </div>
+        )}
           </div>
         )}
       </div>

@@ -1,16 +1,22 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Eye, Lock, Unlock } from "lucide-react";
 import AdminPortalShell from "../components/AdminPortalShell";
 import { CommercialStatusBadge } from "../components/advice/WorkflowBadges";
 import {
   adminAddMilestone,
   adminIssueSourcingQuote,
+  adminMarkSourcingRequestViewed,
   adminProposeSubstitution,
   adminReviewCommercialOffer,
   adminUpdateAdviceStatus,
   fetchAdminAdviceSourcingOverview,
   type AdminAdviceSourcingOverview,
 } from "../lib/adviceSourcingApi";
-import type { SupplierMilestoneCode } from "../../../shared/adviceSourcingHelpers";
+import {
+  isSafeReferenceUrl,
+  type SourcingRequestRecord,
+  type SupplierMilestoneCode,
+} from "../../../shared/adviceSourcingHelpers";
 
 export default function AdminAdviceSourcing() {
   const [data, setData] = useState<AdminAdviceSourcingOverview | null>(null);
@@ -18,6 +24,7 @@ export default function AdminAdviceSourcing() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [inspectedRfq, setInspectedRfq] = useState<SourcingRequestRecord | null>(null);
 
   // Commercial review notes
   const [reviewNotes, setReviewNotes] = useState<Record<number, string>>({});
@@ -45,23 +52,24 @@ export default function AdminAdviceSourcing() {
   const [msStatus, setMsStatus] = useState<"PENDING" | "IN_PROGRESS" | "COMPLETED" | "DELAYED">("IN_PROGRESS");
   const [msExpected, setMsExpected] = useState("");
 
-  const reload = async () => {
+  const reload = useCallback(async () => {
     try {
       const ov = await fetchAdminAdviceSourcingOverview();
       setData(ov);
-      if (ov.sourcingRequests.length > 0 && !quoteTarget) {
-        setQuoteTarget(ov.sourcingRequests[0].referenceCode);
-        setSubTarget(ov.sourcingRequests[0].referenceCode);
+      if (ov.sourcingRequests.length > 0) {
+        const firstRef = ov.sourcingRequests[0].referenceCode;
+        setQuoteTarget((prev) => prev || firstRef);
+        setSubTarget((prev) => prev || firstRef);
       }
       setError("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load workspace.");
     }
-  };
+  }, []);
 
   useEffect(() => {
     void reload();
-  }, []);
+  }, [reload]);
 
   const handleReviewOffer = async (id: number, decision: "APPROVED_PUBLISHED" | "REJECTED") => {
     const note = (reviewNotes[id] || "").trim() || `${decision} via commercial review`;
@@ -72,6 +80,27 @@ export default function AdminAdviceSourcing() {
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Review failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleInspectSourcingRequest = async (refCode: string) => {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await adminMarkSourcingRequestViewed(refCode);
+      setInspectedRfq(res.request);
+      setQuoteTarget(res.request.referenceCode);
+      setSubTarget(res.request.referenceCode);
+      setNotice(
+        res.newlyLocked
+          ? `Viewed ${res.request.referenceCode} — supplier editing is now permanently locked.`
+          : `Inspecting ${res.request.referenceCode} (supplier editing locked).`
+      );
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not inspect sourcing request.");
     } finally {
       setBusy(false);
     }
@@ -214,30 +243,162 @@ export default function AdminAdviceSourcing() {
         )}
 
         {tab === "sourcing" && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            <form onSubmit={handleIssueQuote} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 text-xs">
-              <h3 className="text-sm font-bold text-slate-900 m-0">Issue versioned quote</h3>
-              <input required type="text" value={quoteTarget} onChange={(e) => setQuoteTarget(e.target.value)} placeholder="Sourcing ref (SRC-...)" className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
-              <input required type="text" value={quoteDesc} onChange={(e) => setQuoteDesc(e.target.value)} placeholder="Line description" className="w-full px-3 py-2 rounded-xl border border-slate-300" />
-              <div className="grid grid-cols-2 gap-2">
-                <input required type="number" value={quotePrice} onChange={(e) => setQuotePrice(e.target.value)} placeholder="Amount (USD)" className="px-3 py-2 rounded-xl border border-slate-300" />
-                <input required type="date" value={quoteExpiry} onChange={(e) => setQuoteExpiry(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300" />
+          <div className="space-y-5">
+            {/* Incoming Supplier RFQs & Quotations with View-Lock Enforcement */}
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 m-0">
+                    Supplier RFQs &amp; Quotations ({data?.sourcingRequests.length ?? 0})
+                  </h3>
+                  <p className="text-xs text-slate-500 m-0">
+                    Opening an RFQ stamps an authorized view record and permanently locks supplier editing.
+                  </p>
+                </div>
               </div>
-              <input required type="text" value={quoteSource} onChange={(e) => setQuoteSource(e.target.value)} placeholder="Source" className="w-full px-3 py-2 rounded-xl border border-slate-300" />
-              <input required type="text" value={quoteLead} onChange={(e) => setQuoteLead(e.target.value)} placeholder="Lead time summary" className="w-full px-3 py-2 rounded-xl border border-slate-300" />
-              <button type="submit" disabled={busy} className="px-4 py-2 rounded-xl bg-[#0e4b5d] text-white font-bold cursor-pointer">Issue quote</button>
-            </form>
 
-            <form onSubmit={handleProposeSub} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 text-xs">
-              <h3 className="text-sm font-bold text-slate-900 m-0">Propose SKU substitution</h3>
-              <input required type="text" value={subTarget} onChange={(e) => setSubTarget(e.target.value)} placeholder="Sourcing ref (SRC-...)" className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
-              <div className="grid grid-cols-2 gap-2">
-                <input required type="text" value={origSku} onChange={(e) => setOrigSku(e.target.value)} placeholder="Original SKU" className="px-3 py-2 rounded-xl border border-slate-300 font-mono" />
-                <input required type="text" value={altSku} onChange={(e) => setAltSku(e.target.value)} placeholder="Alternative SKU" className="px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+              {(data?.sourcingRequests || []).length === 0 ? (
+                <p className="text-xs text-slate-500 m-0">No supplier RFQs submitted yet.</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {data?.sourcingRequests.map((req) => {
+                    const locked = Boolean(req.adminViewedAt || req.editLocked);
+                    return (
+                      <div
+                        key={req.id}
+                        className="p-3.5 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs"
+                      >
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono font-bold text-[#0e4b5d]">{req.referenceCode}</span>
+                            <span className="font-bold text-slate-900">{req.title}</span>
+                            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold text-[10px]">
+                              {req.status}
+                            </span>
+                            {locked ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200 text-[10px] font-bold">
+                                <Lock className="w-3 h-3" aria-hidden="true" />
+                                Viewed &amp; Locked
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                                <Unlock className="w-3 h-3" aria-hidden="true" />
+                                Unviewed (Supplier Editable)
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-slate-500">
+                            {req.contactName} ({req.contactEmail}) · {(req.linkedProducts || []).length} products ·{" "}
+                            {(req.requestedServices || []).length} services · {(req.customRequirements || []).length} custom
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleInspectSourcingRequest(req.referenceCode)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white font-bold border-0 cursor-pointer shrink-0"
+                        >
+                          <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                          {locked ? "Inspect RFQ" : "View & Lock Editing"}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Inspected RFQ Detail Panel with All Linked Images */}
+            {inspectedRfq && (
+              <div className="bg-white rounded-2xl border-2 border-[#0e4b5d]/30 p-5 space-y-4 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-bold text-[#0e4b5d]">{inspectedRfq.referenceCode}</span>
+                      <span className="text-sm font-bold text-slate-900">{inspectedRfq.title}</span>
+                    </div>
+                    <div className="text-slate-500 mt-0.5">
+                      Locked by {inspectedRfq.adminViewedByEmail || "authorized admin"} at{" "}
+                      {inspectedRfq.adminViewedAt
+                        ? new Date(inspectedRfq.adminViewedAt).toLocaleString()
+                        : "now"}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setInspectedRfq(null)}
+                    className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-bold border-0 cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {(inspectedRfq.linkedProducts || []).map((p, idx) => (
+                    <div key={`ap-${idx}`} className="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+                      {p.image && isSafeReferenceUrl(p.image) && (
+                        <img src={p.image} alt={p.name} className="w-12 h-12 rounded-lg object-cover shrink-0 border border-slate-200" />
+                      )}
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-bold uppercase text-emerald-700">Linked Product</div>
+                        <div className="font-bold text-slate-900 truncate">{p.name}</div>
+                        <div className="text-slate-500">Qty {p.quantity} · {p.sku}</div>
+                      </div>
+                    </div>
+                  ))}
+                  {(inspectedRfq.requestedServices || []).map((s, idx) => (
+                    <div key={`as-${idx}`} className="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+                      {s.image && isSafeReferenceUrl(s.image) && (
+                        <img src={s.image} alt={s.title} className="w-12 h-12 rounded-lg object-cover shrink-0 border border-slate-200" />
+                      )}
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-bold uppercase text-sky-700">Requested Service</div>
+                        <div className="font-bold text-slate-900 truncate">{s.title}</div>
+                        <div className="text-slate-500">Units {s.quantity}{s.preferredDate ? ` · ${s.preferredDate}` : ""}</div>
+                      </div>
+                    </div>
+                  ))}
+                  {(inspectedRfq.customRequirements || []).map((c, idx) => (
+                    <div key={`ac-${idx}`} className="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+                      {c.imageUrl && isSafeReferenceUrl(c.imageUrl) && (
+                        <img src={c.imageUrl} alt={c.title} className="w-12 h-12 rounded-lg object-cover shrink-0 border border-slate-200" />
+                      )}
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-bold uppercase text-amber-700">Custom Requirement</div>
+                        <div className="font-bold text-slate-900 truncate">{c.title}</div>
+                        <div className="text-slate-500">{c.quantity} {c.unit}{c.specification ? ` · ${c.specification}` : ""}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
-              <input required type="text" value={subReason} onChange={(e) => setSubReason(e.target.value)} placeholder="Reason for proposed substitute" className="w-full px-3 py-2 rounded-xl border border-slate-300" />
-              <button type="submit" disabled={busy} className="px-4 py-2 rounded-xl bg-[#0e4b5d] text-white font-bold cursor-pointer">Send for customer approval</button>
-            </form>
+            )}
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <form onSubmit={handleIssueQuote} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 text-xs">
+                <h3 className="text-sm font-bold text-slate-900 m-0">Issue versioned quote</h3>
+                <input required type="text" value={quoteTarget} onChange={(e) => setQuoteTarget(e.target.value)} placeholder="Sourcing ref (SRC-...)" className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+                <input required type="text" value={quoteDesc} onChange={(e) => setQuoteDesc(e.target.value)} placeholder="Line description" className="w-full px-3 py-2 rounded-xl border border-slate-300" />
+                <div className="grid grid-cols-2 gap-2">
+                  <input required type="number" value={quotePrice} onChange={(e) => setQuotePrice(e.target.value)} placeholder="Amount (USD)" className="px-3 py-2 rounded-xl border border-slate-300" />
+                  <input required type="date" value={quoteExpiry} onChange={(e) => setQuoteExpiry(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300" />
+                </div>
+                <input required type="text" value={quoteSource} onChange={(e) => setQuoteSource(e.target.value)} placeholder="Source" className="w-full px-3 py-2 rounded-xl border border-slate-300" />
+                <input required type="text" value={quoteLead} onChange={(e) => setQuoteLead(e.target.value)} placeholder="Lead time summary" className="w-full px-3 py-2 rounded-xl border border-slate-300" />
+                <button type="submit" disabled={busy} className="px-4 py-2 rounded-xl bg-[#0e4b5d] text-white font-bold cursor-pointer">Issue quote</button>
+              </form>
+
+              <form onSubmit={handleProposeSub} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 text-xs">
+                <h3 className="text-sm font-bold text-slate-900 m-0">Propose SKU substitution</h3>
+                <input required type="text" value={subTarget} onChange={(e) => setSubTarget(e.target.value)} placeholder="Sourcing ref (SRC-...)" className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+                <div className="grid grid-cols-2 gap-2">
+                  <input required type="text" value={origSku} onChange={(e) => setOrigSku(e.target.value)} placeholder="Original SKU" className="px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+                  <input required type="text" value={altSku} onChange={(e) => setAltSku(e.target.value)} placeholder="Alternative SKU" className="px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+                </div>
+                <input required type="text" value={subReason} onChange={(e) => setSubReason(e.target.value)} placeholder="Reason for proposed substitute" className="w-full px-3 py-2 rounded-xl border border-slate-300" />
+                <button type="submit" disabled={busy} className="px-4 py-2 rounded-xl bg-[#0e4b5d] text-white font-bold cursor-pointer">Send for customer approval</button>
+              </form>
+            </div>
           </div>
         )}
 

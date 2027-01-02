@@ -396,6 +396,39 @@ export interface BoqLineItem {
   notes?: string;
 }
 
+export interface LinkedProductRfqItem {
+  productId: string;
+  sku: string;
+  name: string;
+  category: string;
+  image: string;
+  unitPriceDisplay: string;
+  quantity: number;
+  notes?: string;
+}
+
+export interface RequestedServiceRfqItem {
+  serviceId: string;
+  slug: string;
+  title: string;
+  category: string;
+  image: string;
+  quantity: number;
+  preferredDate?: string;
+  notes?: string;
+}
+
+export interface CustomRequirementRfqItem {
+  id: string;
+  title: string;
+  specification: string;
+  quantity: number;
+  unit: string;
+  targetPriceUsd?: number | null;
+  imageUrl: string;
+  notes?: string;
+}
+
 export interface SourcingRequestRecord {
   id: number;
   referenceCode: string;
@@ -414,6 +447,13 @@ export interface SourcingRequestRecord {
   sourceLabel: string;
   availabilityNote: string;
   boqItems: BoqLineItem[];
+  linkedProducts: LinkedProductRfqItem[];
+  requestedServices: RequestedServiceRfqItem[];
+  customRequirements: CustomRequirementRfqItem[];
+  adminViewedAt: string | null;
+  adminViewedByEmail: string;
+  adminViewedByRole: string;
+  editLocked: boolean;
   details: Record<string, unknown>;
   nextAction: string;
   createdAt: string;
@@ -737,6 +777,39 @@ export const boqLineItemSchema = z.object({
   notes: z.string().trim().max(400).optional().default(""),
 });
 
+export const linkedProductRfqItemSchema = z.object({
+  productId: z.string().trim().min(1).max(120),
+  sku: z.string().trim().max(80).optional().default(""),
+  name: z.string().trim().min(1).max(200),
+  category: z.string().trim().max(100).optional().default("Furniture"),
+  image: safeOptionalUrlSchema,
+  unitPriceDisplay: z.string().trim().max(80).optional().default("Quote on request"),
+  quantity: z.number().int().min(1).max(100000).default(1),
+  notes: z.string().trim().max(500).optional().default(""),
+});
+
+export const requestedServiceRfqItemSchema = z.object({
+  serviceId: z.string().trim().min(1).max(120),
+  slug: z.string().trim().max(120).optional().default(""),
+  title: z.string().trim().min(1).max(200),
+  category: z.string().trim().max(100).optional().default("Service"),
+  image: safeOptionalUrlSchema,
+  quantity: z.number().int().min(1).max(1000).default(1),
+  preferredDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).or(z.literal("")).optional().default(""),
+  notes: z.string().trim().max(500).optional().default(""),
+});
+
+export const customRequirementRfqItemSchema = z.object({
+  id: z.string().trim().min(1).max(80),
+  title: z.string().trim().min(2).max(200),
+  specification: z.string().trim().max(1000).optional().default(""),
+  quantity: z.number().positive().max(100000).default(1),
+  unit: z.string().trim().min(1).max(24).optional().default("pcs"),
+  targetPriceUsd: z.number().min(0).max(50_000_000).nullable().optional(),
+  imageUrl: safeOptionalUrlSchema,
+  notes: z.string().trim().max(600).optional().default(""),
+});
+
 export const createSourcingRequestSchema = z.object({
   requestType: z.enum(SOURCING_REQUEST_TYPES),
   companyId: z.number().int().positive().nullable().optional(),
@@ -749,8 +822,28 @@ export const createSourcingRequestSchema = z.object({
   requiredByDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).or(z.literal("")).optional().default(""),
   currency: z.enum(["USD", "LKR", "EUR", "GBP", "AED"]).optional().default("USD"),
   boqItems: z.array(boqLineItemSchema).max(100).optional().default([]),
+  linkedProducts: z.array(linkedProductRfqItemSchema).max(50).optional().default([]),
+  requestedServices: z.array(requestedServiceRfqItemSchema).max(30).optional().default([]),
+  customRequirements: z.array(customRequirementRfqItemSchema).max(50).optional().default([]),
   details: z.record(z.string(), z.unknown()).optional().default({}),
   status: z.enum(["DRAFT", "SUBMITTED"]).optional().default("SUBMITTED"),
+});
+
+export const updateSourcingRequestSchema = z.object({
+  requestType: z.enum(SOURCING_REQUEST_TYPES).optional(),
+  title: z.string().trim().min(2).max(160).optional(),
+  contactName: z.string().trim().min(2).max(120).optional(),
+  contactEmail: z.string().trim().email().optional(),
+  contactPhone: z.string().trim().max(40).optional(),
+  projectSite: z.string().trim().max(240).optional(),
+  requiredByDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).or(z.literal("")).optional(),
+  currency: z.enum(["USD", "LKR", "EUR", "GBP", "AED"]).optional(),
+  boqItems: z.array(boqLineItemSchema).max(100).optional(),
+  linkedProducts: z.array(linkedProductRfqItemSchema).max(50).optional(),
+  requestedServices: z.array(requestedServiceRfqItemSchema).max(30).optional(),
+  customRequirements: z.array(customRequirementRfqItemSchema).max(50).optional(),
+  notes: z.string().trim().max(2000).optional(),
+  status: z.enum(["DRAFT", "SUBMITTED"]).optional(),
 });
 
 export const issueSourcingQuoteSchema = z.object({
@@ -1213,3 +1306,151 @@ export function formatCommercialReviewLabel(status: CommercialReviewStatus): str
   };
   return map[status] || status;
 }
+
+// ============================================================================
+// SUPPLIER RFQ RICH PAYLOAD & ADMIN VIEW-LOCK HELPERS (Pure & Deterministic)
+// ============================================================================
+
+export const SUPPLIER_RFQ_LOCKED_STATUSES: ReadonlySet<SourcingStatus> = new Set([
+  "QUOTE_ISSUED",
+  "SUBSTITUTE_PENDING",
+  "CUSTOMER_APPROVED",
+  "ORDERED",
+  "COMPLETED",
+  "CANCELLED",
+]);
+
+export function extractSourcingRichPayload(details: Record<string, unknown> | null | undefined): {
+  linkedProducts: LinkedProductRfqItem[];
+  requestedServices: RequestedServiceRfqItem[];
+  customRequirements: CustomRequirementRfqItem[];
+  adminViewedAt: string | null;
+  adminViewedByEmail: string;
+  adminViewedByRole: string;
+  editLocked: boolean;
+} {
+  const d = details && typeof details === "object" ? details : {};
+  const linkedProducts = Array.isArray(d.linkedProducts)
+    ? (d.linkedProducts as LinkedProductRfqItem[])
+    : [];
+  const requestedServices = Array.isArray(d.requestedServices)
+    ? (d.requestedServices as RequestedServiceRfqItem[])
+    : [];
+  const customRequirements = Array.isArray(d.customRequirements)
+    ? (d.customRequirements as CustomRequirementRfqItem[])
+    : [];
+  const adminViewedAt =
+    typeof d.adminViewedAt === "string" && d.adminViewedAt.trim().length > 0
+      ? d.adminViewedAt.trim()
+      : null;
+  const adminViewedByEmail =
+    typeof d.adminViewedByEmail === "string" ? d.adminViewedByEmail.trim() : "";
+  const adminViewedByRole =
+    typeof d.adminViewedByRole === "string" ? d.adminViewedByRole.trim() : "";
+  const editLocked = Boolean(adminViewedAt || d.editLocked === true);
+
+  return {
+    linkedProducts,
+    requestedServices,
+    customRequirements,
+    adminViewedAt,
+    adminViewedByEmail,
+    adminViewedByRole,
+    editLocked,
+  };
+}
+
+/**
+ * Merges supplier-editable rich RFQ items into the persisted `details` JSON object,
+ * while strictly preserving server-managed admin view-lock metadata so clients can never clear it.
+ */
+export function mergeSourcingRichDetails(
+  existingDetails: Record<string, unknown> | null | undefined,
+  patch: {
+    linkedProducts?: LinkedProductRfqItem[];
+    requestedServices?: RequestedServiceRfqItem[];
+    customRequirements?: CustomRequirementRfqItem[];
+    notes?: string;
+    extraDetails?: Record<string, unknown>;
+  }
+): Record<string, unknown> {
+  const base = existingDetails && typeof existingDetails === "object" ? { ...existingDetails } : {};
+  const existingRich = extractSourcingRichPayload(base);
+
+  // Strip any client-supplied lock keys from extraDetails to enforce trust boundaries
+  const safeExtra: Record<string, unknown> = {};
+  if (patch.extraDetails && typeof patch.extraDetails === "object") {
+    for (const [k, v] of Object.entries(patch.extraDetails)) {
+      if (
+        k === "adminViewedAt" ||
+        k === "adminViewedByEmail" ||
+        k === "adminViewedByRole" ||
+        k === "editLocked"
+      ) {
+        continue;
+      }
+      safeExtra[k] = v;
+    }
+  }
+
+  return {
+    ...base,
+    ...safeExtra,
+    ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
+    linkedProducts: patch.linkedProducts ?? existingRich.linkedProducts,
+    requestedServices: patch.requestedServices ?? existingRich.requestedServices,
+    customRequirements: patch.customRequirements ?? existingRich.customRequirements,
+    adminViewedAt: existingRich.adminViewedAt,
+    adminViewedByEmail: existingRich.adminViewedByEmail,
+    adminViewedByRole: existingRich.adminViewedByRole,
+    editLocked: existingRich.editLocked,
+  };
+}
+
+/**
+ * Determines whether an actor is allowed to edit/re-edit a supplier RFQ/Quotation.
+ * - Suppliers can freely edit drafts and re-edit submitted RFQs ONLY while no admin/authorized
+ *   account has viewed the record (`!adminViewedAt && !editLocked`) and it is not already finalized.
+ * - Once viewed by an admin/authorized staff account, suppliers are permanently locked from editing.
+ */
+export function canSupplierEditSourcingRequest(
+  record: Pick<SourcingRequestRecord, "status" | "adminViewedAt" | "editLocked">,
+  actorIsAdmin = false
+): { allowed: boolean; reason: string } {
+  if (actorIsAdmin) {
+    return { allowed: true, reason: "Authorized administrator access." };
+  }
+  if (record.adminViewedAt || record.editLocked) {
+    return {
+      allowed: false,
+      reason: "This RFQ has been viewed by an authorized administrator and can no longer be edited.",
+    };
+  }
+  if (SUPPLIER_RFQ_LOCKED_STATUSES.has(record.status)) {
+    return {
+      allowed: false,
+      reason: `This RFQ is in status ${formatSourcingStatusLabel(record.status)} and can no longer be edited.`,
+    };
+  }
+  return { allowed: true, reason: "Editable until viewed by an authorized administrator." };
+}
+
+export function countSourcingAttachmentItems(
+  record: Pick<
+    SourcingRequestRecord,
+    "linkedProducts" | "requestedServices" | "customRequirements" | "boqItems"
+  >
+): { products: number; services: number; custom: number; boq: number; total: number } {
+  const products = record.linkedProducts?.length || 0;
+  const services = record.requestedServices?.length || 0;
+  const custom = record.customRequirements?.length || 0;
+  const boq = record.boqItems?.length || 0;
+  return {
+    products,
+    services,
+    custom,
+    boq,
+    total: products + services + custom + boq,
+  };
+}
+

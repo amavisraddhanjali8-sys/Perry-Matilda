@@ -95,98 +95,70 @@ export default function ProductDesignApprovalsPanel() {
   };
 
   return (
-    <div className="space-y-8">
-      {/* SECTION 1: APPROVAL DELEGATION SETTINGS (Admin settings to assign relevant account) */}
-      <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/80 shadow-xs space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
-          <div>
-            <div className="flex items-center gap-2">
-              <FiShield className="text-[#0e4b5d] text-lg" />
-              <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
-                Product Design Approval Authority &amp; Delegation Settings
-              </h3>
-            </div>
-            <p className="text-xs text-slate-500 mt-1">
-              Configure who has authority to review and approve product page designs and bundle offers before publication.
-            </p>
+    <div className="space-y-5">
+      {/* Delegation */}
+      <div className="bg-white rounded-none p-4 border border-neutral-200 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-neutral-200">
+          <div className="flex items-center gap-2">
+            <FiShield className="text-[#0e4b5d]" />
+            <h3 className="text-xs font-extrabold uppercase tracking-[0.06em] text-neutral-900 m-0">
+              Delegation
+            </h3>
           </div>
 
           <button
             type="button"
             onClick={handleSaveSettings}
-            className="px-4 py-2.5 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-sm transition-colors"
+            className="no-btn-fx px-4 py-2 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-xs font-bold uppercase tracking-[0.08em] inline-flex items-center gap-1.5 cursor-pointer border-0 transition-colors"
           >
             <FiSave />
-            <span>Save Delegation Settings</span>
+            <span>Save</span>
           </button>
         </div>
 
         {savingNotice && (
-          <div className="p-3 rounded-xl bg-teal-50 border border-teal-200 text-teal-900 text-xs font-bold text-center">
-            {savingNotice}
+          <div className="p-2.5 bg-teal-50 border border-teal-200 text-teal-900 text-xs font-bold text-center">
+            Saved
           </div>
         )}
 
         {/* Mode Selector */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {[
-            {
-              id: "ADMIN_ONLY" as const,
-              title: "Super Admin Only",
-              desc: "Only Administrator accounts can review and publish product designs.",
-            },
-            {
-              id: "ASSIGNED_ROLES" as const,
-              title: "Designated Operator Roles",
-              desc: "Authorize specific roles (e.g. Product Manager, Lead Designer) to approve.",
-            },
-            {
-              id: "ASSIGNED_ACCOUNTS" as const,
-              title: "Specific Account List",
-              desc: "Explicitly grant approval rights to designated user emails.",
-            },
+            { id: "ADMIN_ONLY" as const, title: "Admin Only" },
+            { id: "ASSIGNED_ROLES" as const, title: "Roles" },
+            { id: "ASSIGNED_ACCOUNTS" as const, title: "Accounts" },
           ].map((mode) => (
             <label
               key={mode.id}
               onClick={() => setSettings((s) => ({ ...s, delegationMode: mode.id }))}
-              className={`p-4 rounded-2xl border cursor-pointer transition-all flex flex-col justify-between ${
+              className={`p-3 rounded-none border cursor-pointer transition-colors flex items-center gap-2 ${
                 settings.delegationMode === mode.id
-                  ? "border-[#0e4b5d] bg-cyan-50/50 ring-2 ring-[#0e4b5d]/10"
-                  : "border-slate-200 hover:border-slate-300 bg-slate-50/50"
+                  ? "border-neutral-950 bg-neutral-50"
+                  : "border-neutral-200 hover:border-neutral-400 bg-white"
               }`}
             >
-              <div>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="radio"
-                    name="delegationMode"
-                    checked={settings.delegationMode === mode.id}
-                    onChange={() => setSettings((s) => ({ ...s, delegationMode: mode.id }))}
-                    className="accent-[#0e4b5d]"
-                  />
-                  <strong className="text-xs sm:text-sm font-bold text-slate-900">
-                    {mode.title}
-                  </strong>
-                </div>
-                <p className="text-xs text-slate-500 mt-2 leading-relaxed">{mode.desc}</p>
-              </div>
+              <input
+                type="radio"
+                name="delegationMode"
+                checked={settings.delegationMode === mode.id}
+                onChange={() => setSettings((s) => ({ ...s, delegationMode: mode.id }))}
+                className="accent-neutral-950"
+              />
+              <strong className="text-xs font-bold text-neutral-900">{mode.title}</strong>
             </label>
           ))}
         </div>
 
-        {/* Conditional Configuration based on Delegation Mode */}
         {settings.delegationMode === "ASSIGNED_ROLES" && (
-          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-              Select Roles Granted Product Page Approval Authority:
-            </h4>
-            <div className="flex flex-wrap gap-2.5">
+          <div className="p-3 bg-neutral-50 border border-neutral-200 space-y-2.5">
+            <div className="flex flex-wrap gap-2">
               {[
-                { id: "admin", label: "Super Admin (Always Authorized)" },
+                { id: "admin", label: "Admin" },
                 { id: "product_manager", label: "Product Manager" },
                 { id: "catalogue_manager", label: "Catalogue Manager" },
-                { id: "designer", label: "Design Curator / Lead Designer" },
-                { id: "staff", label: "Showroom Staff" },
+                { id: "designer", label: "Designer" },
+                { id: "staff", label: "Staff" },
               ].map((role) => {
                 const isSelected = settings.allowedRoles.includes(role.id) || role.id === "admin";
                 return (
@@ -195,11 +167,11 @@ export default function ProductDesignApprovalsPanel() {
                     type="button"
                     disabled={role.id === "admin"}
                     onClick={() => toggleRole(role.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                    className={`no-btn-fx px-3 py-1.5 rounded-none text-xs font-bold border transition-colors cursor-pointer ${
                       isSelected
-                        ? "bg-[#0e4b5d] text-white border-[#0e4b5d]"
-                        : "bg-white text-slate-700 border-slate-200 hover:border-slate-300"
-                    } ${role.id === "admin" ? "opacity-90 cursor-not-allowed" : ""}`}
+                        ? "bg-neutral-950 text-white border-neutral-950"
+                        : "bg-white text-neutral-700 border-neutral-200 hover:border-neutral-900"
+                    } ${role.id === "admin" ? "opacity-80 cursor-not-allowed" : ""}`}
                   >
                     {isSelected ? "✓ " : "+ "}
                     {role.label}
@@ -211,22 +183,19 @@ export default function ProductDesignApprovalsPanel() {
         )}
 
         {settings.delegationMode === "ASSIGNED_ACCOUNTS" && (
-          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-              Assigned Approver Account Emails:
-            </h4>
-            <div className="flex flex-wrap gap-2 mb-2">
+          <div className="p-3 bg-neutral-50 border border-neutral-200 space-y-3">
+            <div className="flex flex-wrap gap-2">
               {settings.assignedAccounts.map((email) => (
                 <span
                   key={email}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-slate-200 text-xs font-semibold text-slate-800 shadow-2xs"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white border border-neutral-200 text-xs font-semibold text-neutral-800"
                 >
                   <FiUserCheck className="text-teal-700" />
                   <span>{email}</span>
                   <button
                     type="button"
                     onClick={() => handleRemoveAccount(email)}
-                    className="text-slate-400 hover:text-red-500 cursor-pointer ml-1"
+                    className="no-btn-fx text-neutral-400 hover:text-red-500 cursor-pointer ml-1 border-0 bg-transparent"
                   >
                     <FiTrash2 />
                   </button>
@@ -239,47 +208,34 @@ export default function ProductDesignApprovalsPanel() {
                 type="email"
                 value={newAccountEmail}
                 onChange={(e) => setNewAccountEmail(e.target.value)}
-                placeholder="e.g. curator@innovistafabriconix.lk"
-                className="flex-1 h-9 px-3 rounded-xl bg-white border border-slate-200 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0e4b5d]"
+                placeholder="Email"
+                className="flex-1 h-9 px-3 rounded-none bg-white border border-neutral-300 text-xs text-neutral-800 focus:outline-none focus:border-neutral-900"
               />
               <button
                 type="button"
                 onClick={handleAddAccount}
-                className="px-4 py-1.5 rounded-xl bg-[#0e4b5d] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                className="no-btn-fx px-4 py-1.5 rounded-none bg-neutral-950 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer border-0"
               >
                 <FiPlus />
-                <span>Assign Account</span>
+                <span>Add</span>
               </button>
             </div>
           </div>
         )}
       </div>
 
-      {/* SECTION 2: PENDING APPROVAL QUEUE */}
-      <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/80 shadow-xs space-y-5">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="w-3 h-3 rounded-full bg-amber-500 animate-pulse" />
-              <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
-                Pending Product Page Design Submissions ({pendingDesigns.length})
-              </h3>
-            </div>
-            <p className="text-xs text-slate-500 mt-1">
-              Designs submitted by designers, vendors, and managers requiring sign-off before going live.
-            </p>
-          </div>
-        </div>
+      {/* Pending Queue */}
+      <div className="bg-white rounded-none p-4 border border-neutral-200 space-y-4">
+        <h3 className="text-xs font-extrabold uppercase tracking-[0.06em] text-neutral-900 m-0">
+          Pending ({pendingDesigns.length})
+        </h3>
 
         {pendingDesigns.length === 0 ? (
-          <div className="py-12 text-center rounded-2xl bg-slate-50 border border-slate-200/60 space-y-2">
-            <FiCheckCircle className="text-3xl text-emerald-600 mx-auto" />
-            <p className="text-xs font-bold text-slate-700">
-              No product designs awaiting approval. All submitted designs are currently published.
-            </p>
+          <div className="py-6 text-center bg-neutral-50 border border-dashed border-neutral-200 text-xs font-semibold text-neutral-500">
+            No pending designs
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-3">
             {pendingDesigns.map((design) => {
               const matchedProd = products.find((p) => p.id === design.productId);
               const isRejecting = rejectingId === design.productId;

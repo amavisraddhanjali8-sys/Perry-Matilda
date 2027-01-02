@@ -393,15 +393,15 @@ export default function FurnishCartDrawer() {
         className="w-full max-w-md bg-white h-full shadow-2xl flex flex-col justify-between overflow-hidden animate-slideInRight"
       >
         {/* Drawer Header */}
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div className="px-6 py-4 border-b border-neutral-200 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <FiShoppingBag className="text-xl text-[#0e4b5d]" />
-            <h3 className="text-lg font-bold text-slate-900 m-0">
+            <FiShoppingBag className="text-lg text-neutral-950" />
+            <h3 className="text-sm font-extrabold uppercase tracking-[0.08em] text-neutral-950 m-0">
               {step === "confirmed"
-                ? "Order Confirmed"
+                ? "ORDER CONFIRMED"
                 : step === "checkout"
-                  ? "Express Checkout (LKR)"
-                  : `Shopping Bag (${cartCount})`}
+                  ? "EXPRESS CHECKOUT"
+                  : `SHOPPING BAG (${cartCount})`}
             </h3>
           </div>
           <button
@@ -410,7 +410,7 @@ export default function FurnishCartDrawer() {
               setStep("bag");
               setIsCartOpen(false);
             }}
-            className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-none border border-neutral-200 bg-white hover:bg-neutral-950 hover:text-white text-neutral-950 flex items-center justify-center transition-colors cursor-pointer"
             aria-label="Close cart"
           >
             <FiX className="text-lg" />
@@ -481,7 +481,7 @@ export default function FurnishCartDrawer() {
                   setIsCartOpen(false);
                   navigate(`/track-order/${encodeURIComponent(id)}`);
                 }}
-                className="w-full py-3 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs font-bold cursor-pointer"
+                className="w-full py-3 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] cursor-pointer transition-colors"
               >
                 Track Order {confirmedOrder.orderId}
               </button>
@@ -795,19 +795,19 @@ export default function FurnishCartDrawer() {
                 {/* Manual Promo Entry */}
                 <div className="flex items-center gap-2">
                   <div className="relative flex-1">
-                    <FiTag className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs" />
+                    <FiTag className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 text-xs" />
                     <input
                       type="text"
                       value={promoCode}
                       onChange={(e) => setPromoCode(e.target.value)}
                       placeholder="Claim or apply code (e.g. FURNISH30)"
-                      className="w-full pl-8 pr-3 py-2 rounded-xl bg-[#f6f7f9] border border-slate-200 text-xs font-semibold uppercase focus:bg-white focus:border-[#0e4b5d] focus:outline-none"
+                      className="w-full pl-8 pr-3 py-2 rounded-none bg-white border border-neutral-300 text-xs font-semibold uppercase focus:border-neutral-950 focus:outline-none"
                     />
                   </div>
                   <button
                     type="button"
                     onClick={handleApplyCoupon}
-                    className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-[#0e4b5d] text-white text-xs font-bold transition-colors cursor-pointer"
+                    className="px-4 py-2 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] transition-colors cursor-pointer"
                   >
                     Apply
                   </button>
@@ -877,26 +877,26 @@ export default function FurnishCartDrawer() {
                     setIsCartOpen(false);
                     navigate("/checkout");
                   }}
-                  className="w-full py-3.5 px-4 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md"
+                  className="w-full py-3.5 px-4 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold text-[11px] uppercase tracking-[0.14em] flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <span>Proceed to Checkout</span>
-                  <FiArrowRight className="text-base" />
+                  <FiArrowRight className="text-sm" />
                 </button>
                 <div className="flex items-center justify-between gap-2">
                   <button
                     type="button"
                     disabled={savingBag}
                     onClick={handleSaveBag}
-                    className="flex-1 py-2 px-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                    className="flex-1 py-2 px-2.5 rounded-none border border-neutral-300 bg-white hover:border-neutral-950 text-neutral-900 text-[10px] font-extrabold uppercase tracking-[0.1em] flex items-center justify-center gap-1 cursor-pointer transition-colors"
                   >
-                    <FiBookmark className="text-xs text-[#0e4b5d]" />
-                    <span>{savingBag ? "Saving..." : isLoggedIn ? "Save" : "Sign In to Save"}</span>
+                    <FiBookmark className="text-xs" />
+                    <span>{savingBag ? "Saving..." : isLoggedIn ? "Save" : "Sign In"}</span>
                   </button>
                   <button
                     type="button"
                     disabled={restrictedItems.length > 0}
                     onClick={() => setStep("checkout")}
-                    className="flex-1 py-2 px-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 text-xs font-semibold flex items-center justify-center cursor-pointer"
+                    className="flex-1 py-2 px-2.5 rounded-none border border-neutral-300 bg-white hover:border-neutral-950 disabled:opacity-50 disabled:cursor-not-allowed text-neutral-900 text-[10px] font-extrabold uppercase tracking-[0.1em] flex items-center justify-center cursor-pointer transition-colors"
                   >
                     <span>Express</span>
                   </button>
@@ -906,7 +906,7 @@ export default function FurnishCartDrawer() {
                       setIsCartOpen(false);
                       navigate("/OrderCart");
                     }}
-                    className="flex-1 py-2 px-2.5 rounded-xl border border-teal-200 bg-teal-50/60 hover:bg-teal-100/70 text-[#0e4b5d] text-xs font-bold cursor-pointer"
+                    className="flex-1 py-2 px-2.5 rounded-none border border-neutral-900 bg-white hover:bg-neutral-950 hover:text-white text-neutral-950 text-[10px] font-extrabold uppercase tracking-[0.1em] cursor-pointer transition-colors"
                   >
                     <span>Trade Cart →</span>
                   </button>
@@ -920,11 +920,11 @@ export default function FurnishCartDrawer() {
                 type="submit"
                 form="furnish-drawer-checkout-form"
                 disabled={submitting}
-                className="w-full py-3.5 px-4 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white font-bold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md disabled:opacity-65"
+                className="w-full py-3.5 px-4 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white font-extrabold text-[11px] uppercase tracking-[0.14em] flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-65"
               >
-                <FiShield className="text-base" />
+                <FiShield className="text-sm" />
                 <span>
-                  {submitting ? "Processing Order..." : `Confirm & Place Order (${formatLkr(estimatedTotalLkr)})`}
+                  {submitting ? "Processing Order..." : `Confirm Order (${formatLkr(estimatedTotalLkr)})`}
                 </span>
               </button>
             )}

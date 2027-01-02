@@ -802,7 +802,7 @@ export default function PageAdsAdmin() {
 
   return (
     <AdminPortalShell
-      sectionTitle="Ads & Promotions"
+      sectionTitle="Ads"
       stats={[
         { label: "Total", value: totalPublishedAds },
         { label: "Pages", value: enabledPageCount, tone: "navy" },
@@ -813,7 +813,7 @@ export default function PageAdsAdmin() {
         adsMode === "popups"
           ? [
               {
-                label: "Setup Promo Card",
+                label: "Promo Card",
                 icon: <PlusOutlined />,
                 onClick: () => {
                   setEditingPromoCard(null);
@@ -821,17 +821,12 @@ export default function PageAdsAdmin() {
                 },
               },
               {
-                label: "Promo Cards Hub",
-                icon: <EyeOutlined />,
-                onClick: () => navigate("/AdminCommerce"),
-              },
-              {
-                label: "Reset to Live",
+                label: "Reset",
                 icon: <ReloadOutlined />,
                 onClick: () => void fetchAdsCms(),
               },
               {
-                label: isAdmin ? "Publish Live" : "Submit for Approval",
+                label: isAdmin ? "Publish" : "Submit",
                 icon: isAdmin ? <SaveOutlined /> : <SendOutlined />,
                 loading: saving,
                 onClick: handleSaveActivePage,
@@ -839,18 +834,22 @@ export default function PageAdsAdmin() {
             ]
           : [
               {
-                label: "Setup Promo Card",
+                label: "Promo Card",
                 icon: <PlusOutlined />,
                 onClick: () => {
                   setEditingPromoCard(null);
                   setPromoCardModalOpen(true);
                 },
               },
-              {
-                label: "Promo Cards Hub",
-                icon: <EyeOutlined />,
-                onClick: () => navigate("/AdminCommerce"),
-              },
+              ...(isAdmin
+                ? [
+                    {
+                      label: "Commerce",
+                      icon: <EyeOutlined />,
+                      onClick: () => navigate("/AdminCommerce"),
+                    },
+                  ]
+                : []),
             ]
       }
       primaryAction={
@@ -862,7 +861,7 @@ export default function PageAdsAdmin() {
             }
           : adsMode === "promocards"
           ? {
-              label: isAdmin ? "New Promo Card" : "Submit Promo Card",
+              label: isAdmin ? "Add Card" : "Submit Card",
               icon: <PlusOutlined />,
               onClick: () => {
                 setEditingPromoCard(null);
@@ -873,7 +872,7 @@ export default function PageAdsAdmin() {
       }
     >
       {msgContextHolder}
-      <div className="mb-5">
+      <div className="mb-4">
         <AdApprovalQueuePanel
           compact
           onApproved={() => {
@@ -883,20 +882,20 @@ export default function PageAdsAdmin() {
         />
       </div>
 
-      <div className="mb-5 flex flex-wrap items-center gap-2 bg-white rounded-xl border border-slate-200 p-2">
+      <div className="mb-4 flex flex-wrap items-center gap-1.5 border-b border-neutral-200 pb-3">
         <button
           type="button"
           onClick={() => {
             setAdsMode("ribbon");
             setSearchParams({ mode: "ribbon" });
           }}
-          className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+          className={`no-btn-fx px-3.5 py-2 rounded-none text-xs font-bold uppercase tracking-[0.06em] border transition-colors cursor-pointer ${
             adsMode === "ribbon"
-              ? "bg-[#0e4b5d] text-white shadow-xs"
-              : "text-slate-700 hover:bg-slate-100"
+              ? "bg-neutral-950 text-white border-neutral-950"
+              : "bg-white text-neutral-700 border-neutral-200 hover:border-neutral-900"
           }`}
         >
-          Top Navbar Ribbon (Speed &amp; Promotions)
+          Ribbon
         </button>
         <button
           type="button"
@@ -904,13 +903,13 @@ export default function PageAdsAdmin() {
             setAdsMode("popups");
             setSearchParams({ mode: "popups", page: activePageKey });
           }}
-          className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+          className={`no-btn-fx px-3.5 py-2 rounded-none text-xs font-bold uppercase tracking-[0.06em] border transition-colors cursor-pointer ${
             adsMode === "popups"
-              ? "bg-[#0e4b5d] text-white shadow-xs"
-              : "text-slate-700 hover:bg-slate-100"
+              ? "bg-neutral-950 text-white border-neutral-950"
+              : "bg-white text-neutral-700 border-neutral-200 hover:border-neutral-900"
           }`}
         >
-          Page Popup &amp; Banner Slideshows ({totalPublishedAds})
+          Banners ({totalPublishedAds})
         </button>
         <button
           type="button"
@@ -918,13 +917,13 @@ export default function PageAdsAdmin() {
             setAdsMode("bento");
             setSearchParams({ mode: "bento" });
           }}
-          className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+          className={`no-btn-fx px-3.5 py-2 rounded-none text-xs font-bold uppercase tracking-[0.06em] border transition-colors cursor-pointer ${
             adsMode === "bento"
-              ? "bg-[#0e4b5d] text-white shadow-xs"
-              : "text-slate-700 hover:bg-slate-100"
+              ? "bg-neutral-950 text-white border-neutral-950"
+              : "bg-white text-neutral-700 border-neutral-200 hover:border-neutral-900"
           }`}
         >
-          Craft Bento Tiles &amp; Showcase Promotions
+          Showcase
         </button>
         <button
           type="button"
@@ -932,13 +931,13 @@ export default function PageAdsAdmin() {
             setAdsMode("promocards");
             setSearchParams({ mode: "promocards" });
           }}
-          className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+          className={`no-btn-fx px-3.5 py-2 rounded-none text-xs font-bold uppercase tracking-[0.06em] border transition-colors cursor-pointer ${
             adsMode === "promocards"
-              ? "bg-[#0e4b5d] text-white shadow-xs"
-              : "text-slate-700 hover:bg-slate-100"
+              ? "bg-neutral-950 text-white border-neutral-950"
+              : "bg-white text-neutral-700 border-neutral-200 hover:border-neutral-900"
           }`}
         >
-          Discount Promo Cards &amp; LKR Rules ({promoCardsList.length})
+          Promo Cards ({promoCardsList.length})
         </button>
       </div>
 
@@ -947,16 +946,11 @@ export default function PageAdsAdmin() {
       ) : adsMode === "bento" ? (
         <BentoTilesAdminPanel />
       ) : adsMode === "promocards" ? (
-        <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 m-0">
-                All LKR Discount Promo Cards ({promoCardsList.length})
-              </h2>
-              <p className="text-xs text-slate-500 m-0 mt-0.5">
-                Edit, pause, or submit Automatic and Claimable discount promo cards (strictly LKR).
-              </p>
-            </div>
+        <div className="bg-white rounded-none border border-neutral-200 p-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 pb-3">
+            <h2 className="text-xs font-extrabold uppercase tracking-[0.06em] text-neutral-900 m-0">
+              Promo Cards ({promoCardsList.length})
+            </h2>
             <div className="flex items-center gap-2">
               <Button size="small" icon={<ReloadOutlined />} onClick={() => void fetchPromoCards()}>
                 Refresh
@@ -972,37 +966,37 @@ export default function PageAdsAdmin() {
                   setPromoCardModalOpen(true);
                 }}
               >
-                {isAdmin ? "New Promo Card" : "Submit Promo Card"}
+                {isAdmin ? "Add" : "Submit"}
               </Button>
             </div>
           </div>
 
           {promoCardsLoading ? (
-            <div className="py-12 flex justify-center">
+            <div className="py-10 flex justify-center">
               <Spin />
             </div>
           ) : promoCardsList.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 py-10 text-center text-xs text-slate-500">
-              No promo cards configured yet.
+            <div className="border border-dashed border-neutral-300 bg-neutral-50 py-8 text-center text-xs text-neutral-500">
+              Empty
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {promoCardsList.map((card) => (
                 <div
                   key={card.id}
-                  className="rounded-xl border border-slate-200 p-3.5 bg-slate-50/70 flex flex-col justify-between gap-3"
+                  className="rounded-none border border-neutral-200 p-3.5 bg-neutral-50/60 flex flex-col justify-between gap-3"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-mono font-bold text-xs text-teal-900 bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
+                        <span className="font-mono font-bold text-xs text-teal-900 bg-teal-50 px-2 py-0.5 border border-teal-200">
                           {card.code}
                         </span>
-                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-200/80 text-slate-800">
-                          {card.claimMode === "AUTOMATIC" ? "Auto-Apply" : "Sign-In & Claim"}
+                        <span className="text-[11px] font-semibold px-2 py-0.5 bg-neutral-200/80 text-neutral-800">
+                          {card.claimMode === "AUTOMATIC" ? "Auto" : "Claim"}
                         </span>
                         <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                          className={`text-[10px] font-bold px-2 py-0.5 ${
                             card.isActive !== false
                               ? "bg-emerald-100 text-emerald-800"
                               : "bg-amber-100 text-amber-800"
@@ -1076,23 +1070,23 @@ export default function PageAdsAdmin() {
           <Spin size="large" />
         </div>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-4">
           {/* Pages */}
-          <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <h2 className="text-sm font-bold text-slate-900 m-0">
+          <div className="bg-white rounded-none border border-neutral-200 p-4 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-xs font-extrabold uppercase tracking-[0.06em] text-neutral-900 m-0">
                 Pages
               </h2>
               <a
                 href={publicPreviewHref}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-white hover:border-[#22577A] px-3 py-1.5 text-xs font-semibold text-[#22577A] no-underline transition-colors shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-none border border-neutral-300 bg-white hover:border-neutral-900 px-3 py-1 text-xs font-bold text-neutral-800 no-underline transition-colors shrink-0"
               >
                 <EyeOutlined />
                 <span>Open</span>
               </a>
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-1.5">
               {AD_PAGE_DEFINITIONS.map((def) => {
                 const cfg = cms.pages[def.pageKey];
                 const isSelected = def.pageKey === activePageKey;
@@ -1102,18 +1096,18 @@ export default function PageAdsAdmin() {
                     key={def.pageKey}
                     type="button"
                     onClick={() => handleSelectPage(def.pageKey)}
-                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                    className={`no-btn-fx inline-flex items-center gap-2 px-3 py-1.5 rounded-none text-xs font-bold border transition-colors cursor-pointer ${
                       isSelected
-                        ? "bg-[#22577A] text-white border-[#22577A]"
-                        : "bg-slate-50 text-slate-700 border-slate-200 hover:border-[#3393B8] hover:bg-white"
+                        ? "bg-neutral-950 text-white border-neutral-950"
+                        : "bg-white text-neutral-700 border-neutral-200 hover:border-neutral-900"
                     }`}
                   >
                     <span>{def.label}</span>
                     <span
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold tabular-nums ${
+                      className={`px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
                         isSelected
-                          ? "bg-white/25 text-white"
-                          : "bg-white text-[#22577A] border border-slate-200"
+                          ? "bg-white/20 text-white"
+                          : "bg-neutral-100 text-neutral-700"
                       }`}
                     >
                       {count}
@@ -1125,15 +1119,13 @@ export default function PageAdsAdmin() {
           </div>
 
           {/* Settings */}
-          <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
-              <h2 className="text-sm font-bold text-slate-900 m-0">
+          <div className="bg-white rounded-none border border-neutral-200 p-4 space-y-4">
+            <div className="flex items-center justify-between gap-3 border-b border-neutral-200 pb-3">
+              <h2 className="text-xs font-extrabold uppercase tracking-[0.06em] text-neutral-900 m-0">
                 Settings
               </h2>
-              <div className="flex items-center gap-2.5 shrink-0">
-                <span className="text-xs font-semibold text-slate-700">
-                  Enabled
-                </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="text-xs font-bold text-neutral-700">Enabled</span>
                 <Switch
                   checked={activeConfig.enabled}
                   onChange={(checked) =>
@@ -1147,33 +1139,28 @@ export default function PageAdsAdmin() {
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
-              <div className="lg:col-span-7 space-y-2">
-                <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
-                  <span>Automatic Slideshow Animation Time</span>
-                  <span className="text-[#22577A] font-bold tabular-nums">
-                    {(activeConfig.slideshowSpeedMs / 1000).toFixed(1)} seconds
+              <div className="lg:col-span-8 space-y-2">
+                <div className="flex items-center justify-between text-xs font-bold text-neutral-700">
+                  <span>Slide Speed</span>
+                  <span className="text-neutral-950 font-bold tabular-nums">
+                    {(activeConfig.slideshowSpeedMs / 1000).toFixed(1)}s
                   </span>
                 </div>
                 <Slider
                   min={1.5}
                   max={20}
                   step={0.5}
-                  value={Number(
-                    (activeConfig.slideshowSpeedMs / 1000).toFixed(1)
-                  )}
+                  value={Number((activeConfig.slideshowSpeedMs / 1000).toFixed(1))}
                   onChange={(sec) =>
                     updateActivePageConfig((prev) => ({
                       ...prev,
-                      slideshowSpeedMs: clampSlideshowSpeedMs(
-                        Number(sec) * 1000
-                      ),
+                      slideshowSpeedMs: clampSlideshowSpeedMs(Number(sec) * 1000),
                     }))
                   }
                 />
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   {AD_SPEED_PRESETS.map((preset) => {
-                    const active =
-                      Math.abs(activeConfig.slideshowSpeedMs - preset.ms) < 250;
+                    const active = Math.abs(activeConfig.slideshowSpeedMs - preset.ms) < 250;
                     return (
                       <button
                         key={preset.ms}
@@ -1184,10 +1171,10 @@ export default function PageAdsAdmin() {
                             slideshowSpeedMs: preset.ms,
                           }))
                         }
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
+                        className={`no-btn-fx px-2.5 py-1 rounded-none text-[11px] font-bold border cursor-pointer transition-colors ${
                           active
-                            ? "bg-[#22577A] text-white border-[#22577A]"
-                            : "bg-slate-50 text-slate-600 border-slate-200 hover:border-[#3393B8]"
+                            ? "bg-neutral-950 text-white border-neutral-950"
+                            : "bg-white text-neutral-700 border-neutral-200 hover:border-neutral-900"
                         }`}
                       >
                         {preset.label}
@@ -1197,41 +1184,30 @@ export default function PageAdsAdmin() {
                 </div>
               </div>
 
-              <div className="lg:col-span-5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 bg-slate-50 border border-slate-200/80 rounded-xl p-3.5">
-                <div>
-                  <div className="text-xs font-bold text-slate-800">
-                    Exact Delay (Seconds)
-                  </div>
-                  <div className="text-[11px] text-slate-500">
-                    Range: 1.5s – 20s
-                  </div>
-                </div>
+              <div className="lg:col-span-4 flex items-center justify-between gap-3 bg-neutral-50 border border-neutral-200 rounded-none p-3">
+                <div className="text-xs font-bold text-neutral-800">Delay</div>
                 <InputNumber
                   min={1.5}
                   max={20}
                   step={0.5}
-                  value={Number(
-                    (activeConfig.slideshowSpeedMs / 1000).toFixed(1)
-                  )}
+                  value={Number((activeConfig.slideshowSpeedMs / 1000).toFixed(1))}
                   onChange={(val) =>
                     updateActivePageConfig((prev) => ({
                       ...prev,
-                      slideshowSpeedMs: clampSlideshowSpeedMs(
-                        (Number(val) || 4) * 1000
-                      ),
+                      slideshowSpeedMs: clampSlideshowSpeedMs((Number(val) || 4) * 1000),
                     }))
                   }
                   suffix="s"
-                  style={{ width: 105 }}
+                  style={{ width: 96 }}
                 />
               </div>
             </div>
           </div>
 
           {/* Preview */}
-          <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 space-y-3">
+          <div className="bg-white rounded-none border border-neutral-200 p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-sm font-bold text-slate-900 m-0">
+              <h2 className="text-xs font-extrabold uppercase tracking-[0.06em] text-neutral-900 m-0">
                 Preview
               </h2>
               <div className="flex items-center gap-2">
@@ -1256,7 +1232,7 @@ export default function PageAdsAdmin() {
             </div>
 
             {activeConfig.enabled && activePageAdCount > 0 ? (
-              <div className="rounded-xl bg-slate-900/5 border border-slate-200/80 p-4">
+              <div className="bg-neutral-50 border border-neutral-200 p-4">
                 <PageAdBannerSlideshow
                   pageKey={activePageKey}
                   variant="inline"
@@ -1265,7 +1241,7 @@ export default function PageAdsAdmin() {
                 />
               </div>
             ) : (
-              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 py-8 px-4 text-center text-xs text-slate-500">
+              <div className="border border-dashed border-neutral-300 bg-neutral-50 py-6 px-4 text-center text-xs text-neutral-500">
                 Empty
               </div>
             )}
@@ -1281,14 +1257,14 @@ export default function PageAdsAdmin() {
           </div>
 
           {/* Ads */}
-          <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
-              <h2 className="text-sm font-bold text-slate-900 m-0">
-                Ads ({activeConfig.ads.length})
+          <div className="bg-white rounded-none border border-neutral-200 p-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 pb-3">
+              <h2 className="text-xs font-extrabold uppercase tracking-[0.06em] text-neutral-900 m-0">
+                Banners ({activeConfig.ads.length})
               </h2>
 
               <div className="flex flex-wrap items-center gap-2">
-                <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 px-3 py-1.5 text-xs font-semibold text-[#22577A] cursor-pointer transition-colors">
+                <label className="inline-flex items-center gap-1.5 rounded-none border border-neutral-300 bg-white hover:border-neutral-900 px-3 py-1.5 text-xs font-bold text-neutral-800 cursor-pointer transition-colors">
                   <UploadOutlined />
                   <span>
                     {uploadingKey === "bulk-ad-upload" ? "..." : "Upload"}
@@ -1743,15 +1719,8 @@ export default function PageAdsAdmin() {
             />
           </div>
 
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
-            <div>
-              <div className="text-xs font-bold text-slate-800">
-                Pause Advertisement
-              </div>
-              <div className="text-[11px] text-slate-500">
-                Paused ads stay saved in Admin but are hidden from public popups.
-              </div>
-            </div>
+          <div className="flex items-center justify-between gap-3 border border-neutral-200 bg-neutral-50 px-3.5 py-2.5">
+            <div className="text-xs font-bold text-neutral-800">Paused</div>
             <Switch checked={draftPaused} onChange={setDraftPaused} />
           </div>
 

@@ -109,3 +109,56 @@ test("normalizeSeasonalRule sanitizes invalid hex colors and clamps numeric fiel
   assert.equal(normalized.motion.primaryColor, "#ffffff");
   assert.equal(normalized.motion.secondaryColor, "#abc");
 });
+
+test("Specific scheduledDates activates motion only on selected calendar dates", () => {
+  const rule = createDefaultSeasonalRule("vesak", {
+    id: "cal-05-vesak-poya",
+    calendarMotionId: "cal-05-vesak-poya",
+    activationMode: "SCHEDULED",
+    scheduledDates: ["2027-05-20", "2027-05-21"],
+    repeatYearly: false,
+  });
+  assert.equal(isSeasonalRuleActiveAt(rule, new Date(2027, 4, 20, 10, 0)), true);
+  assert.equal(isSeasonalRuleActiveAt(rule, new Date(2027, 4, 21, 21, 30)), true);
+  assert.equal(isSeasonalRuleActiveAt(rule, new Date(2027, 4, 22, 10, 0)), false);
+  assert.equal(isSeasonalRuleActiveAt(rule, new Date(2028, 4, 20, 10, 0)), false);
+});
+
+test("repeatYearly matches specific dates and date ranges across future years", () => {
+  const poyaRule = createDefaultSeasonalRule("diwali", {
+    id: "cal-13-diwali",
+    calendarMotionId: "cal-13-diwali",
+    activationMode: "SCHEDULED",
+    scheduledDates: ["2027-11-08"],
+    repeatYearly: true,
+  });
+  assert.equal(isSeasonalRuleActiveAt(poyaRule, new Date(2027, 10, 8, 12, 0)), true);
+  assert.equal(isSeasonalRuleActiveAt(poyaRule, new Date(2029, 10, 8, 12, 0)), true);
+  assert.equal(isSeasonalRuleActiveAt(poyaRule, new Date(2029, 10, 9, 12, 0)), false);
+
+  // Wrap-around yearly range (Dec 24 -> Jan 03)
+  const holidayRule = createDefaultSeasonalRule("new_year", {
+    id: "cal-26-new-years-day",
+    calendarMotionId: "cal-26-new-years-day",
+    activationMode: "SCHEDULED",
+    startAt: "2027-12-24",
+    endAt: "2028-01-03",
+    repeatYearly: true,
+  });
+  assert.equal(isSeasonalRuleActiveAt(holidayRule, new Date(2030, 11, 25, 12, 0)), true);
+  assert.equal(isSeasonalRuleActiveAt(holidayRule, new Date(2031, 0, 2, 12, 0)), true);
+  assert.equal(isSeasonalRuleActiveAt(holidayRule, new Date(2031, 0, 10, 12, 0)), false);
+});
+
+test("normalizeSeasonalRule deduplicates and validates scheduledDates", () => {
+  const normalized = normalizeSeasonalRule({
+    id: "cal-01-duruthu-poya",
+    calendarMotionId: "cal-01-duruthu-poya",
+    scheduledDates: ["2027-01-22", "bad-date", "2027-01-22", "2027-02-31", "2027-01-10"],
+    repeatYearly: true,
+  });
+  assert.deepEqual(normalized.scheduledDates, ["2027-01-10", "2027-01-22"]);
+  assert.equal(normalized.repeatYearly, true);
+  assert.equal(normalized.calendarMotionId, "cal-01-duruthu-poya");
+});
+

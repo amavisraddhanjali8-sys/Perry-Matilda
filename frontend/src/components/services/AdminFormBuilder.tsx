@@ -92,7 +92,7 @@ export default function AdminFormBuilder() {
   const loadList = useCallback(async () => {
     setLoadingList(true);
     try {
-      const list = await adminFetchForms();
+      const list = (await adminFetchForms()) || [];
       setSummaries(list);
       setSelectedSlug((prev) => prev || list[0]?.serviceSlug || "");
     } catch (err) {
@@ -109,10 +109,16 @@ export default function AdminFormBuilder() {
       try {
         const res = await adminFetchFormDetail(slug);
         setDetail(res);
-        setDraft(res.draft);
-        setRecipientsText((res.draft.notificationRecipients || []).join(", "));
-        setActiveStageIdx(0);
-        setSelectedFieldIdx(res.draft.stages[0]?.fields.length ? 0 : null);
+        if (res) {
+          setDraft(res.draft);
+          setRecipientsText((res.draft.notificationRecipients || []).join(", "));
+          setActiveStageIdx(0);
+          setSelectedFieldIdx(res.draft.stages[0]?.fields.length ? 0 : null);
+        } else {
+          setDraft(null);
+          setRecipientsText("");
+          setSelectedFieldIdx(null);
+        }
         setDirty(false);
       } catch (err) {
         message.error(err instanceof Error ? err.message : "Could not load form detail.");
@@ -189,7 +195,7 @@ export default function AdminFormBuilder() {
     setBusyAction("publish");
     try {
       const pub = await adminPublishForm(selectedSlug, payload);
-      message.success(`Published version ${pub.versionNo}.`);
+      message.success(pub ? `Published version ${pub.versionNo}.` : "Published.");
       await Promise.all([loadDetail(selectedSlug), loadList()]);
     } catch (err) {
       message.error(err instanceof Error ? err.message : "Could not publish form.");

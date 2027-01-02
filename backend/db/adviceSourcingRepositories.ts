@@ -25,6 +25,8 @@ import {
   buildThreeOptionBudgetPackage,
   evaluateBundleFit,
   evaluateFixtureCompatibility,
+  extractSourcingRichPayload,
+  mergeSourcingRichDetails,
   type AdviceSourcingAuditEventRecord,
   type AdviceStatus,
   type AdviceWorkflowType,
@@ -38,12 +40,15 @@ import {
   type CompatibilityCheckInput,
   type CompatibilityCheckRecord,
   type CompatibilityResult,
+  type CustomRequirementRfqItem,
+  type LinkedProductRfqItem,
   type MaterialSampleReservationRecord,
   type ProductAdviceRequestRecord,
   type ProductComparisonItem,
   type ProductComparisonRecord,
   type ProductConfigurationRecord,
   type QuoteVersionStatus,
+  type RequestedServiceRfqItem,
   type RoomPlanItemPlacement,
   type RoomPlanVersionRecord,
   type SampleReservationStatus,
@@ -1582,6 +1587,8 @@ export async function listStudioVisitsScoped(params: {
 // ============================================================================
 
 function mapSourcingRow(r: typeof sourcingRequests.$inferSelect): StoredSourcingInternal {
+  const details = (r.details || {}) as Record<string, unknown>;
+  const rich = extractSourcingRichPayload(details);
   return {
     id: r.id,
     referenceCode: r.referenceCode,
@@ -1600,7 +1607,14 @@ function mapSourcingRow(r: typeof sourcingRequests.$inferSelect): StoredSourcing
     sourceLabel: r.sourceLabel,
     availabilityNote: r.availabilityNote,
     boqItems: (r.boqItems || []) as unknown as BoqLineItem[],
-    details: r.details || {},
+    linkedProducts: rich.linkedProducts,
+    requestedServices: rich.requestedServices,
+    customRequirements: rich.customRequirements,
+    adminViewedAt: rich.adminViewedAt,
+    adminViewedByEmail: rich.adminViewedByEmail,
+    adminViewedByRole: rich.adminViewedByRole,
+    editLocked: rich.editLocked,
+    details,
     nextAction: r.nextAction,
     resumeTokenHash: r.resumeTokenHash,
     createdAt: r.createdAt.toISOString(),
@@ -1628,19 +1642,29 @@ export async function createSourcingRequestRecord(input: {
   requiredByDate: string;
   currency: string;
   boqItems: BoqLineItem[];
+  linkedProducts?: LinkedProductRfqItem[];
+  requestedServices?: RequestedServiceRfqItem[];
+  customRequirements?: CustomRequirementRfqItem[];
   details: Record<string, unknown>;
 }): Promise<{ record: SourcingRequestRecord; resumeToken: string }> {
   const referenceCode = makeRef("SRC");
   const { token, hash } = generateAccessResumeToken();
   const normalizedBoq = input.boqItems.map((item, idx) => ({ ...item, lineNo: item.lineNo || idx + 1 }));
+  const mergedDetails = mergeSourcingRichDetails(null, {
+    linkedProducts: input.linkedProducts || [],
+    requestedServices: input.requestedServices || [],
+    customRequirements: input.customRequirements || [],
+    extraDetails: input.details || {},
+  });
+  const rich = extractSourcingRichPayload(mergedDetails);
   const availabilityNote =
     "Stock, supplier approval, and unit prices are unconfirmed until our sourcing desk issues a verified quote.";
   const nextAction =
     input.status === "DRAFT"
-      ? "Review items and submit sourcing request"
+      ? "Review items and submit sourcing request (editable until admin views)"
       : input.requestType === "SUPPLIER_QUALIFICATION"
       ? "Sourcing team checks supplier credentials (not auto-approved)"
-      : "Sourcing desk preparing verified quote with expiry";
+      : "Submitted — editable until viewed by an authorized administrator";
   const now = new Date().toISOString();
 
   if (!isMemoryFallbackActive()) {
@@ -1664,7 +1688,7 @@ export async function createSourcingRequestRecord(input: {
           sourceLabel: "Sourcing desk enquiry",
           availabilityNote,
           boqItems: normalizedBoq as unknown as Array<Record<string, unknown>>,
-          details: input.details,
+          details: mergedDetails,
           nextAction,
           resumeTokenHash: hash,
         })
@@ -1693,7 +1717,14 @@ export async function createSourcingRequestRecord(input: {
     sourceLabel: "Sourcing desk enquiry",
     availabilityNote,
     boqItems: normalizedBoq,
-    details: input.details,
+    linkedProducts: rich.linkedProducts,
+    requestedServices: rich.requestedServices,
+    customRequirements: rich.customRequirements,
+    adminViewedAt: null,
+    adminViewedByEmail: "",
+    adminViewedByRole: "",
+    editLocked: false,
+    details: mergedDetails,
     nextAction,
     resumeTokenHash: hash,
     createdAt: now,
@@ -1797,6 +1828,150 @@ export async function updateSourcingStatusAdmin(
   existing.nextAction = nextAction;
   existing.updatedAt = new Date().toISOString();
   return stripSourcingInternal(existing);
+}
+
+export async function updateSourcingRequestRecord(
+  idOrRef: string | number,
+  patch: {
+    requestType?: SourcingRequestType;
+    title?: string;
+    contactName?: string;
+    contactEmail?: string;
+    contactPhone?: string;
+    projectSite?: string;
+    requiredByDate?: string;
+    currency?: string;
+    boqItems?: BoqLineItem[];
+    linkedProducts?: LinkedProductRfqItem[];
+    requestedServices?: RequestedServiceRfqItem[];
+    customRequirements?: CustomRequirementRfqItem[];
+    notes?: string;
+    status?: "DRAFT" | "SUBMITTED";
+  }
+): Promise<SourcingRequestRecord | null> {
+  const existing = await getSourcingRequestInternal(idOrRef);
+  if (!existing) return null;
+
+  const nextStatus: SourcingStatus = patch.status ?? existing.status;
+  const normalizedBoq = patch.boqItems
+    ? patch.boqItems.map((item, idx) => ({ ...item, lineNo: item.lineNo || idx + 1 }))
+    : existing.boqItems;
+  const mergedDetails = mergeSourcingRichDetails(existing.details, {
+    linkedProducts: patch.linkedProducts,
+    requestedServices: patch.requestedServices,
+    customRequirements: patch.customRequirements,
+    notes: patch.notes,
+  });
+  const rich = extractSourcingRichPayload(mergedDetails);
+  const nextAction =
+    nextStatus === "DRAFT"
+      ? "Draft saved — edit and submit when ready"
+      : "Submitted — editable until viewed by an authorized administrator";
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [row] = await db
+        .update(sourcingRequests)
+        .set({
+          requestType: patch.requestType ?? existing.requestType,
+          title: patch.title ?? existing.title,
+          contactName: patch.contactName ?? existing.contactName,
+          contactEmail: patch.contactEmail ?? existing.contactEmail,
+          contactPhone: patch.contactPhone ?? existing.contactPhone,
+          projectSite: patch.projectSite ?? existing.projectSite,
+          requiredByDate: patch.requiredByDate ?? existing.requiredByDate,
+          currency: patch.currency ?? existing.currency,
+          status: nextStatus,
+          boqItems: normalizedBoq as unknown as Array<Record<string, unknown>>,
+          details: mergedDetails,
+          nextAction,
+          updatedAt: new Date(),
+        })
+        .where(eq(sourcingRequests.id, existing.id))
+        .returning();
+      return row ? stripSourcingInternal(mapSourcingRow(row)) : null;
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
+  existing.requestType = patch.requestType ?? existing.requestType;
+  existing.title = patch.title ?? existing.title;
+  existing.contactName = patch.contactName ?? existing.contactName;
+  existing.contactEmail = patch.contactEmail ?? existing.contactEmail;
+  existing.contactPhone = patch.contactPhone ?? existing.contactPhone;
+  existing.projectSite = patch.projectSite ?? existing.projectSite;
+  existing.requiredByDate = patch.requiredByDate ?? existing.requiredByDate;
+  existing.currency = patch.currency ?? existing.currency;
+  existing.status = nextStatus;
+  existing.boqItems = normalizedBoq;
+  existing.details = mergedDetails;
+  existing.linkedProducts = rich.linkedProducts;
+  existing.requestedServices = rich.requestedServices;
+  existing.customRequirements = rich.customRequirements;
+  existing.nextAction = nextAction;
+  existing.updatedAt = new Date().toISOString();
+  return stripSourcingInternal(existing);
+}
+
+/**
+ * Stamps the first authorized admin/staff view onto a sourcing request and permanently
+ * locks it against further supplier edits. Idempotent: preserves the original first-view timestamp.
+ */
+export async function markSourcingRequestViewedByAdmin(
+  idOrRef: string | number,
+  viewer: { email: string; role: string }
+): Promise<{ record: SourcingRequestRecord | null; newlyLocked: boolean }> {
+  const existing = await getSourcingRequestInternal(idOrRef);
+  if (!existing) return { record: null, newlyLocked: false };
+
+  if (existing.adminViewedAt && existing.editLocked) {
+    return { record: stripSourcingInternal(existing), newlyLocked: false };
+  }
+
+  const viewedAt = new Date().toISOString();
+  const viewerEmail = viewer.email.trim() || "authorized-admin";
+  const viewerRole = viewer.role.trim() || "admin";
+  const updatedDetails: Record<string, unknown> = {
+    ...(existing.details || {}),
+    adminViewedAt: viewedAt,
+    adminViewedByEmail: viewerEmail,
+    adminViewedByRole: viewerRole,
+    editLocked: true,
+  };
+  const nextAction =
+    existing.status === "DRAFT" || existing.status === "SUBMITTED"
+      ? "Under authorized admin review (editing locked)"
+      : existing.nextAction;
+
+  if (!isMemoryFallbackActive()) {
+    try {
+      const [row] = await db
+        .update(sourcingRequests)
+        .set({
+          details: updatedDetails,
+          nextAction,
+          updatedAt: new Date(),
+        })
+        .where(eq(sourcingRequests.id, existing.id))
+        .returning();
+      return {
+        record: row ? stripSourcingInternal(mapSourcingRow(row)) : null,
+        newlyLocked: true,
+      };
+    } catch (err) {
+      markDatabaseOffline(err);
+    }
+  }
+
+  existing.details = updatedDetails;
+  existing.adminViewedAt = viewedAt;
+  existing.adminViewedByEmail = viewerEmail;
+  existing.adminViewedByRole = viewerRole;
+  existing.editLocked = true;
+  existing.nextAction = nextAction;
+  existing.updatedAt = viewedAt;
+  return { record: stripSourcingInternal(existing), newlyLocked: true };
 }
 
 // Quote Versions

@@ -25,7 +25,6 @@ export function Modal({
   open,
   onClose,
   title,
-  subtitle,
   children,
   footer,
   maxWidth = "md",
@@ -54,39 +53,36 @@ export function Modal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-xs animate-fadeIn`}
+      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center p-4 bg-neutral-950/50`}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`bg-white rounded-2xl border border-slate-200 shadow-xl w-full ${MAX_WIDTH_CLASSES[maxWidth]} flex flex-col max-h-[90vh] overflow-hidden animate-scaleUp`}
+        className={`bg-white rounded-none border border-neutral-300 shadow-lg w-full ${MAX_WIDTH_CLASSES[maxWidth]} flex flex-col max-h-[90vh] overflow-hidden`}
       >
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-4">
+        <div className="px-5 py-3.5 border-b border-neutral-200 flex items-center justify-between gap-4 bg-neutral-50">
           <div className="min-w-0">
             {typeof title === "string" ? (
-              <h2 className="text-lg font-bold text-slate-900 tracking-tight">{title}</h2>
+              <h2 className="text-sm font-extrabold uppercase tracking-[0.06em] text-neutral-950 m-0">
+                {title}
+              </h2>
             ) : (
               title
-            )}
-            {subtitle && (
-              <p className="text-xs text-slate-500 mt-0.5 tracking-normal">
-                {subtitle}
-              </p>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
-            aria-label="Close dialog"
+            className="no-btn-fx w-8 h-8 rounded-none border border-neutral-200 bg-white flex items-center justify-center text-neutral-600 hover:text-neutral-950 hover:border-neutral-400 transition-colors cursor-pointer"
+            aria-label="Close"
           >
             <FiX className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-6 overflow-y-auto flex-1">{children}</div>
+        <div className="p-5 overflow-y-auto flex-1">{children}</div>
 
         {footer && (
-          <div className="px-6 py-4 bg-slate-50/80 border-t border-slate-100 flex items-center justify-end gap-3">
+          <div className="px-5 py-3 bg-neutral-50 border-t border-neutral-200 flex items-center justify-end gap-2">
             {footer}
           </div>
         )}

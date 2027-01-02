@@ -503,34 +503,27 @@ export default function ProductDetails() {
           canonicalPath={resolvedId ? `/products/${resolvedId}` : "/shop"}
           noIndex
         />
-        <div className="max-w-lg w-full bg-white rounded-3xl border border-slate-200 p-8 sm:p-10 text-center shadow-sm space-y-5">
-          <div className="w-14 h-14 rounded-full bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center mx-auto">
+        <div className="max-w-lg w-full bg-white rounded-none border border-neutral-200 p-8 sm:p-10 text-center space-y-5">
+          <div className="w-12 h-12 rounded-none bg-neutral-100 border border-neutral-200 text-neutral-900 flex items-center justify-center mx-auto">
             <FiAlertCircle className="text-2xl" />
           </div>
           <div className="space-y-2">
-            <h1 className="text-2xl font-extrabold text-slate-900 m-0">
-              {isArchived ? "Product Unavailable" : "Product Not Found"}
+            <h1 className="text-2xl font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">
+              {isArchived ? "PRODUCT UNAVAILABLE" : "PRODUCT NOT FOUND"}
             </h1>
-            <p className="text-sm text-slate-600 m-0">
-              {isArchived
-                ? `The item "${resolvedId}" has been archived or removed from the public catalogue.`
-                : resolvedId
-                ? `We could not find a catalogue item matching "${resolvedId}".`
-                : "No product identifier was provided."}
-            </p>
           </div>
           <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
             <Link
               to="/shop"
-              className="px-6 py-3 rounded-xl bg-[#0e4b5d] text-white font-bold text-sm no-underline"
+              className="px-6 py-3 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white font-extrabold text-xs uppercase tracking-[0.14em] no-underline transition-colors"
             >
-              Browse Shop
+              BROWSE SHOP
             </Link>
             <Link
               to="/categories"
-              className="px-6 py-3 rounded-xl border border-slate-200 text-slate-800 font-bold text-sm no-underline"
+              className="px-6 py-3 rounded-none border border-neutral-900 text-neutral-950 hover:bg-neutral-950 hover:text-white font-extrabold text-xs uppercase tracking-[0.14em] no-underline transition-colors"
             >
-              View Categories
+              VIEW CATEGORIES
             </Link>
           </div>
         </div>
@@ -561,9 +554,9 @@ export default function ProductDetails() {
                     key={demo.id}
                     type="button"
                     onClick={() => navigate(`/products/${demo.id}`)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer border-0 ${
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-none font-bold uppercase tracking-wider text-[10px] transition-all cursor-pointer border-0 ${
                       isActive
-                        ? "bg-[#00C4A7] text-slate-950"
+                        ? "bg-white text-neutral-950"
                         : "bg-slate-800 text-slate-300 hover:bg-slate-700"
                     }`}
                   >
@@ -578,18 +571,18 @@ export default function ProductDetails() {
               <button
                 type="button"
                 onClick={() => openManager(true, "info")}
-                className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#00A88F] hover:bg-teal-500 text-white font-bold border-0 cursor-pointer"
+                className="inline-flex items-center gap-1 px-3 py-1 rounded-none bg-white hover:bg-neutral-200 text-neutral-950 text-[10px] font-extrabold uppercase tracking-wider border-0 cursor-pointer"
               >
                 <FiPlus className="text-xs" />
-                <span>Add New Product</span>
+                <span>ADD PRODUCT</span>
               </button>
               <button
                 type="button"
                 onClick={() => openManager(false, "info")}
-                className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[#00C4A7] font-bold border border-[#00C4A7]/40 cursor-pointer"
+                className="inline-flex items-center gap-1 px-3 py-1 rounded-none bg-slate-800 hover:bg-slate-700 text-white text-[10px] font-extrabold uppercase tracking-wider border border-white/30 cursor-pointer"
               >
                 <FiSliders className="text-xs" />
-                <span>Edit Product</span>
+                <span>EDIT PRODUCT</span>
               </button>
             </div>
           </div>
@@ -597,9 +590,9 @@ export default function ProductDetails() {
       )}
 
       {/* 2. JUMP SUB-NAV WITH MINI PRODUCT SNIPPET */}
-      <nav className="relative z-30 w-full bg-white/95 backdrop-blur-sm border-b border-slate-200 px-4 sm:px-6">
+      <nav className="relative z-30 w-full bg-white/95 backdrop-blur-sm border-b border-neutral-200 px-4 sm:px-6">
         <div className="max-w-[1680px] mx-auto flex items-center justify-between gap-4 h-11 overflow-x-auto no-scrollbar">
-          <div className="flex items-center gap-4 sm:gap-6 shrink-0 text-xs">
+          <div className="flex items-center gap-4 sm:gap-6 shrink-0 text-[11px]">
             {jumpLinks.map((lnk) => {
               const isActive = activeJumpSection === lnk.key;
               return (
@@ -607,10 +600,10 @@ export default function ProductDetails() {
                   key={lnk.key}
                   type="button"
                   onClick={() => scrollToSection(lnk.target, lnk.key)}
-                  className={`h-11 inline-flex items-center gap-1 bg-transparent border-0 border-b-2 cursor-pointer whitespace-nowrap px-1 transition-colors ${
+                  className={`h-11 inline-flex items-center gap-1 bg-transparent border-0 border-b-2 cursor-pointer whitespace-nowrap px-1 uppercase tracking-wider transition-colors ${
                     isActive
-                      ? "border-[#0e4b5d] text-[#0e4b5d] font-bold"
-                      : "border-transparent text-slate-600 hover:text-slate-900 font-medium"
+                      ? "border-neutral-950 text-neutral-950 font-extrabold"
+                      : "border-transparent text-neutral-500 hover:text-neutral-950 font-bold"
                   }`}
                 >
                   {lnk.key === "top" && <FiArrowUp className="text-[11px]" />}
@@ -844,24 +837,24 @@ export default function ProductDetails() {
                     return (
                       <div
                         key={voucher.id}
-                        className="flex items-center justify-between gap-2 p-2 rounded-lg bg-teal-50/60 border border-teal-200 text-xs"
+                        className="flex items-center justify-between gap-2 p-2 rounded-none bg-neutral-50 border border-neutral-200 text-xs"
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <VoucherShimmerChip label={voucher.badgeLabel || "Save"} />
-                          <span className="font-semibold text-slate-800 truncate">
+                          <span className="font-semibold text-neutral-800 truncate">
                             {voucher.title}
                           </span>
                         </div>
                         <button
                           type="button"
                           onClick={() => handleClaimVoucher(voucher)}
-                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold shrink-0 cursor-pointer border transition-all ${
+                          className={`px-3 py-1 rounded-none text-[10px] font-extrabold uppercase tracking-wider shrink-0 cursor-pointer border transition-colors ${
                             isApplied
-                              ? "bg-emerald-600 text-white border-emerald-600"
-                              : "bg-white hover:bg-[#0e4b5d] hover:text-white text-[#0e4b5d] border-[#0e4b5d]"
+                              ? "bg-emerald-700 text-white border-emerald-700"
+                              : "bg-white hover:bg-neutral-950 hover:text-white text-neutral-950 border-neutral-900"
                           }`}
                         >
-                          {isApplied ? "✓ Applied" : "Apply"}
+                          {isApplied ? "✓ APPLIED" : "APPLY"}
                         </button>
                       </div>
                     );
@@ -898,23 +891,23 @@ export default function ProductDetails() {
                           setSelectedVariant(v);
                           if (v.image) setActiveMediaMode("photo");
                         }}
-                        className={`flex flex-col p-2 rounded-lg border text-left cursor-pointer transition-all bg-white ${
+                        className={`flex flex-col p-2 rounded-none border text-left cursor-pointer transition-all bg-white ${
                           isSelected
-                            ? "border-2 border-[#0e4b5d] bg-teal-50/30 shadow-2xs"
-                            : "border-slate-200 hover:border-slate-400"
+                            ? "border-2 border-neutral-950 bg-neutral-50"
+                            : "border-neutral-200 hover:border-neutral-950"
                         }`}
                       >
                         <div className="flex items-center gap-2 mb-1">
                           <img
                             src={v.image || product.coverImage}
                             alt={v.colorName || v.name}
-                            className="w-9 h-9 rounded object-cover border border-slate-200 shrink-0"
+                            className="w-9 h-9 rounded-none object-cover border border-neutral-200 shrink-0"
                           />
-                          <span className="text-[11px] font-bold text-slate-900 line-clamp-2 leading-tight">
+                          <span className="text-[11px] font-bold text-neutral-900 line-clamp-2 leading-tight">
                             {v.colorName || v.name}
                           </span>
                         </div>
-                        <span className="text-[11px] font-extrabold text-[#0e4b5d]">
+                        <span className="text-[11px] font-extrabold text-neutral-950">
                           {formatPrice(vPrice.priceUsd)}
                         </span>
                       </button>
@@ -974,9 +967,9 @@ export default function ProductDetails() {
             )}
 
             {/* About this item */}
-            <div id="about-item-section" className="space-y-2 pb-3 border-b border-slate-200">
-              <h2 className="text-sm font-extrabold text-slate-900 m-0">About this item</h2>
-              <ul className="list-disc list-inside text-xs sm:text-[13px] text-slate-700 space-y-1.5 m-0 pl-1 leading-relaxed">
+            <div id="about-item-section" className="space-y-2 pb-3 border-b border-neutral-200">
+              <h2 className="text-sm font-extrabold uppercase tracking-[0.06em] text-neutral-950 m-0">ABOUT THIS ITEM</h2>
+              <ul className="list-disc list-inside text-xs sm:text-[13px] text-neutral-700 space-y-1.5 m-0 pl-1 leading-relaxed">
                 {aboutBullets.map((line, i) => (
                   <li key={i}>{line}</li>
                 ))}
@@ -985,37 +978,37 @@ export default function ProductDetails() {
                 <button
                   type="button"
                   onClick={() => setAboutExpanded((v) => !v)}
-                  className="text-[#0e4b5d] hover:underline font-semibold bg-transparent border-0 p-0 cursor-pointer"
+                  className="text-neutral-900 hover:underline font-bold uppercase tracking-wider text-[11px] bg-transparent border-0 p-0 cursor-pointer"
                 >
-                  {aboutExpanded ? "Show less" : "Show more"}
+                  {aboutExpanded ? "SHOW LESS" : "SHOW MORE"}
                 </button>
                 <button
                   type="button"
                   onClick={() => scrollToSection("product-info-section", "info")}
-                  className="text-[#0e4b5d] hover:underline font-semibold bg-transparent border-0 p-0 cursor-pointer"
+                  className="text-neutral-900 hover:underline font-bold uppercase tracking-wider text-[11px] bg-transparent border-0 p-0 cursor-pointer"
                 >
-                  See more product details
+                  DETAILS
                 </button>
               </div>
             </div>
 
             {/* Compatibility / Fitting Notice Box */}
             {product.compatibilityNotice && (
-              <div className="p-3 rounded-lg border border-amber-300 bg-amber-50/70 flex items-start gap-2.5 text-xs">
+              <div className="p-3 rounded-none border border-amber-300 bg-amber-50/70 flex items-start gap-2.5 text-xs">
                 <FiAlertTriangle className="text-amber-600 text-base shrink-0 mt-0.5" />
                 <div>
-                  <strong className="text-slate-900 block">
+                  <strong className="text-neutral-900 block">
                     {product.compatibilityNotice.title}
                   </strong>
-                  <span className="text-slate-700">{product.compatibilityNotice.message}</span>
+                  <span className="text-neutral-700">{product.compatibilityNotice.message}</span>
                 </div>
               </div>
             )}
 
             {/* Quick What's in the box */}
             <div className="space-y-1.5 text-xs">
-              <h3 className="text-xs font-extrabold text-slate-900 m-0">What&apos;s in the box</h3>
-              <ul className="list-disc list-inside text-slate-700 space-y-0.5 m-0 pl-1">
+              <h3 className="text-xs font-extrabold uppercase tracking-[0.06em] text-neutral-950 m-0">WHAT&apos;S IN THE BOX</h3>
+              <ul className="list-disc list-inside text-neutral-700 space-y-0.5 m-0 pl-1">
                 {product.whatIncluded.slice(0, 4).map((item, idx) => (
                   <li key={idx}>{item}</li>
                 ))}
@@ -1100,14 +1093,14 @@ export default function ProductDetails() {
         </div>
       </main>
 
-      {/* 6. BACK TO TOP FULL-WIDTH BAR ABOVE FOOTER (Screenshot 1) */}
+      {/* 6. BACK TO TOP FULL-WIDTH BAR ABOVE FOOTER */}
       <div className="mt-10 w-full">
         <button
           type="button"
           onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-          className="w-full py-3.5 bg-[#0c3c4b] hover:bg-[#0e4b5d] text-white text-xs font-bold tracking-wide cursor-pointer border-0 transition-colors"
+          className="w-full py-3.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.16em] cursor-pointer border-0 transition-colors"
         >
-          Back to top
+          BACK TO TOP
         </button>
       </div>
 

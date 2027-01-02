@@ -153,22 +153,22 @@ export default function ServiceRequestsAccount() {
       />
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-neutral-200 pb-5">
           <div>
             <Link
               to="/services"
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0e4b5d] hover:underline no-underline"
+              className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.12em] text-neutral-600 hover:text-neutral-950 no-underline"
             >
-              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Service Centre</span>
             </Link>
-            <h1 className="text-2xl font-extrabold text-slate-900 mt-2 mb-0">
-              My account
+            <h1 className="text-2xl sm:text-3xl font-extrabold uppercase tracking-[0.04em] text-neutral-950 mt-2 mb-0">
+              MY ACCOUNT
             </h1>
             {summary && summary.companyIds.length > 0 && (
-              <p className="text-xs text-slate-500 mt-1 mb-0 inline-flex items-center gap-1.5">
+              <p className="text-xs text-neutral-500 mt-1 mb-0 inline-flex items-center gap-1.5">
                 <Building2 className="w-3.5 h-3.5 text-[#0e4b5d]" aria-hidden="true" />
-                <span>Includes records shared with your {summary.companyIds.length} active company account(s).</span>
+                <span>Shared across {summary.companyIds.length} active company account(s).</span>
               </p>
             )}
           </div>
@@ -176,28 +176,28 @@ export default function ServiceRequestsAccount() {
           <div className="flex flex-wrap gap-2">
             <Link
               to="/support"
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs sm:text-sm font-bold no-underline"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-none border border-neutral-900 bg-white hover:bg-neutral-950 text-neutral-950 hover:text-white text-[11px] font-extrabold uppercase tracking-[0.12em] no-underline transition-colors"
             >
-              <ShieldCheck className="w-4 h-4 text-[#0e4b5d]" aria-hidden="true" />
-              <span>Self-service</span>
+              <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Self-Service</span>
             </Link>
             <Link
               to="/services"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs sm:text-sm font-bold no-underline"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.12em] no-underline transition-colors"
             >
-              <Plus className="w-4 h-4" aria-hidden="true" />
-              <span>New request</span>
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>New Request</span>
             </Link>
           </div>
         </div>
 
         {errorMsg && (
-          <div role="alert" className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-sm">
+          <div role="alert" className="p-4 rounded-none bg-rose-50 border border-rose-200 text-rose-800 text-sm">
             {errorMsg}
           </div>
         )}
 
-        <div role="tablist" aria-label="Account sections" className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-2">
+        <div role="tablist" aria-label="Account sections" className="flex flex-wrap gap-1.5 border-b border-neutral-200 pb-3">
           {tabs.map(([key, label]) => (
             <button
               key={key}
@@ -205,10 +205,10 @@ export default function ServiceRequestsAccount() {
               role="tab"
               aria-selected={activeTab === key}
               onClick={() => setActiveTab(key)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
+              className={`px-3.5 py-2 rounded-none text-[11px] font-extrabold uppercase tracking-[0.1em] border cursor-pointer transition-colors ${
                 activeTab === key
-                  ? "bg-[#0e4b5d] text-white border-[#0e4b5d]"
-                  : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                  ? "bg-neutral-950 text-white border-neutral-950"
+                  : "bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950 hover:text-neutral-950"
               }`}
             >
               {label}
@@ -217,7 +217,7 @@ export default function ServiceRequestsAccount() {
         </div>
 
         {loading ? (
-          <div className="bg-white rounded-2xl border border-slate-200 p-8 text-sm text-slate-500">
+          <div className="bg-white rounded-none border border-neutral-200 p-8 text-sm text-neutral-500">
             Loading your account records...
           </div>
         ) : activeTab === "overview" ? (
@@ -233,37 +233,37 @@ export default function ServiceRequestsAccount() {
                   key={stat.label}
                   type="button"
                   onClick={() => setActiveTab(stat.tab)}
-                  className="p-4 rounded-2xl bg-white border border-slate-200 hover:border-[#0e4b5d] text-left cursor-pointer space-y-1"
+                  className="p-4 rounded-none bg-white border border-neutral-200 hover:border-neutral-950 text-left cursor-pointer space-y-1 transition-colors"
                 >
                   <stat.Icon className="w-4 h-4 text-[#0e4b5d]" aria-hidden="true" />
-                  <div className="text-2xl font-extrabold text-slate-900">{stat.value}</div>
-                  <div className="text-xs text-slate-500 font-semibold">{stat.label}</div>
+                  <div className="text-2xl font-extrabold text-neutral-950 tabular-nums">{stat.value}</div>
+                  <div className="text-[11px] uppercase tracking-[0.08em] text-neutral-500 font-bold">{stat.label}</div>
                 </button>
               ))}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <Link to="/support" className="p-5 rounded-2xl bg-white border border-slate-200 hover:border-[#0e4b5d] no-underline text-slate-900 space-y-1">
+              <Link to="/support" className="p-5 rounded-none bg-white border border-neutral-200 hover:border-neutral-950 no-underline text-neutral-950 space-y-1 transition-colors">
                 <ShieldCheck className="w-5 h-5 text-[#0e4b5d]" aria-hidden="true" />
-                <div className="text-sm font-bold">Claims, returns &amp; callbacks</div>
-                <p className="text-xs text-slate-500 m-0">Report issues, request warranty or replacement reviews, and track refunds.</p>
+                <div className="text-xs font-extrabold uppercase tracking-[0.08em]">Claims, Returns &amp; Callbacks</div>
+                <p className="text-xs text-neutral-500 m-0">Report issues, warranty reviews, and refund tracking.</p>
               </Link>
-              <Link to="/my-projects" className="p-5 rounded-2xl bg-white border border-slate-200 hover:border-[#0e4b5d] no-underline text-slate-900 space-y-1">
+              <Link to="/my-projects" className="p-5 rounded-none bg-white border border-neutral-200 hover:border-neutral-950 no-underline text-neutral-950 space-y-1 transition-colors">
                 <FolderKanban className="w-5 h-5 text-[#0e4b5d]" aria-hidden="true" />
-                <div className="text-sm font-bold">Room &amp; design projects</div>
-                <p className="text-xs text-slate-500 m-0">Review plan versions, itemized costs, approvals, change orders, and snags.</p>
+                <div className="text-xs font-extrabold uppercase tracking-[0.08em]">Room &amp; Design Projects</div>
+                <p className="text-xs text-neutral-500 m-0">Plan versions, itemized costs, approvals, and snags.</p>
               </Link>
-              <Link to="/track-order" className="p-5 rounded-2xl bg-white border border-slate-200 hover:border-[#0e4b5d] no-underline text-slate-900 space-y-1">
+              <Link to="/track-order" className="p-5 rounded-none bg-white border border-neutral-200 hover:border-neutral-950 no-underline text-neutral-950 space-y-1 transition-colors">
                 <Package className="w-5 h-5 text-[#0e4b5d]" aria-hidden="true" />
-                <div className="text-sm font-bold">Order tracking</div>
-                <p className="text-xs text-slate-500 m-0">Check verified fulfillment updates from recorded order events.</p>
+                <div className="text-xs font-extrabold uppercase tracking-[0.08em]">Order Tracking</div>
+                <p className="text-xs text-neutral-500 m-0">Verified fulfillment updates from recorded order events.</p>
               </Link>
             </div>
           </div>
         ) : activeTab === "orders-services" ? (
           <div className="space-y-6">
-            <section className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
-              <h2 className="text-base font-bold text-slate-900 m-0">Orders</h2>
+            <section className="bg-white rounded-none border border-neutral-200 p-6 space-y-4">
+              <h2 className="text-sm font-extrabold uppercase tracking-[0.06em] text-neutral-950 m-0">Orders</h2>
               {orders.length === 0 ? (
                 <p className="text-sm text-slate-500 m-0">No verified orders found on your account yet.</p>
               ) : (

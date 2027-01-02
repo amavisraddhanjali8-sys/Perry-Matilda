@@ -2,13 +2,10 @@ import { useState, useEffect, useMemo } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { App as AntdApp } from "antd";
 import {
-  FiTag,
   FiShoppingBag,
   FiCheck,
-  FiPercent,
-  FiGift,
+  FiClock,
   FiZap,
-  FiAward,
   FiSliders,
   FiLock,
   FiEdit2,
@@ -17,10 +14,12 @@ import {
 } from "react-icons/fi";
 import { useAuth } from "../Context/AuthContext";
 import { isOperatorRole } from "../../../shared/roleHelpers";
+import { splitCountdownMs, padCountdownUnit } from "../../../shared/countdownHelpers";
 import { useFurniture } from "../Context/useFurniture";
 import { authFetch } from "../utils/adminPortalHelpers";
 import PageMetadata from "../components/PageMetadata";
 import ShowroomProductCard from "../components/furnish/ShowroomProductCard";
+import DealsTicketBannerCarousel from "../components/furnish/DealsTicketBannerCarousel";
 import ProductCardColorModal from "../components/ProductCardColorModal";
 import PromoCardSetupModal from "../components/PromoCardSetupModal";
 import {
@@ -115,15 +114,7 @@ export default function Deals() {
 
   const remainingMs = targetEndMs ? Math.max(0, targetEndMs - nowMs) : null;
   const offerExpired = targetEndMs !== null && remainingMs === 0;
-  const timeLeft = useMemo(() => {
-    if (remainingMs === null) return null;
-    const totalSec = Math.floor(remainingMs / 1000);
-    return {
-      hours: Math.floor(totalSec / 3600),
-      minutes: Math.floor((totalSec % 3600) / 60),
-      seconds: totalSec % 60,
-    };
-  }, [remainingMs]);
+  const timeLeft = useMemo(() => splitCountdownMs(remainingMs), [remainingMs]);
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -216,125 +207,111 @@ export default function Deals() {
         canonicalPath={campaignParam ? `/deals?campaign=${encodeURIComponent(campaignParam)}` : "/deals"}
       />
 
-      {/* Hero Header with Live Countdown */}
-      <section className="bg-gradient-to-br from-[#0c3c4b] via-[#0e4b5d] to-[#082a35] text-white py-12 px-4 sm:px-8 relative overflow-hidden">
-        <div
-          aria-hidden="true"
-          className="absolute -right-20 -top-20 w-80 h-80 bg-teal-400/20 rounded-full blur-3xl pointer-events-none"
-        />
-
-        <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center relative z-10">
-          <div className="lg:col-span-7 space-y-4">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-amber-300 text-xs font-extrabold uppercase tracking-widest border border-white/15">
-              <FiZap className="text-amber-400" />
-              <span>Limited-Time Flash Event</span>
-            </div>
-            <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
-              Today's Super Deals &amp; Vouchers
+      {/* Clean Editorial Deals Header */}
+      <section className="w-full bg-white border-b border-neutral-200 pt-8 pb-12">
+        <div className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 flex flex-col md:flex-row md:items-end justify-between gap-6">
+          <div className="space-y-4">
+            <h1 className="text-2xl sm:text-3xl lg:text-[36px] font-extrabold tracking-[0.04em] text-neutral-950 uppercase leading-tight m-0">
+              DEALS &amp; VOUCHERS
             </h1>
-            <p className="text-sm sm:text-base text-cyan-100/85 max-w-xl leading-relaxed">
-              Unlock instant promotional vouchers, clearance pieces up to 50% off, and complimentary white-glove room setup.
-            </p>
 
-            {/* Countdown Box (uses real campaign end date; never restarts when expired) */}
-            <div className="pt-2 flex items-center gap-3 flex-wrap">
+            {/* Enhanced Countdown Timer with Days, Hours, Minutes, Seconds */}
+            <div className="flex items-center gap-3 flex-wrap">
               {activeCampaign && (
-                <span className="text-xs font-bold bg-teal-500/20 text-teal-200 px-3 py-1 rounded-full border border-teal-400/30">
-                  Campaign: {activeCampaign.name}
+                <span className="text-[11px] font-extrabold uppercase tracking-wider bg-neutral-100 text-neutral-900 px-3 py-2 rounded-none border border-neutral-300">
+                  {activeCampaign.name}
                 </span>
               )}
               {offerExpired ? (
-                <span className="text-xs font-bold text-rose-200 bg-rose-950/60 px-3 py-1.5 rounded-xl border border-rose-400/30">
-                  This offer has ended
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-rose-700 bg-rose-50 px-3 py-2 rounded-none border border-rose-200">
+                  OFFER ENDED
                 </span>
               ) : timeLeft ? (
-                <>
-                  <span className="text-xs font-bold text-white/80 uppercase tracking-wider">
-                    Offers End In:
-                  </span>
-                  <div className="flex items-center gap-1.5 font-mono text-sm sm:text-base font-extrabold text-white">
-                    <div className="bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-xl border border-white/15">
-                      {String(timeLeft.hours).padStart(2, "0")}h
-                    </div>
-                    <span>:</span>
-                    <div className="bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-xl border border-white/15">
-                      {String(timeLeft.minutes).padStart(2, "0")}m
-                    </div>
-                    <span>:</span>
-                    <div className="bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-xl border border-white/15 text-amber-300">
-                      {String(timeLeft.seconds).padStart(2, "0")}s
-                    </div>
+                <div
+                  className="inline-flex items-stretch border border-neutral-200 bg-neutral-50"
+                  role="timer"
+                  aria-live="off"
+                  aria-label={`Offer ends in ${timeLeft.days} days, ${timeLeft.hours} hours, ${timeLeft.minutes} minutes, ${timeLeft.seconds} seconds`}
+                >
+                  <div className="hidden sm:flex items-center gap-1.5 px-3 border-r border-neutral-200 bg-white">
+                    <FiClock className="w-3.5 h-3.5 text-[#0e4b5d] shrink-0" aria-hidden="true" />
+                    <span className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-neutral-600 whitespace-nowrap">
+                      Ends In
+                    </span>
                   </div>
-                </>
-              ) : (
-                <span className="text-xs font-bold text-teal-200">
-                  Showing currently active promotions
-                </span>
-              )}
+                  <div className="flex items-center gap-1 p-1.5 font-mono tabular-nums">
+                    {[
+                      { value: padCountdownUnit(timeLeft.days), label: "DAYS", accent: false },
+                      { value: padCountdownUnit(timeLeft.hours), label: "HRS", accent: false },
+                      { value: padCountdownUnit(timeLeft.minutes), label: "MIN", accent: false },
+                      { value: padCountdownUnit(timeLeft.seconds), label: "SEC", accent: true },
+                    ].map((unit, idx) => (
+                      <div key={unit.label} className="flex items-center gap-1">
+                        {idx > 0 && (
+                          <span className="text-neutral-400 font-black text-xs px-0.5 select-none" aria-hidden="true">
+                            :
+                          </span>
+                        )}
+                        <div
+                          className={`min-w-[52px] sm:min-w-[58px] px-2.5 py-1.5 rounded-none flex flex-col items-center justify-center leading-none ${
+                            unit.accent
+                              ? "bg-[#0e4b5d] text-white"
+                              : "bg-neutral-950 text-white"
+                          }`}
+                        >
+                          <span className="text-sm sm:text-base font-black tracking-tight tabular-nums">
+                            {unit.value}
+                          </span>
+                          <span
+                            className={`text-[9px] font-bold uppercase tracking-[0.14em] mt-1 ${
+                              unit.accent ? "text-teal-100" : "text-neutral-400"
+                            }`}
+                          >
+                            {unit.label}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </div>
           </div>
 
-          {/* Quick Perk Box (Matching Image 3 Zepto style) */}
-          <div className="lg:col-span-5">
-            <div className="bg-white/10 backdrop-blur-md border border-white/20 rounded-3xl p-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-amber-300">
-                  Everyday Lowest Price Guarantee
-                </span>
-                <span className="text-xs font-extrabold bg-emerald-500/20 text-emerald-300 px-2.5 py-1 rounded-full border border-emerald-400/30">
-                  LKR 0 Extra Fees
-                </span>
-              </div>
-              <ul className="text-xs text-white/90 space-y-2 list-none p-0 m-0">
-                <li className="flex items-center gap-2">
-                  <FiCheck className="text-teal-300 shrink-0" />
-                  <span>LKR 0 Handling &amp; Packaging Fees</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <FiCheck className="text-teal-300 shrink-0" />
-                  <span>LKR 0 Delivery on orders above LKR 45,000</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <FiCheck className="text-teal-300 shrink-0" />
-                  <span>10-Year Structural Fabrication Warranty</span>
-                </li>
-              </ul>
-              <div className="pt-2">
-                <Link
-                  to="/shop"
-                  className="w-full py-2.5 rounded-xl bg-white text-[#0e4b5d] hover:bg-cyan-50 font-bold text-xs flex items-center justify-center gap-2 no-underline transition-colors shadow-sm"
-                >
-                  <FiShoppingBag />
-                  <span>Explore Full Catalog</span>
-                </Link>
-              </div>
-            </div>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <Link
+              to="/shop"
+              className="min-h-[42px] px-7 py-2.5 rounded-none !bg-neutral-950 !text-white border border-neutral-950 hover:!bg-[#0e4b5d] hover:border-[#0e4b5d] text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.16em] inline-flex items-center justify-center gap-2 no-underline transition-colors"
+            >
+              <FiShoppingBag className="text-xs" />
+              <span>SHOP NOW</span>
+            </Link>
           </div>
         </div>
       </section>
 
       {/* Minimized Auto & Claimable Voucher Strip */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-8 -mt-5 relative z-20 space-y-2.5">
+      <section className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 -mt-5 relative z-20 space-y-2.5">
         {recentClaimedBanner && (
-          <div className="rounded-xl bg-emerald-600 text-white px-4 py-2.5 shadow-md flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-semibold inline-flex items-center gap-1.5">
+          <div className="rounded-none bg-neutral-950 text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-bold uppercase tracking-wider inline-flex items-center gap-1.5">
               <FiCheck className="stroke-[3]" />
-              Voucher <strong>{recentClaimedBanner}</strong> claimed &amp; auto-linked to your Shopping Bag.
+              Voucher <strong>{recentClaimedBanner}</strong> claimed
             </span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setIsCartOpen(true)}
-                className="px-3 py-1 rounded-lg bg-white text-emerald-900 font-bold text-[11px] cursor-pointer border-0"
+                className="px-3.5 py-1.5 rounded-none bg-white text-neutral-950 font-extrabold uppercase tracking-wider text-[10px] cursor-pointer border-0"
               >
-                Open Bag
+                OPEN BAG
               </button>
               <button
                 type="button"
                 onClick={() => navigate("/checkout")}
-                className="px-3 py-1 rounded-lg bg-emerald-950/50 hover:bg-emerald-950/70 text-white font-bold text-[11px] cursor-pointer border-0"
+                className="px-3.5 py-1.5 rounded-none bg-white/15 hover:bg-white/25 text-white font-extrabold uppercase tracking-wider text-[10px] cursor-pointer border border-white/40"
               >
-                Checkout &rarr;
+                CHECKOUT &rarr;
               </button>
             </div>
           </div>
@@ -379,13 +356,13 @@ export default function Deals() {
                 <div>
                   <div className="flex items-center justify-between gap-1 mb-0.5">
                     <span
-                      className="text-[8.5px] font-extrabold uppercase px-1.5 py-0.5 rounded truncate"
+                      className="text-[8.5px] font-extrabold uppercase px-1.5 py-0.5 rounded-none truncate"
                       style={{
                         backgroundColor: ticketStyle.isDarkInk ? "rgba(15,23,42,0.12)" : "rgba(255,255,255,0.22)",
                         color: ticketStyle.inkColor,
                       }}
                     >
-                      {isPaused ? "Paused" : isExpired ? "Expired" : isAuto ? "Auto-Applied" : "Claimable"} · {v.badge}
+                      {isPaused ? "Paused" : isExpired ? "Expired" : isAuto ? "Auto" : "Claim"} · {v.badge}
                     </span>
                     <span
                       className="font-black text-xs tabular-nums shrink-0"
@@ -398,24 +375,18 @@ export default function Deals() {
                     </span>
                   </div>
                   <h3
-                    className="font-bold text-[11px] m-0 truncate"
+                    className="font-bold text-[11px] m-0 truncate uppercase tracking-wide"
                     style={{ color: ticketStyle.inkColor, textShadow: ticketStyle.textShadow }}
                   >
                     {v.title}
                   </h3>
-                  <p
-                    className="text-[10px] m-0 mt-0.5 leading-snug line-clamp-2"
-                    style={{ color: ticketStyle.inkMutedColor, textShadow: ticketStyle.textShadow }}
-                  >
-                    {v.description}
-                  </p>
                 </div>
 
                 <div
                   className="pt-1.5 flex items-center justify-between gap-1.5"
                   style={{ borderTop: `1px solid ${ticketStyle.stubDividerColor}` }}
                 >
-                  <span className="font-mono text-[9.5px] font-bold bg-black/25 text-white px-1.5 py-0.5 rounded border border-white/15">
+                  <span className="font-mono text-[9.5px] font-bold bg-black/25 text-white px-1.5 py-0.5 rounded-none border border-white/15">
                     {v.code}
                   </span>
                   <div className="flex items-center gap-1">
@@ -430,7 +401,7 @@ export default function Deals() {
                           }}
                           aria-label={`Edit promo card ${v.code}`}
                           title="Edit promo card"
-                          className="px-1.5 py-0.5 rounded bg-black/25 hover:bg-black/45 text-white text-[9.5px] font-bold cursor-pointer border-0 inline-flex items-center gap-0.5"
+                          className="px-1.5 py-0.5 rounded-none bg-black/25 hover:bg-black/45 text-white text-[9.5px] font-bold cursor-pointer border-0 inline-flex items-center gap-0.5"
                         >
                           <FiEdit2 className="text-[9px]" />
                         </button>
@@ -443,7 +414,7 @@ export default function Deals() {
                               ? "Click again to confirm deletion"
                               : "Delete promo card"
                           }
-                          className={`px-1.5 py-0.5 rounded text-white text-[9.5px] font-bold cursor-pointer border-0 inline-flex items-center gap-0.5 ${
+                          className={`px-1.5 py-0.5 rounded-none text-white text-[9.5px] font-bold cursor-pointer border-0 inline-flex items-center gap-0.5 ${
                             confirmDeleteId === v.id
                               ? "bg-rose-600 hover:bg-rose-700"
                               : "bg-black/25 hover:bg-rose-600/80"
@@ -458,33 +429,33 @@ export default function Deals() {
                       <button
                         type="button"
                         onClick={() => navigate("/checkout")}
-                        className="px-2 py-0.5 rounded bg-black/25 hover:bg-black/40 text-white text-[9.5px] font-bold cursor-pointer border-0"
+                        className="px-2 py-0.5 rounded-none bg-black/25 hover:bg-black/40 text-white text-[9.5px] font-extrabold uppercase tracking-wider cursor-pointer border-0"
                       >
-                        Checkout
+                        CHECKOUT
                       </button>
                     )}
                     <button
                       type="button"
                       onClick={() => handleVoucherAction(v)}
-                      className="px-2 py-0.5 rounded bg-white text-slate-900 hover:bg-amber-50 text-[9.5px] font-bold cursor-pointer transition-colors inline-flex items-center gap-1 border-0"
+                      className="px-2.5 py-0.5 rounded-none bg-white text-neutral-950 hover:bg-neutral-950 hover:text-white text-[9.5px] font-extrabold uppercase tracking-wider cursor-pointer transition-colors inline-flex items-center gap-1 border-0"
                     >
                       {isAuto ? (
                         <>
                           <FiZap className="text-emerald-600 text-[9.5px]" />
-                          <span>Use in Bag</span>
+                          <span>BAG</span>
                         </>
                       ) : isClaimed ? (
                         <>
                           <FiCheck className="text-emerald-600 text-[9.5px]" />
-                          <span>Claimed</span>
+                          <span>CLAIMED</span>
                         </>
                       ) : !isLoggedIn ? (
                         <>
                           <FiLock className="text-[9.5px]" />
-                          <span>Sign In to Claim</span>
+                          <span>SIGN IN</span>
                         </>
                       ) : (
-                        <span>Claim</span>
+                        <span>CLAIM</span>
                       )}
                     </button>
                   </div>
@@ -496,75 +467,38 @@ export default function Deals() {
         </div>
       </section>
 
-      {/* Deals & Offers 6-Tile Bento Grid (Matching Image 5) */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-8 pt-14 space-y-6">
-        <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-[#0e4b5d]">
-            Promotional Categories
-          </span>
-          <h2 className="text-2xl font-extrabold text-slate-900 mt-1">
-            Deals &amp; Exclusive Offers
-          </h2>
-        </div>
+      {/* Exclusive Offers — Offer Banner Carousel (same as Home Page) */}
+      <section className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 pt-12 space-y-5">
+        <h2 className="text-2xl sm:text-3xl font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">
+          EXCLUSIVE OFFERS
+        </h2>
 
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
-          {[
-            { title: "Daily Deals", subtitle: "Up to 50% Off", icon: FiZap, color: "bg-amber-500/10 text-amber-700 border-amber-200" },
-            { title: "Mega Sale Event", subtitle: "Clearance 70%", icon: FiPercent, color: "bg-red-500/10 text-red-700 border-red-200" },
-            { title: "Buy One Get One", subtitle: "Room Pairs", icon: FiGift, color: "bg-teal-500/10 text-teal-800 border-teal-200" },
-            { title: "Coupon Center", subtitle: "4 Active Codes", icon: FiTag, color: "bg-blue-500/10 text-blue-700 border-blue-200" },
-            { title: "Cashback Offers", subtitle: "5% On Trade", icon: FiAward, color: "bg-purple-500/10 text-purple-700 border-purple-200" },
-            { title: "Bundle Discounts", subtitle: "Suite Savings", icon: FiShoppingBag, color: "bg-emerald-500/10 text-emerald-800 border-emerald-200" },
-          ].map((tile, i) => {
-            const Icon = tile.icon;
-            return (
-              <div
-                key={i}
-                className={`p-4 rounded-2xl border ${tile.color} flex flex-col justify-between space-y-2 hover:shadow-md transition-shadow cursor-pointer`}
-              >
-                <div className="w-9 h-9 rounded-xl bg-white shadow-xs flex items-center justify-center">
-                  <Icon className="text-lg" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-xs text-slate-900 m-0">{tile.title}</h3>
-                  <span className="text-[11px] font-semibold text-slate-500 block">
-                    {tile.subtitle}
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <DealsTicketBannerCarousel />
       </section>
 
-      {/* Flash Sale Product Shelf with Live Stock Progress Bar */}
-      <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 pt-10 space-y-6">
+      {/* Flash Sale Product Shelf */}
+      <section className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 pt-12 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-[#0e4b5d]">
-              Live Inventory
-            </span>
-            <h2 className="text-2xl font-extrabold text-slate-900 mt-1">
-              Today's Featured Deals
-            </h2>
-          </div>
+          <h2 className="text-2xl sm:text-3xl font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">
+            FEATURED DEALS
+          </h2>
 
           {/* Category Tabs */}
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
             {[
-              { id: "all", label: "All Deals" },
-              { id: "drawing", label: "Living Room" },
-              { id: "dining", label: "Dining" },
-              { id: "bedroom", label: "Bedroom" },
+              { id: "all", label: "ALL" },
+              { id: "drawing", label: "LIVING ROOM" },
+              { id: "dining", label: "DINING" },
+              { id: "bedroom", label: "BEDROOM" },
             ].map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveCategory(tab.id)}
-                className={`px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap cursor-pointer transition-all ${
+                className={`px-4 py-2 rounded-none text-[11px] font-extrabold uppercase tracking-[0.12em] whitespace-nowrap cursor-pointer transition-colors border ${
                   activeCategory === tab.id
-                    ? "bg-[#0e4b5d] text-white shadow-xs"
-                    : "bg-white text-slate-600 border border-slate-200 hover:text-slate-900"
+                    ? "bg-neutral-950 text-white border-neutral-950"
+                    : "bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950 hover:text-neutral-950"
                 }`}
               >
                 {tab.label}
@@ -579,20 +513,20 @@ export default function Deals() {
                     setEditingPromoCard(null);
                     setPromoEditorOpen(true);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none border border-teal-300 bg-teal-50 hover:bg-teal-100 text-xs font-bold text-[#0e4b5d] cursor-pointer shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-none border border-neutral-900 bg-white hover:bg-neutral-950 hover:text-white text-[11px] font-extrabold uppercase tracking-[0.12em] text-neutral-950 cursor-pointer shrink-0 transition-colors"
                   title="Create a new LKR promo card"
                 >
                   <FiPlus className="text-xs" />
-                  <span>New Promo</span>
+                  <span>NEW PROMO</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setCardColorModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none border border-teal-300 bg-teal-50 hover:bg-teal-100 text-xs font-bold text-[#0e4b5d] cursor-pointer shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-none border border-neutral-900 bg-white hover:bg-neutral-950 hover:text-white text-[11px] font-extrabold uppercase tracking-[0.12em] text-neutral-950 cursor-pointer shrink-0 transition-colors"
                   title="Customize product card and badge colors"
                 >
                   <FiSliders className="text-xs" />
-                  <span>Card Colors</span>
+                  <span>CARD COLORS</span>
                 </button>
               </>
             )}

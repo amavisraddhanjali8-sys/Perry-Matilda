@@ -1750,10 +1750,40 @@ async function canAccessPrivateUpload(
   return false;
 }
 
+const privateUploadRateBucket = new Map<string, number[]>();
+const PRIVATE_UPLOAD_WINDOW_MS = 10 * 60 * 1000;
+const PRIVATE_UPLOAD_MAX_PER_WINDOW = 30;
+
+function checkPrivateUploadRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const key = ip || "unknown";
+  const recent = (privateUploadRateBucket.get(key) || []).filter(
+    (ts) => now - ts < PRIVATE_UPLOAD_WINDOW_MS
+  );
+  if (recent.length >= PRIVATE_UPLOAD_MAX_PER_WINDOW) {
+    privateUploadRateBucket.set(key, recent);
+    return false;
+  }
+  recent.push(now);
+  privateUploadRateBucket.set(key, recent);
+  return true;
+}
+
 v1ServiceCentreRouter.post(
   "/uploads/private",
   optionalAuth,
   (req: AuthRequest, res: Response) => {
+    const clientIp = req.ip || req.socket?.remoteAddress || "unknown";
+    if (!checkPrivateUploadRateLimit(clientIp)) {
+      return sendApi(
+        req,
+        res,
+        429,
+        null,
+        "Too many document uploads from this connection. Please wait a few minutes and try again."
+      );
+    }
+
     privateUploadMiddleware(req, res, async (err: unknown) => {
       if (err) {
         const msg = err instanceof Error ? err.message : "Upload failed.";
@@ -1765,11 +1795,20 @@ v1ServiceCentreRouter.post(
 
       try {
         const rawScope = String(req.body?.scope || "PRIVATE_REQUEST").toUpperCase();
-        const storageScope: "PRIVATE_REQUEST" | "PRIVATE_RECEIPT" | "PRIVATE_CLAIM" =
+        const storageScope:
+          | "PRIVATE_REQUEST"
+          | "PRIVATE_RECEIPT"
+          | "PRIVATE_CLAIM"
+          | "PRIVATE_SUPPLIER"
+          | "PRIVATE_CUSTOMER" =
           rawScope === "PRIVATE_RECEIPT"
             ? "PRIVATE_RECEIPT"
             : rawScope === "PRIVATE_CLAIM"
             ? "PRIVATE_CLAIM"
+            : rawScope === "PRIVATE_SUPPLIER"
+            ? "PRIVATE_SUPPLIER"
+            : rawScope === "PRIVATE_CUSTOMER"
+            ? "PRIVATE_CUSTOMER"
             : "PRIVATE_REQUEST";
 
         const requestIdRaw = req.body?.requestId ? Number(req.body.requestId) : null;
@@ -1820,6 +1859,8 @@ v1ServiceCentreRouter.post(
           mimeType: record.mimeType,
           sizeBytes: record.sizeBytes,
           checksumSha256: record.checksumSha256,
+          encryptedAtRest: stored.encryptedAtRest,
+          security: stored.security,
           downloadUrl: `/api/v1/uploads/private/${encodeURIComponent(record.uploadRef)}`,
         });
       } catch (uploadErr) {
@@ -1847,7 +1888,9 @@ v1ServiceCentreRouter.get(
       const buffer = await readPrivateBuffer(record.storageKey);
       const inline = isInlineSafeImageMime(record.mimeType) && req.query.download !== "1";
       res.setHeader("X-Content-Type-Options", "nosniff");
-      res.setHeader("Cache-Control", "private, no-store");
+      res.setHeader("X-Frame-Options", "DENY");
+      res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+      res.setHeader("Cache-Control", "private, no-store, max-age=0");
       res.setHeader("Content-Type", record.mimeType);
       res.setHeader(
         "Content-Disposition",

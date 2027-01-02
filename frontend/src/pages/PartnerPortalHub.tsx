@@ -5,6 +5,7 @@ import {
   Briefcase,
   CalendarClock,
   CheckCircle2,
+  FileSpreadsheet,
   Lock,
   Package,
   ShieldCheck,
@@ -12,6 +13,7 @@ import {
   Upload,
 } from "lucide-react";
 import PageMetadata from "../components/PageMetadata";
+import SupplierRfqQuotationWorkspace from "../components/suppliers/SupplierRfqQuotationWorkspace";
 import { useAuth } from "../Context/AuthContext";
 import {
   fetchMyPartnerApplications,
@@ -38,7 +40,7 @@ import { formatMinorMoney, majorToMinor } from "../../../shared/customerCareProj
 export default function PartnerPortalHub() {
   const { message } = AntdApp.useApp();
   const { user, isLoggedIn } = useAuth();
-  const [tab, setTab] = useState<"apply" | "workspace" | "offers">("apply");
+  const [tab, setTab] = useState<"apply" | "rfqs" | "workspace" | "offers">("apply");
   const [applications, setApplications] = useState<PartnerApplicationRecord[]>([]);
   const [approved, setApproved] = useState(false);
   const [storageConfigured, setStorageConfigured] = useState(true);
@@ -209,27 +211,23 @@ export default function PartnerPortalHub() {
       />
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 m-0">
-              Partner portal
-            </h1>
-            <p className="text-sm text-slate-600 mt-1 mb-0 max-w-2xl">
-              Apply for a trade account, supplier qualification, or installation partnership. Partner pricing and assigned work unlock strictly after staff approval.
-            </p>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h1 className="text-xl sm:text-2xl lg:text-[28px] font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">
+            PARTNER PORTAL
+          </h1>
           <Link
             to="/services"
-            className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 no-underline"
+            className="px-4 py-2 rounded-none border border-neutral-900 bg-white hover:bg-neutral-950 hover:text-white text-[11px] font-extrabold uppercase tracking-[0.12em] text-neutral-950 no-underline transition-colors"
           >
-            Service Centre
+            SERVICE CENTRE
           </Link>
         </div>
 
-        <div role="tablist" aria-label="Partner portal sections" className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
+        <div role="tablist" aria-label="Partner portal sections" className="flex flex-wrap gap-2 border-b border-neutral-200 pb-3">
           {(
             [
               ["apply", "Applications", ShieldCheck],
+              ["rfqs", "RFQs & Quotations", FileSpreadsheet],
               ["workspace", approved ? `Workspace (${assignments.length})` : "Workspace (Locked)", approved ? Briefcase : Lock],
               ["offers", `Published offers (${offers.length})`, Tag],
             ] as const
@@ -240,10 +238,10 @@ export default function PartnerPortalHub() {
               role="tab"
               aria-selected={tab === key}
               onClick={() => setTab(key)}
-              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-none text-[11px] font-extrabold uppercase tracking-[0.12em] border cursor-pointer transition-colors ${
                 tab === key
-                  ? "bg-[#0e4b5d] text-white border-[#0e4b5d]"
-                  : "bg-white text-slate-700 border-slate-200"
+                  ? "bg-neutral-950 text-white border-neutral-950"
+                  : "bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950 hover:text-neutral-950"
               }`}
             >
               <Icon className="w-4 h-4" aria-hidden="true" />
@@ -253,11 +251,13 @@ export default function PartnerPortalHub() {
         </div>
 
         {loading ? (
-          <div className="bg-white rounded-2xl border border-slate-200 p-8 text-sm text-slate-500">Loading...</div>
+          <div className="bg-white rounded-none border border-neutral-200 p-8 text-sm text-neutral-500">Loading...</div>
+        ) : tab === "rfqs" ? (
+          <SupplierRfqQuotationWorkspace embeddedInPortal />
         ) : tab === "apply" ? (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <form onSubmit={(e) => void handleSubmitApp(e)} className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
-              <h2 className="text-base font-bold m-0">Submit partner application</h2>
+            <form onSubmit={(e) => void handleSubmitApp(e)} className="bg-white rounded-none border border-neutral-200 p-6 space-y-4">
+              <h2 className="text-sm sm:text-base font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">SUBMIT PARTNER APPLICATION</h2>
               {!isLoggedIn && (
                 <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
                   Please <Link to="/profile-login?next=/partners" className="font-bold underline">sign in</Link> to apply and track your review status.
@@ -316,14 +316,14 @@ export default function PartnerPortalHub() {
               <button
                 type="submit"
                 disabled={submitting || !isLoggedIn}
-                className="px-5 py-2.5 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] disabled:opacity-50 text-white text-sm font-bold border-0 cursor-pointer"
+                className="px-5 py-2.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] disabled:opacity-50 text-white text-[11px] font-extrabold uppercase tracking-[0.14em] border-0 cursor-pointer transition-colors"
               >
-                {submitting ? "Submitting..." : "Submit for staff review"}
+                {submitting ? "SUBMITTING..." : "SUBMIT FOR STAFF REVIEW"}
               </button>
             </form>
 
-            <section className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
-              <h2 className="text-base font-bold m-0">Your application status</h2>
+            <section className="bg-white rounded-none border border-neutral-200 p-6 space-y-4">
+              <h2 className="text-sm sm:text-base font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">YOUR APPLICATION STATUS</h2>
               {applications.length === 0 ? (
                 <p className="text-sm text-slate-500 m-0">No partner applications submitted yet.</p>
               ) : (
@@ -358,17 +358,14 @@ export default function PartnerPortalHub() {
           </div>
         ) : tab === "workspace" ? (
           !approved ? (
-            <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-2">
-              <Lock className="w-8 h-8 text-slate-400 mx-auto" aria-hidden="true" />
-              <h2 className="text-base font-bold text-slate-900 m-0">Partner workspace is locked</h2>
-              <p className="text-sm text-slate-600 m-0 max-w-md mx-auto">
-                Assigned work, schedules, sample orders, and partner pricing are available only after staff approves your application.
-              </p>
+            <div className="bg-white rounded-none border border-neutral-200 p-8 text-center space-y-2">
+              <Lock className="w-8 h-8 text-neutral-400 mx-auto" aria-hidden="true" />
+              <h2 className="text-base font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">PARTNER WORKSPACE LOCKED</h2>
             </div>
           ) : (
             <div className="space-y-6">
-              <section className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
-                <h2 className="text-base font-bold m-0">Assigned work &amp; quote responses</h2>
+              <section className="bg-white rounded-none border border-neutral-200 p-6 space-y-4">
+                <h2 className="text-sm sm:text-base font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">ASSIGNED WORK &amp; QUOTE RESPONSES</h2>
                 {assignments.length === 0 ? (
                   <p className="text-sm text-slate-500 m-0">No work or quote requests assigned yet.</p>
                 ) : (
@@ -421,9 +418,9 @@ export default function PartnerPortalHub() {
                                   })
                                   .catch((err) => message.error(err instanceof Error ? err.message : "Failed."));
                               }}
-                              className="px-3 py-1.5 rounded-lg bg-[#0e4b5d] text-white font-bold border-0 cursor-pointer"
+                              className="px-3 py-1.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.12em] border-0 cursor-pointer transition-colors"
                             >
-                              Send response
+                              SEND RESPONSE
                             </button>
                           </div>
                         </div>
@@ -434,18 +431,18 @@ export default function PartnerPortalHub() {
               </section>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <form onSubmit={(e) => void handleSaveAvail(e)} className="bg-white rounded-2xl border border-slate-200 p-6 space-y-3">
+                <form onSubmit={(e) => void handleSaveAvail(e)} className="bg-white rounded-none border border-neutral-200 p-6 space-y-3">
                   <div className="flex items-center gap-2">
                     <CalendarClock className="w-4 h-4 text-[#0e4b5d]" aria-hidden="true" />
-                    <h2 className="text-sm font-bold m-0">Your availability</h2>
+                    <h2 className="text-sm font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">YOUR AVAILABILITY</h2>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <input required type="date" value={availDate} onChange={(e) => setAvailDate(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-300 text-xs" />
-                    <input required value={availWindow} onChange={(e) => setAvailWindow(e.target.value)} placeholder="09:00–13:00" className="px-3 py-2 rounded-lg border border-slate-300 text-xs" />
-                    <input value={availRegion} onChange={(e) => setAvailRegion(e.target.value)} placeholder="Region" className="px-3 py-2 rounded-lg border border-slate-300 text-xs" />
+                    <input required type="date" value={availDate} onChange={(e) => setAvailDate(e.target.value)} className="px-3 py-2 rounded-none border border-neutral-300 text-xs" />
+                    <input required value={availWindow} onChange={(e) => setAvailWindow(e.target.value)} placeholder="09:00–13:00" className="px-3 py-2 rounded-none border border-neutral-300 text-xs" />
+                    <input value={availRegion} onChange={(e) => setAvailRegion(e.target.value)} placeholder="Region" className="px-3 py-2 rounded-none border border-neutral-300 text-xs" />
                   </div>
-                  <button type="submit" className="px-4 py-2 rounded-lg bg-[#0e4b5d] text-white text-xs font-bold border-0 cursor-pointer">
-                    Save availability
+                  <button type="submit" className="px-4 py-2 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.12em] border-0 cursor-pointer transition-colors">
+                    SAVE AVAILABILITY
                   </button>
                   {availability.length > 0 && (
                     <div className="pt-2 space-y-1 text-xs text-slate-600">
@@ -456,19 +453,19 @@ export default function PartnerPortalHub() {
                   )}
                 </form>
 
-                <form onSubmit={(e) => void handleSampleSubmit(e)} className="bg-white rounded-2xl border border-slate-200 p-6 space-y-3">
+                <form onSubmit={(e) => void handleSampleSubmit(e)} className="bg-white rounded-none border border-neutral-200 p-6 space-y-3">
                   <div className="flex items-center gap-2">
                     <Package className="w-4 h-4 text-[#0e4b5d]" aria-hidden="true" />
-                    <h2 className="text-sm font-bold m-0">Request samples</h2>
+                    <h2 className="text-sm font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">REQUEST SAMPLES</h2>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <input required value={smpProduct} onChange={(e) => setSmpProduct(e.target.value)} placeholder="Product / SKU" className="px-3 py-2 rounded-lg border border-slate-300 text-xs" />
-                    <input required type="number" min="1" value={smpQty} onChange={(e) => setSmpQty(e.target.value)} placeholder="Quantity" className="px-3 py-2 rounded-lg border border-slate-300 text-xs" />
+                    <input required value={smpProduct} onChange={(e) => setSmpProduct(e.target.value)} placeholder="Product / SKU" className="px-3 py-2 rounded-none border border-neutral-300 text-xs" />
+                    <input required type="number" min="1" value={smpQty} onChange={(e) => setSmpQty(e.target.value)} placeholder="Quantity" className="px-3 py-2 rounded-none border border-neutral-300 text-xs" />
                   </div>
-                  <input required value={smpAddress} onChange={(e) => setSmpAddress(e.target.value)} placeholder="Delivery address" className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs" />
-                  <input required value={smpPurpose} onChange={(e) => setSmpPurpose(e.target.value)} placeholder="Purpose (e.g. client presentation)" className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs" />
-                  <button type="submit" className="px-4 py-2 rounded-lg bg-[#0e4b5d] text-white text-xs font-bold border-0 cursor-pointer">
-                    Request sample
+                  <input required value={smpAddress} onChange={(e) => setSmpAddress(e.target.value)} placeholder="Delivery address" className="w-full px-3 py-2 rounded-none border border-neutral-300 text-xs" />
+                  <input required value={smpPurpose} onChange={(e) => setSmpPurpose(e.target.value)} placeholder="Purpose (e.g. client presentation)" className="w-full px-3 py-2 rounded-none border border-neutral-300 text-xs" />
+                  <button type="submit" className="px-4 py-2 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white text-[11px] font-extrabold uppercase tracking-[0.12em] border-0 cursor-pointer transition-colors">
+                    REQUEST SAMPLE
                   </button>
                   {samples.length > 0 && (
                     <div className="pt-2 space-y-1 text-xs text-slate-600">
@@ -482,11 +479,8 @@ export default function PartnerPortalHub() {
             </div>
           )
         ) : (
-          <section className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
-            <h2 className="text-base font-bold m-0">Approved &amp; published offers</h2>
-            <p className="text-xs text-slate-500 m-0">
-              Only staff-approved offers within their active date window appear here. Sponsored collections are clearly labeled.
-            </p>
+          <section className="bg-white rounded-none border border-neutral-200 p-6 space-y-4">
+            <h2 className="text-sm sm:text-base font-extrabold uppercase tracking-[0.04em] text-neutral-950 m-0">APPROVED &amp; PUBLISHED OFFERS</h2>
             {offers.length === 0 ? (
               <p className="text-sm text-slate-500 m-0 py-6 text-center">No published commercial offers right now.</p>
             ) : (

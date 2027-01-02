@@ -23,6 +23,8 @@ import {
   type SeasonalMotionSettings,
   type SeasonalRibbonConfig,
 } from "../../../shared/seasonalEffectsHelpers";
+import { getGlobalCalendarMotionById } from "../../../shared/globalCalendarMotions";
+import { drawCalendarShape } from "../utils/seasonalShapeRenderer";
 
 const USER_PAUSE_STORAGE_KEY = "seasonal_effects_user_paused";
 
@@ -242,17 +244,26 @@ function drawAutumnLeaf(ctx: CanvasRenderingContext2D, r: number, color: string)
 
 export function SeasonalParticleCanvas({
   seasonType,
+  calendarMotionId,
   motion,
   className = "",
   paused = false,
+  interactive = false,
 }: {
   seasonType: SeasonEffectType;
+  calendarMotionId?: string;
   motion: SeasonalMotionSettings;
   className?: string;
   paused?: boolean;
+  interactive?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const pointerRef = useRef<{ x: number; y: number; active: boolean }>({ x: 0, y: 0, active: false });
   const effective = useMemo(() => getEffectiveMotionSettings(motion), [motion]);
+  const calendarMotion = useMemo(
+    () => getGlobalCalendarMotionById(calendarMotionId),
+    [calendarMotionId]
+  );
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -263,7 +274,14 @@ export function SeasonalParticleCanvas({
     let rafId = 0;
     let width = 0;
     let height = 0;
-    const isRising = seasonType === "vesak" || seasonType === "diwali";
+
+    const pattern =
+      calendarMotion?.motionPattern ||
+      (seasonType === "vesak" || seasonType === "diwali" ? "rising" : "falling");
+    const isRising = pattern === "rising";
+    const isSwirl = pattern === "swirl";
+    const isBurst = pattern === "burst";
+    const isFloat = pattern === "float";
 
     const resize = () => {
       const parent = canvas.parentElement;
@@ -278,23 +296,52 @@ export function SeasonalParticleCanvas({
     resize();
     window.addEventListener("resize", resize);
 
+    const onPointerMove = (e: MouseEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      pointerRef.current = {
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top,
+        active: true,
+      };
+    };
+    const onPointerLeave = () => {
+      pointerRef.current.active = false;
+    };
+    if (interactive) {
+      canvas.addEventListener("mousemove", onPointerMove);
+      canvas.addEventListener("mouseleave", onPointerLeave);
+    }
+
     const particles: Particle[] = Array.from({ length: effective.density }, (_, idx) => {
       const radius =
         effective.circleSizeMin +
         Math.random() * Math.max(1, effective.circleSizeMax - effective.circleSizeMin);
       const baseSpeed = (0.45 + Math.random() * 0.85) * effective.speed;
+      const burstAngle = (Math.PI * 2 * idx) / Math.max(1, effective.density) + Math.random() * 0.4;
       return {
-        x: Math.random() * Math.max(width, 320),
-        y: Math.random() * Math.max(height, 240),
+        x: isBurst ? width * 0.5 + (Math.random() - 0.5) * 60 : Math.random() * Math.max(width, 320),
+        y: isBurst ? height * 0.5 + (Math.random() - 0.5) * 40 : Math.random() * Math.max(height, 240),
         radius,
-        vy: isRising ? -baseSpeed * 0.72 : baseSpeed,
-        vx: effective.windDrift * (0.4 + Math.random() * 0.6),
+        vy: isBurst
+          ? Math.sin(burstAngle) * baseSpeed * 0.9
+          : isRising
+          ? -baseSpeed * 0.72
+          : isFloat
+          ? (Math.random() - 0.5) * baseSpeed * 0.35
+          : isSwirl
+          ? -baseSpeed * 0.25 + (Math.random() - 0.5) * 0.35
+          : baseSpeed,
+        vx: isBurst
+          ? Math.cos(burstAngle) * baseSpeed * 0.9
+          : isSwirl
+          ? (0.45 + Math.random() * 0.5) * effective.speed
+          : effective.windDrift * (0.4 + Math.random() * 0.6),
         phase: Math.random() * Math.PI * 2,
         angle: Math.random() * Math.PI * 2,
         spin: (Math.random() - 0.5) * 0.015 * effective.speed,
-        isSoftCircle: effective.includeSoftCircles && idx % 3 === 0,
+        isSoftCircle: effective.includeSoftCircles && idx % 4 === 0,
         useSecondary: idx % 2 === 1,
-        alphaScale: 0.55 + Math.random() * 0.45,
+        alphaScale: 0.62 + Math.random() * 0.38,
       };
     });
 
@@ -305,26 +352,62 @@ export function SeasonalParticleCanvas({
       const cycleFreq = (Math.PI * 2) / Math.max(4, effective.cycleSeconds);
       ctx.clearRect(0, 0, width, height);
 
+      const ptr = pointerRef.current;
+
       for (const p of particles) {
-        p.y += p.vy;
-        p.x += p.vx + Math.sin(elapsedSec * cycleFreq + p.phase) * (effective.swayAmplitude * 0.014);
+        if (isSwirl) {
+          p.x += p.vx + Math.cos(elapsedSec * cycleFreq + p.phase) * 0.55;
+          p.y += p.vy + Math.sin(elapsedSec * cycleFreq * 1.4 + p.phase) * (effective.swayAmplitude * 0.03);
+        } else if (isFloat) {
+          p.x += p.vx + Math.sin(elapsedSec * cycleFreq + p.phase) * (effective.swayAmplitude * 0.016);
+          p.y += p.vy + Math.cos(elapsedSec * cycleFreq * 0.8 + p.phase) * 0.25;
+        } else if (isBurst) {
+          p.x += p.vx;
+          p.y += p.vy;
+        } else {
+          p.y += p.vy;
+          p.x += p.vx + Math.sin(elapsedSec * cycleFreq + p.phase) * (effective.swayAmplitude * 0.014);
+        }
+
+        // Interactive cursor swirl/repulsion
+        if (interactive && ptr.active) {
+          const dx = p.x - ptr.x;
+          const dy = p.y - ptr.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 1 && dist < 110) {
+            const force = ((110 - dist) / 110) * 2.4;
+            p.x += (dx / dist) * force - (dy / dist) * force * 0.35;
+            p.y += (dy / dist) * force + (dx / dist) * force * 0.35;
+          }
+        }
+
         p.angle += p.spin;
 
         const pad = p.radius * 3 + 12;
-        if (!isRising && p.y > height + pad) {
-          p.y = -pad;
-          p.x = Math.random() * width;
-        } else if (isRising && p.y < -pad) {
-          p.y = height + pad;
-          p.x = Math.random() * width;
+        if (isBurst && (p.x < -pad || p.x > width + pad || p.y < -pad || p.y > height + pad)) {
+          p.x = width * 0.5 + (Math.random() - 0.5) * 24;
+          p.y = height * 0.5 + (Math.random() - 0.5) * 24;
+        } else {
+          if (!isRising && p.y > height + pad) {
+            p.y = -pad;
+            p.x = Math.random() * width;
+          } else if (isRising && p.y < -pad) {
+            p.y = height + pad;
+            p.x = Math.random() * width;
+          } else if ((isSwirl || isFloat) && p.y < -pad) {
+            p.y = height + pad;
+          } else if ((isSwirl || isFloat) && p.y > height + pad) {
+            p.y = -pad;
+          }
+          if (p.x > width + pad) p.x = -pad;
+          if (p.x < -pad) p.x = width + pad;
         }
-        if (p.x > width + pad) p.x = -pad;
-        if (p.x < -pad) p.x = width + pad;
 
         const color = p.useSecondary ? effective.secondaryColor : effective.primaryColor;
+        const altColor = p.useSecondary ? effective.primaryColor : effective.secondaryColor;
         ctx.save();
         ctx.translate(p.x, p.y);
-        ctx.globalAlpha = Math.min(0.85, Math.max(0.08, effective.opacity * p.alphaScale));
+        ctx.globalAlpha = Math.min(0.9, Math.max(0.12, effective.opacity * p.alphaScale));
 
         if (p.isSoftCircle) {
           const grad = ctx.createRadialGradient(0, 0, p.radius * 0.1, 0, 0, p.radius * 1.45);
@@ -334,6 +417,23 @@ export function SeasonalParticleCanvas({
           ctx.beginPath();
           ctx.arc(0, 0, p.radius * 1.45, 0, Math.PI * 2);
           ctx.fill();
+        } else if (calendarMotion) {
+          const keepUpright =
+            calendarMotion.shapeKind === "stupa" ||
+            calendarMotion.shapeKind === "vesak_lantern" ||
+            calendarMotion.shapeKind === "red_lantern" ||
+            calendarMotion.shapeKind === "menorah" ||
+            calendarMotion.shapeKind === "buddha" ||
+            calendarMotion.shapeKind === "diya" ||
+            calendarMotion.shapeKind === "lotus_lamp" ||
+            calendarMotion.shapeKind === "eiffel" ||
+            calendarMotion.shapeKind === "birdhouse" ||
+            calendarMotion.shapeKind === "pine_tree" ||
+            calendarMotion.shapeKind === "chess_knight";
+          if (!keepUpright) {
+            ctx.rotate(p.angle * 0.45);
+          }
+          drawCalendarShape(ctx, calendarMotion.shapeKind, p.radius * 1.2, color, altColor);
         } else {
           ctx.rotate(p.angle);
           if (seasonType === "christmas") {
@@ -348,7 +448,6 @@ export function SeasonalParticleCanvas({
           } else if (seasonType === "autumn") {
             drawAutumnLeaf(ctx, p.radius, color);
           } else {
-            // spring / avurudu petals
             drawPetal(ctx, p.radius, color);
           }
         }
@@ -362,8 +461,12 @@ export function SeasonalParticleCanvas({
     return () => {
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", resize);
+      if (interactive) {
+        canvas.removeEventListener("mousemove", onPointerMove);
+        canvas.removeEventListener("mouseleave", onPointerLeave);
+      }
     };
-  }, [seasonType, effective, paused]);
+  }, [seasonType, calendarMotion, effective, paused, interactive]);
 
   return (
     <canvas
@@ -402,6 +505,7 @@ export function SeasonalCanvasOverlay() {
         >
           <SeasonalParticleCanvas
             seasonType={activeEffect.seasonType}
+            calendarMotionId={activeEffect.calendarMotionId}
             motion={activeEffect.motion}
           />
         </div>

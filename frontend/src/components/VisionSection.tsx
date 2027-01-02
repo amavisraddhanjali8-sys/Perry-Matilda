@@ -153,7 +153,7 @@ export default function VisionSection({ content: externalContent }: VisionSectio
           <div className="flex justify-end pb-3">
             <Link
               to="/EditVisionMission"
-              className="text-xs font-medium text-neutral-600 hover:text-neutral-950 border border-neutral-200 rounded-lg px-3 py-1.5 transition-colors whitespace-nowrap"
+              className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-neutral-950 hover:bg-neutral-950 hover:text-white border border-neutral-900 rounded-none px-3.5 py-2 transition-colors whitespace-nowrap no-underline"
             >
               Edit Vision &amp; Mission
             </Link>
@@ -183,10 +183,10 @@ export default function VisionSection({ content: externalContent }: VisionSectio
                     aria-label={`Preview ${thumb.title}`}
                     aria-pressed={isActive}
                     onClick={() => handleThumbSelect(thumb.image, idx)}
-                    className={`group relative w-full block p-0 rounded-2xl overflow-hidden bg-[#f6f7f9] border aspect-[16/10] cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0e4b5d] ${
+                    className={`group relative w-full block p-0 rounded-none overflow-hidden bg-[#f6f7f9] border aspect-[16/10] cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-950 ${
                       isActive
-                        ? "border-[#0e4b5d] ring-2 ring-[#0e4b5d]/30"
-                        : "border-slate-200 opacity-85 hover:opacity-100"
+                        ? "border-neutral-950 ring-1 ring-neutral-950"
+                        : "border-neutral-200 opacity-85 hover:opacity-100"
                     }`}
                   >
                     <img
@@ -205,7 +205,7 @@ export default function VisionSection({ content: externalContent }: VisionSectio
 
           {/* Right Column: Clean Floating Modern Residence */}
           <div className="lg:col-span-7 flex justify-center lg:justify-end">
-            <div className="w-full max-w-[780px] aspect-[4/3] rounded-3xl overflow-hidden bg-[#f6f7f9] flex items-center justify-center shadow-[0_8px_30px_-8px_rgba(14,75,93,0.12)]">
+            <div className="w-full max-w-[780px] aspect-[4/3] rounded-none overflow-hidden bg-[#f6f7f9] flex items-center justify-center border border-neutral-200">
               <img
                 key={selectedVillaImg}
                 src={selectedVillaImg}
@@ -226,7 +226,7 @@ export default function VisionSection({ content: externalContent }: VisionSectio
                 className={`w-full h-full transition-all duration-500 block ${
                   selectedVillaImg.includes("reference_villa_main")
                     ? "object-contain"
-                    : "object-cover rounded-3xl"
+                    : "object-cover"
                 }`}
               />
             </div>
@@ -250,7 +250,7 @@ export default function VisionSection({ content: externalContent }: VisionSectio
                 key={card.id}
                 type="button"
                 onClick={() => setInspectedCard(card)}
-                className="group w-full flex flex-col p-0 text-left rounded-3xl overflow-hidden bg-white border border-slate-100 hover:border-[#0e4b5d]/30 hover:shadow-[0_18px_40px_-15px_rgba(14,75,93,0.14)] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0e4b5d]"
+                className="group w-full flex flex-col p-0 text-left rounded-none overflow-hidden bg-white border border-neutral-200 hover:border-neutral-950 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-950"
               >
                 <div className="w-full aspect-[4/3] overflow-hidden bg-[#f6f7f9]">
                   <img
@@ -263,12 +263,12 @@ export default function VisionSection({ content: externalContent }: VisionSectio
                   />
                 </div>
                 <div className="w-full px-5 py-4">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-teal-800">
+                  <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.1em] text-[#0e4b5d]">
                     <span>{card.category}</span>
                     <span aria-hidden="true">·</span>
-                    <span className="text-slate-500 font-medium">{card.spec}</span>
+                    <span className="text-neutral-500 font-semibold">{card.spec}</span>
                   </div>
-                  <h3 className="mt-1 text-base font-bold text-slate-900 tracking-tight">
+                  <h3 className="mt-1 text-base font-extrabold uppercase tracking-[0.02em] text-neutral-950">
                     {card.title}
                   </h3>
                 </div>
@@ -278,17 +278,17 @@ export default function VisionSection({ content: externalContent }: VisionSectio
         </div>
 
         {/* Section 4: Quiet Editorial Pillars & Navigation Strip */}
-        <div className="mt-10 sm:mt-12 pt-7 border-t border-slate-100 grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-          <div className="md:col-span-8 grid grid-cols-1 sm:grid-cols-3 gap-6">
+        <div className="mt-10 sm:mt-12 pt-7 border-t border-neutral-200 grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+          <div className="md:col-span-8 grid grid-cols-1 sm:grid-cols-3 gap-5">
             {ARCHITECTURAL_PILLARS.map((item) => (
-              <div key={item.code} className="rounded-2xl bg-[#f6f7f9] p-5">
-                <div className="text-xs font-bold text-[#c85a32] tabular-nums">
+              <div key={item.code} className="rounded-none bg-[#f6f7f9] border border-neutral-200 p-5">
+                <div className="text-xs font-extrabold text-[#c85a32] tabular-nums">
                   {item.code}.
                 </div>
-                <h3 className="mt-1.5 text-[15px] font-bold text-slate-900">
+                <h3 className="mt-1.5 text-sm font-extrabold uppercase tracking-[0.03em] text-neutral-950">
                   {item.title}
                 </h3>
-                <p className="mt-1.5 text-[13px] leading-relaxed text-slate-600 m-0">
+                <p className="mt-1.5 text-xs leading-relaxed text-neutral-600 m-0">
                   {item.text}
                 </p>
               </div>
@@ -299,14 +299,14 @@ export default function VisionSection({ content: externalContent }: VisionSectio
             <button
               type="button"
               onClick={() => navigate("/milestones")}
-              className="px-6 py-3 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 border-0 shadow-sm"
+              className="px-6 py-3 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] text-white border border-neutral-950 hover:border-[#0e4b5d] text-[11px] font-extrabold uppercase tracking-[0.14em] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               Explore Our Milestones
             </button>
             <button
               type="button"
               onClick={() => navigate("/request-quote")}
-              className="px-6 py-3 rounded-xl border border-slate-200 hover:border-[#0e4b5d] bg-white text-slate-900 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="px-6 py-3 rounded-none border border-neutral-900 bg-white text-neutral-950 hover:bg-neutral-950 hover:text-white text-[11px] font-extrabold uppercase tracking-[0.14em] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               Request Fabrication Quote
             </button>
@@ -329,7 +329,7 @@ export default function VisionSection({ content: externalContent }: VisionSectio
       >
         {inspectedCard && (
           <div className="space-y-4 pt-2">
-            <div className="rounded-2xl overflow-hidden aspect-[16/10] bg-[#f6f7f9]">
+            <div className="rounded-none overflow-hidden aspect-[16/10] bg-[#f6f7f9]">
               <img
                 src={inspectedCard.image}
                 alt={inspectedCard.title}
@@ -350,7 +350,7 @@ export default function VisionSection({ content: externalContent }: VisionSectio
                   setInspectedCard(null);
                   navigate("/products");
                 }}
-                className="min-h-[42px] px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                className="min-h-[42px] px-5 py-2 rounded-none border border-neutral-900 bg-white text-[11px] font-extrabold uppercase tracking-[0.14em] text-neutral-950 hover:bg-neutral-950 hover:text-white cursor-pointer transition-colors"
               >
                 Browse Products
               </button>
@@ -360,7 +360,7 @@ export default function VisionSection({ content: externalContent }: VisionSectio
                   setInspectedCard(null);
                   navigate("/request-quote");
                 }}
-                className="min-h-[42px] px-5 py-2 rounded-xl bg-[#0e4b5d] hover:bg-[#09323e] border-0 text-xs font-semibold text-white cursor-pointer transition-colors"
+                className="min-h-[42px] px-5 py-2 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] border border-neutral-950 hover:border-[#0e4b5d] text-[11px] font-extrabold uppercase tracking-[0.14em] text-white cursor-pointer transition-colors"
               >
                 Request Quote
               </button>

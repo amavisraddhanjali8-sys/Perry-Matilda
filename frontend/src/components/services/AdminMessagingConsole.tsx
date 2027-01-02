@@ -72,7 +72,7 @@ export default function AdminMessagingConsole() {
   const loadInbox = useCallback(async () => {
     setLoadingThreads(true);
     try {
-      const list = await adminFetchMessageInbox();
+      const list = (await adminFetchMessageInbox()) || [];
       setThreads(list);
       setSelectedRef((prev) => prev || list[0]?.referenceCode || "");
     } catch (err) {
@@ -87,7 +87,7 @@ export default function AdminMessagingConsole() {
       if (!ref) return;
       setLoadingMessages(true);
       try {
-        const list = await fetchRequestMessages(ref);
+        const list = (await fetchRequestMessages(ref)) || [];
         setMessages(list);
       } catch (err) {
         message.error(err instanceof Error ? err.message : "Could not load messages.");
@@ -109,7 +109,7 @@ export default function AdminMessagingConsole() {
 
   const loadTemplates = useCallback(async () => {
     try {
-      const list = await adminFetchEmailTemplates();
+      const list = (await adminFetchEmailTemplates()) || [];
       setTemplates(list);
       setSelectedTemplateKey((prev) => prev || list[0]?.key || "");
     } catch (err) {
@@ -172,7 +172,11 @@ export default function AdminMessagingConsole() {
     setBusyEmailAction("process");
     try {
       const stats = await adminProcessEmailQueue();
-      message.success(`Processed ${stats.processed} (${stats.sent} sent, ${stats.retried} retried).`);
+      if (stats) {
+        message.success(`Processed ${stats.processed} (${stats.sent} sent, ${stats.retried} retried).`);
+      } else {
+        message.success("Queue processed.");
+      }
       await loadQueue();
     } catch (err) {
       message.error(err instanceof Error ? err.message : "Queue run failed.");
@@ -198,8 +202,8 @@ export default function AdminMessagingConsole() {
     setBusyEmailAction("verify");
     try {
       const res = await adminVerifySmtp();
-      if (res.ok) message.success(res.message);
-      else message.warning(res.message);
+      if (res?.ok) message.success(res.message);
+      else message.warning(res?.message || "SMTP check did not confirm delivery.");
     } catch (err) {
       message.error(err instanceof Error ? err.message : "SMTP verify failed.");
     } finally {
@@ -213,8 +217,8 @@ export default function AdminMessagingConsole() {
     setBusyEmailAction("test");
     try {
       const res = await adminSendSmtpTest(testEmailTo.trim());
-      if (res.ok) message.success(res.message);
-      else message.warning(res.message);
+      if (res?.ok) message.success(res.message);
+      else message.warning(res?.message || "Test email did not confirm delivery.");
     } catch (err) {
       message.error(err instanceof Error ? err.message : "Test email failed.");
     } finally {

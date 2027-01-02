@@ -293,26 +293,29 @@ export default function FurnishHero() {
             {eyebrowText && (
               <span
                 style={{ color: eyebrowColor }}
-                className="inline-block text-[11px] sm:text-xs font-bold tracking-[0.2em] uppercase mb-2.5 drop-shadow-sm"
+                className="sr-only"
               >
                 {eyebrowText}
               </span>
             )}
             <h1
               style={{ color: headlineColor }}
-              className="text-2xl sm:text-4xl md:text-5xl lg:text-[54px] font-extrabold tracking-tight leading-[1.08] text-balance drop-shadow-[0_2px_12px_rgba(0,0,0,0.45)]"
+              className="text-2xl sm:text-4xl md:text-5xl lg:text-[52px] font-extrabold uppercase tracking-[0.04em] leading-[1.08] text-balance drop-shadow-[0_2px_12px_rgba(0,0,0,0.45)] m-0"
             >
               {currentSlide.headline}
             </h1>
-            <p
-              style={{ color: descriptionColor }}
-              className="mt-3 sm:mt-4 text-sm sm:text-base max-w-lg leading-relaxed font-normal drop-shadow-[0_1px_6px_rgba(0,0,0,0.45)]"
-            >
-              {currentSlide.description}
-            </p>
+            {descriptionColor ? null : null}
 
             {/* Primary & Secondary Action Buttons */}
-            <div className="mt-5 sm:mt-6 flex flex-wrap items-center gap-3">
+            <div className="mt-6 sm:mt-7 flex flex-wrap items-center gap-3">
+              <Link
+                to={cms.secondaryButtonPath || "/products"}
+                className="min-h-[46px] px-8 py-3 rounded-none bg-white text-neutral-950 border border-white hover:bg-neutral-950 hover:text-white hover:border-neutral-950 text-xs font-extrabold uppercase tracking-[0.16em] no-underline transition-colors inline-flex items-center gap-2 whitespace-nowrap"
+              >
+                <span>{cms.secondaryButtonLabel || "Shop Now"}</span>
+                <FiArrowRight className="text-xs" />
+              </Link>
+
               <button
                 type="button"
                 onClick={() => {
@@ -321,20 +324,11 @@ export default function FurnishHero() {
                     products.find((p) => p.id === firstHotspotProduct) || products[0];
                   if (targetProduct) open360View(targetProduct);
                 }}
-                style={{ backgroundColor: accentColor, color: accentTextColor }}
-                className="px-4 py-2.5 sm:px-5 sm:py-3 rounded-lg text-xs sm:text-sm font-bold shadow-lg hover:brightness-110 transition-all flex items-center gap-2 cursor-pointer"
+                className="min-h-[46px] px-6 py-3 rounded-none bg-black/30 hover:bg-white hover:text-neutral-950 border border-white text-white text-xs font-extrabold uppercase tracking-[0.16em] transition-colors inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
               >
                 <FiRotateCw className="text-sm animate-spin-slow" />
-                <span>Experience 360° Showroom</span>
+                <span>360° Showroom</span>
               </button>
-
-              <Link
-                to={cms.secondaryButtonPath || "/products"}
-                className="px-4 py-2.5 sm:px-5 sm:py-3 rounded-lg bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/30 text-white text-xs sm:text-sm font-semibold no-underline transition-all inline-flex items-center gap-2"
-              >
-                <span>{cms.secondaryButtonLabel || "Explore Catalogue"}</span>
-                <FiArrowRight className="text-xs" />
-              </Link>
             </div>
           </div>
 

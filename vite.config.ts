@@ -5,7 +5,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const disableHmr = process.env.DISABLE_HMR === 'true'
+const disableHmr = process.env.ENABLE_HMR !== 'true'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -29,42 +29,11 @@ export default defineConfig({
       'react-dom',
       'react-dom/client',
       'react-router-dom',
-      'antd',
-      '@ant-design/icons',
-      '@ant-design/v5-patch-for-react-19',
-      'framer-motion',
-      'motion',
-      'gsap',
-      'gsap/ScrollTrigger',
-      '@gsap/react',
-      '@react-spring/web',
-      '@use-gesture/react',
-      'swiper',
-      'swiper/react',
-      'swiper/modules',
-      'react-icons/fi',
-      'react-icons/fa',
-      'react-icons/fa6',
-      'react-icons/md',
-      'react-icons/ai',
-      'react-icons/si',
-      'react-countup',
-      'three',
-      'three/addons/controls/OrbitControls.js',
-      'three/addons/environments/RoomEnvironment.js',
-      'three/addons/loaders/GLTFLoader.js',
-      'three/addons/loaders/OBJLoader.js',
+      'lucide-react',
       'axios',
-      'dayjs',
-      'file-saver',
-      'xlsx',
-      'lenis',
-      'styled-components',
-      'tailwind-merge',
       'clsx',
-      'firebase/app',
-      'firebase/auth',
-      'firebase/firestore',
+      'tailwind-merge',
+      'framer-motion',
     ],
   },
   build: {

@@ -458,27 +458,22 @@ export default function HomeSlideshowEditor({
       {msgContextHolder}
 
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
-        <div>
-          <h3 className="text-sm font-bold text-slate-900 m-0">
-            Landing Hero Slides, + Catalogue Pins &amp; Letter Colors ({cms.slides.length})
-          </h3>
-          <p className="text-xs text-slate-500 m-0 mt-0.5">
-            Accessible to Admins, Product Managers, Catalogue Managers &amp; Showroom Staff.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-none border border-neutral-200 bg-white p-4">
+        <h3 className="text-xs font-extrabold uppercase tracking-[0.08em] text-neutral-950 m-0">
+          Slides ({cms.slides.length})
+        </h3>
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:border-[#22577A] px-3 py-2 text-xs font-semibold text-[#22577A] no-underline transition-colors"
+            className="no-btn-fx inline-flex items-center gap-1.5 rounded-none border border-neutral-200 bg-white hover:border-neutral-900 px-3 py-1.5 text-xs font-bold text-neutral-800 no-underline transition-colors"
           >
             <FiEye className="text-xs" />
-            <span>Preview Live Home</span>
+            <span>Preview</span>
           </Link>
           <button
             type="button"
             onClick={handleResetDefaults}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 px-3 py-2 text-xs font-semibold text-slate-600 cursor-pointer transition-colors"
+            className="no-btn-fx inline-flex items-center gap-1.5 rounded-none border border-neutral-200 bg-white hover:border-neutral-900 px-3 py-1.5 text-xs font-bold text-neutral-700 cursor-pointer transition-colors"
           >
             <FiRotateCcw className="text-xs" />
             <span>Reset</span>
@@ -487,38 +482,38 @@ export default function HomeSlideshowEditor({
             type="button"
             disabled={saving || loading}
             onClick={handleSaveAllSettings}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#22577A] hover:bg-[#1a435f] px-4 py-2 text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
+            className="no-btn-fx inline-flex items-center gap-1.5 rounded-none bg-neutral-950 hover:bg-[#0e4b5d] px-4 py-1.5 text-xs font-bold text-white cursor-pointer disabled:opacity-60 border-0 transition-colors"
           >
             <FiSave className="text-xs" />
-            <span>{saving ? "Saving..." : "Publish All"}</span>
+            <span>{saving ? "Saving..." : "Save"}</span>
           </button>
         </div>
       </div>
 
-      {/* Add / Edit Slide (Media, Interactive + Pins & Per-Slide Letter Colors) */}
+      {/* Add / Edit Slide */}
       <form
         ref={formRef}
         onSubmit={handleSubmitSlide}
         data-testid="home-slide-editor-form"
-        className={`rounded-xl border bg-white p-4 sm:p-5 space-y-4 transition-colors ${
-          editingSlideId ? "border-[#22577A] ring-2 ring-[#22577A]/10" : "border-slate-200"
+        className={`rounded-none border bg-white p-4 sm:p-5 space-y-4 transition-colors ${
+          editingSlideId ? "border-neutral-950" : "border-neutral-200"
         }`}
       >
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-          <span className="text-sm font-bold text-slate-900">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-neutral-200">
+          <span className="text-xs font-extrabold uppercase tracking-[0.08em] text-neutral-950">
             {editingSlideId
-              ? `Editing Slide #${editingSlideIndex >= 0 ? editingSlideIndex + 1 : ""}`
-              : "Add New Hero Slide"}
+              ? `Slide #${editingSlideIndex >= 0 ? editingSlideIndex + 1 : ""}`
+              : "New Slide"}
           </span>
 
-          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+          <div className="inline-flex rounded-none border border-neutral-200 bg-neutral-50">
             <button
               type="button"
               onClick={() => setDraftMediaType("image")}
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+              className={`no-btn-fx inline-flex items-center gap-1.5 px-3 py-1 rounded-none text-xs font-bold transition-colors cursor-pointer border-0 ${
                 draftMediaType === "image"
-                  ? "bg-[#22577A] text-white"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-neutral-950 text-white"
+                  : "bg-transparent text-neutral-600 hover:text-neutral-950"
               }`}
             >
               <FiImage className="text-xs" />
@@ -527,10 +522,10 @@ export default function HomeSlideshowEditor({
             <button
               type="button"
               onClick={() => setDraftMediaType("video")}
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+              className={`no-btn-fx inline-flex items-center gap-1.5 px-3 py-1 rounded-none text-xs font-bold transition-colors cursor-pointer border-0 ${
                 draftMediaType === "video"
-                  ? "bg-[#22577A] text-white"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-neutral-950 text-white"
+                  : "bg-transparent text-neutral-600 hover:text-neutral-950"
               }`}
             >
               <FiFilm className="text-xs" />
@@ -543,24 +538,20 @@ export default function HomeSlideshowEditor({
           {/* Left Interactive Pin Placement Preview + Upload */}
           <div className="lg:col-span-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-slate-700">
-                Scene &amp; + Pin Preview ({draftHotspots.length})
+              <span className="text-xs font-bold text-neutral-800">
+                Pins ({draftHotspots.length})
               </span>
               <button
                 type="button"
                 onClick={() => setPinPlacementMode((p) => !p)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                className={`no-btn-fx inline-flex items-center gap-1.5 px-2.5 py-1 rounded-none text-[11px] font-bold border transition-colors cursor-pointer ${
                   pinPlacementMode
-                    ? "bg-amber-500 text-white border-amber-500 animate-pulse"
-                    : "bg-sky-50 text-[#22577A] border-[#3393B8]/40 hover:bg-sky-100"
+                    ? "bg-amber-600 text-white border-amber-600"
+                    : "bg-white text-neutral-800 border-neutral-300 hover:border-neutral-900"
                 }`}
               >
                 <FiCrosshair className="text-xs" />
-                <span>
-                  {pinPlacementMode
-                    ? "Click image to place pin..."
-                    : "Click Image to Place + Pin"}
-                </span>
+                <span>{pinPlacementMode ? "Click Preview" : "Add Pin"}</span>
               </button>
             </div>
 
@@ -658,7 +649,7 @@ export default function HomeSlideshowEditor({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <label className="inline-flex items-center gap-1.5 rounded-xl border border-[#3393B8]/40 bg-sky-50 hover:bg-sky-100 px-3 py-2 text-xs font-semibold text-[#22577A] cursor-pointer transition-colors">
+              <label className="inline-flex items-center gap-1.5 rounded-none border border-[#3393B8]/40 bg-sky-50 hover:bg-sky-100 px-3 py-2 text-xs font-semibold text-[#22577A] cursor-pointer transition-colors">
                 <FiUpload className="text-xs" />
                 <span>{uploadingMedia ? "Uploading..." : "Upload Sofa / Media"}</span>
                 <input
@@ -673,7 +664,7 @@ export default function HomeSlideshowEditor({
               </label>
 
               {draftMediaType === "video" && (
-                <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:border-[#22577A] px-3 py-2 text-xs font-semibold text-slate-700 cursor-pointer transition-colors">
+                <label className="inline-flex items-center gap-1.5 rounded-none border border-slate-200 bg-white hover:border-[#22577A] px-3 py-2 text-xs font-semibold text-slate-700 cursor-pointer transition-colors">
                   <FiImage className="text-xs" />
                   <span>{uploadingPoster ? "Uploading..." : "Poster"}</span>
                   <input
@@ -712,7 +703,7 @@ export default function HomeSlideshowEditor({
                   setDraftMediaUrl(chosen.url);
                   if (chosen.posterUrl) setDraftPosterUrl(chosen.posterUrl);
                 }}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 bg-white focus:outline-none focus:border-[#3393B8]"
+                className="w-full px-3 py-2 rounded-none border border-slate-200 text-xs text-slate-800 bg-white focus:outline-none focus:border-[#3393B8]"
               >
                 <option value="">Choose a preset image or video...</option>
                 {HOME_MEDIA_PRESETS.map((preset) => (
@@ -746,7 +737,7 @@ export default function HomeSlideshowEditor({
                     }
                   }}
                   placeholder="/assets/furnish/hero_furnish_teal_sofa_1796498688500.jpg"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[#3393B8]"
+                  className="w-full px-3 py-2 rounded-none border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[#3393B8]"
                 />
               </div>
 
@@ -763,7 +754,7 @@ export default function HomeSlideshowEditor({
                   value={draftEyebrow}
                   onChange={(e) => setDraftEyebrow(e.target.value)}
                   placeholder={DEFAULT_HOME_EYEBROW}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[#3393B8]"
+                  className="w-full px-3 py-2 rounded-none border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[#3393B8]"
                 />
               </div>
             </div>
@@ -782,7 +773,7 @@ export default function HomeSlideshowEditor({
                   value={draftPosterUrl}
                   onChange={(e) => setDraftPosterUrl(e.target.value)}
                   placeholder="/assets/homeslider/image1.jpg"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[#3393B8]"
+                  className="w-full px-3 py-2 rounded-none border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[#3393B8]"
                 />
               </div>
             )}
@@ -800,7 +791,7 @@ export default function HomeSlideshowEditor({
                 value={draftHeadline}
                 onChange={(e) => setDraftHeadline(e.target.value)}
                 placeholder={DEFAULT_HOME_HEADLINE}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-[#3393B8]"
+                className="w-full px-3 py-2 rounded-none border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-[#3393B8]"
               />
             </div>
 
@@ -817,12 +808,12 @@ export default function HomeSlideshowEditor({
                 value={draftDescription}
                 onChange={(e) => setDraftDescription(e.target.value)}
                 placeholder={DEFAULT_HOME_DESCRIPTION}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[#3393B8]"
+                className="w-full px-3 py-2 rounded-none border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[#3393B8]"
               />
             </div>
 
             {/* Per-Slide Letter Colors Override */}
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2">
+            <div className="rounded-none border border-slate-200 bg-slate-50/70 p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-slate-800">
                   Per-Slide Letter Colors (Optional Overrides)
@@ -894,7 +885,7 @@ export default function HomeSlideshowEditor({
             </div>
 
             {/* + Catalogue Hotspot Pin Manager */}
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2.5">
+            <div className="rounded-none border border-slate-200 bg-slate-50/70 p-3 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
                   <FiMapPin className="text-[#22577A]" />
@@ -939,7 +930,7 @@ export default function HomeSlideshowEditor({
                   </div>
 
                   {selectedHotspot && selectedHotspotIdx !== null && (
-                    <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2.5">
+                    <div className="rounded-none border border-slate-200 bg-white p-3 space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] font-bold text-[#22577A] uppercase tracking-wider">
                           Editing Pin #{selectedHotspotIdx + 1}
@@ -1138,7 +1129,7 @@ export default function HomeSlideshowEditor({
                   <button
                     type="button"
                     onClick={resetDraftForm}
-                    className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 cursor-pointer hover:bg-slate-50"
+                    className="inline-flex items-center gap-1 rounded-none border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 cursor-pointer hover:bg-slate-50"
                   >
                     <FiX className="text-xs" />
                     <span>Cancel</span>
@@ -1147,7 +1138,7 @@ export default function HomeSlideshowEditor({
                 <button
                   type="submit"
                   disabled={saving}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#22577A] hover:bg-[#19435E] px-4 py-2 text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 rounded-none bg-[#22577A] hover:bg-[#19435E] px-4 py-2 text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
                 >
                   {editingSlideId ? (
                     <FiSave className="text-xs" />
@@ -1163,7 +1154,7 @@ export default function HomeSlideshowEditor({
       </form>
 
       {/* Hero Stats Cards, Speed & Kept Buttons Config */}
-      <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
+      <div className="rounded-none border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
           <h4 className="text-sm font-bold text-slate-900 m-0">
             Slideshow Timing &amp; Hero Actions
@@ -1184,7 +1175,7 @@ export default function HomeSlideshowEditor({
           {cms.stats.map((stat, idx) => (
             <div
               key={stat.id}
-              className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2"
+              className="rounded-none border border-slate-200 bg-slate-50/70 p-3 space-y-2"
             >
               <div className="text-[11px] font-bold text-[#22577A] uppercase tracking-wider">
                 Stat #{idx + 1}
@@ -1336,7 +1327,7 @@ export default function HomeSlideshowEditor({
       </div>
 
       {/* Global Hero Colors, Letter Colors & Overlay */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4 shadow-xs">
+      <div className="rounded-none border border-slate-200 bg-white p-4 sm:p-5 space-y-4 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
           <div className="flex items-center gap-2">
             <h4 className="text-sm font-bold text-slate-900 m-0">
@@ -1367,7 +1358,7 @@ export default function HomeSlideshowEditor({
               type="button"
               disabled={saving || loading}
               onClick={handleSaveAllSettings}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#22577A] hover:bg-[#19435E] px-3.5 py-1.5 text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-none bg-[#22577A] hover:bg-[#19435E] px-3.5 py-1.5 text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
             >
               <FiSave className="text-xs" />
               <span>Save Colors</span>
@@ -1418,7 +1409,7 @@ export default function HomeSlideshowEditor({
             return (
               <div
                 key={slide.id}
-                className={`rounded-2xl border p-4 grid grid-cols-1 md:grid-cols-12 gap-4 items-center transition-colors ${
+                className={`rounded-none border p-4 grid grid-cols-1 md:grid-cols-12 gap-4 items-center transition-colors ${
                   slide.active === false
                     ? "border-amber-200 bg-amber-50/35"
                     : "border-slate-200 bg-white"
